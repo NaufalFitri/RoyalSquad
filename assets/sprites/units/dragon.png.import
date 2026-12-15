@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dxdq14vw15toj"
-path="res://.godot/imported/pixellab-isometric-pixel-art-flat-carve-1797312978084.png-d180b67da43d8f4ba6345080984c4ad2.ctex"
+uid="uid://c1cwdonxs3psl"
+path="res://.godot/imported/dragon.png-fbf47e97fc4b5f4c38ebd700cfc1e28a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/props/pixellab-isometric-pixel-art-flat-carve-1797312978084.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-flat-carve-1797312978084.png-d180b67da43d8f4ba6345080984c4ad2.ctex"]
+source_file="res://assets/sprites/units/dragon.png"
+dest_files=["res://.godot/imported/dragon.png-fbf47e97fc4b5f4c38ebd700cfc1e28a.ctex"]
 
 [params]
 

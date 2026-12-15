@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0iy3orwet8lp"
-path="res://.godot/imported/pixellab-isometric-pixel-art-undead-ske-1797312776195.png-c2f40d383f88a8f1b26ec88aa2491010.ctex"
+uid="uid://dxdq14vw15toj"
+path="res://.godot/imported/runic_pedestal.png-ee7c4c03e9434410c75d37213a55bdc7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/enemies/pixellab-isometric-pixel-art-undead-ske-1797312776195.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-undead-ske-1797312776195.png-c2f40d383f88a8f1b26ec88aa2491010.ctex"]
+source_file="res://assets/sprites/props/runic_pedestal.png"
+dest_files=["res://.godot/imported/runic_pedestal.png-ee7c4c03e9434410c75d37213a55bdc7.ctex"]
 
 [params]
 

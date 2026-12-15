@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c1cwdonxs3psl"
-path="res://.godot/imported/pixellab-isometric-pixel-art-miniature--1797312450628.png-19daa720c1d99f73e05e1478e3719e2d.ctex"
+uid="uid://g58jufcleq40"
+path="res://.godot/imported/golem.png-4f9a81be96e020b0f07bf77f82d0e445.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/pixellab-isometric-pixel-art-miniature--1797312450628.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-miniature--1797312450628.png-19daa720c1d99f73e05e1478e3719e2d.ctex"]
+source_file="res://assets/sprites/units/golem.png"
+dest_files=["res://.godot/imported/golem.png-4f9a81be96e020b0f07bf77f82d0e445.ctex"]
 
 [params]
 

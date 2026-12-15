@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://g58jufcleq40"
-path="res://.godot/imported/pixellab-isometric-pixel-art-bulky-medi-1797312863134.png-6c857a2c5d6b05d791a1de8bb087efcb.ctex"
+uid="uid://cjgexkx1hv8q5"
+path="res://.godot/imported/goblin.png-1763365f4ef0fc48448ac1a932daf396.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/pixellab-isometric-pixel-art-bulky-medi-1797312863134.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-bulky-medi-1797312863134.png-6c857a2c5d6b05d791a1de8bb087efcb.ctex"]
+source_file="res://assets/sprites/enemies/goblin.png"
+dest_files=["res://.godot/imported/goblin.png-1763365f4ef0fc48448ac1a932daf396.ctex"]
 
 [params]
 

@@ -11,8 +11,13 @@ config_version=5
 [application]
 
 config/name="RoyalSquad"
+run/main_scene="uid://dmamy4t2oavu"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+
+PokerEvaluator="*uid://5sidvdw0kyg7"
 
 [display]
 

@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://colxt5rtp3lkm"]
+
+[ext_resource type="Script" uid="uid://o70kgiyh0rt4" path="res://scripts/combat/BaseEnemy.gd" id="1_r5xb8"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_vxd50"]
+radius = 8.0
+
+[node name="BaseEnemy" type="CharacterBody2D" unique_id=1152113192]
+collision_layer = 4
+script = ExtResource("1_r5xb8")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=625773]
+offset = Vector2(0, -14)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=991513726]
+shape = SubResource("CircleShape2D_vxd50")
+
+[node name="AttackCooldown" type="Timer" parent="." unique_id=248994577]
+one_shot = true

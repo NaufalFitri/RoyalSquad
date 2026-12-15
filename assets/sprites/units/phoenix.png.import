@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://biupmmbb8v08g"
-path="res://.godot/imported/pixellab-isometric-pixel-art-radiant-cr-1797312582834.png-135812cafe388589ba22fa07e38d2495.ctex"
+path="res://.godot/imported/phoenix.png-13fe08a36f7bc0f6d6d64391265ec302.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/pixellab-isometric-pixel-art-radiant-cr-1797312582834.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-radiant-cr-1797312582834.png-135812cafe388589ba22fa07e38d2495.ctex"]
+source_file="res://assets/sprites/units/phoenix.png"
+dest_files=["res://.godot/imported/phoenix.png-13fe08a36f7bc0f6d6d64391265ec302.ctex"]
 
 [params]
 

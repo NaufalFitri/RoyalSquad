@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c15qsqgomj33o"
-path="res://.godot/imported/pixellab-isometric-pixel-art-hooded-roy-1797312680278.png-5ff316958a6822ac7512dff5b03370ea.ctex"
+path="res://.godot/imported/elf.png-f26d334e0e73fe24fd7b53f8ef56d544.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/pixellab-isometric-pixel-art-hooded-roy-1797312680278.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-hooded-roy-1797312680278.png-5ff316958a6822ac7512dff5b03370ea.ctex"]
+source_file="res://assets/sprites/units/elf.png"
+dest_files=["res://.godot/imported/elf.png-f26d334e0e73fe24fd7b53f8ef56d544.ctex"]
 
 [params]
 

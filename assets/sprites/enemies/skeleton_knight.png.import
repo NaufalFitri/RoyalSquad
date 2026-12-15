@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cjgexkx1hv8q5"
-path="res://.godot/imported/pixellab-isometric-pixel-art-scrappy-gr-1797312722122.png-8ef32c40fb8af7df12a10797e211736d.ctex"
+uid="uid://c0iy3orwet8lp"
+path="res://.godot/imported/skeleton_knight.png-294af6584290c333908eeaa875801485.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/enemies/pixellab-isometric-pixel-art-scrappy-gr-1797312722122.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-scrappy-gr-1797312722122.png-8ef32c40fb8af7df12a10797e211736d.ctex"]
+source_file="res://assets/sprites/enemies/skeleton_knight.png"
+dest_files=["res://.godot/imported/skeleton_knight.png-294af6584290c333908eeaa875801485.ctex"]
 
 [params]
 
