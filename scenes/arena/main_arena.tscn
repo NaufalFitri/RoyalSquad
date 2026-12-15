@@ -28,26 +28,31 @@ metadata/_custom_type_script = "uid://h2doksghfguo"
 y_sort_enabled = true
 
 [node name="Pedestal_0" type="Marker2D" parent="PedestalSlots" unique_id=899319391]
+position = Vector2(240, 180)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_0" unique_id=797661674]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_1" type="Marker2D" parent="PedestalSlots" unique_id=286010872]
+position = Vector2(280, 155)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_1" unique_id=700679771]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_2" type="Marker2D" parent="PedestalSlots" unique_id=2056673558]
+position = Vector2(320, 180)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_2" unique_id=1987629237]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_3" type="Marker2D" parent="PedestalSlots" unique_id=1264486112]
+position = Vector2(360, 155)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_3" unique_id=1761801707]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_4" type="Marker2D" parent="PedestalSlots" unique_id=1557632274]
+position = Vector2(400, 180)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_4" unique_id=2083709024]
 texture = ExtResource("2_whxg7")

@@ -64,15 +64,15 @@ func _physics_process(delta: float) -> void:
 
 func take_damage(amount: float) -> bool:
 	hp -= amount
-	sprite.modulate = Color(2.0, 2.0, 2.0) # Crisp white hit flash
-	await get_tree().create_timer(0.06).timeout
-	if is_instance_valid(self):
-		sprite.modulate = Color.WHITE
-	
 	if hp <= 0.0:
 		enemy_died.emit(global_position, chip_reward)
 		queue_free()
 		return true
+	
+	# Synchronous white hit flash via Tween (no await needed)
+	sprite.modulate = Color(2.0, 2.0, 2.0)
+	var tween := create_tween()
+	tween.tween_property(sprite, "modulate", Color.WHITE, 0.08)
 	return false
 
 func _find_nearest_unit() -> Node2D:

@@ -129,15 +129,16 @@ func take_damage(amount: float) -> bool:
 	if ai_controller and ai_controller.has_method("reward_damage"):
 		ai_controller.reward_damage(amount / max_hp)
 	
-	sprite.modulate = Color(1.8, 0.4, 0.4)
-	await get_tree().create_timer(0.08).timeout
-	if is_instance_valid(self):
-		sprite.modulate = Color(1.3, 1.2, 0.7) if hive_link_active else Color.WHITE
-	
 	if hp <= 0.0:
 		unit_died.emit()
 		queue_free()
 		return true
+	
+	# Synchronous red hit flash via Tween
+	var base_color := Color(1.3, 1.2, 0.7) if hive_link_active else Color.WHITE
+	sprite.modulate = Color(1.8, 0.4, 0.4)
+	var tween := create_tween()
+	tween.tween_property(sprite, "modulate", base_color, 0.08)
 	return false
 
 func heal(amount: float) -> void:
