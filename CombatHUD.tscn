@@ -1,0 +1,175 @@
+[gd_scene format=3 uid="uid://gxg873f4j1t3"]
+
+[ext_resource type="FontFile" uid="uid://dj1rdg8xkcbnr" path="res://assets/fonts/Jacquard12-Regular.ttf" id="1_avm1t"]
+[ext_resource type="Texture2D" uid="uid://b4iygjgxb2wwb" path="res://assets/sprites/HUD/shop.png" id="2_53hqe"]
+[ext_resource type="Texture2D" uid="uid://c27rkw2a8sig5" path="res://assets/sprites/HUD/waves_banner.png" id="3_6dksk"]
+[ext_resource type="Texture2D" uid="uid://c201og8sc8yjd" path="res://assets/sprites/HUD/settings.png" id="4_vrpsh"]
+[ext_resource type="Texture2D" uid="uid://c5xhak8ww73ow" path="res://assets/sprites/HUD/player_details.png" id="5_4voej"]
+[ext_resource type="Texture2D" uid="uid://dp0s5ah3nf166" path="res://assets/sprites/HUD/cardslot.png" id="6_tnmk1"]
+[ext_resource type="Texture2D" uid="uid://d21b2ojaqtged" path="res://assets/sprites/HUD/banner.png" id="7_wfu6b"]
+
+[node name="Control" type="Control" unique_id=137186955]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = 2.0
+offset_right = 3.0
+offset_bottom = 2.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="waves_label" type="Label" parent="." unique_id=1523181150]
+top_level = true
+layout_mode = 0
+offset_left = 216.0
+offset_top = 3.0
+offset_right = 304.0
+offset_bottom = 84.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 25
+text = "wave "
+
+[node name="heart" type="Label" parent="." unique_id=199960056]
+top_level = true
+layout_mode = 0
+offset_left = 505.0
+offset_top = 4.0
+offset_right = 593.0
+offset_bottom = 85.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 25
+text = "0"
+
+[node name="coins" type="Label" parent="." unique_id=1132003644]
+top_level = true
+layout_mode = 0
+offset_left = 575.0
+offset_top = 5.0
+offset_right = 663.0
+offset_bottom = 86.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 25
+text = "0"
+
+[node name="waves_number" type="Label" parent="." unique_id=1342333924]
+top_level = true
+layout_mode = 0
+offset_left = 282.0
+offset_top = 4.0
+offset_right = 370.0
+offset_bottom = 85.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 25
+text = "0 "
+
+[node name="cardname1" type="Label" parent="." unique_id=297157228]
+top_level = true
+layout_mode = 0
+offset_left = 208.0
+offset_top = 334.0
+offset_right = 296.0
+offset_bottom = 415.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 15
+text = "0 "
+
+[node name="cardname2" type="Label" parent="." unique_id=976510339]
+top_level = true
+layout_mode = 0
+offset_left = 270.0
+offset_top = 334.0
+offset_right = 358.0
+offset_bottom = 415.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 15
+text = "0 "
+
+[node name="cardname3" type="Label" parent="." unique_id=603188172]
+top_level = true
+layout_mode = 0
+offset_left = 336.0
+offset_top = 334.0
+offset_right = 424.0
+offset_bottom = 415.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 15
+text = "0 "
+
+[node name="cardname4" type="Label" parent="." unique_id=1730216390]
+top_level = true
+layout_mode = 0
+offset_left = 399.0
+offset_top = 333.0
+offset_right = 487.0
+offset_bottom = 414.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 15
+text = "0 "
+
+[node name="cardname5" type="Label" parent="." unique_id=132120416]
+top_level = true
+layout_mode = 0
+offset_left = 464.0
+offset_top = 335.0
+offset_right = 552.0
+offset_bottom = 416.0
+theme_override_fonts/font = ExtResource("1_avm1t")
+theme_override_font_sizes/font_size = 15
+text = "0 "
+
+[node name="shop_normal" type="Sprite2D" parent="." unique_id=1706337772]
+position = Vector2(35, 92)
+scale = Vector2(2.8611114, 2.9411764)
+texture = ExtResource("2_53hqe")
+
+[node name="waves" type="Sprite2D" parent="." unique_id=947698841]
+position = Vector2(262, 19.999998)
+scale = Vector2(2.0043514, 1.8125004)
+texture = ExtResource("3_6dksk")
+
+[node name="waves2" type="Sprite2D" parent="." unique_id=778990407]
+position = Vector2(262, 19.999998)
+scale = Vector2(2.0043514, 1.8125004)
+texture = ExtResource("3_6dksk")
+
+[node name="Settings" type="Sprite2D" parent="." unique_id=696857283]
+position = Vector2(608, 56)
+scale = Vector2(1.8641306, 1.6141294)
+texture = ExtResource("4_vrpsh")
+
+[node name="playerstats" type="Sprite2D" parent="." unique_id=1864205482]
+position = Vector2(553, 19)
+scale = Vector2(2.159722, 2.4166667)
+texture = ExtResource("5_4voej")
+
+[node name="cardslot1" type="Sprite2D" parent="." unique_id=619713339]
+position = Vector2(206.12498, 311.93753)
+scale = Vector2(0.14049995, 0.12483384)
+texture = ExtResource("6_tnmk1")
+
+[node name="cardslot2" type="Sprite2D" parent="." unique_id=241726879]
+position = Vector2(269.125, 311.93753)
+scale = Vector2(0.14049995, 0.12483384)
+texture = ExtResource("6_tnmk1")
+
+[node name="cardslot4" type="Sprite2D" parent="." unique_id=606587178]
+position = Vector2(399.12497, 311.93753)
+scale = Vector2(0.14049995, 0.12483384)
+texture = ExtResource("6_tnmk1")
+
+[node name="cardslot5" type="Sprite2D" parent="." unique_id=1780268681]
+position = Vector2(464.125, 311.93753)
+scale = Vector2(0.14049995, 0.12483384)
+texture = ExtResource("6_tnmk1")
+
+[node name="cardslot6" type="Sprite2D" parent="." unique_id=1241530646]
+position = Vector2(335.125, 311.93753)
+scale = Vector2(0.14049995, 0.12483384)
+texture = ExtResource("6_tnmk1")
+
+[node name="banner" type="Sprite2D" parent="." unique_id=1250762802]
+position = Vector2(610, 96)
+scale = Vector2(2.2205865, 2.464286)
+texture = ExtResource("7_wfu6b")
