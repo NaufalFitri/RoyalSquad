@@ -17,6 +17,7 @@ signal unit_died
 
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 var _level_label: Label
+var _hp_bar: PixelHealthBar
 
 var card_data: CardData
 var slot_index: int = 0
@@ -38,6 +39,11 @@ var is_training_unit: bool = false
 var _respawn_timer: float = 0.0
 const TRAINING_RESPAWN_DELAY: float = 2.0
 
+signal unit_clicked(slot_index: int)
+
+const DASH_STAMINA_COST := 15.0
+var skill_stamina_cost: float = 35.0
+
 func _clamp_to_arena(pos: Vector2) -> Vector2:
 	return Vector2(
 		clampf(pos.x, arena_min.x, arena_max.x),
@@ -47,7 +53,29 @@ func _clamp_to_arena(pos: Vector2) -> Vector2:
 func _ready() -> void:
 	add_to_group("player_units")
 	attack_timer.timeout.connect(_on_attack_timer_timeout)
+	input_pickable = true
 	_setup_level_badge()
+	_setup_health_bar()
+	
+func _setup_health_bar() -> void:
+	_hp_bar = PixelHealthBar.new()
+	_hp_bar.position = Vector2(0.0, -21.0) # Sits right below Lv.X badge (-34.0) and above sprite
+	add_child(_hp_bar)
+
+func _input_event(_viewport: Viewport, event: InputEvent, _shape_idx: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		unit_clicked.emit(slot_index)
+
+func _get_separation_force(group_name: String, min_dist: float = 22.0) -> Vector2:
+	var push := Vector2.ZERO
+	for other in get_tree().get_nodes_in_group(group_name):
+		if other == self or not is_instance_valid(other):
+			continue
+		var diff: Vector2 = global_position - other.global_position
+		var d := diff.length()
+		if d > 0.01 and d < min_dist:
+			push += diff.normalized() * ((min_dist - d) / min_dist)
+	return push
 
 func _setup_level_badge() -> void:
 	_level_label = Label.new()
@@ -117,6 +145,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			attack_range = 42.0
 			attack_timer.wait_time = 0.55
 			skill_max_cooldown = 6.0
+			skill_stamina_cost = 25.0
 		CardData.Suit.HEART: # Medic (Golden Phoenix)
 			sprite.texture = tex_heart
 			max_hp = 90.0 * rank_mult * tier_mult
@@ -125,6 +154,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			attack_range = 85.0
 			attack_timer.wait_time = 0.75
 			skill_max_cooldown = 7.0
+			skill_stamina_cost = 30.0
 		CardData.Suit.CLUB: # Bruiser (Stone Golem)
 			sprite.texture = tex_club
 			max_hp = 165.0 * rank_mult * tier_mult
@@ -133,6 +163,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			attack_range = 38.0
 			attack_timer.wait_time = 0.9
 			skill_max_cooldown = 6.0
+			skill_stamina_cost = 25.0
 		CardData.Suit.DIAMOND: # Marksman (Arcane Archer)
 			sprite.texture = tex_diamond
 			max_hp = 80.0 * rank_mult * tier_mult
@@ -141,6 +172,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			attack_range = 140.0
 			attack_timer.wait_time = 0.85
 			skill_max_cooldown = 5.0
+			skill_stamina_cost = 25.0
 	
 	if data.is_joker:
 		sprite.modulate = Color(1.4, 1.25, 0.5)
@@ -148,14 +180,21 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 		sprite.modulate = Color.WHITE
 	
 	hp = max_hp
+	
+	# In setup_from_card() right after hp = max_hp:
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp, true)
+
+	
 	scale = Vector2.ONE * (1.0 + (data.evolution_tier - 1) * 0.15)
 	if ai_controller and ai_controller.has_method("set_suit"):
 		ai_controller.set_suit(data.suit)
 		var board := get_tree().get_first_node_in_group("board_manager")
 		if board == null or board.get("training_mode") != true:
 			if ai_controller.has_method("load_suit_policy"):
-				ai_controller.load_suit_policy(data.suit)
+				ai_controller.load_suit_policy(data.suit, "500k")
 	_update_fusion_visuals()
+	_align_head_ui()
 	queue_redraw()
 
 
@@ -163,7 +202,11 @@ func activate_squad_awakening(hand_type: int) -> void:
 	hive_link_active = true
 	attack_damage *= 1.35
 	hp = max_hp
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp, true)
 	sprite.modulate = Color(1.3, 1.2, 0.7)
+	if not is_training_unit:
+		AudioManager.play("wave_clear", 0.0, -2.0)
 	_update_fusion_visuals()
 
 func _physics_process(delta: float) -> void:
@@ -174,6 +217,12 @@ func _physics_process(delta: float) -> void:
 			if _respawn_timer <= 0.0:
 				_respawn_training_unit()
 		return
+		
+	if not _is_combat_active():
+		velocity = Vector2.ZERO
+		desired_move_dir = Vector2.ZERO
+		sprite.rotation = lerpf(sprite.rotation, 0.0, delta * 10.0)
+		return
 	
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
@@ -181,7 +230,12 @@ func _physics_process(delta: float) -> void:
 	if ai_controller == null or ai_controller.heuristic == "human":
 		_apply_fallback_tactics()
 	
-	var iso_velocity := Vector2(desired_move_dir.x, desired_move_dir.y * 0.5) * move_speed
+	var ally_sep := _get_separation_force("player_units", 28.0) * 0.95
+	var enemy_sep := _get_separation_force("enemies", 26.0) * 1.15
+	var final_dir := (desired_move_dir + ally_sep + enemy_sep).limit_length(1.0)
+	var iso_velocity := Vector2(final_dir.x, final_dir.y * 0.5) * move_speed
+	velocity = iso_velocity
+	
 	velocity = iso_velocity
 	move_and_slide()
 	global_position = _clamp_to_arena(global_position)
@@ -194,13 +248,28 @@ func _physics_process(delta: float) -> void:
 	else:
 		sprite.rotation = lerpf(sprite.rotation, 0.0, delta * 10.0)
 
+func _is_combat_active() -> bool:
+	if is_training_unit:
+		return true
+	var board := get_tree().get_first_node_in_group("board_manager")
+	if board and board.get("wave_spawner") != null:
+		return board.wave_spawner.is_wave_active
+	return true
+
 func _on_attack_timer_timeout() -> void:
 	if is_dead:
+		return
+	if not _is_combat_active():
 		return
 	if card_data and card_data.suit == CardData.Suit.HEART:
 		var injured := _find_lowest_hp_ally()
 		if injured and injured != self and not injured.is_dead and injured.hp < injured.max_hp:
 			injured.heal(attack_damage * 1.2)
+			var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+			if board:
+				board.add_squad_stamina(5.0)
+			if not is_training_unit:
+				AudioManager.play("hand_synergy", 0.12, -8.0)
 			_flash_attack_lunge(injured.global_position, Color(0.4, 1.0, 0.6))
 			if ai_controller and ai_controller.has_method("reward_heal"):
 				ai_controller.reward_heal()
@@ -208,7 +277,16 @@ func _on_attack_timer_timeout() -> void:
 
 	var target := _find_nearest_enemy()
 	if target and global_position.distance_to(target.global_position) <= attack_range:
+		if not is_training_unit and card_data:
+			match card_data.suit:
+				CardData.Suit.DIAMOND:
+					AudioManager.play("shoot_arrow", 0.12, -5.0)
+				CardData.Suit.SPADE, CardData.Suit.CLUB:
+					AudioManager.play("hit_normal", 0.15, -6.0)
 		_flash_attack_lunge(target.global_position, Color.WHITE)
+		var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+		if board:
+			board.add_squad_stamina(5.0)
 		if target.has_method("take_damage"):
 			var killed: bool = target.take_damage(attack_damage)
 			if killed and ai_controller and ai_controller.has_method("reward_kill"):
@@ -218,10 +296,14 @@ func take_damage(amount: float) -> bool:
 	if is_dead:
 		return false
 	hp -= amount
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp)
 	if ai_controller and ai_controller.has_method("reward_damage"):
 		ai_controller.reward_damage(amount / max_hp)
 	
 	if hp <= 0.0:
+		if not is_training_unit:
+			AudioManager.play("enemy_die", 0.12, -3.0)
 		unit_died.emit()
 		if is_training_unit:
 			is_dead = true
@@ -249,12 +331,26 @@ func revive_at(pos: Vector2) -> void:
 	visible = true
 	global_position = pos
 	hp = max_hp
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp, true)
 	dash_cooldown = 0.0
 	skill_cooldown = 0.0
 	set_collision_layer_value(2, true)
 	if not is_in_group("player_units"):
 		add_to_group("player_units")
 		
+# Add this helper in BaseUnit.gd:
+func _align_head_ui() -> void:
+	var top_y := -20.0
+	if sprite and sprite.texture:
+		var tex_h := sprite.texture.get_height() * absf(sprite.scale.y)
+		top_y = sprite.position.y - (tex_h * 0.5 if sprite.centered else tex_h)
+
+	if _hp_bar:
+		_hp_bar.position = Vector2(0.0, top_y - 9.0) # 2px gap right above the sprite's head
+	if _level_label:
+		_level_label.position = Vector2(-24.0, top_y - 21.0) # Sits cleanly 12px above the HP bar		
+
 func _respawn_training_unit() -> void:
 	var spawn_pos := _clamp_to_arena(Vector2(320.0, 190.0))
 	var board := get_tree().get_first_node_in_group("board_manager")
@@ -264,18 +360,6 @@ func _respawn_training_unit() -> void:
 	if ai_controller:
 		ai_controller.reset()
 	revive_at(spawn_pos)
-	
-func _draw() -> void:
-	if is_dead or is_training_unit:
-		return
-	var bar_w := 24.0
-	var bar_h := 3.0
-	var offset := Vector2(-bar_w * 0.5, -18.0)
-	var ratio := clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
-
-	draw_rect(Rect2(offset, Vector2(bar_w, bar_h)), Color(0.1, 0.08, 0.14, 0.85))
-	var fill_color := Color(0.35, 0.95, 0.55) if ratio > 0.45 else Color(1.0, 0.35, 0.35)
-	draw_rect(Rect2(offset, Vector2(bar_w * ratio, bar_h)), fill_color)
 	
 func _exit_tree() -> void:
 	if ai_controller:
@@ -287,13 +371,23 @@ func _exit_tree() -> void:
 		print_stack()
 
 func trigger_dash() -> void:
-	if is_dead or dash_cooldown > 0.0 or desired_move_dir == Vector2.ZERO:
+	if is_dead or not _is_combat_active() or dash_cooldown > 0.0 or desired_move_dir == Vector2.ZERO:
 		return
 	dash_cooldown = 2.2
 	
 	var dash_dir := Vector2(desired_move_dir.x, desired_move_dir.y * 0.5).normalized()
 	var target_pos := _clamp_to_arena(global_position + dash_dir * 38.0)
 	var actual_dist := global_position.distance_to(target_pos)
+	
+	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	if board:
+		var nearest_enemy_dist := _get_nearest_enemy_distance()
+		if not board.spend_stamina(DASH_STAMINA_COST):
+			if ai_controller and is_training_unit:
+				ai_controller.notify_stamina_attempt("dash", false)
+			return
+		if ai_controller and is_training_unit:
+			ai_controller.notify_stamina_attempt("dash", true, nearest_enemy_dist)
 	
 	# Reward/penalize dash timing during training!
 	if ai_controller and is_training_unit:
@@ -318,25 +412,61 @@ func trigger_dash() -> void:
 	
 	var tween := create_tween()
 	tween.tween_property(self, "global_position", target_pos, 0.12)
+	if not is_training_unit:
+		AudioManager.play("dash", 0.10, -3.0)
+
+func _get_nearest_enemy_distance() -> float:
+	var min_dist := INF
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(enemy):
+			continue
+		var d := global_position.distance_to(enemy.global_position)
+		if d < min_dist:
+			min_dist = d
+	return min_dist
 
 func trigger_skill() -> void:
-	if is_dead or skill_cooldown > 0.0 or card_data == null:
+	if is_dead or not _is_combat_active() or skill_cooldown > 0.0 or card_data == null:
 		return
 	skill_cooldown = skill_max_cooldown
-
+	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	if board:
+		if not board.spend_stamina(skill_stamina_cost):
+			if ai_controller and is_training_unit:
+				ai_controller.notify_stamina_attempt("skill", false)
+			return
+		# After executing the suit skill and counting `targets_affected`:
+	
+	var targets_affected: int = 0
+	
 	match card_data.suit:
 		CardData.Suit.SPADE:
+			if not is_training_unit:
+				AudioManager.play("hit_crit", 0.08, -2.0)
 			FloatingText.spawn(get_parent(), global_position, "SHADOW BLINK!", Color(0.8, 0.45, 1.0), true)
 			_skill_shadow_blink()
+			targets_affected += 1
 		CardData.Suit.HEART:
+			if not is_training_unit:
+				AudioManager.play("hand_synergy", 0.0, -3.0)
 			FloatingText.spawn(get_parent(), global_position, "SOLAR PULSE!", Color(1.0, 0.88, 0.35), true)
 			_skill_solar_pulse()
+			targets_affected += 1
 		CardData.Suit.CLUB:
+			if not is_training_unit:
+				AudioManager.play("hit_crit", 0.10, -1.0)
 			FloatingText.spawn(get_parent(), global_position, "SEISMIC SLAM!", Color(1.0, 0.65, 0.25), true)
 			_skill_seismic_slam()
+			targets_affected += 1
 		CardData.Suit.DIAMOND:
+			if not is_training_unit:
+				AudioManager.play("shoot_magic", 0.06, -2.0)
 			FloatingText.spawn(get_parent(), global_position, "PIERCING VOLLEY!", Color(0.4, 0.95, 1.0), true)
 			_skill_piercing_volley()
+			targets_affected += 1
+
+	if ai_controller and is_training_unit:
+		ai_controller.notify_stamina_attempt("skill", true, float(targets_affected))
 
 # --- 4 SUIT SIGNATURE SKILLS ---
 
@@ -530,6 +660,8 @@ func _apply_fallback_tactics() -> void:
 func heal(amount: float) -> void:
 	var actual_heal := minf(max_hp - hp, amount)
 	hp += actual_heal
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp)
 	if actual_heal >= 1.0:
 		FloatingText.spawn(get_parent(), global_position, "+%d" % roundi(actual_heal), Color(0.35, 1.0, 0.55))
 	queue_redraw()

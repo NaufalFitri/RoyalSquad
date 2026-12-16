@@ -18,13 +18,13 @@ config/icon="res://icon.svg"
 [autoload]
 
 PokerEvaluator="*uid://5sidvdw0kyg7"
+AudioManager="*uid://dujdbdbhy1mub"
 
 [display]
 
 window/size/viewport_width=640
 window/size/viewport_height=360
-window/stretch/mode="canvas_items"
-window/stretch/scale_mode="integer"
+window/stretch/mode="viewport"
 
 [editor]
 
@@ -38,6 +38,7 @@ enabled=PackedStringArray("res://addons/godot_rl_agents/plugin.cfg")
 [gui]
 
 common/auto_focus_strategy=1
+theme/custom_font="uid://dapa26k13mjm6"
 
 [input_devices]
 

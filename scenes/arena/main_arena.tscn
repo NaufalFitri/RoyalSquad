@@ -18,11 +18,11 @@ active_units_container = NodePath("../Entities/ActiveUnits")
 target_training_suit = 3
 wave_spawner = NodePath("../WaveSpawner")
 
-[node name="WaveSpawner" type="Node" parent="." unique_id=21130023 node_paths=PackedStringArray("enemies_container", "pickups_container")]
+[node name="WaveSpawner" type="Node" parent="." unique_id=21130023 node_paths=PackedStringArray("enemies_container", "board_manager")]
 script = ExtResource("5_cbysq")
 enemy_scene = ExtResource("6_8dukd")
 enemies_container = NodePath("../Entities/Enemies")
-pickups_container = NodePath("../Entities/Pickups")
+board_manager = NodePath("../BoardManager")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=168729306]
 offset = Vector2(320, 180)
@@ -116,8 +116,10 @@ grow_vertical = 0
 layout_mode = 2
 text = "DRAW (10G)"
 
-[node name="HandContainer" type="HBoxContainer" parent="CombatHUD/BottomBar" unique_id=546915979]
+[node name="HandContainer" type="Control" parent="CombatHUD/BottomBar" unique_id=1610964383]
 layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 
 [node name="FusionButton" type="Button" parent="CombatHUD/BottomBar" unique_id=357487367]
 layout_mode = 2
