@@ -53,6 +53,16 @@ func _spawn_enemy() -> void:
 	enemy.setup(type, 1.0 + (current_wave - 1) * 0.2)
 	enemy.enemy_died.connect(_on_enemy_died)
 
+func reset_for_training() -> void:
+	for enemy in enemies_container.get_children():
+		enemy.queue_free()
+	for pickup in pickups_container.get_children():
+		pickup.queue_free()
+	
+	current_wave = 0
+	active_enemy_count = 0
+	start_next_wave()
+
 func _on_enemy_died(drop_pos: Vector2, chip_value: int) -> void:
 	active_enemy_count -= 1
 	_spawn_chip_pickup(drop_pos, chip_value)
@@ -69,14 +79,15 @@ func _spawn_chip_pickup(pos: Vector2, value: int) -> void:
 	coin.global_position = pos
 	pickups_container.add_child(coin)
 	
-	# Animate coin pop and auto-collect into player's gold bank
-	var tween := create_tween()
+	# Bind tween to coin so it auto-cancels if reset_for_training() frees coin early
+	var tween := coin.create_tween()
 	tween.tween_property(coin, "position:y", pos.y - 12.0, 0.2).set_ease(Tween.EASE_OUT)
 	tween.tween_interval(0.4)
 	tween.tween_property(coin, "global_position", Vector2(440, 20), 0.35).set_trans(Tween.TRANS_QUAD)
 	tween.tween_callback(func():
-		add_chips(value)
-		coin.queue_free()
+		if is_instance_valid(coin):
+			add_chips(value)
+			coin.queue_free()
 	)
 
 func add_chips(amount: int) -> void:
