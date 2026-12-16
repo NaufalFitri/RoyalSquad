@@ -99,6 +99,8 @@ func set_pedestals_sunken(sunken: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if training_mode:
 		return
+	if get_tree().get_first_node_in_group("modal_open") != null:
+		return
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
@@ -262,6 +264,17 @@ func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
 		AudioManager.play("card_flip", 0.04, -2.0)
 	_refresh_board_state()
 	return true
+
+# Swap a hand card with the unit already deployed on a slot. Returns the old card, or null if the slot is empty.
+func swap_card_with_slot(card: CardData, slot_index: int) -> CardData:
+	if slot_index < 0 or slot_index >= slot_cards.size():
+		return null
+	if slot_cards[slot_index] == null:
+		return null
+	var old_card: CardData = slot_cards[slot_index]
+	_clear_slot(slot_index)
+	summon_card_to_slot(card, slot_index)
+	return old_card
 
 func recall_unit_from_slot(slot_index: int) -> CardData:
 	if slot_index < 0 or slot_index >= slot_cards.size():
