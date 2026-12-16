@@ -2,8 +2,8 @@
 
 [ext_resource type="Texture2D" uid="uid://c1cwdonxs3psl" path="res://assets/sprites/units/dragon.png" id="1_hepoc"]
 [ext_resource type="Script" uid="uid://b00j167kealpt" path="res://scripts/units/BaseUnit.gd" id="1_w2718"]
-[ext_resource type="Script" uid="uid://u6ny4ou53wtn" path="res://addons/godot_rl_agents/controller/ai_controller_2d.gd" id="2_w2718"]
 [ext_resource type="Script" uid="uid://dbin1dntt7xnv" path="res://addons/godot_rl_agents/sensors/sensors_2d/RaycastSensor2D.gd" id="3_vep1a"]
+[ext_resource type="Script" uid="uid://cdnt0wk62pon5" path="res://scripts/ai/UnitAIController2D.gd" id="3_w2718"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hveoe"]
 radius = 8.0
@@ -20,76 +20,76 @@ offset = Vector2(0, -16)
 shape = SubResource("CircleShape2D_hveoe")
 
 [node name="AIController2D" type="Node2D" parent="." unique_id=1944768440]
-script = ExtResource("2_w2718")
+script = ExtResource("3_w2718")
 metadata/_custom_type_script = "uid://u6ny4ou53wtn"
-
-[node name="RaycastSensor2D" type="Node2D" parent="." unique_id=1579306402]
-script = ExtResource("3_vep1a")
-collision_mask = 15
-n_rays = 12.0
-ray_length = 120
-metadata/_custom_type_script = "uid://dbin1dntt7xnv"
-
-[node name="node_0_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1980668770]
-enabled = false
-target_position = Vector2(-115.9111, -31.058285)
-collision_mask = 15
-
-[node name="node_1_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1878252726]
-enabled = false
-target_position = Vector2(-84.85281, -84.85281)
-collision_mask = 15
-
-[node name="node_2_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=459127600]
-enabled = false
-target_position = Vector2(-31.058285, -115.9111)
-collision_mask = 15
-
-[node name="node_3_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=64036802]
-enabled = false
-target_position = Vector2(31.058285, -115.9111)
-collision_mask = 15
-
-[node name="node_4_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=412605421]
-enabled = false
-target_position = Vector2(84.85281, -84.85281)
-collision_mask = 15
-
-[node name="node_5_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1113458825]
-enabled = false
-target_position = Vector2(115.9111, -31.058285)
-collision_mask = 15
-
-[node name="node_6_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1136773801]
-enabled = false
-target_position = Vector2(115.9111, 31.058285)
-collision_mask = 15
-
-[node name="node_7_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=550644676]
-enabled = false
-target_position = Vector2(84.85281, 84.85281)
-collision_mask = 15
-
-[node name="node_8_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1597201655]
-enabled = false
-target_position = Vector2(31.058285, 115.9111)
-collision_mask = 15
-
-[node name="node_9_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=442465767]
-enabled = false
-target_position = Vector2(-31.058285, 115.9111)
-collision_mask = 15
-
-[node name="node_10_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1015771265]
-enabled = false
-target_position = Vector2(-84.85281, 84.85281)
-collision_mask = 15
-
-[node name="node_11_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=387613369]
-enabled = false
-target_position = Vector2(-115.9111, 31.058285)
-collision_mask = 15
 
 [node name="AttackTimer" type="Timer" parent="." unique_id=1443471752]
 wait_time = 0.8
 autostart = true
+
+[node name="RaycastSensor2D" type="Node2D" parent="." unique_id=1579306402]
+script = ExtResource("3_vep1a")
+collision_mask = 5
+n_rays = 12.0
+ray_length = 140
+metadata/_custom_type_script = "uid://dbin1dntt7xnv"
+
+[node name="node_0_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=279084555]
+enabled = false
+target_position = Vector2(-135.22961, -36.234665)
+collision_mask = 5
+
+[node name="node_1_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=887898780]
+enabled = false
+target_position = Vector2(-98.99495, -98.99495)
+collision_mask = 5
+
+[node name="node_2_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1539316007]
+enabled = false
+target_position = Vector2(-36.234665, -135.22961)
+collision_mask = 5
+
+[node name="node_3_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=507832406]
+enabled = false
+target_position = Vector2(36.234665, -135.22961)
+collision_mask = 5
+
+[node name="node_4_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=641470086]
+enabled = false
+target_position = Vector2(98.99495, -98.99495)
+collision_mask = 5
+
+[node name="node_5_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1776858998]
+enabled = false
+target_position = Vector2(135.22961, -36.234665)
+collision_mask = 5
+
+[node name="node_6_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=146899655]
+enabled = false
+target_position = Vector2(135.22961, 36.234665)
+collision_mask = 5
+
+[node name="node_7_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=485335302]
+enabled = false
+target_position = Vector2(98.99495, 98.99495)
+collision_mask = 5
+
+[node name="node_8_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=2041642240]
+enabled = false
+target_position = Vector2(36.234665, 135.22961)
+collision_mask = 5
+
+[node name="node_9_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1640281264]
+enabled = false
+target_position = Vector2(-36.234665, 135.22961)
+collision_mask = 5
+
+[node name="node_10_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=2029730575]
+enabled = false
+target_position = Vector2(-98.99495, 98.99495)
+collision_mask = 5
+
+[node name="node_11_1" type="RayCast2D" parent="RaycastSensor2D" unique_id=1405340394]
+enabled = false
+target_position = Vector2(-135.22961, 36.234665)
+collision_mask = 5

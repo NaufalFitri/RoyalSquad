@@ -64,12 +64,13 @@ func _physics_process(delta: float) -> void:
 
 func take_damage(amount: float) -> bool:
 	hp -= amount
+	FloatingText.spawn(get_parent(), global_position, "-%d" % roundi(amount), Color(1.0, 0.95, 0.75))
+	
 	if hp <= 0.0:
 		enemy_died.emit(global_position, chip_reward)
 		queue_free()
 		return true
 	
-	# Synchronous white hit flash via Tween (no await needed)
 	sprite.modulate = Color(2.0, 2.0, 2.0)
 	var tween := create_tween()
 	tween.tween_property(sprite, "modulate", Color.WHITE, 0.08)

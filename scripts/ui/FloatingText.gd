@@ -1,0 +1,32 @@
+class_name FloatingText
+extends Label
+
+static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: Color = Color.WHITE, is_skill: bool = false) -> void:
+	if parent == null:
+		return
+	var board := parent.get_tree().get_first_node_in_group("board_manager")
+	if board and board.get("training_mode") == true:
+		return
+	
+	var lbl := FloatingText.new()
+	lbl.text = text_value
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.z_index = 50
+	lbl.modulate = color
+	lbl.scale = Vector2(1.15, 1.15) if is_skill else Vector2(0.85, 0.85)
+	
+	# Crisp dark outline so numbers pop against the arena floor
+	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.12, 0.95))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.add_theme_font_size_override("font_size", 11 if is_skill else 10)
+	
+	var jitter_x := randf_range(-8.0, 8.0)
+	lbl.global_position = world_pos + Vector2(jitter_x - 24.0, -24.0 if is_skill else -16.0)
+	parent.add_child(lbl)
+	
+	var rise_dist := -26.0 if is_skill else -18.0
+	var duration := 0.85 if is_skill else 0.55
+	var tween := lbl.create_tween().set_parallel(true)
+	tween.tween_property(lbl, "global_position:y", lbl.global_position.y + rise_dist, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(lbl, "modulate:a", 0.0, duration * 0.6).set_delay(duration * 0.4)
+	tween.chain().tween_callback(lbl.queue_free)

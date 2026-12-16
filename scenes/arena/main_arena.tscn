@@ -10,19 +10,31 @@
 
 [node name="MainArena" type="Node2D" unique_id=880813463]
 
+[node name="BoardManager" type="Node" parent="." unique_id=1845134739 node_paths=PackedStringArray("pedestals_container", "active_units_container", "wave_spawner")]
+script = ExtResource("3_whxg7")
+unit_scene = ExtResource("4_vxd50")
+pedestals_container = NodePath("../PedestalSlots")
+active_units_container = NodePath("../Entities/ActiveUnits")
+target_training_suit = 3
+wave_spawner = NodePath("../WaveSpawner")
+
+[node name="WaveSpawner" type="Node" parent="." unique_id=21130023 node_paths=PackedStringArray("enemies_container", "pickups_container")]
+script = ExtResource("5_cbysq")
+enemy_scene = ExtResource("6_8dukd")
+enemies_container = NodePath("../Entities/Enemies")
+pickups_container = NodePath("../Entities/Pickups")
+
 [node name="Camera2D" type="Camera2D" parent="." unique_id=168729306]
 offset = Vector2(320, 180)
-
-[node name="Sync" type="Node" parent="." unique_id=47771814]
-script = ExtResource("1_y77jq")
-control_mode = 0
-metadata/_custom_type_script = "uid://h2doksghfguo"
 
 [node name="ArenaFloor" type="Polygon2D" parent="." unique_id=1251118428]
 
 [node name="ArenaWalls" type="StaticBody2D" parent="." unique_id=803330892]
+collision_mask = 0
 
-[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="ArenaWalls" unique_id=529280171]
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="ArenaWalls" unique_id=487873424]
+build_mode = 1
+polygon = PackedVector2Array(1, 3, 643, 0, 639, 362, 4, 359, 1.507019, 63.16832)
 
 [node name="PedestalSlots" type="Node2D" parent="." unique_id=274732299]
 y_sort_enabled = true
@@ -111,14 +123,8 @@ layout_mode = 2
 layout_mode = 2
 text = "ROYAL FUSION"
 
-[node name="BoardManager" type="Node" parent="." unique_id=1845134739 node_paths=PackedStringArray("pedestals_container", "active_units_container")]
-script = ExtResource("3_whxg7")
-unit_scene = ExtResource("4_vxd50")
-pedestals_container = NodePath("../PedestalSlots")
-active_units_container = NodePath("../Entities/ActiveUnits")
-
-[node name="WaveSpawner" type="Node" parent="." unique_id=21130023 node_paths=PackedStringArray("enemies_container", "pickups_container")]
-script = ExtResource("5_cbysq")
-enemy_scene = ExtResource("6_8dukd")
-enemies_container = NodePath("../Entities/Enemies")
-pickups_container = NodePath("../Entities/Pickups")
+[node name="Sync" type="Node" parent="." unique_id=47771814]
+script = ExtResource("1_y77jq")
+control_mode = 2
+onnx_model_path = "res://models/spade.onnx"
+metadata/_custom_type_script = "uid://h2doksghfguo"
