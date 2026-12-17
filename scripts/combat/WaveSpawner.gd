@@ -87,8 +87,19 @@ func _spawn_one_enemy() -> void:
 	if not enemy_scene or not enemies_container:
 		return
 	var enemy := enemy_scene.instantiate() as BaseEnemy
-	# Spawn along the right arena edge
-	enemy.global_position = Vector2(565.0, randf_range(95.0, 290.0))
+
+	# Pick a random edge around the arena perimeter (0=Right, 1=Left, 2=Top, 3=Bottom)
+	var edge := randi() % 4
+	match edge:
+		0: # Right
+			enemy.global_position = Vector2(575.0, randf_range(75.0, 305.0))
+		1: # Left
+			enemy.global_position = Vector2(65.0, randf_range(75.0, 305.0))
+		2: # Top
+			enemy.global_position = Vector2(randf_range(75.0, 565.0), 72.0)
+		3: # Bottom
+			enemy.global_position = Vector2(randf_range(75.0, 565.0), 308.0)
+
 	enemies_container.add_child(enemy)
 	var wave_scale := 1.0 + (current_wave - 1) * 0.22
 	var type := BaseEnemy.EnemyType.SKELETON_KNIGHT if (current_wave >= 2 and randf() < 0.3) else BaseEnemy.EnemyType.GOBLIN

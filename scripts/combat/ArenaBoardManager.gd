@@ -35,11 +35,18 @@ var _is_unit_dragging: bool = false
 var _pedestal_base_positions: Array[Vector2] = []
 var _pedestals_sunken: bool = false
 
+var _awakening_fused_this_prep: bool = false
+
 signal stamina_changed(current_stamina: float, max_stamina: float)
 
 @export var max_squad_stamina: float = 100.0
 @export var stamina_regen_per_sec: float = 16.0
 var squad_stamina: float = 100.0
+
+signal fusion_selection_started(eligible_slots: Array, hand_name: String)
+signal fusion_selection_cancelled
+
+var is_selecting_fusion_target: bool = false
 
 func _ready() -> void:
 	add_to_group("board_manager")
@@ -61,11 +68,14 @@ func _ready() -> void:
 		if child is Marker2D:
 			pedestal_markers.append(child)
 			var spr := child.get_node_or_null("Sprite2D") as Sprite2D
+			if spr:
+				spr.visible = false
 			_pedestal_base_positions.append(spr.position if spr else Vector2.ZERO)
 
 	if wave_spawner:
 		wave_spawner.combat_phase_started.connect(func(_w): set_pedestals_sunken(true))
 		wave_spawner.prep_phase_started.connect(func(_w):
+			_awakening_fused_this_prep = false
 			set_pedestals_sunken(false)
 			reset_squad_stamina() # Or reset_squad_stamina()
 		)
@@ -102,6 +112,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().get_first_node_in_group("modal_open") != null:
 		return
 	var mb := event as InputEventMouseButton
+	if is_selecting_fusion_target:
+		if mb != null and mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				cancel_fusion_selection()
+				get_viewport().set_input_as_handled()
+				return
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
+				var eligible: Array = current_hand_result["slot_indices"]
+				for i in eligible:
+					if (slot_units[i] != null and click_world.distance_to(slot_units[i].global_position) <= 24.0) or click_world.distance_to(pedestal_markers[i].global_position) <= 22.0:
+						is_selecting_fusion_target = false
+						execute_royal_fusion(i)
+						get_viewport().set_input_as_handled()
+						return
+				cancel_fusion_selection()
+				get_viewport().set_input_as_handled()
+		return
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
 		for i in range(pedestal_markers.size()):
@@ -154,13 +182,13 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
-	if not training_mode:
-		return
-		
 	if training_mode or (wave_spawner != null and wave_spawner.is_wave_active):
 		if squad_stamina < max_squad_stamina:
 			squad_stamina = minf(max_squad_stamina, squad_stamina + stamina_regen_per_sec * delta)
 			stamina_changed.emit(squad_stamina, max_squad_stamina)
+
+	if not training_mode:
+		return
 	
 	_episode_timer += delta
 	if _episode_timer >= episode_duration:
@@ -234,6 +262,7 @@ func reset_training_episode() -> void:
 
 # Summon a CardData onto the first open pedestal (or a specific slot_index)
 func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
+	
 	var target_slot := preferred_slot
 	if target_slot == -1 or slot_cards[target_slot] != null:
 		target_slot = slot_cards.find(null)
@@ -306,71 +335,225 @@ func get_card_sell_value(card: CardData) -> int:
 # Snap surviving units back onto their pedestals when combat ends
 func reset_units_to_pedestals() -> void:
 	for i in range(slot_units.size()):
+		if slot_cards[i] != null:
+			slot_cards[i].awakened_this_prep = false
 		var unit := slot_units[i]
 		if unit != null and is_instance_valid(unit) and not unit.is_dead:
-			unit.global_position = pedestal_markers[i].global_position
-			unit.velocity = Vector2.ZERO
-			if unit.sprite:
-				unit.sprite.flip_h = false
-				unit.sprite.rotation = 0.0
-			unit.hp = unit.max_hp
-			if unit._hp_bar:
-				unit._hp_bar.set_hp(unit.hp, unit.max_hp, true)
+			if unit.has_method("snap_to_pedestal"):
+				unit.snap_to_pedestal(pedestal_markers[i].global_position)
 
-# Triggered when the player clicks the golden "ROYAL FUSION" button
-func execute_royal_fusion() -> void:
+func begin_fusion_selection() -> void:
 	var hand_type: int = current_hand_result["hand_type"]
 	var indices: Array = current_hand_result["slot_indices"]
 	if hand_type == PokerEvaluator.HandType.NONE or indices.is_empty():
 		return
 
+	# Full House automatically uses one of the 3-of-a-kind cards as the chassis, or still lets you pick among eligible slots!
+	is_selecting_fusion_target = true
+	fusion_selection_started.emit(indices, current_hand_result["name"])
+	_highlight_fusion_candidates(indices)
+
+func cancel_fusion_selection() -> void:
+	if not is_selecting_fusion_target:
+		return
+	is_selecting_fusion_target = false
+	fusion_selection_cancelled.emit()
+	_refresh_board_state()
+
+func _highlight_fusion_candidates(indices: Array) -> void:
+	for i in range(pedestal_markers.size()):
+		var spr := pedestal_markers[i].get_node_or_null("Sprite2D") as Sprite2D
+		if spr:
+			if i in indices:
+				spr.modulate = Color(0.4, 1.8, 1.6) # Bright cyan-gold "Click Me!" pulse
+			else:
+				spr.modulate = Color(0.35, 0.35, 0.4)
+
+# Triggered when the player clicks the golden "ROYAL FUSION" button
+func execute_royal_fusion(anchor_slot: int = -1) -> void:
+	var hand_type: int = current_hand_result["hand_type"]
+	var indices: Array = current_hand_result["slot_indices"]
+	if hand_type == PokerEvaluator.HandType.NONE or indices.is_empty():
+		return
+	if anchor_slot == -1 or not (anchor_slot in indices):
+		anchor_slot = indices[0]
+		
+	var prev_unit := slot_units[anchor_slot] as BaseUnit
+	var prev_max_hp := prev_unit.max_hp if (prev_unit != null and is_instance_valid(prev_unit)) else 0.0
+	var prev_atk := prev_unit.attack_damage if (prev_unit != null and is_instance_valid(prev_unit)) else 0.0
+	var gained_hp := 0.0
+	var gained_atk := 0.0
+
+	var result_card: CardData = slot_cards[anchor_slot].duplicate()
+	var inherit_ratio := 0.15
+	var base_name := _get_base_unit_name(result_card.card_name)
+
+	# Apply star caps, ascended forms, and locks per hand type
 	match hand_type:
-		PokerEvaluator.HandType.PAIR, PokerEvaluator.HandType.THREE_OF_A_KIND, PokerEvaluator.HandType.FOUR_OF_A_KIND:
-			# Compression Merge: Fuse all matching units into 1 powerhouse on the first slot, freeing other slots!
-			var anchor_slot: int = indices[0]
-			var base_card: CardData = slot_cards[anchor_slot].duplicate()
-			base_card.rank = mini(14, base_card.rank + 1)
-			base_card.evolution_tier += indices.size() - 1
-			
-			# Remove all participating units
-			for idx in indices:
-				_clear_slot(idx)
-			
-			# Respawn evolved Boss/Veteran unit on anchor slot
-			summon_card_to_slot(base_card, anchor_slot)
-
+		PokerEvaluator.HandType.PAIR:
+			result_card.evolution_tier = maxi(result_card.evolution_tier, 2) # Caps at ★2
+			inherit_ratio = 0.15
 		PokerEvaluator.HandType.TWO_PAIR:
-			# Upgrade the anchor of each pair and free 2 slots
-			var pair_a_anchor: int = indices[0]
-			var pair_b_anchor: int = indices[2]
-			var card_a: CardData = slot_cards[pair_a_anchor].duplicate()
-			var card_b: CardData = slot_cards[pair_b_anchor].duplicate()
-			card_a.evolution_tier += 1
-			card_b.evolution_tier += 1
-			
-			for idx in indices:
-				_clear_slot(idx)
-			summon_card_to_slot(card_a, pair_a_anchor)
-			summon_card_to_slot(card_b, pair_b_anchor)
+			result_card.evolution_tier = maxi(result_card.evolution_tier, 3) # Caps at ★3
+			inherit_ratio = 0.12
+		PokerEvaluator.HandType.THREE_OF_A_KIND:
+			result_card.evolution_tier = maxi(result_card.evolution_tier, 4) # ★4
+			inherit_ratio = 0.15
+		PokerEvaluator.HandType.STRAIGHT:
+			result_card.evolution_tier = maxi(result_card.evolution_tier, 3) # ★3 Ascended
+			result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
+			result_card.card_name = "Ascended " + base_name
+			inherit_ratio = 0.15
+		PokerEvaluator.HandType.FLUSH:
+			result_card.evolution_tier = maxi(result_card.evolution_tier, 4) # ★4 Greater
+			result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
+			result_card.card_name = "Greater " + base_name
+			inherit_ratio = 0.18
+		PokerEvaluator.HandType.FULL_HOUSE:
+			var three_suit: int = current_hand_result.get("three_suit", result_card.suit)
+			var pair_suit: int = current_hand_result.get("pair_suit", result_card.suit)
+			result_card.suit = three_suit # Primary chassis = 3-of-a-kind suit
+			if not result_card.inherited_suits.has(pair_suit):
+				result_card.inherited_suits.append(pair_suit)
+			result_card.evolution_tier = maxi(result_card.evolution_tier, 4) # ★4 Paragon
+			result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
+			result_card.card_name = "Paragon " + _get_suit_unit_name(three_suit)
+			inherit_ratio = 0.20
+		PokerEvaluator.HandType.FOUR_OF_A_KIND:
+			result_card.evolution_tier = maxi(result_card.evolution_tier, 5) # ★5
+			inherit_ratio = 0.22
+		PokerEvaluator.HandType.STRAIGHT_FLUSH:
+			result_card.evolution_tier = 6 # ★6 Locked Sovereign
+			result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
+			result_card.is_fusion_locked = true
+			result_card.card_name = "Sovereign " + base_name
+			inherit_ratio = 0.28
+		PokerEvaluator.HandType.ROYAL_FLUSH:
+			result_card.evolution_tier = 7 # ★7 Locked Monarch
+			result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
+			result_card.is_fusion_locked = true
+			result_card.card_name = "Monarch " + base_name
+			inherit_ratio = 0.35
 
-		PokerEvaluator.HandType.STRAIGHT, PokerEvaluator.HandType.FLUSH, PokerEvaluator.HandType.FULL_HOUSE, PokerEvaluator.HandType.STRAIGHT_FLUSH:
-			# Squad Awakening: Keep all 5 units on field, but empower every single one + enable Hive-Link!
-			for idx in indices:
-				if slot_cards[idx] != null and slot_units[idx] != null:
-					slot_cards[idx].evolution_tier += 1
-					if slot_units[idx].has_method("activate_squad_awakening"):
-						slot_units[idx].activate_squad_awakening(hand_type)
-						
+	# Absorb a percentage of stats + secondary suit tags from all sacrificed units
+	for idx in indices:
+		if idx == anchor_slot:
+			continue
+		var sac_unit := slot_units[idx] as BaseUnit
+		var sac_card := slot_cards[idx]
+		if sac_unit != null and is_instance_valid(sac_unit):
+			var add_hp := maxf(10.0, sac_unit.max_hp * inherit_ratio)
+			var add_atk := maxf(3.0, sac_unit.attack_damage * inherit_ratio)
+			result_card.bonus_hp += add_hp
+			result_card.bonus_atk += add_atk
+			gained_hp += add_hp
+			gained_atk += add_atk
+		if sac_card != null and not result_card.inherited_suits.has(sac_card.suit):
+			result_card.inherited_suits.append(sac_card.suit)
+
+	# Ensure the new star tier is strictly higher than the anchor's old tier when fusing
+	var old_tier: int = slot_cards[anchor_slot].evolution_tier
+	if hand_type == PokerEvaluator.HandType.PAIR:
+		result_card.evolution_tier = maxi(old_tier, 2)
+	elif hand_type == PokerEvaluator.HandType.TWO_PAIR:
+		result_card.evolution_tier = maxi(old_tier, 3)
+	elif hand_type == PokerEvaluator.HandType.THREE_OF_A_KIND:
+		result_card.evolution_tier = maxi(old_tier, 4)
+	elif hand_type == PokerEvaluator.HandType.FOUR_OF_A_KIND:
+		result_card.evolution_tier = maxi(old_tier, 5)
+
+	# Clear all participating slots and summon the single fused/ascended champion on anchor_slot
+	for idx in indices:
+		_clear_slot(idx)
+
+	summon_card_to_slot(result_card, anchor_slot)
+	
+	var new_unit := slot_units[anchor_slot] as BaseUnit
+	if new_unit != null and is_instance_valid(new_unit):
+		var min_hp := prev_max_hp + gained_hp
+		var min_atk := prev_atk + gained_atk
+		if new_unit.max_hp < min_hp:
+			result_card.bonus_hp += (min_hp - new_unit.max_hp)
+			new_unit.max_hp = min_hp
+			new_unit.hp = min_hp
+		if new_unit.attack_damage < min_atk:
+			result_card.bonus_atk += (min_atk - new_unit.attack_damage)
+			new_unit.attack_damage = min_atk
+
 	if not training_mode:
 		AudioManager.play("wave_clear", 0.0, -1.0)
 	unit_deselected.emit()
 	merge_executed.emit(current_hand_result["name"])
 	_refresh_board_state()
 
+func swap_board_slots(slot_a: int, slot_b: int) -> void:
+	if slot_a == slot_b or slot_a < 0 or slot_b < 0:
+		return
+	if slot_a >= slot_cards.size() or slot_b >= slot_cards.size():
+		return
+
+	var tmp_card: CardData = slot_cards[slot_a]
+	slot_cards[slot_a] = slot_cards[slot_b]
+	slot_cards[slot_b] = tmp_card
+
+	var tmp_unit: Node2D = slot_units[slot_a]
+	slot_units[slot_a] = slot_units[slot_b]
+	slot_units[slot_b] = tmp_unit
+
+	# Update each unit's slot_index and snap them to their new spawn marker
+	for i in [slot_a, slot_b]:
+		var u := slot_units[i] as BaseUnit
+		if u != null and is_instance_valid(u):
+			u.slot_index = i
+			u.global_position = pedestal_markers[i].global_position
+
+	AudioManager.play("card_flip", 0.05, -3.0)
+	_refresh_board_state()
+
+func _get_suit_unit_name(suit: int) -> String:
+	match suit:
+		CardData.Suit.SPADE: return "Wyvern"
+		CardData.Suit.HEART: return "Phoenix"
+		CardData.Suit.CLUB: return "Golem"
+		CardData.Suit.DIAMOND: return "Archer"
+	return "Champion"
+
+func _get_base_unit_name(raw_name: String) -> String:
+	for prefix in ["Ascended ", "Greater ", "Paragon ", "Sovereign ", "Monarch "]:
+		raw_name = raw_name.replace(prefix, "")
+	return raw_name.strip_edges()
+
 # Add to ArenaBoardManager.gd so clicking any occupied pedestal recalls the unit reliably:
 
 func _refresh_board_state() -> void:
-	current_hand_result = PokerEvaluator.evaluate_board(slot_cards)
+	var eval_cards: Array[CardData] = []
+	for c in slot_cards:
+		if c != null and not c.exclude_from_fusion:
+			eval_cards.append(c)
+		else:
+			eval_cards.append(null) # Keeps the exact slot index aligned!
+
+	current_hand_result = PokerEvaluator.evaluate_board(eval_cards)
+	
+	var ht: int = current_hand_result["hand_type"]
+	if ht in [
+		PokerEvaluator.HandType.STRAIGHT,
+		PokerEvaluator.HandType.FLUSH,
+		PokerEvaluator.HandType.FULL_HOUSE,
+		PokerEvaluator.HandType.STRAIGHT_FLUSH
+	]:
+		var all_already_awakened := true
+		for idx in current_hand_result["slot_indices"]:
+			if slot_cards[idx] != null and not slot_cards[idx].awakened_this_prep:
+				all_already_awakened = false
+				break
+		if all_already_awakened:
+			current_hand_result = {
+				"hand_type": PokerEvaluator.HandType.NONE,
+				"name": "AWAKENED (" + current_hand_result["name"] + ")",
+				"slot_indices": []
+			}
+		
 	var highlighted_slots: Array = current_hand_result["slot_indices"]
 	
 	# Highlight pedestals participating in a valid Poker Hand in gold!

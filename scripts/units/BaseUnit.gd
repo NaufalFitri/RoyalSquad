@@ -3,6 +3,9 @@ extends CharacterBody2D
 
 signal unit_died
 
+var anim_sprite: AnimatedSprite2D
+const PHOENIX_IDLE_SHEET := preload("res://assets/sprites/units/phoenix_idle_sheet.png")
+
 @export var tex_spade: Texture2D = preload("res://assets/sprites/units/dragon.png")
 @export var tex_heart: Texture2D = preload("res://assets/sprites/units/phoenix.png")
 @export var tex_club: Texture2D = preload("res://assets/sprites/units/golem.png")
@@ -44,6 +47,13 @@ signal unit_clicked(slot_index: int)
 const DASH_STAMINA_COST := 15.0
 var skill_stamina_cost: float = 35.0
 
+var _dash_tween: Tween
+
+var ring_state: String = "normal" # "normal", "hand", "fusion", "off"
+var _rank_badge: Label
+
+var is_hovered: bool = false
+
 func _clamp_to_arena(pos: Vector2) -> Vector2:
 	return Vector2(
 		clampf(pos.x, arena_min.x, arena_max.x),
@@ -54,8 +64,60 @@ func _ready() -> void:
 	add_to_group("player_units")
 	attack_timer.timeout.connect(_on_attack_timer_timeout)
 	input_pickable = true
-	_setup_level_badge()
+	mouse_entered.connect(func():
+		is_hovered = true
+		_update_fusion_visuals()
+	)
+	mouse_exited.connect(func():
+		is_hovered = false
+		_update_fusion_visuals()
+	)
 	_setup_health_bar()
+	
+func _build_sheet_frames(sheet: Texture2D, hframes: int, vframes: int, frame_count: int, fps: float = 12.0) -> SpriteFrames:
+	var sf := SpriteFrames.new()
+	sf.add_animation("idle")
+	sf.set_animation_speed("idle", fps)
+	sf.set_animation_loop("idle", true)
+
+	var frame_w := int(sheet.get_width() / hframes)
+	var frame_h := int(sheet.get_height() / vframes)
+
+	for i in range(frame_count):
+		var col := i % hframes
+		var row := int(i / hframes)
+		var atlas := AtlasTexture.new()
+		atlas.atlas = sheet
+		atlas.region = Rect2(col * frame_w, row * frame_h, frame_w, frame_h)
+		sf.add_frame("idle", atlas)
+	return sf
+	
+func _setup_rank_badge() -> void:
+	if _rank_badge == null:
+		_rank_badge = Label.new()
+		_rank_badge.position = Vector2(-24, -36) # <-- Above the head / HP bar (adjust -36 if needed)
+		_rank_badge.size = Vector2(48, 12)
+		_rank_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_rank_badge.add_theme_font_size_override("font_size", 7)
+		_rank_badge.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
+		_rank_badge.add_theme_constant_override("outline_size", 2)
+		_rank_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_rank_badge)
+
+	if card_data == null:
+		_rank_badge.visible = false
+		return
+
+	var star := "" if card_data.evolution_tier <= 1 else " ★%d" % card_data.evolution_tier
+	var off := " [OFF]" if card_data.exclude_from_fusion else ""
+	if card_data.is_joker:
+		_rank_badge.text = "J★%s" % off
+		_rank_badge.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	else:
+		_rank_badge.text = "%s%s%s%s" % [card_data.get_rank_label(), card_data.get_suit_symbol(), star, off]
+		var is_red := (card_data.suit == CardData.Suit.HEART or card_data.suit == CardData.Suit.DIAMOND)
+		_rank_badge.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45) if is_red else Color(0.92, 0.94, 1.0))
+	_rank_badge.visible = true
 	
 func _setup_health_bar() -> void:
 	_hp_bar = PixelHealthBar.new()
@@ -77,50 +139,35 @@ func _get_separation_force(group_name: String, min_dist: float = 22.0) -> Vector
 			push += diff.normalized() * ((min_dist - d) / min_dist)
 	return push
 
-func _setup_level_badge() -> void:
-	_level_label = Label.new()
-	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_level_label.z_index = 25
-	_level_label.position = Vector2(-24.0, -34.0) # Above sprite head (adjust Y to sit cleanly above your HP bar)
-	_level_label.custom_minimum_size = Vector2(48.0, 12.0)
-	_level_label.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.1, 0.95))
-	_level_label.add_theme_constant_override("outline_size", 3)
-	_level_label.add_theme_font_size_override("font_size", 9)
-	add_child(_level_label)
-
 func _update_fusion_visuals() -> void:
 	if card_data == null:
 		return
 	
-	# 1. Update top level badge (e.g., "Lv.6" for base, "Lv.7 ★2" for fused)
-	if _level_label:
-		var tier := card_data.evolution_tier
-		_level_label.text = "Lv.%d" % card_data.rank if tier <= 1 else "Lv.%d ★%d" % [card_data.rank, tier]
-		match tier:
-			1: _level_label.modulate = Color(0.9, 0.92, 0.98)     # Clean white
-			2: _level_label.modulate = Color(0.35, 0.9, 1.0)      # Cyan (Tier 2)
-			3: _level_label.modulate = Color(1.0, 0.85, 0.25)     # Gold (Tier 3)
-			_: _level_label.modulate = Color(0.95, 0.45, 1.0)     # Mythic Violet (Tier 4+)
-	
 	# 2. Apply colored pixel outline shader when evolution_tier >= 2 (or Hive-Link active)
 	if sprite:
-		var mat := sprite.material as ShaderMaterial
-		if mat == null:
-			mat = ShaderMaterial.new()
-			mat.shader = FUSION_OUTLINE_SHADER
-			sprite.material = mat
-		
 		var tier := card_data.evolution_tier
-		if tier <= 1 and not hive_link_active:
-			mat.set_shader_parameter("outline_width", 0.0)
-		else:
-			mat.set_shader_parameter("outline_width", 1.0)
-			var outline_col := Color(0.25, 0.85, 1.0, 1.0) # Tier 2: Cyan
+		var show_outline := is_hovered or (tier > 1 or hive_link_active)
+		var outline_col := Color.WHITE # Hover outline overrides to crisp white
+		if not is_hovered:
+			outline_col = Color(0.25, 0.85, 1.0, 1.0) # Tier 2: Cyan
 			if tier == 3:
-				outline_col = Color(1.0, 0.82, 0.2, 1.0)    # Tier 3: Radiant Gold
+				outline_col = Color(1.0, 0.82, 0.2, 1.0) # Tier 3: Radiant Gold
 			elif tier >= 4 or hive_link_active:
-				outline_col = Color(0.9, 0.35, 1.0, 1.0)    # Tier 4 / Squad Awakening: Arcane Magenta
-			mat.set_shader_parameter("outline_color", outline_col)
+				outline_col = Color(0.9, 0.35, 1.0, 1.0) # Tier 4 / Squad Awakening: Arcane Magenta
+
+		for target_node in [sprite, anim_sprite]:
+			if target_node == null:
+				continue
+			var mat := target_node.material as ShaderMaterial
+			if mat == null:
+				mat = ShaderMaterial.new()
+				mat.shader = FUSION_OUTLINE_SHADER
+				target_node.material = mat
+			mat.set_shader_parameter("outline_width", 1.0 if show_outline else 0.0)
+			if show_outline:
+				mat.set_shader_parameter("outline_color", outline_col)
+		
+
 
 func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	card_data = data
@@ -173,12 +220,42 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			attack_timer.wait_time = 0.85
 			skill_max_cooldown = 5.0
 			skill_stamina_cost = 25.0
-	
+			
+	max_hp += data.bonus_hp
+	attack_damage += data.bonus_atk
+
+	sprite.modulate = Color.WHITE
+	match data.ascended_form:
+		CardData.AscendedForm.STRAIGHT_AVATAR:
+			sprite.modulate = Color(0.85, 1.25, 1.35)
+		CardData.AscendedForm.GREATER_FLUSH:
+			sprite.modulate = Color(1.25, 1.15, 0.75)
+		CardData.AscendedForm.FULL_HOUSE_PARAGON:
+			sprite.modulate = Color(1.25, 0.85, 1.35)
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			sprite.modulate = Color(1.45, 0.75, 1.45)
+		CardData.AscendedForm.ROYAL_MONARCH:
+			sprite.modulate = Color(1.6, 1.35, 0.5)
 	if data.is_joker:
 		sprite.modulate = Color(1.4, 1.25, 0.5)
-	else:
-		sprite.modulate = Color.WHITE
 	
+	if data.suit == CardData.Suit.HEART and not data.is_joker:
+		if anim_sprite == null:
+			anim_sprite = AnimatedSprite2D.new()
+			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			anim_sprite.position = sprite.position
+			anim_sprite.scale = sprite.scale
+			add_child(anim_sprite)
+		anim_sprite.sprite_frames = _build_sheet_frames(PHOENIX_IDLE_SHEET, 5, 4, 17, 12.0)
+		anim_sprite.modulate = sprite.modulate
+		anim_sprite.visible = true
+		anim_sprite.play("idle")
+		sprite.visible = false
+	else:
+		if anim_sprite != null:
+			anim_sprite.visible = false
+		sprite.visible = true
+
 	hp = max_hp
 	
 	# In setup_from_card() right after hp = max_hp:
@@ -194,9 +271,25 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			if ai_controller.has_method("load_suit_policy"):
 				ai_controller.load_suit_policy(data.suit, "500k")
 	_update_fusion_visuals()
+	_setup_rank_badge()
 	_align_head_ui()
 	queue_redraw()
 
+func _draw() -> void:
+	var ring_col := Color(0.45, 0.42, 0.55, 0.45) # Default subtle ground ring
+	var width := 1.5
+	if ring_state == "hand":
+		ring_col = Color(1.0, 0.82, 0.25, 0.95)   # Gold = part of active poker hand
+		width = 2.0
+	elif ring_state == "fusion":
+		ring_col = Color(0.3, 1.0, 0.9, 1.0)      # Cyan = clickable fusion target
+		width = 2.5
+	elif ring_state == "off":
+		ring_col = Color(0.35, 0.35, 0.42, 0.45)  # Dimmed = excluded from fusion
+
+	draw_set_transform(Vector2(0, 12), 0.0, Vector2(1.0, 0.42)) # Perspective oval
+	draw_arc(Vector2.ZERO, 16.0, 0.0, TAU, 24, ring_col, width)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func activate_squad_awakening(hand_type: int) -> void:
 	hive_link_active = true
@@ -348,8 +441,8 @@ func _align_head_ui() -> void:
 
 	if _hp_bar:
 		_hp_bar.position = Vector2(0.0, top_y - 9.0) # 2px gap right above the sprite's head
-	if _level_label:
-		_level_label.position = Vector2(-24.0, top_y - 21.0) # Sits cleanly 12px above the HP bar		
+	if _rank_badge:
+		_rank_badge.position = Vector2(-24.0, top_y - 21.0) # Sits cleanly 12px above the HP bar
 
 func _respawn_training_unit() -> void:
 	var spawn_pos := _clamp_to_arena(Vector2(320.0, 190.0))
@@ -378,6 +471,11 @@ func trigger_dash() -> void:
 	var dash_dir := Vector2(desired_move_dir.x, desired_move_dir.y * 0.5).normalized()
 	var target_pos := _clamp_to_arena(global_position + dash_dir * 38.0)
 	var actual_dist := global_position.distance_to(target_pos)
+	
+	if _dash_tween and _dash_tween.is_valid():
+		_dash_tween.kill()
+	_dash_tween = create_tween()
+	_dash_tween.tween_property(self, "global_position", target_pos, 0.12)
 	
 	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 	if board:
@@ -415,6 +513,22 @@ func trigger_dash() -> void:
 	if not is_training_unit:
 		AudioManager.play("dash", 0.10, -3.0)
 
+func snap_to_pedestal(pos: Vector2) -> void:
+	if _dash_tween and _dash_tween.is_valid():
+		_dash_tween.kill()
+	desired_move_dir = Vector2.ZERO
+	velocity = Vector2.ZERO
+	global_position = pos
+	if sprite:
+		sprite.flip_h = false
+		sprite.rotation = 0.0
+		sprite.position = Vector2.ZERO
+	hp = max_hp
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp, true)
+		
+# 4. Update reset_units_to_pedestals() in ArenaBoardManager.gd:
+
 func _get_nearest_enemy_distance() -> float:
 	var min_dist := INF
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -438,32 +552,27 @@ func trigger_skill() -> void:
 		# After executing the suit skill and counting `targets_affected`:
 	
 	var targets_affected: int = 0
-	
 	match card_data.suit:
 		CardData.Suit.SPADE:
 			if not is_training_unit:
 				AudioManager.play("hit_crit", 0.08, -2.0)
 			FloatingText.spawn(get_parent(), global_position, "SHADOW BLINK!", Color(0.8, 0.45, 1.0), true)
-			_skill_shadow_blink()
-			targets_affected += 1
+			targets_affected = _skill_shadow_blink()
 		CardData.Suit.HEART:
 			if not is_training_unit:
 				AudioManager.play("hand_synergy", 0.0, -3.0)
 			FloatingText.spawn(get_parent(), global_position, "SOLAR PULSE!", Color(1.0, 0.88, 0.35), true)
-			_skill_solar_pulse()
-			targets_affected += 1
+			targets_affected = _skill_solar_pulse()
 		CardData.Suit.CLUB:
 			if not is_training_unit:
 				AudioManager.play("hit_crit", 0.10, -1.0)
 			FloatingText.spawn(get_parent(), global_position, "SEISMIC SLAM!", Color(1.0, 0.65, 0.25), true)
-			_skill_seismic_slam()
-			targets_affected += 1
+			targets_affected = _skill_seismic_slam()
 		CardData.Suit.DIAMOND:
 			if not is_training_unit:
 				AudioManager.play("shoot_magic", 0.06, -2.0)
 			FloatingText.spawn(get_parent(), global_position, "PIERCING VOLLEY!", Color(0.4, 0.95, 1.0), true)
-			_skill_piercing_volley()
-			targets_affected += 1
+			targets_affected = _skill_piercing_volley()
 
 	if ai_controller and is_training_unit:
 		ai_controller.notify_stamina_attempt("skill", true, float(targets_affected))
@@ -471,20 +580,19 @@ func trigger_skill() -> void:
 # --- 4 SUIT SIGNATURE SKILLS ---
 
 # 1. SPADE: Shadow Blink (Teleport behind nearest enemy within 150px & deal 2.2x backstab)
-func _skill_shadow_blink() -> void:
+func _skill_shadow_blink() -> int:
 	var target := _find_nearest_enemy()
 	if not target:
 		if ai_controller and ai_controller.has_method("reward_skill_whiff"):
 			ai_controller.reward_skill_whiff(0.6)
-		return
+		return 0
 	
 	var dist := global_position.distance_to(target.global_position)
-	# Whiff if target is out of range (>150px) OR wasted when already standing right in melee (<35px)
 	if dist > 150.0 or dist < 35.0:
 		if ai_controller and ai_controller.has_method("reward_skill_whiff"):
 			ai_controller.reward_skill_whiff(0.6)
-		return
-	
+		return 0
+
 	var dir := (target.global_position - global_position).normalized()
 	global_position = _clamp_to_arena(target.global_position + dir * 18.0)
 	_spawn_vfx_ring(global_position, 22.0, Color(0.65, 0.25, 0.95, 0.8))
@@ -498,9 +606,13 @@ func _skill_shadow_blink() -> void:
 				ai_controller.reward_skill_value(0.8 * range_bonus)
 			if killed and ai_controller.has_method("reward_kill"):
 				ai_controller.reward_kill()
+				
+	# Whiff if target is out of range (>150px) OR wasted when already standing right in melee (<35px)
+		
+	return 0
 
 # 2. HEART: Solar Pulse (AoE heal wave restoring HP to all allies within 90px)
-func _skill_solar_pulse() -> void:
+func _skill_solar_pulse() -> int:
 	_spawn_vfx_ring(global_position, 90.0, Color(1.0, 0.85, 0.25, 0.7))
 	var healed_count := 0
 	var urgency_bonus := 0.0
@@ -523,9 +635,11 @@ func _skill_solar_pulse() -> void:
 			ai_controller.reward_skill_value((0.75 * healed_count) + urgency_bonus)
 		elif healed_count == 0 and ai_controller.has_method("reward_skill_whiff"):
 			ai_controller.reward_skill_whiff(0.7)
+			
+	return 1
 
 # 3. CLUB: Seismic Slam (AoE stun/knockback + 1.5x damage to all enemies within 50px)
-func _skill_seismic_slam() -> void:
+func _skill_seismic_slam() -> int:
 	_spawn_vfx_ring(global_position, 50.0, Color(0.85, 0.55, 0.2, 0.85))
 	var hit_count := 0
 	
@@ -549,14 +663,16 @@ func _skill_seismic_slam() -> void:
 			ai_controller.reward_skill_value((0.65 * hit_count) + crowd_bonus)
 		elif hit_count == 0 and ai_controller.has_method("reward_skill_whiff"):
 			ai_controller.reward_skill_whiff(0.6)
+			
+	return 1
 
 # 4. DIAMOND: Piercing Volley (Line-piercing arcane shot hitting all enemies along a 170px beam)
-func _skill_piercing_volley() -> void:
+func _skill_piercing_volley() -> int:
 	var target := _find_nearest_enemy()
 	if not target or global_position.distance_to(target.global_position) > 170.0:
 		if ai_controller and ai_controller.has_method("reward_skill_whiff"):
 			ai_controller.reward_skill_whiff(0.6)
-		return
+		return 0
 	
 	var aim_dir := (target.global_position - global_position).normalized()
 	var end_pos := global_position + aim_dir * 170.0
@@ -581,6 +697,8 @@ func _skill_piercing_volley() -> void:
 			ai_controller.reward_skill_value((0.70 * hit_count) + pierce_bonus)
 		elif hit_count == 0 and ai_controller.has_method("reward_skill_whiff"):
 			ai_controller.reward_skill_whiff(0.6)
+			
+	return 1
 
 func _spawn_vfx_ring(center: Vector2, radius: float, color: Color) -> void:
 	var poly := Polygon2D.new()

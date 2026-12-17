@@ -9,7 +9,8 @@ enum HandType {
 	FLUSH,
 	FULL_HOUSE,
 	FOUR_OF_A_KIND,
-	STRAIGHT_FLUSH
+	STRAIGHT_FLUSH,
+	ROYAL_FLUSH
 }
 
 # Returns Dictionary: { "hand_type": HandType, "name": String, "slot_indices": Array[int] }
@@ -18,8 +19,9 @@ func evaluate_board(slots: Array[CardData]) -> Dictionary:
 	var active_cards: Array[CardData] = []
 	var joker_indices: Array[int] = []
 	
+	
 	for i in range(slots.size()):
-		if slots[i] != null:
+		if slots[i] != null and not slots[i].is_fusion_locked:
 			active_indices.append(i)
 			active_cards.append(slots[i])
 			if slots[i].is_joker:
@@ -59,6 +61,11 @@ func evaluate_board(slots: Array[CardData]) -> Dictionary:
 		is_straight = _check_straight(rank_groups.keys(), joker_indices.size())
 		
 		if is_flush and is_straight:
+			var non_joker_ranks: Array = rank_groups.keys()
+			non_joker_ranks.sort()
+			var is_royal: bool = non_joker_ranks.is_empty() or int(non_joker_ranks.front()) >= 10
+			if is_royal:
+				return { "hand_type": HandType.ROYAL_FLUSH, "name": "ROYAL FLUSH", "slot_indices": active_indices }
 			return { "hand_type": HandType.STRAIGHT_FLUSH, "name": "STRAIGHT FLUSH", "slot_indices": active_indices }
 
 	# Sort rank counts descending to detect 4-of-a-kind, Full House, 3-of-a-kind, Pairs
@@ -82,7 +89,15 @@ func evaluate_board(slots: Array[CardData]) -> Dictionary:
 
 	# 2. Full House (3 + 2 across all 5 slots)
 	if count == 5 and top_count == 3 and second_count == 2:
-		return { "hand_type": HandType.FULL_HOUSE, "name": "FULL HOUSE", "slot_indices": active_indices }
+		var three_suit: int = slots[rank_groups[sorted_ranks[0]][0]].suit if sorted_ranks.size() > 0 else CardData.Suit.SPADE
+		var pair_suit: int = slots[rank_groups[sorted_ranks[1]][0]].suit if sorted_ranks.size() > 1 else three_suit
+		return {
+			"hand_type": HandType.FULL_HOUSE,
+			"name": "FULL HOUSE",
+			"slot_indices": active_indices,
+			"three_suit": three_suit,
+			"pair_suit": pair_suit,
+		}
 
 	# 3. Flush
 	if is_flush:
