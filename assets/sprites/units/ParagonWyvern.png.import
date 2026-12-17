@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://g58jufcleq40"
-path="res://.godot/imported/golem.png-4f9a81be96e020b0f07bf77f82d0e445.ctex"
+uid="uid://bq1my2wk843ia"
+path="res://.godot/imported/ParagonWyvern.png-9524e2e8464546eea00b5743eb2e2673.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/golem.png"
-dest_files=["res://.godot/imported/golem.png-4f9a81be96e020b0f07bf77f82d0e445.ctex"]
+source_file="res://assets/sprites/units/ParagonWyvern.png"
+dest_files=["res://.godot/imported/ParagonWyvern.png-9524e2e8464546eea00b5743eb2e2673.ctex"]
 
 [params]
 

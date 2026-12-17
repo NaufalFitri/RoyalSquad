@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c15qsqgomj33o"
-path="res://.godot/imported/elf.png-f26d334e0e73fe24fd7b53f8ef56d544.ctex"
+uid="uid://cp7blu8knfa5w"
+path="res://.godot/imported/BaseGolem.png-f75c1ace0d1cada5ffb1e9121ec65398.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/elf.png"
-dest_files=["res://.godot/imported/elf.png-f26d334e0e73fe24fd7b53f8ef56d544.ctex"]
+source_file="res://assets/sprites/units/BaseGolem.png"
+dest_files=["res://.godot/imported/BaseGolem.png-f75c1ace0d1cada5ffb1e9121ec65398.ctex"]
 
 [params]
 

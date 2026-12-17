@@ -22,9 +22,12 @@ AudioManager="*uid://dujdbdbhy1mub"
 
 [display]
 
-window/size/viewport_width=640
-window/size/viewport_height=360
-window/stretch/mode="viewport"
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/size/window_width_override=960
+window/size/window_height_override=540
+window/stretch/mode="canvas_items"
+window/stretch/scale_mode="integer"
 
 [editor]
 
@@ -38,6 +41,7 @@ enabled=PackedStringArray("res://addons/godot_rl_agents/plugin.cfg")
 [gui]
 
 common/auto_focus_strategy=1
+theme/default_font_multichannel_signed_distance_field=true
 theme/custom_font="uid://dapa26k13mjm6"
 
 [input_devices]

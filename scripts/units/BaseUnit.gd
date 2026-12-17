@@ -6,10 +6,10 @@ signal unit_died
 var anim_sprite: AnimatedSprite2D
 const PHOENIX_IDLE_SHEET := preload("res://assets/sprites/units/phoenix_idle_sheet.png")
 
-@export var tex_spade: Texture2D = preload("res://assets/sprites/units/dragon.png")
-@export var tex_heart: Texture2D = preload("res://assets/sprites/units/phoenix.png")
-@export var tex_club: Texture2D = preload("res://assets/sprites/units/golem.png")
-@export var tex_diamond: Texture2D = preload("res://assets/sprites/units/elf.png")
+@export var tex_spade: Texture2D = preload("res://assets/sprites/units/Wyvern.png")
+@export var tex_heart: Texture2D = preload("res://assets/sprites/units/Phoenix.png")
+@export var tex_club: Texture2D = preload("res://assets/sprites/units/BaseGolem.png")
+@export var tex_diamond: Texture2D = preload("res://assets/sprites/units/BaseElf.png")
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var attack_timer: Timer = $AttackTimer
@@ -225,21 +225,54 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	attack_damage += data.bonus_atk
 
 	sprite.modulate = Color.WHITE
-	match data.ascended_form:
-		CardData.AscendedForm.STRAIGHT_AVATAR:
-			sprite.modulate = Color(0.85, 1.25, 1.35)
-		CardData.AscendedForm.GREATER_FLUSH:
-			sprite.modulate = Color(1.25, 1.15, 0.75)
-		CardData.AscendedForm.FULL_HOUSE_PARAGON:
-			sprite.modulate = Color(1.25, 0.85, 1.35)
-		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
-			sprite.modulate = Color(1.45, 0.75, 1.45)
-		CardData.AscendedForm.ROYAL_MONARCH:
-			sprite.modulate = Color(1.6, 1.35, 0.5)
+	var used_custom_sprite := false
+
+	# --- 1. JOKER & ASCENDED FORM SPRITE OVERRIDES ---
 	if data.is_joker:
-		sprite.modulate = Color(1.4, 1.25, 0.5)
+		var joker_path := "res://assets/sprites/units/moonJoker.png" if data.card_name.to_lower().contains("moon") else "res://assets/sprites/units/sunJoker.png"
+		if ResourceLoader.exists(joker_path):
+			sprite.texture = load(joker_path) as Texture2D
+			used_custom_sprite = true
+		else:
+			sprite.modulate = Color(1.4, 1.25, 0.5)
+	elif data.ascended_form != CardData.AscendedForm.NONE:
+		var suit_name: String = {
+			CardData.Suit.SPADE: "Wyvern",
+			CardData.Suit.HEART: "Phoenix",
+			CardData.Suit.CLUB: "Golem",
+			CardData.Suit.DIAMOND: "Elf",
+		}.get(data.suit, "Wyvern")
+		var form_prefix: String = {
+			CardData.AscendedForm.STRAIGHT_AVATAR: "Ascend",
+			CardData.AscendedForm.GREATER_FLUSH: "Greater",
+			CardData.AscendedForm.FULL_HOUSE_PARAGON: "Paragon",
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign",
+			CardData.AscendedForm.ROYAL_MONARCH: "Monarch",
+		}.get(data.ascended_form, "")
+
+		if form_prefix != "":
+			var path := "res://assets/sprites/units/%s%s.png" % [form_prefix, suit_name]
+			if ResourceLoader.exists(path):
+				var tex := load(path) as Texture2D
+				sprite.texture = _get_sheet_frame(tex, 4, 4, 0) # Frame 0 for 4x4 sheets, full image for 64x64 Elf
+				used_custom_sprite = true
+
+	# Fallback tint only if the custom sprite file isn't found yet
+	if not used_custom_sprite and not data.is_joker:
+		match data.ascended_form:
+			CardData.AscendedForm.STRAIGHT_AVATAR:
+				sprite.modulate = Color(0.85, 1.25, 1.35)
+			CardData.AscendedForm.GREATER_FLUSH:
+				sprite.modulate = Color(1.25, 1.15, 0.75)
+			CardData.AscendedForm.FULL_HOUSE_PARAGON:
+				sprite.modulate = Color(1.25, 0.85, 1.35)
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+				sprite.modulate = Color(1.45, 0.75, 1.45)
+			CardData.AscendedForm.ROYAL_MONARCH:
+				sprite.modulate = Color(1.6, 1.35, 0.5)
 	
-	if data.suit == CardData.Suit.HEART and not data.is_joker:
+	# --- 2. ANIMATED BASE PHOENIX (skip for Jokers & Ascended forms!) ---
+	if data.suit == CardData.Suit.HEART and not data.is_joker and data.ascended_form == CardData.AscendedForm.NONE:
 		if anim_sprite == null:
 			anim_sprite = AnimatedSprite2D.new()
 			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -257,11 +290,8 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 		sprite.visible = true
 
 	hp = max_hp
-	
-	# In setup_from_card() right after hp = max_hp:
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp, true)
-
 	
 	scale = Vector2.ONE * (1.0 + (data.evolution_tier - 1) * 0.15)
 	if ai_controller and ai_controller.has_method("set_suit"):
@@ -274,6 +304,21 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	_setup_rank_badge()
 	_align_head_ui()
 	queue_redraw()
+
+func _get_sheet_frame(tex: Texture2D, hframes: int = 4, vframes: int = 4, index: int = 0) -> Texture2D:
+	if tex == null:
+		return null
+	# If it's already a small 64x64 single sprite, return it as-is!
+	if tex.get_width() <= 64 and tex.get_height() <= 64:
+		return tex
+	var frame_w := int(tex.get_width() / hframes)
+	var frame_h := int(tex.get_height() / vframes)
+	var col := index % hframes
+	var row := int(index / hframes)
+	var atlas := AtlasTexture.new()
+	atlas.atlas = tex
+	atlas.region = Rect2(col * frame_w, row * frame_h, frame_w, frame_h)
+	return atlas
 
 func _draw() -> void:
 	var ring_col := Color(0.45, 0.42, 0.55, 0.45) # Default subtle ground ring
