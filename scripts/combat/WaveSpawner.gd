@@ -6,6 +6,7 @@ signal wave_changed(current_wave: int, max_waves: int)
 signal chips_changed(new_chips: int)
 signal prep_phase_started(next_wave: int)
 signal combat_phase_started(active_wave: int)
+signal wave_cleared(cleared_wave: int)
 
 @export var enemy_scene: PackedScene
 @export var enemies_container: Node2D
@@ -67,6 +68,7 @@ func _finish_current_wave() -> void:
 	is_wave_active = false
 	var clear_bonus := 10 + current_wave * 3
 	add_chips(clear_bonus)
+	wave_cleared.emit(current_wave)
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	if current_wave < max_waves:
 		wave_changed.emit(current_wave + 1, max_waves)
@@ -92,13 +94,13 @@ func _spawn_one_enemy() -> void:
 	var edge := randi() % 4
 	match edge:
 		0: # Right
-			enemy.global_position = Vector2(575.0, randf_range(75.0, 305.0))
+			enemy.global_position = Vector2(718.75, randf_range(93.75, 381.25))
 		1: # Left
-			enemy.global_position = Vector2(65.0, randf_range(75.0, 305.0))
+			enemy.global_position = Vector2(81.25, randf_range(93.75, 381.25))
 		2: # Top
-			enemy.global_position = Vector2(randf_range(75.0, 565.0), 72.0)
+			enemy.global_position = Vector2(randf_range(93.75, 706.25), 90.0)
 		3: # Bottom
-			enemy.global_position = Vector2(randf_range(75.0, 565.0), 308.0)
+			enemy.global_position = Vector2(randf_range(93.75, 706.25), 385.0)
 
 	enemies_container.add_child(enemy)
 	var wave_scale := 1.0 + (current_wave - 1) * 0.22

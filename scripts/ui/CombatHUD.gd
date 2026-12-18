@@ -22,6 +22,7 @@ const CARD_RANK_SUFFIX := {
 }
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 const TEX_SHOP_BUTTON := preload("res://assets/sprites/shop/shop_buttonV2.png")
+const TEX_CODEX_BUTTON := preload("res://assets/sprites/HUD/scroll.png")
 const TEX_DRAW_CARD := preload("res://assets/sprites/HUD/HUD_deck.png")
 const TEX_FUSE_BUTTON := preload("res://assets/sprites/HUD/fuse_button.png")
 const TEX_SELL_CARD := preload("res://assets/sprites/HUD/sell_card.png")
@@ -32,13 +33,15 @@ const TEX_HUD_SELL := preload("res://assets/sprites/HUD/HUD_sell.png")
 const TEX_HUD_DECK := preload("res://assets/sprites/HUD/HUD_card.png")
 const TEX_HUD_CARD := preload("res://assets/sprites/HUD/HUD_card.png")
 const TEX_HUD_FRAME := preload("res://assets/sprites/shop/HUD.png")
+const FONT_HUD := preload("res://assets/fonts/medieval-pixel.ttf")
 
-const HUD_WAVE_RECT := Rect2(18, 6, 91, 18)
-const HUD_GOLD_RECT := Rect2(143, 6, 91, 18)
-const HUD_BOARD_RECT := Rect2(258, 42, 152, 23)
-const HUD_STAMINA_RECT := Rect2(569, 42, 148, 23)
-const HUD_START_RECT := Rect2(433, 5, 96, 86)
-const HUD_SHOP_RECT := Rect2(13, 145, 65, 28)
+const HUD_WAVE_RECT := Rect2(15, 4, 94, 19)
+const HUD_GOLD_RECT := Rect2(146, 4, 88, 19)
+const HUD_BOARD_RECT := Rect2(251, 44, 151, 19)
+const HUD_STAMINA_RECT := Rect2(563, 45, 155, 16)
+const HUD_START_RECT := Rect2(430, 6, 106, 92)
+const HUD_SHOP_RECT := Rect2(0, 128, 72, 72)
+const HUD_CODEX_RECT := Rect2(888, 128, 72, 72)
 
 const TABLE_SCREEN_X := 131.7
 const TABLE_SCREEN_W := 695.9
@@ -81,6 +84,7 @@ void fragment() {
 }
 """
 const ShopPanelScript := preload("res://scripts/ui/ShopPanel.gd")
+const CodexPanelScript := preload("res://scripts/ui/CodexPanel.gd")
 
 const SUIT_INFO := {
 	CardData.Suit.SPADE: { "role": "Assassin", "skill": "Shadow Blink" },
@@ -114,6 +118,19 @@ var start_wave_button: Button
 var sell_zone_panel: TextureRect
 var shop_button: Button
 var shop_panel: Control
+var codex_button: Button
+var codex_panel: Control
+var codex_stats := {
+	"waves_cleared": 0,
+	"units_summoned": 0,
+	"fusions": 0,
+	"cards_drawn": 0,
+	"cards_sold": 0,
+	"gold_peak": 0,
+	"best_hand": "No Hand",
+	"best_hand_type": -1,
+	"hand_counts": {},
+}
 
 var deck: Array[CardData] = []
 var hand: Array[CardData] = []
@@ -184,8 +201,15 @@ func _ready() -> void:
 	)
 
 	wave_spawner.wave_changed.connect(func(w, m): wave_label.text = "WAVE %d/%d" % [w, m])
-	wave_spawner.chips_changed.connect(func(c): chips_label.text = "GOLD: %d" % c)
+	wave_spawner.chips_changed.connect(func(c):
+		chips_label.text = "GOLD: %d" % c
+		codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), c)
+	)
+	wave_spawner.wave_cleared.connect(func(w: int):
+		codex_stats["waves_cleared"] = maxi(int(codex_stats["waves_cleared"]), w)
+	)
 	chips_label.text = "GOLD: %d" % wave_spawner.chips
+	codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), wave_spawner.chips)
 	wave_spawner.prep_phase_started.connect(_on_prep_phase_started)
 	wave_spawner.combat_phase_started.connect(_on_combat_phase_started)
 
@@ -197,8 +221,8 @@ func _ready() -> void:
 
 func _setup_stamina_bar() -> void:
 	var container := Control.new()
-	container.position = Vector2(HUD_STAMINA_RECT.position.x + 7.0, HUD_STAMINA_RECT.position.y + 4.0)
-	container.size = Vector2(HUD_STAMINA_RECT.size.x - 14.0, HUD_STAMINA_RECT.size.y - 8.0)
+	container.position = Vector2(HUD_STAMINA_RECT.position.x + 3.0, HUD_STAMINA_RECT.position.y + 2.0)
+	container.size = Vector2(HUD_STAMINA_RECT.size.x - 6.0, HUD_STAMINA_RECT.size.y - 4.0)
 	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.z_index = 5
 	add_child(container)
@@ -218,8 +242,18 @@ func _setup_stamina_bar() -> void:
 	bg_sb.border_width_bottom = 1
 	bg_sb.border_color = Color(0.02, 0.02, 0.03)
 
-	var fill_sb := StyleBoxFlat.new()
-	fill_sb.bg_color = Color(0.95, 0.72, 0.16)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 0.90, 0.46))
+	grad.set_color(1, Color(0.84, 0.50, 0.10))
+	grad.add_point(0.5, Color(0.97, 0.71, 0.21))
+	var grad_tex := GradientTexture2D.new()
+	grad_tex.gradient = grad
+	grad_tex.width = 4
+	grad_tex.height = 32
+	grad_tex.fill_from = Vector2(0.0, 0.0)
+	grad_tex.fill_to = Vector2(0.0, 1.0)
+	var fill_sb := StyleBoxTexture.new()
+	fill_sb.texture = grad_tex
 	stamina_bar.add_theme_stylebox_override("background", bg_sb)
 	stamina_bar.add_theme_stylebox_override("fill", fill_sb)
 	container.add_child(stamina_bar)
@@ -229,7 +263,8 @@ func _setup_stamina_bar() -> void:
 	stamina_label.text = "STAM 100/100"
 	stamina_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stamina_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stamina_label.add_theme_font_size_override("font_size", 8)
+	stamina_label.add_theme_font_override("font", FONT_HUD)
+	stamina_label.add_theme_font_size_override("font_size", 10)
 	stamina_label.add_theme_color_override("font_color", Color(1.0, 0.98, 0.90))
 	stamina_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
 	stamina_label.add_theme_constant_override("outline_size", 2)
@@ -823,12 +858,14 @@ func _setup_extra_ui() -> void:
 	_setup_table()
 	_place_table_integrations()
 	_setup_shop_sidebar()
+	_setup_codex_sidebar()
 	_setup_hud_frame()
 	if table_rect and is_instance_valid(table_rect) and hud_frame and is_instance_valid(hud_frame):
 		move_child(table_rect, hud_frame.get_index() + 1)
 
 func _setup_hud_frame() -> void:
 	hud_frame = TextureRect.new()
+	hud_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_frame.texture = TEX_HUD_FRAME
 	hud_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	hud_frame.stretch_mode = TextureRect.STRETCH_SCALE
@@ -840,9 +877,9 @@ func _setup_hud_frame() -> void:
 	add_child(hud_frame)
 
 	$TopBar.visible = false
-	_place_label_in_rect(wave_label, HUD_WAVE_RECT, 11, Color(1.0, 0.93, 0.78))
-	_place_label_in_rect(chips_label, HUD_GOLD_RECT, 11, Color(1.0, 0.86, 0.4))
-	_place_label_in_rect(hand_status_label, HUD_BOARD_RECT, 9, Color(0.96, 0.9, 0.8))
+	_place_label_in_rect(wave_label, HUD_WAVE_RECT, 12, Color(1.0, 0.93, 0.78))
+	_place_label_in_rect(chips_label, HUD_GOLD_RECT, 12, Color(1.0, 0.86, 0.4))
+	_place_label_in_rect(hand_status_label, HUD_BOARD_RECT, 11, Color(0.96, 0.9, 0.8))
 	hand_status_label.clip_text = true
 	hand_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
@@ -878,10 +915,15 @@ func _setup_hud_frame() -> void:
 
 	shop_button.position = HUD_SHOP_RECT.position
 	shop_button.size = HUD_SHOP_RECT.size
-	shop_button.icon = null
-	shop_button.expand_icon = false
+	shop_button.icon = TEX_SHOP_BUTTON
+	shop_button.expand_icon = true
 	shop_button.text = ""
+	shop_button.focus_mode = Control.FOCUS_NONE
+	shop_button.pivot_offset = HUD_SHOP_RECT.size * 0.5
+	shop_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	shop_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	shop_button.mouse_entered.connect(func(): _tween_button_scale(shop_button, 1.07))
+	shop_button.mouse_exited.connect(func(): _tween_button_scale(shop_button, 1.0))
 
 func _place_label_in_rect(lbl: Label, rect: Rect2, font_size: int, color: Color) -> void:
 	if lbl.get_parent() != self:
@@ -892,10 +934,11 @@ func _place_label_in_rect(lbl: Label, rect: Rect2, font_size: int, color: Color)
 	lbl.custom_minimum_size = Vector2.ZERO
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", FONT_HUD)
 	lbl.add_theme_font_size_override("font_size", font_size)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
-	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.add_theme_constant_override("outline_size", 2)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _setup_table() -> void:
@@ -1120,7 +1163,7 @@ func _setup_shop_sidebar() -> void:
 	var panel_sb := _make_pixel_stylebox(TEX_PANEL, 4)
 
 	shop_button = Button.new()
-	shop_button.z_index = 5
+	shop_button.z_index = 100
 	shop_button.icon = TEX_SHOP_BUTTON
 	shop_button.expand_icon = true
 	shop_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -1153,6 +1196,83 @@ func _on_shop_opened() -> void:
 func _on_shop_closed() -> void:
 	if is_prep_phase:
 		_set_table_shown(true)
+
+func _make_hud_side_button_sb(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(7)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0.0, 2.0)
+	return sb
+
+func _tween_button_scale(btn: Button, target: float) -> void:
+	if btn == null or not is_instance_valid(btn):
+		return
+	var tw := btn.create_tween()
+	tw.tween_property(btn, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func _setup_codex_sidebar() -> void:
+	codex_button = Button.new()
+	codex_button.z_index = 100
+	codex_button.text = ""
+	codex_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	codex_button.position = HUD_CODEX_RECT.position
+	codex_button.size = HUD_CODEX_RECT.size
+	codex_button.pivot_offset = HUD_CODEX_RECT.size * 0.5
+	codex_button.tooltip_text = "Royal Codex"
+	codex_button.focus_mode = Control.FOCUS_NONE
+	codex_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	codex_button.add_theme_stylebox_override("normal", _make_hud_side_button_sb(Color(0.15, 0.085, 0.23, 0.92), Color(0.78, 0.60, 0.28, 0.95)))
+	codex_button.add_theme_stylebox_override("hover", _make_hud_side_button_sb(Color(0.23, 0.13, 0.34, 0.96), Color(1.0, 0.84, 0.42, 1.0)))
+	codex_button.add_theme_stylebox_override("pressed", _make_hud_side_button_sb(Color(0.11, 0.06, 0.17, 0.96), Color(1.0, 0.84, 0.42, 1.0)))
+	codex_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+	var icon := TextureRect.new()
+	icon.texture = TEX_CODEX_BUTTON
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	icon.position = Vector2(20.0, 4.0)
+	icon.size = Vector2(32.0, 43.0)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	codex_button.add_child(icon)
+
+	var lbl := Label.new()
+	lbl.name = "CodexLbl"
+	lbl.text = "CODEX"
+	lbl.position = Vector2(0.0, 48.0)
+	lbl.size = Vector2(HUD_CODEX_RECT.size.x, 18.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", FONT_HUD)
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
+	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	lbl.add_theme_constant_override("outline_size", 2)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	codex_button.add_child(lbl)
+
+	codex_button.mouse_entered.connect(func(): _tween_button_scale(codex_button, 1.07))
+	codex_button.mouse_exited.connect(func(): _tween_button_scale(codex_button, 1.0))
+	codex_button.pressed.connect(_on_codex_button_pressed)
+	add_child(codex_button)
+
+	codex_panel = CodexPanelScript.new()
+	codex_panel.setup(self, wave_spawner, board_manager, shop_panel, ShopPanelScript.RELICS)
+	add_child(codex_panel)
+
+func _on_codex_button_pressed() -> void:
+	if codex_panel == null:
+		return
+	if codex_panel.visible:
+		codex_panel.close()
+	else:
+		if shop_panel != null and shop_panel.visible:
+			shop_panel.close()
+		codex_panel.open()
 
 func _apply_icon_button_style(btn: Button, empty_sb: StyleBoxEmpty, hover_sb: StyleBox) -> void:
 	btn.add_theme_stylebox_override("normal", empty_sb)
@@ -1322,6 +1442,7 @@ func _deal_one_card(instant: bool = false) -> void:
 	if deck.is_empty():
 		_build_starter_deck()
 	var card: CardData = deck.pop_back()
+	codex_stats["cards_drawn"] = int(codex_stats["cards_drawn"]) + 1
 	_deck_draw_count += 1
 	_update_draw_stack()
 
@@ -1579,6 +1700,7 @@ func _finish_card_drag(idx: int) -> void:
 	if is_prep_phase and sell_zone_panel.get_global_rect().has_point(mouse_pos):
 		var refund := board_manager.get_card_sell_value(card)
 		hand.remove_at(idx)
+		codex_stats["cards_sold"] = int(codex_stats["cards_sold"]) + 1
 		wave_spawner.add_chips(refund)
 		AudioManager.play("coin_pickup", 0.05, -2.0)
 		_update_draw_button_text()
@@ -1599,6 +1721,7 @@ func _finish_card_drag(idx: int) -> void:
 	if mouse_pos.y < ARENA_DROP_Y_LIMIT or not _did_drag_move:
 		var preferred_slot := _find_nearest_open_pedestal(mouse_pos)
 		if board_manager.summon_card_to_slot(card, preferred_slot):
+			codex_stats["units_summoned"] = int(codex_stats["units_summoned"]) + 1
 			AudioManager.play("card_flip", 0.04, -2.0)
 			hand.remove_at(idx)
 			_update_draw_button_text()
@@ -1710,6 +1833,9 @@ func _on_fusion_pressed() -> void:
 
 func _on_hand_evaluated(result: Dictionary) -> void:
 	var hand_name: String = result["name"]
+	if int(result["hand_type"]) > int(codex_stats["best_hand_type"]):
+		codex_stats["best_hand_type"] = int(result["hand_type"])
+		codex_stats["best_hand"] = hand_name
 	hand_status_label.text = "BOARD: " + hand_name
 	fusion_button.disabled = (result["hand_type"] == PokerEvaluator.HandType.NONE) or (not is_prep_phase)
 	fusion_button.modulate = Color(1.15, 1.1, 0.75) if not fusion_button.disabled else Color(0.5, 0.5, 0.55, 0.9)
@@ -1719,5 +1845,8 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 	_update_unit_rings()
 
 func _on_merge_executed(hand_name: String) -> void:
+	codex_stats["fusions"] = int(codex_stats["fusions"]) + 1
+	var counts: Dictionary = codex_stats["hand_counts"]
+	counts[hand_name] = int(counts.get(hand_name, 0)) + 1
 	hand_status_label.text = "FUSED: " + hand_name + "!"
 	_update_unit_rings()

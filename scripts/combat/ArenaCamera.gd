@@ -3,14 +3,14 @@ extends Camera2D
 # Lets the player look around the arena with WASD / arrow keys or right-mouse drag,
 # and zoom with the mouse wheel. Input is blocked while a modal panel (shop) is open.
 
-const MAP_RECT := Rect2(0.0, 0.0, 640.0, 360.0)
+const MAP_RECT := Rect2(0.0, 0.0, 800.0, 450.0)
 @export var move_speed: float = 260.0
-# Zoom 1.5 fits the 640x360 arena to the 960x540 view, so the arena fills the HUD window.
+# Zoom 1.5 fits 640x360 of the 800x450 arena into the 960x540 view; pan to see the rest.
 @export var min_zoom: float = 1.5
 @export var max_zoom: float = 2.0
 @export var zoom_step: float = 0.1
 
-var _center: Vector2 = Vector2(320.0, 180.0)
+var _center: Vector2 = Vector2(400.0, 225.0)
 var _current_zoom: float = 1.0
 var _dragging: bool = false
 

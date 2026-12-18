@@ -32,7 +32,8 @@ script = ExtResource("8_cam")
 
 [node name="ArenaMap" type="Sprite2D" parent="." unique_id=1251118429]
 z_index = -10
-position = Vector2(320, 180)
+position = Vector2(400, 225)
+scale = Vector2(1.25, 1.25)
 texture = ExtResource("7_map")
 
 [node name="ArenaFloor" type="Polygon2D" parent="." unique_id=1251118428]
@@ -42,37 +43,37 @@ collision_mask = 0
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="ArenaWalls" unique_id=487873424]
 build_mode = 1
-polygon = PackedVector2Array(1, 3, 643, 0, 639, 362, 4, 359, 1.507019, 63.16832)
+polygon = PackedVector2Array(1.25, 3.75, 803.75, 0, 798.75, 452.5, 5, 448.75, 1.883774, 78.9604)
 
 [node name="PedestalSlots" type="Node2D" parent="." unique_id=274732299]
 y_sort_enabled = true
 
 [node name="Pedestal_0" type="Marker2D" parent="PedestalSlots" unique_id=899319391]
-position = Vector2(240, 180)
+position = Vector2(300, 225)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_0" unique_id=797661674]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_1" type="Marker2D" parent="PedestalSlots" unique_id=286010872]
-position = Vector2(280, 155)
+position = Vector2(350, 194)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_1" unique_id=700679771]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_2" type="Marker2D" parent="PedestalSlots" unique_id=2056673558]
-position = Vector2(320, 180)
+position = Vector2(400, 225)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_2" unique_id=1987629237]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_3" type="Marker2D" parent="PedestalSlots" unique_id=1264486112]
-position = Vector2(360, 155)
+position = Vector2(450, 194)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_3" unique_id=1761801707]
 texture = ExtResource("2_whxg7")
 
 [node name="Pedestal_4" type="Marker2D" parent="PedestalSlots" unique_id=1557632274]
-position = Vector2(400, 180)
+position = Vector2(500, 225)
 
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_4" unique_id=2083709024]
 texture = ExtResource("2_whxg7")

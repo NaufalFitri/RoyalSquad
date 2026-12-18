@@ -9,6 +9,7 @@ const TEX_MERCHANT := preload("res://assets/sprites/shop/merchantV2.png")
 const TEX_PANEL := preload("res://assets/sprites/ui/ui_panel_9patch.png")
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
 const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/"
+const RELIC_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 
 const RELIC_PRICE := 5
 const REROLL_COST := 2
@@ -20,19 +21,17 @@ const VIEW_OFFSET := Vector2((960.0 - 960.0 * VIEW_SCALE) * 0.5, (540.0 - 540.0 
 const SLIDE_DISTANCE := 860.0
 
 const SLOT_NATIVE := [
-	Rect2(415, 314, 180, 164),
-	Rect2(713, 314, 171, 164),
-	Rect2(1000, 314, 175, 164),
+	Rect2(422, 290, 172, 218),
+	Rect2(707, 300, 171, 204),
+	Rect2(999, 290, 171, 218),
 ]
 const REROLL_NATIVE := Rect2(1030, 552, 236, 104)
-const MERCHANT_NATIVE := Rect2(114.6, 125.5, 180.1, 180.1)
-const WINDOW_CLIP_NATIVE := Rect2(124.0, 132.0, 173.0, 161.0)
+const MERCHANT_NATIVE := Rect2(114.6, 148.0, 180.1, 180.1)
+const WINDOW_CLIP_NATIVE := Rect2(124.0, 132.0, 173.0, 200.0)
 const GOLD_NATIVE := Rect2(482, 116, 170, 44)
 
-const BUBBLE_RECT := Rect2(300, 60, 250, 120)
-const BUY_RECT := Rect2(476, 428, 188, 28)
-const HINT_RECT := Rect2(390, 456, 356, 38)
-const CLOSE_RECT := Rect2(910, 70, 34, 32)
+const BUBBLE_RECT := Rect2(478, 48, 350, 68)
+const HINT_RECT := Rect2(200, 458, 480, 40)
 const DIM_COLOR := Color(0.02, 0.01, 0.035, 0.8)
 
 const RELICS := [
@@ -122,6 +121,8 @@ var gold_label: Label
 var merchant: TextureRect
 var bubble_label: Label
 var buy_button: Button
+var buy_cost_icon: TextureRect
+var buy_cost_label: Label
 var reroll_button: Button
 var close_button: Button
 var _offer_cards: Array[PanelContainer] = []
@@ -131,6 +132,9 @@ var owned_relic_ids: Array[String] = []
 var selected_offer: int = -1
 
 var _dim: ColorRect
+var _card_normal_sb: StyleBoxEmpty
+var _relic_outline_mat: ShaderMaterial
+var _buy_disabled_sb: StyleBoxFlat
 var _content: Control
 var _slide_tween: Tween
 var _voice_seq: int = 0
@@ -204,7 +208,12 @@ func _build_merchant() -> void:
 	clip.add_child(merchant)
 
 func _build_relic_cards() -> void:
-	var empty_sb := StyleBoxEmpty.new()
+	_card_normal_sb = StyleBoxEmpty.new()
+	_card_normal_sb.set_content_margin_all(0)
+	_relic_outline_mat = ShaderMaterial.new()
+	_relic_outline_mat.shader = RELIC_OUTLINE_SHADER
+	_relic_outline_mat.set_shader_parameter("outline_color", Color(1.0, 0.84, 0.22, 1.0))
+	_relic_outline_mat.set_shader_parameter("outline_width", 6.0)
 
 	for i in range(OFFER_COUNT):
 		var rect := _native_to_screen(SLOT_NATIVE[i])
@@ -213,7 +222,7 @@ func _build_relic_cards() -> void:
 		card.size = rect.size
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		card.add_theme_stylebox_override("panel", empty_sb)
+		card.add_theme_stylebox_override("panel", _card_normal_sb)
 		card.gui_input.connect(_on_card_gui_input.bind(i))
 		card.mouse_entered.connect(_on_card_mouse_entered.bind(i))
 		_content.add_child(card)
@@ -228,10 +237,38 @@ func _build_relic_cards() -> void:
 		icon.name = "Icon"
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size = Vector2(56, 56)
-		icon.position = Vector2((rect.size.x - 56.0) * 0.5, (rect.size.y - 56.0) * 0.5 - 12.0)
+		icon.size = Vector2(74, 74)
+		icon.position = Vector2((rect.size.x - 74.0) * 0.5, (rect.size.y - 74.0) * 0.5 - 4.0)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(icon)
+
+		var name_label := Label.new()
+		name_label.name = "Name"
+		name_label.position = Vector2(4.0, rect.size.y - 34.0)
+		name_label.size = Vector2(rect.size.x - 8.0, 30.0)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.add_theme_font_size_override("font_size", 9)
+		name_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
+		name_label.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+		name_label.add_theme_constant_override("outline_size", 3)
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(name_label)
+
+		var state_label := Label.new()
+		state_label.name = "State"
+		state_label.position = Vector2.ZERO
+		state_label.size = rect.size
+		state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		state_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		state_label.add_theme_font_size_override("font_size", 20)
+		state_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+		state_label.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.02))
+		state_label.add_theme_constant_override("outline_size", 5)
+		state_label.visible = false
+		state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(state_label)
 
 
 func _build_reroll_hotspot() -> void:
@@ -241,21 +278,10 @@ func _build_reroll_hotspot() -> void:
 	hotspot.size = rrect.size
 	hotspot.mouse_filter = Control.MOUSE_FILTER_STOP
 	hotspot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	hotspot.mouse_entered.connect(func(): AudioManager.play("ui_click", 0.04, -5.0))
+	hotspot.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	hotspot.tooltip_text = REROLL_HINT
 	hotspot.gui_input.connect(func(event): if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT: _on_reroll_pressed())
 	_content.add_child(hotspot)
-
-	var rrect_label := Label.new()
-	rrect_label.text = "RE-ROLL"
-	rrect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rrect_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	rrect_label.size = Vector2(hotspot.size.x, hotspot.size.y)
-	rrect_label.add_theme_font_size_override("font_size", 8)
-	rrect_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
-	rrect_label.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.1))
-	rrect_label.add_theme_constant_override("outline_size", 2)
-	rrect_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hotspot.add_child(rrect_label)
 
 func _build_gold_label() -> void:
 	var gold_rect := _native_to_screen(GOLD_NATIVE)
@@ -265,7 +291,7 @@ func _build_gold_label() -> void:
 	gold_label.size = gold_rect.size
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	gold_label.add_theme_font_size_override("font_size", 10)
+	gold_label.add_theme_font_size_override("font_size", 13)
 	gold_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	gold_label.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
 	gold_label.add_theme_constant_override("outline_size", 2)
@@ -273,21 +299,26 @@ func _build_gold_label() -> void:
 	_content.add_child(gold_label)
 
 func _build_dialogue_bubble() -> void:
-	var bubble_bg := ColorRect.new()
+	var bubble_bg := Panel.new()
 	bubble_bg.position = BUBBLE_RECT.position
 	bubble_bg.size = BUBBLE_RECT.size
-	bubble_bg.color = Color(0.0, 0.0, 0.0, 0.55)
+	var bubble_sb := StyleBoxFlat.new()
+	bubble_sb.bg_color = Color(0.06, 0.035, 0.025, 0.88)
+	bubble_sb.border_color = Color(0.72, 0.56, 0.30, 0.95)
+	bubble_sb.set_border_width_all(2)
+	bubble_sb.set_corner_radius_all(8)
+	bubble_bg.add_theme_stylebox_override("panel", bubble_sb)
 	bubble_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_content.add_child(bubble_bg)
 
 	bubble_label = Label.new()
+	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bubble_label.text = GREETING
-	bubble_label.position = BUBBLE_RECT.position + Vector2(4.0, 4.0)
-	bubble_label.size = BUBBLE_RECT.size - Vector2(8.0, 8.0)
+	bubble_label.position = BUBBLE_RECT.position + Vector2(12.0, 8.0)
+	bubble_label.size = BUBBLE_RECT.size - Vector2(24.0, 16.0)
 	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	bubble_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bubble_label.add_theme_font_size_override("font_size", 9)
+	bubble_label.add_theme_font_size_override("font_size", 11)
 	bubble_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
 	bubble_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0))
 	bubble_label.add_theme_constant_override("outline_size", 2)
@@ -295,60 +326,85 @@ func _build_dialogue_bubble() -> void:
 	bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_content.add_child(bubble_label)
 
+func _make_button_sb(bg: Color, border: Color, right_margin: float = 8.0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = right_margin
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	return sb
+
 func _build_buy_button() -> void:
-	var buy_rect := _native_to_screen(BUY_RECT)
 	buy_button = Button.new()
-	buy_button.position = Vector2((_content.size.x - buy_rect.size.x) * 0.5, buy_rect.position.y)
-	buy_button.size = buy_rect.size
-	buy_button.custom_minimum_size = buy_rect.size
-	buy_button.text = "BUY"
+	buy_button.size = Vector2(190.0, 26.0)
+	buy_button.position = Vector2((_content.size.x - buy_button.size.x) * 0.5, 386.0)
+	buy_button.custom_minimum_size = buy_button.size
 	buy_button.text = "SELECT A RELIC"
-	buy_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	buy_button.add_theme_font_size_override("font_size", 9)
-	buy_button.add_theme_color_override("font_color", Color(0.95, 0.95, 0.6))
-	buy_button.add_theme_color_override("font_outline_color", Color(0.2, 0.15, 0.1))
+	buy_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	buy_button.focus_mode = Control.FOCUS_NONE
+	buy_button.add_theme_font_size_override("font_size", 11)
+	buy_button.add_theme_color_override("font_color", Color(1.0, 0.93, 0.7))
+	buy_button.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.85))
+	buy_button.add_theme_color_override("font_pressed_color", Color(1.0, 0.85, 0.4))
+	buy_button.add_theme_color_override("font_disabled_color", Color(0.62, 0.58, 0.5))
+	buy_button.add_theme_color_override("font_outline_color", Color(0.16, 0.08, 0.03))
 	buy_button.add_theme_constant_override("outline_size", 2)
+	buy_button.add_theme_stylebox_override("normal", _make_button_sb(Color(0.24, 0.13, 0.08, 0.95), Color(0.85, 0.68, 0.32), 36.0))
+	buy_button.add_theme_stylebox_override("hover", _make_button_sb(Color(0.34, 0.19, 0.10, 0.98), Color(1.0, 0.85, 0.45), 36.0))
+	buy_button.add_theme_stylebox_override("pressed", _make_button_sb(Color(0.18, 0.10, 0.06, 0.98), Color(0.7, 0.55, 0.25), 36.0))
+	_buy_disabled_sb = _make_button_sb(Color(0.20, 0.13, 0.09, 0.9), Color(0.5, 0.4, 0.28), 8.0)
+	buy_button.add_theme_stylebox_override("disabled", _buy_disabled_sb)
+	buy_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	buy_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	buy_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	buy_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	buy_button.pressed.connect(_buy, false)
 	_content.add_child(buy_button)
 
-	var buy_cost_icon := TextureRect.new()
+	buy_cost_icon = TextureRect.new()
 	buy_cost_icon.texture = TEX_COIN
 	buy_cost_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	buy_cost_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	buy_cost_icon.size = Vector2(18, 18)
-	buy_cost_icon.position = Vector2(buy_rect.size.x - buy_cost_icon.size.x - 6.0, (buy_rect.size.y - buy_cost_icon.size.y) * 0.5 - 2.0)
+	buy_cost_icon.size = Vector2(14, 14)
+	buy_cost_icon.position = Vector2(buy_button.size.x - 18.0, (buy_button.size.y - 14.0) * 0.5)
 	buy_cost_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buy_cost_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	buy_button.add_child(buy_cost_icon)
 
-	var buy_cost_label := Label.new()
+	buy_cost_label = Label.new()
 	buy_cost_label.text = "%d" % RELIC_PRICE
 	buy_cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buy_cost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	buy_cost_label.size = Vector2(22.0, buy_rect.size.y)
-	buy_cost_label.position = Vector2(buy_rect.size.x - 32.0, 0.0)
-	buy_cost_label.add_theme_font_size_override("font_size", 7)
-	buy_cost_label.add_theme_color_override("font_color", Color(0.95, 0.95, 0.6))
-	buy_cost_label.add_theme_color_override("font_outline_color", Color(0.2, 0.15, 0.1))
+	buy_cost_label.size = Vector2(18.0, buy_button.size.y)
+	buy_cost_label.position = Vector2(buy_button.size.x - 40.0, 0.0)
+	buy_cost_label.add_theme_font_size_override("font_size", 11)
+	buy_cost_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.6))
+	buy_cost_label.add_theme_color_override("font_outline_color", Color(0.16, 0.08, 0.03))
 	buy_cost_label.add_theme_constant_override("outline_size", 2)
 	buy_cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buy_button.add_child(buy_cost_label)
 
 func _build_close_button() -> void:
-	var close_rect := _native_to_screen(CLOSE_RECT)
 	close_button = Button.new()
-	close_button.position = Vector2(_content.size.x - close_rect.size.x - 8.0, 8.0)
-	close_button.size = close_rect.size
-	close_button.custom_minimum_size = close_rect.size
+	close_button.position = Vector2(_content.size.x - 38.0, 10.0)
+	close_button.size = Vector2(28.0, 28.0)
+	close_button.custom_minimum_size = close_button.size
 	close_button.text = "X"
 	close_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	close_button.add_theme_font_size_override("font_size", 11)
+	close_button.add_theme_font_size_override("font_size", 15)
 	close_button.add_theme_color_override("font_color", Color(1.0, 0.95, 0.7))
-	close_button.add_theme_color_override("font_outline_color", Color(0.4, 0.2, 0.1))
+	close_button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.9))
+	close_button.add_theme_color_override("font_pressed_color", Color(1.0, 0.85, 0.5))
+	close_button.add_theme_color_override("font_outline_color", Color(0.25, 0.1, 0.04))
 	close_button.add_theme_constant_override("outline_size", 2)
+	close_button.add_theme_stylebox_override("normal", _make_button_sb(Color(0.28, 0.11, 0.08, 0.95), Color(0.85, 0.68, 0.32), 0.0))
+	close_button.add_theme_stylebox_override("hover", _make_button_sb(Color(0.42, 0.16, 0.10, 0.98), Color(1.0, 0.85, 0.45), 0.0))
+	close_button.add_theme_stylebox_override("pressed", _make_button_sb(Color(0.20, 0.08, 0.06, 0.98), Color(0.7, 0.55, 0.25), 0.0))
+	close_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	close_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	close_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	close_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -358,13 +414,13 @@ func _build_close_button() -> void:
 
 func _build_hint() -> void:
 	var hint := Label.new()
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.text = REROLL_HINT
 	hint.position = HINT_RECT.position
 	hint.size = HINT_RECT.size
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 8)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 9)
 	hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.85))
 	hint.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
 	hint.add_theme_constant_override("outline_size", 1)
@@ -422,29 +478,49 @@ func _update_cards() -> void:
 		if card == null:
 			continue
 		var offer := offers[i]
-		var icon: TextureRect = card.get_node("Holder/Icon")
+		var icon: TextureRect = card.get_node_or_null("Holder/Icon")
+		var name_label: Label = card.get_node_or_null("Holder/Name")
+		var state_label: Label = card.get_node_or_null("Holder/State")
+		var sold := bool(offer.get("sold", false))
+		var owned := owned_relic_ids.has(str(offer.get("id", "")))
+		var gone := sold or owned
+		var selected := i == selected_offer and not gone
 		if icon != null:
 			if offer.has("file") and offer["file"] != "":
 				var path := RELIC_DIR + str(offer["file"])
-				var tex := load(path) as Texture2D
-				icon.texture = tex
+				icon.texture = load(path) as Texture2D
 			else:
 				icon.texture = null
-			var sold := bool(offer.get("sold", false))
-			var owned := owned_relic_ids.has(str(offer.get("id", "")))
-			if sold or owned:
-				icon.modulate = Color(0.4, 0.4, 0.45)
+			icon.modulate = Color(0.4, 0.4, 0.45) if gone else Color.WHITE
+			icon.material = _relic_outline_mat if selected else null
+		if name_label != null:
+			name_label.text = str(offer.get("name", ""))
+			if gone:
+				name_label.add_theme_color_override("font_color", Color(0.55, 0.55, 0.6))
+			elif selected:
+				name_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3))
 			else:
-				icon.modulate = Color.WHITE
+				name_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
+		if state_label != null:
+			state_label.visible = gone
+			state_label.text = "OWNED" if owned else "SOLD"
+		card.add_theme_stylebox_override("panel", _card_normal_sb)
+
+func _select_offer(slot_index: int, play_sound: bool = false) -> void:
+	if slot_index < 0 or slot_index >= offers.size():
+		return
+	selected_offer = slot_index
+	var offer := offers[slot_index]
+	bubble_label.text = str(offer.get("desc", ""))
+	if play_sound:
+		AudioManager.play("ui_click", 0.04, -5.0)
+	_update_cards()
+	_update_buttons()
 
 func _on_card_gui_input(event: InputEvent, slot_index: int) -> void:
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			selected_offer = slot_index
-			var offer := offers[slot_index]
-			bubble_label.text = offer.get("desc", "")
-			AudioManager.play("ui_click", 0.04, -5.0)
-			_update_buttons()
+			_select_offer(slot_index, true)
 
 func _buy() -> void:
 	if selected_offer < 0 or selected_offer >= offers.size():
@@ -470,6 +546,8 @@ func _buy() -> void:
 	_play_merchant_voice(_voice_seq, 2)
 
 func _update_buttons() -> void:
+	if buy_button == null:
+		return
 	var can_buy := false
 	if selected_offer >= 0 and selected_offer < offers.size():
 		var offer := offers[selected_offer]
@@ -478,7 +556,7 @@ func _update_buttons() -> void:
 		can_buy = not sold and not owned
 	if can_buy:
 		buy_button.disabled = wave_spawner == null or wave_spawner.chips < RELIC_PRICE
-		buy_button.text = "BUY %s %dG" % [str(offers[selected_offer]["name"]).split(" ")[0].to_upper(), RELIC_PRICE]
+		buy_button.text = "BUY %s" % str(offers[selected_offer]["name"]).split(" ")[0].to_upper()
 	else:
 		buy_button.disabled = true
 		if selected_offer >= 0 and selected_offer < offers.size():
@@ -491,12 +569,15 @@ func _update_buttons() -> void:
 				buy_button.text = "SELECT A RELIC"
 		else:
 			buy_button.text = "SELECT A RELIC"
+	if buy_cost_icon != null:
+		buy_cost_icon.visible = can_buy
+	if buy_cost_label != null:
+		buy_cost_label.visible = can_buy
+	if _buy_disabled_sb != null:
+		_buy_disabled_sb.content_margin_right = 36.0 if can_buy else 8.0
 
 func _on_card_mouse_entered(slot_index: int) -> void:
-	selected_offer = slot_index
-	var offer := offers[slot_index]
-	bubble_label.text = offer.get("desc", "")
-	AudioManager.play("ui_click", 0.03, -5.0)
+	_select_offer(slot_index)
 
 func _on_reroll_pressed() -> void:
 	if wave_spawner == null or not wave_spawner.spend_chips(REROLL_COST):
@@ -518,19 +599,32 @@ func _close() -> void:
 
 func open() -> void:
 	visible = true
+	selected_offer = -1
+	_update_cards()
+	_update_buttons()
+	if bubble_label != null:
+		bubble_label.text = GREETING
+	if _dim != null:
+		_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
 	_content.position = VIEW_OFFSET - Vector2(SLIDE_DISTANCE, 0.0)
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
+	_slide_tween.set_parallel(true)
 	_slide_tween.tween_property(_content, "position", VIEW_OFFSET, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _dim != null:
+		_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.25)
 	shop_opened.emit()
 
 func close() -> void:
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
+	_slide_tween.set_parallel(true)
 	_slide_tween.tween_property(_content, "position", VIEW_OFFSET - Vector2(SLIDE_DISTANCE, 0.0), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	_slide_tween.tween_callback(func():
+	if _dim != null:
+		_slide_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.2)
+	_slide_tween.chain().tween_callback(func():
 		visible = false
 		shop_closed.emit()
 	)

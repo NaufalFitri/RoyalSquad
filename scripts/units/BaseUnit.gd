@@ -15,8 +15,8 @@ const PHOENIX_IDLE_SHEET := preload("res://assets/sprites/units/phoenix_idle_she
 @onready var attack_timer: Timer = $AttackTimer
 @onready var ai_controller: Node = $AIController2D
 
-@export var arena_min: Vector2 = Vector2(60.0, 70.0)
-@export var arena_max: Vector2 = Vector2(580.0, 310.0)
+@export var arena_min: Vector2 = Vector2(75.0, 87.5)
+@export var arena_max: Vector2 = Vector2(725.0, 387.5)
 
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 var _level_label: Label
@@ -445,7 +445,7 @@ func _align_head_ui() -> void:
 		_rank_badge.position = Vector2(-24.0, top_y - 21.0) # Sits cleanly 12px above the HP bar
 
 func _respawn_training_unit() -> void:
-	var spawn_pos := _clamp_to_arena(Vector2(320.0, 190.0))
+	var spawn_pos := _clamp_to_arena(Vector2(400.0, 237.5))
 	var board := get_tree().get_first_node_in_group("board_manager")
 	if board and "pedestal_markers" in board and slot_index < board.pedestal_markers.size():
 		spawn_pos = board.pedestal_markers[slot_index].global_position
