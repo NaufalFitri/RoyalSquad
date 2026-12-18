@@ -3,13 +3,13 @@ extends Camera2D
 # Lets the player look around the arena with WASD / arrow keys or right-mouse drag,
 # and zoom with the mouse wheel. Input is blocked while a modal panel (shop) is open.
 
-const MAP_RECT := Rect2(0.0, 0.0, 640.0, 360.0)
-@export var move_speed: float = 260.0
+const MAP_RECT := Rect2(0.0, 0.0, 960.0, 540.0)
+@export var move_speed: float = 340.0
 @export var min_zoom: float = 1.0
 @export var max_zoom: float = 2.0
 @export var zoom_step: float = 0.1
 
-var _center: Vector2 = Vector2(320.0, 180.0)
+var _center: Vector2 = Vector2(480.0, 270.0)
 var _current_zoom: float = 1.0
 var _dragging: bool = false
 
@@ -61,7 +61,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func _set_zoom(value: float) -> void:
 	_current_zoom = clampf(value, min_zoom, max_zoom)
 	_apply_zoom()
-	# Re-clamp the center after the visible area changes.
 	_move_center(Vector2.ZERO)
 
 func _apply_zoom() -> void:

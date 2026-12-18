@@ -4,7 +4,7 @@ extends CanvasLayer
 const CARD_COST := 10
 const MAX_DRAWS_PER_WAVE := 3
 const MAX_HAND_SIZE := 5
-const ARENA_DROP_Y_LIMIT := 255.0 # Any drop above Y=255 in 640x360 viewport summons onto the arena
+const ARENA_DROP_Y_LIMIT := 382.5 # Any drop above Y=382.5 in 960x540 viewport summons onto the arena
 
 const TEX_PANEL := preload("res://assets/sprites/ui/ui_panel_9patch.png")
 const CARD_TEX_DIR := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
@@ -127,20 +127,17 @@ func _ready() -> void:
 		_draw_one_card(true)
 	_on_prep_phase_started.call_deferred(1)
 
-# 2. Call _setup_stamina_bar() inside _setup_extra_ui() in CombatHUD.gd:
 func _setup_stamina_bar() -> void:
 	var container := Control.new()
-	# Moved to the upper area so it never covers the hand cards.
-	container.position = Vector2(240.0, 27.0)
-	container.size = Vector2(132.0, 12.0)
+	container.position = Vector2(360.0, 40.5)
+	container.size = Vector2(198.0, 18.0)
 	container.z_index = 0
 	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(container)
-	# Keep stamina behind the shop and other HUD parts.
 	move_child(container, 0)
 
 	stamina_bar = ProgressBar.new()
-	stamina_bar.size = Vector2(132.0, 12.0)
+	stamina_bar.size = Vector2(198.0, 18.0)
 	stamina_bar.max_value = 100.0
 	stamina_bar.value = 100.0
 	stamina_bar.show_percentage = false
@@ -155,42 +152,41 @@ func _setup_stamina_bar() -> void:
 	bg_sb.border_color = Color(0.02, 0.02, 0.03)
 
 	var fill_sb := StyleBoxFlat.new()
-	fill_sb.bg_color = Color(0.95, 0.72, 0.16) # Warm gold/amber stamina fill
+	fill_sb.bg_color = Color(0.95, 0.72, 0.16)
 	stamina_bar.add_theme_stylebox_override("background", bg_sb)
 	stamina_bar.add_theme_stylebox_override("fill", fill_sb)
 	container.add_child(stamina_bar)
 
 	stamina_label = Label.new()
-	stamina_label.size = Vector2(132.0, 12.0)
+	stamina_label.size = Vector2(198.0, 18.0)
 	stamina_label.text = "STAM 100/100"
 	stamina_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stamina_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stamina_label.add_theme_font_size_override("font_size", 7)
+	stamina_label.add_theme_font_size_override("font_size", 10)
 	stamina_label.add_theme_color_override("font_color", Color(1.0, 0.98, 0.90))
 	stamina_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
-	stamina_label.add_theme_constant_override("outline_size", 2)
+	stamina_label.add_theme_constant_override("outline_size", 3)
 	stamina_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(stamina_label)
 
-# 2. Call _setup_prep_gallery() inside _setup_extra_ui() in CombatHUD.gd:
 func _setup_prep_gallery() -> void:
 	prep_gallery = Control.new()
-	prep_gallery.position = Vector2(80.0, 56.0)
-	prep_gallery.size = Vector2(480.0, 172.0)
+	prep_gallery.position = Vector2(120.0, 84.0)
+	prep_gallery.size = Vector2(720.0, 258.0)
 	prep_gallery.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(prep_gallery)
 
 	var hbox := HBoxContainer.new()
 	hbox.size = prep_gallery.size
-	hbox.add_theme_constant_override("separation", 10)
+	hbox.add_theme_constant_override("separation", 15)
 	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prep_gallery.add_child(hbox)
 
 	for i in range(GALLERY_SLOT_COUNT):
 		var slot_panel := PanelContainer.new()
-		slot_panel.custom_minimum_size = Vector2(88.0, 160.0)
-		slot_panel.size = Vector2(88.0, 160.0)
+		slot_panel.custom_minimum_size = Vector2(132.0, 240.0)
+		slot_panel.size = Vector2(132.0, 240.0)
 		slot_panel.clip_contents = true
 		slot_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -200,25 +196,25 @@ func _setup_prep_gallery() -> void:
 
 		var vbox := VBoxContainer.new()
 		vbox.name = "VBox"
-		vbox.add_theme_constant_override("separation", 2)
+		vbox.add_theme_constant_override("separation", 3)
 		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_panel.add_child(vbox)
 
 		var title := Label.new()
-		title.custom_minimum_size = Vector2(80.0, 20.0)
+		title.custom_minimum_size = Vector2(120.0, 30.0)
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.clip_text = true
 		title.name = "Title"
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 7)
+		title.add_theme_font_size_override("font_size", 10)
 		title.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_child(title)
 
 		var sprite_rect := TextureRect.new()
 		sprite_rect.name = "UnitSprite"
-		sprite_rect.custom_minimum_size = Vector2(72.0, 72.0)
+		sprite_rect.custom_minimum_size = Vector2(108.0, 108.0)
 		sprite_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		sprite_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		sprite_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -229,14 +225,13 @@ func _setup_prep_gallery() -> void:
 		stats.name = "Stats"
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		stats.add_theme_font_size_override("font_size", 6)
+		stats.add_theme_font_size_override("font_size", 9)
 		stats.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92))
 		stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_child(stats)
 
 	_refresh_prep_gallery()
 
-# 1. Add this helper in CombatHUD.gd to build a clean normal playing card for the hand:
 func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 	var panel := PanelContainer.new()
 	panel.size = card_size
@@ -249,7 +244,7 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 	sb.bg_color = Color(0.96, 0.94, 0.88) if not card.is_joker else Color(0.22, 0.14, 0.30)
 	sb.border_color = Color(0.20, 0.16, 0.14)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
+	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(0)
 	panel.add_theme_stylebox_override("panel", sb)
 
@@ -262,23 +257,21 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(root)
 
-	# Top-left rank & suit
 	var top_lbl := Label.new()
 	top_lbl.text = "%s\n%s" % [card.get_rank_label(), card.get_suit_symbol()] if not card.is_joker else "J\n★"
-	top_lbl.position = Vector2(6.0, 4.0)
-	top_lbl.add_theme_font_size_override("font_size", 9)
+	top_lbl.position = Vector2(9.0, 6.0)
+	top_lbl.add_theme_font_size_override("font_size", 13)
 	top_lbl.add_theme_color_override("font_color", ink_col)
 	top_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_lbl)
 
-	# Big center suit symbol
 	var center_lbl := Label.new()
 	center_lbl.text = "🃏" if card.is_joker else card.get_suit_symbol()
 	center_lbl.position = Vector2.ZERO
 	center_lbl.size = card_size
 	center_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	center_lbl.add_theme_font_size_override("font_size", 28)
+	center_lbl.add_theme_font_size_override("font_size", 42)
 	center_lbl.add_theme_color_override("font_color", ink_col)
 	center_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center_lbl)
@@ -293,8 +286,8 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 		var mat := ShaderMaterial.new()
 		mat.shader = CARD_BORDER_SHADER
 		mat.set_shader_parameter("card_size", card_size)
-		mat.set_shader_parameter("border_width", 2.5 if card.evolution_tier < 4 else 3.2)
-		mat.set_shader_parameter("corner_radius", 4.0)
+		mat.set_shader_parameter("border_width", 3.5 if card.evolution_tier < 4 else 4.5)
+		mat.set_shader_parameter("corner_radius", 6.0)
 
 		var b_col := Color(0.25, 0.85, 1.0, 1.0) # ★2 (Pair): Cyan
 		var s_col := Color(0.8, 0.98, 1.0, 1.0)
@@ -329,8 +322,6 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 
 	return panel
 
-# 4. Handle clicking a gallery slot (for Fusion selection OR opening Inspector/dragging back):
-# Replace _on_gallery_slot_gui_input() in CombatHUD.gd:
 func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 	if board_manager.is_selecting_fusion_target:
 		var mb := event as InputEventMouseButton
@@ -371,14 +362,12 @@ func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 					s.modulate = Color.WHITE
 
 				if was_drag:
-					# Dropped on another gallery slot -> swap places!
 					for i in range(gallery_slots.size()):
 						if gallery_slots[i].get_global_rect().has_point(mouse_pos):
 							board_manager.swap_board_slots(from_slot, i)
 							_refresh_prep_gallery()
 							return
 				else:
-					# Simple click (no drag) -> recall card back to hand
 					if hand.size() < MAX_HAND_SIZE:
 						var recalled := board_manager.recall_unit_from_slot(from_slot)
 						if recalled != null:
@@ -403,7 +392,6 @@ func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: V
 	if card.evolution_tier < 2 and not card.is_joker:
 		return
 
-	# Match the ACTUAL rendered image rectangle inside the TextureRect
 	var draw_size := card_size
 	if card_node.texture != null:
 		var tex_size := card_node.texture.get_size()
@@ -423,8 +411,8 @@ func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: V
 	var mat := ShaderMaterial.new()
 	mat.shader = CARD_BORDER_SHADER
 	mat.set_shader_parameter("card_size", draw_size)
-	mat.set_shader_parameter("border_width", 2.0 if card.evolution_tier < 4 else 2.8)
-	mat.set_shader_parameter("corner_radius", 4.0)
+	mat.set_shader_parameter("border_width", 3.0 if card.evolution_tier < 4 else 4.0)
+	mat.set_shader_parameter("corner_radius", 6.0)
 
 	var b_col := Color(0.25, 0.85, 1.0, 1.0) # Tier 2: Cyan
 	var s_col := Color(0.8, 0.98, 1.0, 1.0)
@@ -457,7 +445,6 @@ func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: V
 	border_fx.material = mat
 	card_node.add_child(border_fx)
 
-# 3. Refresh the 5 gallery slots whenever cards change, merge, or enter fusion selection:
 func _refresh_prep_gallery() -> void:
 	if prep_gallery == null or board_manager == null:
 		return
@@ -474,9 +461,9 @@ func _refresh_prep_gallery() -> void:
 		var stats := panel.find_child("Stats", true, false) as Label
 
 		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(3)
+		sb.set_corner_radius_all(4)
 		sb.set_border_width_all(2)
-		sb.set_content_margin_all(4)
+		sb.set_content_margin_all(6)
 
 		if card == null:
 			sb.bg_color = Color(0.08, 0.07, 0.11, 0.72)
@@ -487,11 +474,11 @@ func _refresh_prep_gallery() -> void:
 		else:
 			sb.bg_color = Color(0.13, 0.10, 0.18, 0.94)
 			if card.exclude_from_fusion:
-				sb.border_color = Color(0.42, 0.42, 0.48, 0.85) # Dimmed slate border = excluded
+				sb.border_color = Color(0.42, 0.42, 0.48, 0.85)
 			elif is_fusing and i in highlighted:
-				sb.border_color = Color(0.3, 1.0, 0.9) # Cyan click-me highlight during fusion
+				sb.border_color = Color(0.3, 1.0, 0.9)
 			elif i in highlighted:
-				sb.border_color = Color(1.0, 0.82, 0.25) # Gold poker-hand highlight
+				sb.border_color = Color(1.0, 0.82, 0.25)
 			else:
 				sb.border_color = Color(0.55, 0.50, 0.65)
 
@@ -524,14 +511,12 @@ func _on_unit_drag_started(slot_index: int) -> void:
 	if card != null:
 		sell_zone_panel.modulate = Color(1.45, 0.6, 0.6)
 
-
 func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 	sell_zone_panel.modulate = Color(1.0, 1.0, 1.0, 0.95)
 
 	if not is_prep_phase or slot_index < 0 or slot_index >= board_manager.slot_cards.size():
 		return
 
-	# 1. Dropped onto Sell Zone -> Sell unit for 50% gold
 	if sell_zone_panel.get_global_rect().has_point(screen_pos):
 		var refund := board_manager.sell_unit_from_slot(slot_index)
 		if refund > 0:
@@ -541,7 +526,6 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 				_close_inspector()
 		return
 
-	# 2. Dropped onto Bottom Hand / Deck area -> Recall unit back as a card
 	if screen_pos.y >= ARENA_DROP_Y_LIMIT:
 		if hand.size() >= MAX_HAND_SIZE:
 			hand_status_label.text = "HAND FULL (5/5)!"
@@ -555,10 +539,9 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 				_close_inspector()
 
 func _setup_inspector_sidebar() -> void:
-	# Character details panel written on a parchment scroll.
 	inspector_panel = Control.new()
-	inspector_panel.position = Vector2(426.0, 10.0)
-	inspector_panel.size = Vector2(210.0, 280.0)
+	inspector_panel.position = Vector2(639.0, 15.0)
+	inspector_panel.size = Vector2(315.0, 420.0)
 	inspector_panel.visible = false
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(inspector_panel)
@@ -573,15 +556,14 @@ func _setup_inspector_sidebar() -> void:
 	inspector_panel.add_child(scroll)
 
 	var content := VBoxContainer.new()
-	content.position = Vector2(34.0, 43.0)
-	content.size = Vector2(145.0, 202.0)
-	content.add_theme_constant_override("separation", 1)
+	content.position = Vector2(51.0, 64.5)
+	content.size = Vector2(217.5, 303.0)
+	content.add_theme_constant_override("separation", 2)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inspector_panel.add_child(content)
 
-	# Character image so the player knows who the details belong to
 	inspector_image = TextureRect.new()
-	inspector_image.custom_minimum_size = Vector2(145.0, 78.0)
+	inspector_image.custom_minimum_size = Vector2(217.5, 117.0)
 	inspector_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	inspector_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	inspector_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -590,7 +572,7 @@ func _setup_inspector_sidebar() -> void:
 
 	inspector_title = Label.new()
 	inspector_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	inspector_title.add_theme_font_size_override("font_size", 8)
+	inspector_title.add_theme_font_size_override("font_size", 12)
 	inspector_title.add_theme_color_override("font_color", Color(0.32, 0.13, 0.05))
 	inspector_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_title)
@@ -598,16 +580,16 @@ func _setup_inspector_sidebar() -> void:
 	inspector_stats = Label.new()
 	inspector_stats.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	inspector_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inspector_stats.add_theme_font_size_override("font_size", 7)
+	inspector_stats.add_theme_font_size_override("font_size", 10)
 	inspector_stats.add_theme_color_override("font_color", Color(0.24, 0.13, 0.07))
 	inspector_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_stats)
 
 	var close_btn := Button.new()
 	close_btn.text = "X"
-	close_btn.position = Vector2(180.0, 6.0)
-	close_btn.size = Vector2(22.0, 20.0)
-	close_btn.add_theme_font_size_override("font_size", 8)
+	close_btn.position = Vector2(270.0, 9.0)
+	close_btn.size = Vector2(33.0, 30.0)
+	close_btn.add_theme_font_size_override("font_size", 12)
 	var close_sb := StyleBoxFlat.new()
 	close_sb.bg_color = Color(0.24, 0.13, 0.08, 0.92)
 	close_sb.border_color = Color(0.74, 0.54, 0.24)
@@ -645,7 +627,6 @@ func _refresh_inspector() -> void:
 	var tier_str := "" if card.evolution_tier <= 1 else " ★%d" % card.evolution_tier
 	inspector_title.text = "%s%s" % [card.card_name.to_upper(), tier_str]
 
-	# Show the character image of the selected unit
 	if unit.sprite and unit.sprite.texture:
 		inspector_image.texture = unit.sprite.texture
 	else:
@@ -692,25 +673,23 @@ func _setup_extra_ui() -> void:
 	var panel_sb := _make_pixel_stylebox(TEX_PANEL, 4)
 
 	for lbl in [$TopBar/WaveLabel, $TopBar/ChipsLabel, $TopBar/HandStatusLabel]:
-		lbl.add_theme_font_size_override("font_size", 8)
+		lbl.add_theme_font_size_override("font_size", 12)
 
-	# Image buttons: card back for Draw, fuse card for Fusion. No text words.
 	var icon_empty_sb := StyleBoxEmpty.new()
 	var icon_hover_sb := StyleBoxFlat.new()
 	icon_hover_sb.bg_color = Color(1.0, 0.9, 0.5, 0.14)
 	icon_hover_sb.border_color = Color(1.0, 0.88, 0.4, 0.8)
 	icon_hover_sb.set_border_width_all(1)
 
-	# Draw button shows a stack of card backs that gets thinner as cards are drawn.
 	draw_button.text = ""
 	draw_button.icon = null
-	draw_button.custom_minimum_size = Vector2(88.0, 112.0)
+	draw_button.custom_minimum_size = Vector2(132.0, 168.0)
 	draw_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_apply_icon_button_style(draw_button, icon_empty_sb, icon_hover_sb)
 	draw_stack = Control.new()
-	draw_stack.position = Vector2(2.0, 4.0)
-	draw_stack.size = Vector2(84.0, 108.0)
-	draw_stack.pivot_offset = Vector2(36.0, 48.0)
+	draw_stack.position = Vector2(3.0, 6.0)
+	draw_stack.size = Vector2(126.0, 162.0)
+	draw_stack.pivot_offset = Vector2(54.0, 72.0)
 	draw_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	draw_button.add_child(draw_stack)
 	for i in range(4):
@@ -718,7 +697,7 @@ func _setup_extra_ui() -> void:
 		layer.texture = TEX_DRAW_CARD
 		layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		layer.stretch_mode = TextureRect.STRETCH_SCALE
-		layer.size = Vector2(72.0, 96.0)
+		layer.size = Vector2(108.0, 144.0)
 		layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.visible = false
@@ -730,51 +709,48 @@ func _setup_extra_ui() -> void:
 	fusion_button.icon = TEX_FUSE_BUTTON
 	fusion_button.expand_icon = true
 	fusion_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fusion_button.custom_minimum_size = Vector2(72.0, 96.0)
+	fusion_button.custom_minimum_size = Vector2(108.0, 144.0)
 	fusion_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_apply_icon_button_style(fusion_button, icon_empty_sb, icon_hover_sb)
 
-	# 1. Compact Start Wave button in TopBar
 	start_wave_button = Button.new()
 	start_wave_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	start_wave_button.add_theme_font_size_override("font_size", 8)
+	start_wave_button.add_theme_font_size_override("font_size", 12)
 	start_wave_button.add_theme_stylebox_override("normal", panel_sb)
 	start_wave_button.add_theme_stylebox_override("hover", panel_sb)
 	start_wave_button.add_theme_color_override("font_color", Color(0.35, 1.0, 0.55))
 	start_wave_button.pressed.connect(_on_start_wave_pressed)
 	$TopBar.add_child(start_wave_button)
 
-	# 2. Drag-to-Sell Drop Zone in BottomBar uses the sell_card image
 	sell_zone_panel = TextureRect.new()
 	sell_zone_panel.texture = TEX_SELL_CARD
 	sell_zone_panel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sell_zone_panel.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	sell_zone_panel.custom_minimum_size = Vector2(112.0, 112.0)
+	sell_zone_panel.custom_minimum_size = Vector2(168.0, 168.0)
 	sell_zone_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sell_zone_panel.tooltip_text = "Drop a card or unit here to sell for 50% gold"
 	sell_zone_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	sell_zone_panel.modulate = Color(1.0, 1.0, 1.0, 0.95)
 	$BottomBar.add_child(sell_zone_panel)
 
-	# Clear SELL label on the image so players know what it does
 	var sell_lbl := Label.new()
 	sell_lbl.text = "SELL"
-	sell_lbl.position = Vector2(0.0, 94.0)
-	sell_lbl.size = Vector2(112.0, 16.0)
+	sell_lbl.position = Vector2(0.0, 141.0)
+	sell_lbl.size = Vector2(168.0, 24.0)
 	sell_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sell_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sell_lbl.add_theme_font_size_override("font_size", 9)
+	sell_lbl.add_theme_font_size_override("font_size", 13)
 	sell_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.4))
 	sell_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.03))
-	sell_lbl.add_theme_constant_override("outline_size", 4)
+	sell_lbl.add_theme_constant_override("outline_size", 5)
 	sell_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sell_zone_panel.add_child(sell_lbl)
 
-	# Fit hand fan neatly inside the middle of the 640px bar
-	hand_container.custom_minimum_size = Vector2(240, 86)
+	# Fit hand fan neatly inside the middle of the 960px bar
+	hand_container.custom_minimum_size = Vector2(360.0, 129.0)
 	hand_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	
+
 	_setup_inspector_sidebar()
 	_setup_stamina_bar()
 	_setup_shop_sidebar()
@@ -782,13 +758,12 @@ func _setup_extra_ui() -> void:
 func _setup_shop_sidebar() -> void:
 	var panel_sb := _make_pixel_stylebox(TEX_PANEL, 4)
 
-	# Sidebar shop button on the left edge under the TopBar
 	shop_button = Button.new()
 	shop_button.icon = TEX_SHOP_BUTTON
 	shop_button.expand_icon = true
 	shop_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	shop_button.position = Vector2(4, 28)
-	shop_button.size = Vector2(32, 32)
+	shop_button.position = Vector2(6.0, 42.0)
+	shop_button.size = Vector2(48.0, 48.0)
 	shop_button.tooltip_text = "Shop"
 	shop_button.add_theme_stylebox_override("normal", panel_sb)
 	shop_button.add_theme_stylebox_override("hover", panel_sb)
@@ -836,6 +811,7 @@ func _on_prep_phase_started(next_wave: int) -> void:
 		shop_panel.close()
 		shop_panel.refresh_for_round()
 	_update_draw_button_text()
+	_set_all_unit_badges_visible(true)
 	_rebuild_hand_ui()
 
 func _on_combat_phase_started(active_wave: int) -> void:
@@ -847,7 +823,15 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	start_wave_button.disabled = true
 	start_wave_button.text = "WAVE %d IN PROGRESS" % active_wave
 	_update_draw_button_text()
+	_set_all_unit_badges_visible(false)
 	_rebuild_hand_ui()
+
+func _set_all_unit_badges_visible(show: bool) -> void:
+	if board_manager == null:
+		return
+	for unit in board_manager.slot_units:
+		if unit != null and is_instance_valid(unit) and unit.has_method("set_badge_visible"):
+			unit.set_badge_visible(show)
 
 func _on_start_wave_pressed() -> void:
 	if wave_spawner.start_next_wave():
@@ -874,8 +858,6 @@ func _build_starter_deck() -> void:
 		CardData.Suit.DIAMOND: "Archer"
 	}
 	for suit in suit_names.keys():
-		# Smaller 22-card deck (ranks 2-6 plus 2 jokers) so the deck can run out
-		# and the shuffle animation can show during a normal game.
 		for rank in range(2, 7):
 			var c := CardData.new()
 			c.suit = suit
@@ -942,15 +924,15 @@ func _deal_one_card(instant: bool = false) -> void:
 	fly_card.texture = TEX_DRAW_CARD
 	fly_card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fly_card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	fly_card.size = Vector2(66, 99)
-	fly_card.pivot_offset = Vector2(33.0, 49.5)
+	fly_card.size = Vector2(99, 148)
+	fly_card.pivot_offset = Vector2(49.5, 74.0)
 	fly_card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	fly_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fly_card.z_index = 90
-	fly_card.global_position = draw_stack.global_position if is_instance_valid(draw_stack) else Vector2(40.0, 265.0)
+	fly_card.global_position = draw_stack.global_position if is_instance_valid(draw_stack) else Vector2(60.0, 397.5)
 	add_child(fly_card)
 
-	var target_pos := hand_container.global_position + Vector2(hand_container.size.x * 0.5 - 33.0, -10.0)
+	var target_pos := hand_container.global_position + Vector2(hand_container.size.x * 0.5 - 49.5, -15.0)
 	var front_tex := _get_card_texture(card)
 
 	var tw := create_tween()
@@ -969,13 +951,12 @@ func _deal_one_card(instant: bool = false) -> void:
 		hand.append(card)
 		_append_single_card_node(card, final_local_pos)
 		_update_draw_button_text()
-		# Trigger deck shuffle animation only AFTER the card lands if the deck just hit 0
 		if deck.is_empty():
 			_play_deck_shuffle(Callable())
 	)
 
 func _append_single_card_node(card: CardData, start_local_pos: Vector2) -> void:
-	var card_size := Vector2(66, 99)
+	var card_size := Vector2(99, 148)
 	var card_node := TextureRect.new()
 	card_node.texture = _get_card_texture(card)
 	card_node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1002,7 +983,6 @@ func _append_single_card_node(card: CardData, start_local_pos: Vector2) -> void:
 	card_node.gui_input.connect(_on_card_gui_input.bind(card_node))
 
 func _update_draw_button_text() -> void:
-	# The draw button is the card back image only, with no words on it.
 	var enabled := is_prep_phase and draws_remaining > 0 and hand.size() < MAX_HAND_SIZE and not _shuffling
 	draw_button.disabled = not enabled
 	draw_button.modulate = Color.WHITE if enabled else Color(0.5, 0.5, 0.55, 0.9)
@@ -1016,7 +996,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_RIGHT:
 		return
 	if board_manager.is_selecting_fusion_target:
-		return # Let board_manager handle RMB to cancel fusion selection
+		return
 
 	var slot_idx := _find_pedestal_under(get_viewport().get_mouse_position())
 	if slot_idx != -1 and board_manager.slot_cards[slot_idx] != null:
@@ -1035,7 +1015,7 @@ func _rebuild_hand_ui() -> void:
 	card_nodes.clear()
 	_hovered_idx = -1
 
-	var card_size := Vector2(66, 99)
+	var card_size := Vector2(99, 148)
 
 	for i in range(hand.size()):
 		var card := hand[i]
@@ -1068,11 +1048,11 @@ func _process(delta: float) -> void:
 	if count == 0:
 		return
 
-	var card_size := Vector2(66, 99)
+	var card_size := Vector2(99, 148)
 	var center_x := hand_container.size.x * 0.5
-	var base_y := -10.0      # Lift slightly higher so taller 99px cards sit comfortably in BottomBar
+	var base_y := -15.0
 	var max_fan_deg := 12.0
-	var spacing_x := 46.0
+	var spacing_x := 69.0
 
 	for i in range(count):
 		var node := card_nodes[i]
@@ -1088,7 +1068,7 @@ func _process(delta: float) -> void:
 		var is_hovered := (i == _hovered_idx and _dragging_idx == -1)
 
 		var target_x := center_x + (t * spacing_x * (count - 1) * 0.5) - (card_size.x * 0.5)
-		var target_y := base_y + (absf(t) * absf(t) * 9.0) - (14.0 if is_hovered else 0.0)
+		var target_y := base_y + (absf(t) * absf(t) * 13.5) - (21.0 if is_hovered else 0.0)
 		var target_rot := 0.0 if is_hovered else (t * max_fan_deg)
 
 		node.position = node.position.lerp(Vector2(target_x, target_y), delta * 18.0)
@@ -1131,7 +1111,7 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			_did_drag_move = false
 			_drag_start_pos = panel.global_position
 			_drag_offset = get_viewport().get_mouse_position() - panel.global_position
-			panel.z_index = 100 # Float above the middle gallery while dragging
+			panel.z_index = 100
 			AudioManager.play("ui_click", 0.04, -5.0)
 		else:
 			if _dragging_idx == idx:
@@ -1143,11 +1123,9 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 		if panel.global_position.distance_to(_drag_start_pos) > 6.0:
 			_did_drag_move = true
 
-		# Live horizontal hand reordering while dragging inside the hand bar
 		if mouse_pos.y >= ARENA_DROP_Y_LIMIT:
 			_check_live_hand_reorder(idx, panel.global_position.x + panel.size.x * 0.5)
 
-		# Highlight the middle gallery slot currently under the mouse cursor
 		for i in range(gallery_slots.size()):
 			var slot := gallery_slots[i]
 			if slot.get_global_rect().has_point(mouse_pos):
@@ -1155,7 +1133,6 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			else:
 				slot.modulate = Color.WHITE
 
-		# Highlight Sell Zone when hovering over it
 		if is_prep_phase and sell_zone_panel.get_global_rect().has_point(mouse_pos):
 			sell_zone_panel.modulate = Color(1.5, 0.5, 0.5)
 		else:
@@ -1168,7 +1145,6 @@ func _check_live_hand_reorder(drag_idx: int, drag_center_x: float) -> void:
 		var other := card_nodes[i]
 		var other_center_x := other.global_position.x + other.size.x * 0.5
 		if (drag_idx < i and drag_center_x > other_center_x) or (drag_idx > i and drag_center_x < other_center_x):
-			# Swap in both hand data array and card_nodes array!
 			var tmp_card := hand[drag_idx]
 			hand[drag_idx] = hand[i]
 			hand[i] = tmp_card
@@ -1193,7 +1169,6 @@ func _finish_card_drag(idx: int) -> void:
 		return
 	var card := hand[idx]
 
-	# 1. Dropped onto Sell Zone during Prep Phase -> Refund 50% gold
 	if is_prep_phase and sell_zone_panel.get_global_rect().has_point(mouse_pos):
 		var refund := board_manager.get_card_sell_value(card)
 		hand.remove_at(idx)
@@ -1203,7 +1178,6 @@ func _finish_card_drag(idx: int) -> void:
 		_rebuild_hand_ui()
 		return
 
-	# 2. Dropped onto an occupied pedestal -> Swap this hand card with the deployed unit.
 	if is_prep_phase and _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
 		var drop_slot := _find_pedestal_under(mouse_pos)
 		if drop_slot != -1 and board_manager.slot_cards[drop_slot] != null:
@@ -1215,7 +1189,6 @@ func _finish_card_drag(idx: int) -> void:
 				_rebuild_hand_ui()
 				return
 
-	# 3. Dropped onto Arena (above bottom HUD) OR simple click -> Summon onto nearest open pedestal!
 	if mouse_pos.y < ARENA_DROP_Y_LIMIT or not _did_drag_move:
 		var preferred_slot := _find_nearest_open_pedestal(mouse_pos)
 		if board_manager.summon_card_to_slot(card, preferred_slot):
@@ -1225,10 +1198,6 @@ func _finish_card_drag(idx: int) -> void:
 			_rebuild_hand_ui()
 			return
 
-	# 3. Otherwise smoothly glides back to its slot in the fanned hand!
-
-# Converts HUD screen coordinates into World coordinates (accounting for Camera2D offset 320,180)
-# Returns the pedestal under a screen position (within a small radius), or -1.
 func _find_pedestal_under(screen_pos: Vector2) -> int:
 	if prep_gallery != null and prep_gallery.visible:
 		for i in range(gallery_slots.size()):
@@ -1238,7 +1207,7 @@ func _find_pedestal_under(screen_pos: Vector2) -> int:
 
 	var world_pos := get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 	var best_slot := -1
-	var best_dist := 30.0
+	var best_dist := 45.0
 	for i in range(board_manager.pedestal_markers.size()):
 		var d := world_pos.distance_to(board_manager.pedestal_markers[i].global_position)
 		if d < best_dist:
@@ -1248,11 +1217,9 @@ func _find_pedestal_under(screen_pos: Vector2) -> int:
 
 func _find_nearest_open_pedestal(screen_pos: Vector2) -> int:
 	if prep_gallery != null and prep_gallery.visible:
-		# First check if the player dropped directly onto a specific empty gallery slot
 		for i in range(gallery_slots.size()):
 			if board_manager.slot_cards[i] == null and gallery_slots[i].get_global_rect().has_point(screen_pos):
 				return i
-		# Otherwise pick the closest empty gallery slot horizontally (or first open slot on a simple click)
 		var best_slot := -1
 		var best_dist := INF
 		for i in range(gallery_slots.size()):
@@ -1285,7 +1252,6 @@ func _update_draw_stack() -> void:
 		return
 	var layers := 0
 	if not deck.is_empty():
-		# 4 layers max; one layer drops every 3 cards drawn.
 		layers = clampi(4 - int(_deck_draw_count / 3), 1, 4)
 	for i in range(draw_layers.size()):
 		var layer := draw_layers[i]
@@ -1293,7 +1259,7 @@ func _update_draw_stack() -> void:
 			continue
 		layer.visible = i < layers
 		if i < layers:
-			layer.position = Vector2(i * 1.6, i * 1.6)
+			layer.position = Vector2(i * 2.4, i * 2.4)
 			layer.rotation_degrees = 0.0
 			layer.modulate = Color.WHITE
 
@@ -1305,17 +1271,16 @@ func _play_deck_shuffle(on_done: Callable) -> void:
 	if _deck_anim_tween and _deck_anim_tween.is_valid():
 		_deck_anim_tween.kill()
 	draw_stack.rotation_degrees = 0.0
-	# Stack is empty now; new cards drop in one by one, bottom to top.
 	for i in range(draw_layers.size()):
 		var layer := draw_layers[i]
 		layer.visible = false
 		layer.rotation_degrees = 0.0
 		layer.modulate = Color.WHITE
-		layer.position = Vector2(i * 1.6, i * 1.6 - 28.0)
+		layer.position = Vector2(i * 2.4, i * 2.4 - 42.0)
 	_deck_anim_tween = create_tween()
 	for i in range(draw_layers.size() - 1, -1, -1):
 		var layer := draw_layers[i]
-		var home := Vector2(i * 1.6, i * 1.6)
+		var home := Vector2(i * 2.4, i * 2.4)
 		_deck_anim_tween.tween_callback(func(): layer.visible = true)
 		layer.modulate = Color(1.0, 1.0, 1.0, 0.0)
 		_deck_anim_tween.tween_property(layer, "modulate:a", 1.0, 0.08)

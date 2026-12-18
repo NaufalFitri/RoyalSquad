@@ -5,6 +5,7 @@ signal unit_died
 
 var anim_sprite: AnimatedSprite2D
 const PHOENIX_IDLE_SHEET := preload("res://assets/sprites/units/phoenix_idle_sheet.png")
+const WYVERN_IDLE_SHEET := preload("res://assets/sprites/units/wyvern_idle_sheet.png")
 
 @export var tex_spade: Texture2D = preload("res://assets/sprites/units/Wyvern.png")
 @export var tex_heart: Texture2D = preload("res://assets/sprites/units/Phoenix.png")
@@ -15,8 +16,8 @@ const PHOENIX_IDLE_SHEET := preload("res://assets/sprites/units/phoenix_idle_she
 @onready var attack_timer: Timer = $AttackTimer
 @onready var ai_controller: Node = $AIController2D
 
-@export var arena_min: Vector2 = Vector2(60.0, 70.0)
-@export var arena_max: Vector2 = Vector2(580.0, 310.0)
+@export var arena_min: Vector2 = Vector2(90.0, 105.0)
+@export var arena_max: Vector2 = Vector2(870.0, 465.0)
 
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 var _level_label: Label
@@ -50,9 +51,19 @@ var skill_stamina_cost: float = 35.0
 var _dash_tween: Tween
 
 var ring_state: String = "normal" # "normal", "hand", "fusion", "off"
-var _rank_badge: Label
+var _rank_badge: PanelContainer
 
 var is_hovered: bool = false
+var _show_badge: bool = true
+
+const BADGE_SUIT_TEXTURES := {
+	CardData.Suit.SPADE: preload("res://assets/sprites/ui/cards/Spade.png"),
+	CardData.Suit.HEART: preload("res://assets/sprites/ui/cards/Heart.png"),
+	CardData.Suit.CLUB: preload("res://assets/sprites/ui/cards/Club.png"),
+	CardData.Suit.DIAMOND: preload("res://assets/sprites/ui/cards/Diamond.png"),
+}
+const JOKER_SYM_PATH := "res://assets/sprites/ui/cards/jokerSym.png"
+const STAR_SYM_PATH := "res://assets/sprites/ui/cards/star.png"
 
 func _clamp_to_arena(pos: Vector2) -> Vector2:
 	return Vector2(
@@ -91,34 +102,137 @@ func _build_sheet_frames(sheet: Texture2D, hframes: int, vframes: int, frame_cou
 		atlas.region = Rect2(col * frame_w, row * frame_h, frame_w, frame_h)
 		sf.add_frame("idle", atlas)
 	return sf
-	
+
+func set_badge_visible(show: bool, duration: float = 0.25) -> void:
+	_show_badge = show
+	if _rank_badge == null or card_data == null:
+		return
+
+	if _badge_tween and _badge_tween.is_valid():
+		_badge_tween.kill()
+
+	_badge_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	if show:
+		_rank_badge.visible = true
+		_badge_tween.tween_property(_rank_badge, "modulate:a", 1.0, duration)
+	else:
+		_badge_tween.tween_property(_rank_badge, "modulate:a", 0.0, duration)
+		_badge_tween.tween_callback(func():
+			if is_instance_valid(_rank_badge) and not _show_badge:
+				_rank_badge.visible = false
+		)
+
 func _setup_rank_badge() -> void:
 	if _rank_badge == null:
-		_rank_badge = Label.new()
-		_rank_badge.position = Vector2(-24, -36) # <-- Above the head / HP bar (adjust -36 if needed)
-		_rank_badge.size = Vector2(48, 12)
-		_rank_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_rank_badge.add_theme_font_size_override("font_size", 7)
-		_rank_badge.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
-		_rank_badge.add_theme_constant_override("outline_size", 2)
+		_rank_badge = PanelContainer.new()
 		_rank_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_rank_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+		# Compact light-parchment box
+		var box_style := StyleBoxFlat.new()
+		box_style.bg_color = Color(0.95, 0.91, 0.82, 0.95)
+		box_style.border_color = Color(0.32, 0.22, 0.14, 0.95)
+		box_style.set_border_width_all(1)
+		box_style.set_corner_radius_all(2)
+		box_style.content_margin_left = 2.0
+		box_style.content_margin_right = 2.0
+		box_style.content_margin_top = 1.0
+		box_style.content_margin_bottom = 1.0
+		_rank_badge.add_theme_stylebox_override("panel", box_style)
+
+		var row := HBoxContainer.new()
+		row.name = "Row"
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 1)
+		row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_rank_badge.add_child(row)
+
 		add_child(_rank_badge)
+
+	var hbox := _rank_badge.get_node("Row") as HBoxContainer
+	# remove_child() BEFORE queue_free() so old nodes don't inflate minimum width!
+	for child in hbox.get_children():
+		hbox.remove_child(child)
+		child.queue_free()
 
 	if card_data == null:
 		_rank_badge.visible = false
 		return
 
-	var star := "" if card_data.evolution_tier <= 1 else " ★%d" % card_data.evolution_tier
-	var off := " [OFF]" if card_data.exclude_from_fusion else ""
+	var is_red := (card_data.suit == CardData.Suit.HEART or card_data.suit == CardData.Suit.DIAMOND)
+	var text_col := Color(0.55, 0.34, 0.05) if card_data.is_joker else (Color(0.72, 0.14, 0.16) if is_red else Color(0.14, 0.12, 0.16))
+
+	# 1. Rank label (or "J" for Joker)
+	var rank_lbl := Label.new()
+	rank_lbl.text = "J" if card_data.is_joker else card_data.get_rank_label()
+	rank_lbl.add_theme_font_size_override("font_size", 7)
+	rank_lbl.add_theme_color_override("font_color", text_col)
+	rank_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(rank_lbl)
+
+	# 2. Suit or Joker icon
+	var sym_tex: Texture2D = null
 	if card_data.is_joker:
-		_rank_badge.text = "J★%s" % off
-		_rank_badge.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+		if ResourceLoader.exists(JOKER_SYM_PATH):
+			sym_tex = load(JOKER_SYM_PATH) as Texture2D
 	else:
-		_rank_badge.text = "%s%s%s%s" % [card_data.get_rank_label(), card_data.get_suit_symbol(), star, off]
-		var is_red := (card_data.suit == CardData.Suit.HEART or card_data.suit == CardData.Suit.DIAMOND)
-		_rank_badge.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45) if is_red else Color(0.92, 0.94, 1.0))
-	_rank_badge.visible = true
-	
+		sym_tex = BADGE_SUIT_TEXTURES.get(card_data.suit)
+
+	if sym_tex != null:
+		var sym_icon := TextureRect.new()
+		sym_icon.texture = sym_tex
+		sym_icon.custom_minimum_size = Vector2(9.0, 9.0)
+		sym_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sym_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sym_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		sym_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sym_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sym_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(sym_icon)
+
+	# 3. Star icon + tier number (when evolution_tier > 1)
+	if card_data.evolution_tier > 1:
+		if ResourceLoader.exists(STAR_SYM_PATH):
+			var star_icon := TextureRect.new()
+			star_icon.texture = load(STAR_SYM_PATH) as Texture2D
+			star_icon.custom_minimum_size = Vector2(8.0, 8.0)
+			star_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			star_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			star_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			star_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			star_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			star_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hbox.add_child(star_icon)
+
+		var tier_lbl := Label.new()
+		tier_lbl.text = "%d" % card_data.evolution_tier
+		tier_lbl.add_theme_font_size_override("font_size", 7)
+		tier_lbl.add_theme_color_override("font_color", Color(0.62, 0.38, 0.04))
+		tier_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(tier_lbl)
+
+	# 4. Excluded from fusion indicator
+	if card_data.exclude_from_fusion:
+		var off_lbl := Label.new()
+		off_lbl.text = "OFF"
+		off_lbl.add_theme_font_size_override("font_size", 6)
+		off_lbl.add_theme_color_override("font_color", Color(0.35, 0.35, 0.42))
+		off_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(off_lbl)
+
+	# Force shrink-to-fit immediately
+	hbox.reset_size()
+	_rank_badge.reset_size()
+	var min_s := _rank_badge.get_combined_minimum_size()
+	_rank_badge.size = min_s
+	_rank_badge.position.x = -min_s.x * 0.5
+	_rank_badge.visible = _show_badge
+	_rank_badge.modulate.a = 1.0 if _show_badge else 0.0
+
+var _badge_tween: Tween
+
 func _setup_health_bar() -> void:
 	_hp_bar = PixelHealthBar.new()
 	_hp_bar.position = Vector2(0.0, -21.0) # Sits right below Lv.X badge (-34.0) and above sprite
@@ -272,14 +386,23 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 				sprite.modulate = Color(1.6, 1.35, 0.5)
 	
 	# --- 2. ANIMATED BASE PHOENIX (skip for Jokers & Ascended forms!) ---
-	if data.suit == CardData.Suit.HEART and not data.is_joker and data.ascended_form == CardData.AscendedForm.NONE:
+	var idle_frames: SpriteFrames = null
+	if not data.is_joker and data.ascended_form == CardData.AscendedForm.NONE:
+		match data.suit:
+			CardData.Suit.HEART:
+				idle_frames = _build_sheet_frames(PHOENIX_IDLE_SHEET, 5, 4, 17, 12.0)
+			CardData.Suit.SPADE:
+				# Update (cols, rows, total_frames, fps) to match your wyvern sheet!
+				idle_frames = _build_sheet_frames(WYVERN_IDLE_SHEET, 5, 4, 17, 12.0)
+
+	if idle_frames != null:
 		if anim_sprite == null:
 			anim_sprite = AnimatedSprite2D.new()
 			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			anim_sprite.position = sprite.position
 			anim_sprite.scale = sprite.scale
 			add_child(anim_sprite)
-		anim_sprite.sprite_frames = _build_sheet_frames(PHOENIX_IDLE_SHEET, 5, 4, 17, 12.0)
+		anim_sprite.sprite_frames = idle_frames
 		anim_sprite.modulate = sprite.modulate
 		anim_sprite.visible = true
 		anim_sprite.play("idle")
@@ -487,10 +610,12 @@ func _align_head_ui() -> void:
 	if _hp_bar:
 		_hp_bar.position = Vector2(0.0, top_y - 9.0) # 2px gap right above the sprite's head
 	if _rank_badge:
-		_rank_badge.position = Vector2(-24.0, top_y - 21.0) # Sits cleanly 12px above the HP bar
-
+		var badge_size := _rank_badge.get_combined_minimum_size()
+		_rank_badge.size = badge_size
+		_rank_badge.position = Vector2(-badge_size.x * 0.5, top_y - badge_size.y - 16.0)
+		
 func _respawn_training_unit() -> void:
-	var spawn_pos := _clamp_to_arena(Vector2(320.0, 190.0))
+	var spawn_pos := _clamp_to_arena(Vector2(480.0, 285.0))
 	var board := get_tree().get_first_node_in_group("board_manager")
 	if board and "pedestal_markers" in board and slot_index < board.pedestal_markers.size():
 		spawn_pos = board.pedestal_markers[slot_index].global_position

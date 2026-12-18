@@ -9,11 +9,11 @@ const RELIC_PRICE := 5
 const REROLL_COST := 2
 const OFFER_COUNT := 3
 
-# Stand PNG (1024x1536) scaled up. Its visible art starts at native x=163,
+# Stand PNG (1024x1536) scaled 1.5x for 960x540. Its visible art starts at native x=163,
 # so the image is shifted left to make the shop touch the left screen edge.
-const STAND_SCALE := 272.0 / 1024.0
-const STAND_RECT := Rect2(-163.0 * STAND_SCALE, -24.0, 1024.0 * STAND_SCALE, 1536.0 * STAND_SCALE)
-const SLIDE_DISTANCE := 300.0
+const STAND_SCALE := 408.0 / 1024.0
+const STAND_RECT := Rect2(-163.0 * STAND_SCALE, -36.0, 1024.0 * STAND_SCALE, 1536.0 * STAND_SCALE)
+const SLIDE_DISTANCE := 450.0
 
 # Inner rectangles of the 3 relic shelves in the stand PNG (native pixels).
 const SLOT_NATIVE := [
@@ -28,9 +28,9 @@ const REROLL_NATIVE := Rect2(388, 1192, 295, 150)
 const MERCHANT_NATIVE := Rect2(307, 100, 461, 482)
 
 # Right side of the sidebar: medieval chat box, gold, buy button.
-const RIGHT_X := 200.0
-const RIGHT_W := 404.0
-const BUBBLE_RECT := Rect2(RIGHT_X, 14, 360, 104)
+const RIGHT_X := 300.0
+const RIGHT_W := 606.0
+const BUBBLE_RECT := Rect2(RIGHT_X, 21, 540, 156)
 const DIM_COLOR := Color(0.02, 0.01, 0.035, 0.8)
 
 const RELICS := [
@@ -147,17 +147,15 @@ func _ready() -> void:
 	z_index = 100
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
-	# Darker backdrop behind the open shop; it blocks clicks on the battlefield.
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dim)
 
-	# Everything in the shop lives in this layer so it can slide in from the left.
 	_content = Control.new()
 	_content.position = Vector2(-SLIDE_DISTANCE, 0)
-	_content.size = Vector2(640, 360)
+	_content.size = Vector2(960, 540)
 	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_content)
 
@@ -199,7 +197,7 @@ func _build_relic_cards() -> void:
 	var empty_sb := StyleBoxEmpty.new()
 
 	for i in range(OFFER_COUNT):
-		var rect := _native_to_screen(SLOT_NATIVE[i]).grow(3.0)
+		var rect := _native_to_screen(SLOT_NATIVE[i]).grow(4.5)
 		var card := PanelContainer.new()
 		card.position = rect.position
 		card.size = rect.size
@@ -216,27 +214,25 @@ func _build_relic_cards() -> void:
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(holder)
 
-		# Big relic icon centered in the shelf slot
 		var icon := TextureRect.new()
 		icon.name = "Icon"
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size = Vector2(42, 42)
-		icon.position = Vector2((rect.size.x - 42.0) * 0.5, (rect.size.y - 42.0) * 0.5)
+		icon.size = Vector2(63, 63)
+		icon.position = Vector2((rect.size.x - 63.0) * 0.5, (rect.size.y - 63.0) * 0.5)
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(icon)
 
-		# Price at the bottom-right corner of the slot
 		var price_lbl := Label.new()
 		price_lbl.name = "Price"
-		price_lbl.position = Vector2(rect.size.x - 42.0, rect.size.y - 14.0)
-		price_lbl.size = Vector2(40, 13)
+		price_lbl.position = Vector2(rect.size.x - 63.0, rect.size.y - 21.0)
+		price_lbl.size = Vector2(60, 19)
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		price_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		price_lbl.add_theme_font_size_override("font_size", 9)
+		price_lbl.add_theme_font_size_override("font_size", 12)
 		price_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.04))
-		price_lbl.add_theme_constant_override("outline_size", 3)
+		price_lbl.add_theme_constant_override("outline_size", 4)
 		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(price_lbl)
 
@@ -244,7 +240,6 @@ func _build_relic_cards() -> void:
 	_refresh_selection_highlight()
 
 func _build_reroll_hotspot() -> void:
-	# The REROLL sign is already drawn in the stand PNG. This button sits on top of it.
 	var rect := _native_to_screen(REROLL_NATIVE)
 	reroll_button = Button.new()
 	reroll_button.position = rect.position
@@ -273,12 +268,11 @@ func _build_right_side_ui() -> void:
 	var panel_sb := _make_pixel_stylebox(6)
 	var btn_sb := _make_pixel_stylebox(4)
 
-	# Close button
 	close_button = Button.new()
 	close_button.text = "X"
-	close_button.position = Vector2(606, 8)
-	close_button.size = Vector2(28, 24)
-	close_button.add_theme_font_size_override("font_size", 8)
+	close_button.position = Vector2(909, 12)
+	close_button.size = Vector2(42, 36)
+	close_button.add_theme_font_size_override("font_size", 12)
 	for state in ["normal", "hover", "pressed"]:
 		close_button.add_theme_stylebox_override(state, btn_sb)
 	close_button.pressed.connect(close)
@@ -290,23 +284,21 @@ func _build_right_side_ui() -> void:
 	var bw := BUBBLE_RECT.size.x
 	var bh := BUBBLE_RECT.size.y
 
-	# Speech tail pointing left toward the merchant
 	var tail_gold := Polygon2D.new()
 	tail_gold.polygon = PackedVector2Array([
-		Vector2(bx + 2, by + 44), Vector2(bx - 14, by + 56), Vector2(bx + 2, by + 68)
+		Vector2(bx + 3, by + 66), Vector2(bx - 21, by + 84), Vector2(bx + 3, by + 102)
 	])
 	tail_gold.color = Color(0.74, 0.54, 0.24)
 	tail_gold.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_content.add_child(tail_gold)
 	var tail_dark := Polygon2D.new()
 	tail_dark.polygon = PackedVector2Array([
-		Vector2(bx + 2, by + 48), Vector2(bx - 9, by + 56), Vector2(bx + 2, by + 64)
+		Vector2(bx + 3, by + 72), Vector2(bx - 13, by + 84), Vector2(bx + 3, by + 96)
 	])
 	tail_dark.color = Color(0.10, 0.055, 0.085)
 	tail_dark.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_content.add_child(tail_dark)
 
-	# Outer gold frame
 	var outer := PanelContainer.new()
 	outer.position = BUBBLE_RECT.position
 	outer.size = BUBBLE_RECT.size
@@ -316,40 +308,38 @@ func _build_right_side_ui() -> void:
 	outer_sb.bg_color = Color(0.74, 0.54, 0.24)
 	outer_sb.border_color = Color(0.16, 0.09, 0.05)
 	outer_sb.set_border_width_all(1)
-	outer_sb.set_corner_radius_all(2)
+	outer_sb.set_corner_radius_all(3)
 	outer_sb.shadow_color = Color(0, 0, 0, 0.5)
-	outer_sb.shadow_size = 4
-	outer_sb.set_content_margin_all(2)
+	outer_sb.shadow_size = 6
+	outer_sb.set_content_margin_all(3)
 	outer.add_theme_stylebox_override("panel", outer_sb)
 	_content.add_child(outer)
 
-	# Thin dark gap
 	var mid := PanelContainer.new()
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mid_sb := StyleBoxFlat.new()
 	mid_sb.bg_color = Color(0.16, 0.09, 0.05)
-	mid_sb.set_content_margin_all(1)
+	mid_sb.set_content_margin_all(2)
 	mid.add_theme_stylebox_override("panel", mid_sb)
 	outer.add_child(mid)
 
-	# Dark parchment fill
 	var inner := PanelContainer.new()
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var inner_sb := StyleBoxFlat.new()
 	inner_sb.bg_color = Color(0.10, 0.055, 0.085, 0.97)
-	inner_sb.set_content_margin_all(5)
+	inner_sb.set_content_margin_all(7)
 	inner.add_theme_stylebox_override("panel", inner_sb)
 	mid.add_child(inner)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 3)
+	vbox.add_theme_constant_override("separation", 4)
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(vbox)
 
 	var header := Label.new()
 	header.text = "- THE MERCHANT -"
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_font_size_override("font_size", 7)
+	header.add_theme_font_size_override("font_size", 10)
 	header.add_theme_color_override("font_color", Color(0.95, 0.76, 0.36))
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(header)
@@ -366,38 +356,35 @@ func _build_right_side_ui() -> void:
 	bubble_label.text = GREETING
 	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bubble_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bubble_label.add_theme_font_size_override("font_size", 8)
+	bubble_label.add_theme_font_size_override("font_size", 12)
 	bubble_label.add_theme_color_override("font_color", Color(0.96, 0.9, 0.74))
 	bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(bubble_label)
 
-	# Gold and cost label
 	gold_label = Label.new()
-	gold_label.position = Vector2(RIGHT_X, by + bh + 6)
-	gold_label.size = Vector2(RIGHT_W, 14)
-	gold_label.add_theme_font_size_override("font_size", 8)
+	gold_label.position = Vector2(RIGHT_X, by + bh + 9)
+	gold_label.size = Vector2(RIGHT_W, 21)
+	gold_label.add_theme_font_size_override("font_size", 12)
 	gold_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	_content.add_child(gold_label)
 
-	# Buy button
 	buy_button = Button.new()
 	buy_button.text = "SELECT A RELIC"
-	buy_button.position = Vector2(RIGHT_X, by + bh + 26)
-	buy_button.size = Vector2(210, 34)
+	buy_button.position = Vector2(RIGHT_X, by + bh + 39)
+	buy_button.size = Vector2(315, 51)
 	buy_button.disabled = true
-	buy_button.add_theme_font_size_override("font_size", 8)
+	buy_button.add_theme_font_size_override("font_size", 12)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		buy_button.add_theme_stylebox_override(state, btn_sb)
 	buy_button.pressed.connect(_on_buy_pressed)
 	_content.add_child(buy_button)
 
-	# Short hint
 	var hint := Label.new()
 	hint.text = "Click a relic on the shelf to hear the merchant. Click the REROLL sign on the stand to get new relics."
-	hint.position = Vector2(RIGHT_X + 218, by + bh + 26)
-	hint.size = Vector2(RIGHT_W - 218, 54)
+	hint.position = Vector2(RIGHT_X + 327, by + bh + 39)
+	hint.size = Vector2(RIGHT_W - 327, 81)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 7)
+	hint.add_theme_font_size_override("font_size", 10)
 	hint.add_theme_color_override("font_color", Color(0.72, 0.68, 0.78))
 	_content.add_child(hint)
 
@@ -616,5 +603,4 @@ func _process(delta: float) -> void:
 	if not visible or merchant == null:
 		return
 	_anim_time += delta
-	# Idle breathing bob while the shop is open
-	merchant.position.y = _merchant_base_pos.y + sin(_anim_time * 2.2) * 1.5
+	merchant.position.y = _merchant_base_pos.y + sin(_anim_time * 2.2) * 2.25

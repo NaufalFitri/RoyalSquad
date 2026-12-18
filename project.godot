@@ -24,6 +24,7 @@ AudioManager="*uid://dujdbdbhy1mub"
 
 window/size/viewport_width=960
 window/size/viewport_height=540
+window/size/mode=3
 window/size/window_width_override=960
 window/size/window_height_override=540
 window/stretch/mode="canvas_items"
