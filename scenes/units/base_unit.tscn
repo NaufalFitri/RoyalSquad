@@ -1,6 +1,5 @@
 [gd_scene format=3 uid="uid://d3tvfkj8m5qj0"]
 
-[ext_resource type="Texture2D" uid="uid://c1cwdonxs3psl" path="res://assets/sprites/units/dragon.png" id="1_hepoc"]
 [ext_resource type="Script" uid="uid://b00j167kealpt" path="res://scripts/units/BaseUnit.gd" id="1_w2718"]
 [ext_resource type="Script" uid="uid://dbin1dntt7xnv" path="res://addons/godot_rl_agents/sensors/sensors_2d/RaycastSensor2D.gd" id="3_vep1a"]
 [ext_resource type="Script" uid="uid://cdnt0wk62pon5" path="res://scripts/ai/UnitAIController2D.gd" id="3_w2718"]
@@ -13,7 +12,6 @@ collision_layer = 2
 script = ExtResource("1_w2718")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1431847754]
-texture = ExtResource("1_hepoc")
 offset = Vector2(0, -16)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=267240262]

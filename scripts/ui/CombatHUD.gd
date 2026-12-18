@@ -175,6 +175,12 @@ var _sell_home: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	_setup_extra_ui()
 	_build_starter_deck()
+	if "--mergeshot" in OS.get_cmdline_user_args():
+		var shot_script = load("res://_tmp_merge_shot.gd")
+		if shot_script != null:
+			var sh = shot_script.new()
+			sh.hud = self
+			add_child(sh)
 
 	draw_button.pressed.connect(_on_draw_pressed)
 	fusion_button.pressed.connect(_on_fusion_pressed)
@@ -1264,6 +1270,11 @@ func _setup_codex_sidebar() -> void:
 	codex_panel.setup(self, wave_spawner, board_manager, shop_panel, ShopPanelScript.RELICS)
 	add_child(codex_panel)
 
+func _close_combo_sidebar() -> void:
+	var combo := get_node_or_null("CombinationSidebar")
+	if combo != null and combo.get("_is_open") == true:
+		combo.toggle_sidebar()
+
 func _on_codex_button_pressed() -> void:
 	if codex_panel == null:
 		return
@@ -1272,6 +1283,7 @@ func _on_codex_button_pressed() -> void:
 	else:
 		if shop_panel != null and shop_panel.visible:
 			shop_panel.close()
+		_close_combo_sidebar()
 		codex_panel.open()
 
 func _apply_icon_button_style(btn: Button, empty_sb: StyleBoxEmpty, hover_sb: StyleBox) -> void:
@@ -1307,6 +1319,7 @@ func _on_prep_phase_started(next_wave: int) -> void:
 		shop_panel.close()
 		shop_panel.refresh_for_round()
 	_update_draw_button_text()
+	_set_all_unit_badges_visible(true)
 	_rebuild_hand_ui()
 
 func _on_combat_phase_started(active_wave: int) -> void:
@@ -1323,7 +1336,15 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	if _orb_dim:
 		_orb_dim.visible = false
 	_update_draw_button_text()
+	_set_all_unit_badges_visible(false)
 	_rebuild_hand_ui()
+
+func _set_all_unit_badges_visible(show: bool) -> void:
+	if board_manager == null:
+		return
+	for unit in board_manager.slot_units:
+		if unit != null and is_instance_valid(unit) and unit.has_method("set_badge_visible"):
+			unit.set_badge_visible(show)
 
 func _apply_table_offset(offset: Vector2) -> void:
 	_table_offset = offset

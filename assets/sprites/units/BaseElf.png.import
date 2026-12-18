@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://biupmmbb8v08g"
-path="res://.godot/imported/phoenix.png-13fe08a36f7bc0f6d6d64391265ec302.ctex"
+uid="uid://cvcoey5mbd08u"
+path="res://.godot/imported/BaseElf.png-a0010b5a10d86840a5f0fd720c5d35fd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/phoenix.png"
-dest_files=["res://.godot/imported/phoenix.png-13fe08a36f7bc0f6d6d64391265ec302.ctex"]
+source_file="res://assets/sprites/units/BaseElf.png"
+dest_files=["res://.godot/imported/BaseElf.png-a0010b5a10d86840a5f0fd720c5d35fd.ctex"]
 
 [params]
 
