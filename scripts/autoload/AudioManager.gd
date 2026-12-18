@@ -1,5 +1,6 @@
-# res://scripts/autoload/AudioManager.gd
 extends Node
+
+# res://scripts/autoload/AudioManager.gd
 
 const SFX := {
 	"shoot_arrow": preload("res://assets/audio/sfx/shoot_arrow.wav"),
@@ -16,9 +17,15 @@ const SFX := {
 	"shop_reroll": preload("res://assets/audio/sfx/shop_reroll.wav"),
 	"wave_clear": preload("res://assets/audio/sfx/wave_clear.wav"),
 	"game_over": preload("res://assets/audio/sfx/game_over.wav"),
+	# Merchant voice blips: "Dialog vocal samples" by MirceaKitsune (OpenGameArt), CC0.
+	"merchant_voice_1": preload("res://assets/audio/sfx/merchant_voice_1.ogg"),
+	"merchant_voice_2": preload("res://assets/audio/sfx/merchant_voice_2.ogg"),
+	"merchant_voice_3": preload("res://assets/audio/sfx/merchant_voice_3.ogg"),
+	"merchant_voice_4": preload("res://assets/audio/sfx/merchant_voice_4.ogg"),
 }
 
 const CARD_VARIANTS := ["card_flip_1", "card_flip_2"]
+const MERCHANT_VOICES := ["merchant_voice_1", "merchant_voice_2", "merchant_voice_3", "merchant_voice_4"]
 
 var _players: Array[AudioStreamPlayer] = []
 var _next_idx := 0
@@ -34,6 +41,8 @@ func play(sfx_name: String, pitch_jitter: float = 0.08, volume_db: float = -4.0)
 	var resolved_name := sfx_name
 	if sfx_name == "card_flip":
 		resolved_name = CARD_VARIANTS.pick_random()
+	elif sfx_name == "merchant_voice":
+		resolved_name = MERCHANT_VOICES.pick_random()
 
 	if not SFX.has(resolved_name):
 		return

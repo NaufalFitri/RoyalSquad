@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bmjx42xsaelgv"
-path="res://.godot/imported/shop_banner.png-4ce3d28cfb4e3d4d57af17d1e74c147b.ctex"
+uid="uid://13vj7306yu85"
+path="res://.godot/imported/merchant_scaled.png-93c9b3f493bd9635d0415c24504ffa53.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/shop/shop_banner.png"
-dest_files=["res://.godot/imported/shop_banner.png-4ce3d28cfb4e3d4d57af17d1e74c147b.ctex"]
+source_file="res://assets/sprites/shop/merchant_scaled.png"
+dest_files=["res://.godot/imported/merchant_scaled.png-93c9b3f493bd9635d0415c24504ffa53.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnhh4iqj06ov8"
-path="res://.godot/imported/merchant.png-2eb60ccdf015c56839cddc5031f285e8.ctex"
+uid="uid://odcfg2lvs3tt"
+path="res://.godot/imported/7c718ec9-abb5-4da6-92e5-e3d44793c70f.png-e69246ad351d6f39d79d66589d11f54e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/shop/merchant.png"
-dest_files=["res://.godot/imported/merchant.png-2eb60ccdf015c56839cddc5031f285e8.ctex"]
+source_file="res://assets/sprites/cards/RoyalSquad_pixel/7c718ec9-abb5-4da6-92e5-e3d44793c70f.png"
+dest_files=["res://.godot/imported/7c718ec9-abb5-4da6-92e5-e3d44793c70f.png-e69246ad351d6f39d79d66589d11f54e.ctex"]
 
 [params]
 

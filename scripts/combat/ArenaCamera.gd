@@ -5,7 +5,8 @@ extends Camera2D
 
 const MAP_RECT := Rect2(0.0, 0.0, 640.0, 360.0)
 @export var move_speed: float = 260.0
-@export var min_zoom: float = 1.0
+# Zoom 1.5 fits the 640x360 arena to the 960x540 view, so the arena fills the HUD window.
+@export var min_zoom: float = 1.5
 @export var max_zoom: float = 2.0
 @export var zoom_step: float = 0.1
 
@@ -66,6 +67,8 @@ func _set_zoom(value: float) -> void:
 
 func _apply_zoom() -> void:
 	zoom = Vector2(_current_zoom, _current_zoom)
+	position = _center * zoom + position - _center
+	position = _center * zoom + position - _center
 
 func _move_center(delta_pos: Vector2) -> void:
 	var view_size := get_viewport_rect().size

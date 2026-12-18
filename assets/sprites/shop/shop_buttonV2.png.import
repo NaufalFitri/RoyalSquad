@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dk1h1ox3h8yj5"
-path="res://.godot/imported/shop_button.png-ce6289a3e451d4d4745748e168c46ca2.ctex"
+uid="uid://b5ri72iwp7aoy"
+path="res://.godot/imported/shop_buttonV2.png-35ebb5367ad30a9a3f93346a2e325f5b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/shop/shop_button.png"
-dest_files=["res://.godot/imported/shop_button.png-ce6289a3e451d4d4745748e168c46ca2.ctex"]
+source_file="res://assets/sprites/shop/shop_buttonV2.png"
+dest_files=["res://.godot/imported/shop_buttonV2.png-35ebb5367ad30a9a3f93346a2e325f5b.ctex"]
 
 [params]
 
