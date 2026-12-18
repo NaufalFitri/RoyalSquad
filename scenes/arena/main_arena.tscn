@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" uid="uid://d3tvfkj8m5qj0" path="res://scenes/units/base_unit.tscn" id="4_vxd50"]
 [ext_resource type="Script" uid="uid://c0heyplee0vlo" path="res://scripts/combat/WaveSpawner.gd" id="5_cbysq"]
 [ext_resource type="PackedScene" uid="uid://colxt5rtp3lkm" path="res://scenes/enemies/base_enemy.tscn" id="6_8dukd"]
+[ext_resource type="Script" uid="uid://c0siraka8vj15" path="res://scripts/combat/ArenaCamera.gd" id="8_cam"]
+[ext_resource type="Texture2D" uid="uid://dja40t5du18bq" path="res://assets/sprites/map/arena_map1.png" id="7_map"]
 
 [node name="MainArena" type="Node2D" unique_id=880813463]
 
@@ -18,14 +20,20 @@ active_units_container = NodePath("../Entities/ActiveUnits")
 target_training_suit = 3
 wave_spawner = NodePath("../WaveSpawner")
 
-[node name="WaveSpawner" type="Node" parent="." unique_id=21130023 node_paths=PackedStringArray("enemies_container", "pickups_container")]
+[node name="WaveSpawner" type="Node" parent="." unique_id=21130023 node_paths=PackedStringArray("enemies_container", "board_manager")]
 script = ExtResource("5_cbysq")
 enemy_scene = ExtResource("6_8dukd")
 enemies_container = NodePath("../Entities/Enemies")
-pickups_container = NodePath("../Entities/Pickups")
+board_manager = NodePath("../BoardManager")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=168729306]
 offset = Vector2(320, 180)
+script = ExtResource("8_cam")
+
+[node name="ArenaMap" type="Sprite2D" parent="." unique_id=1251118429]
+z_index = -10
+position = Vector2(320, 180)
+texture = ExtResource("7_map")
 
 [node name="ArenaFloor" type="Polygon2D" parent="." unique_id=1251118428]
 
@@ -101,14 +109,14 @@ text = "GOLD: 50"
 
 [node name="HandStatusLabel" type="Label" parent="CombatHUD/TopBar" unique_id=852962840]
 layout_mode = 2
-text = "HAND: No Hand"
+text = "BOARD: No Hand"
 
 [node name="BottomBar" type="HBoxContainer" parent="CombatHUD" unique_id=2059833561]
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -8.0
+offset_top = -100.0
 grow_horizontal = 2
 grow_vertical = 0
 
@@ -116,8 +124,10 @@ grow_vertical = 0
 layout_mode = 2
 text = "DRAW (10G)"
 
-[node name="HandContainer" type="HBoxContainer" parent="CombatHUD/BottomBar" unique_id=546915979]
+[node name="HandContainer" type="Control" parent="CombatHUD/BottomBar" unique_id=1610964383]
 layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 
 [node name="FusionButton" type="Button" parent="CombatHUD/BottomBar" unique_id=357487367]
 layout_mode = 2

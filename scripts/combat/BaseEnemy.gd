@@ -10,6 +10,8 @@ enum EnemyType { GOBLIN, SKELETON_KNIGHT }
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var attack_cooldown: Timer = $AttackCooldown
+# 1. Add member variable at top of BaseEnemy.gd:
+var _hp_bar: PixelHealthBar
 
 var enemy_type: EnemyType = EnemyType.GOBLIN
 var max_hp: float = 45.0
@@ -21,6 +23,10 @@ var chip_reward: int = 5
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_hp_bar = PixelHealthBar.new()
+	_hp_bar.is_enemy = true
+	_hp_bar.position = Vector2(0.0, -18.0)
+	add_child(_hp_bar)
 
 func setup(type: EnemyType, wave_scale: float = 1.0) -> void:
 	enemy_type = type
@@ -37,6 +43,25 @@ func setup(type: EnemyType, wave_scale: float = 1.0) -> void:
 		damage = 18.0 * wave_scale
 		chip_reward = 12
 	hp = max_hp
+	if _hp_bar:
+		var top_y := -16.0
+		if sprite and sprite.texture:
+			var tex_h := sprite.texture.get_height() * absf(sprite.scale.y)
+			top_y = sprite.position.y - (tex_h * 0.5 if sprite.centered else tex_h)
+		_hp_bar.position = Vector2(0.0, top_y - 8.0)
+		_hp_bar.scale.x = 1.25 if type == EnemyType.SKELETON_KNIGHT else 1.0
+		_hp_bar.set_hp(hp, max_hp, true)
+
+func _get_separation_force(group_name: String, min_dist: float = 22.0) -> Vector2:
+	var push := Vector2.ZERO
+	for other in get_tree().get_nodes_in_group(group_name):
+		if other == self or not is_instance_valid(other):
+			continue
+		var diff: Vector2 = global_position - other.global_position
+		var d := diff.length()
+		if d > 0.01 and d < min_dist:
+			push += diff.normalized() * ((min_dist - d) / min_dist)
+	return push
 
 func _physics_process(delta: float) -> void:
 	var target := _find_nearest_unit()
@@ -47,7 +72,7 @@ func _physics_process(delta: float) -> void:
 	var dist := to_target.length()
 
 	if dist > attack_range:
-		var dir := to_target.normalized()
+		var dir := (to_target.normalized() + _get_separation_force("enemies", 18.0) * 0.7).normalized()
 		# 2:1 Isometric Y-axis scaling
 		velocity = Vector2(dir.x, dir.y * 0.5) * move_speed
 		move_and_slide()
@@ -64,13 +89,19 @@ func _physics_process(delta: float) -> void:
 
 func take_damage(amount: float) -> bool:
 	hp -= amount
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp)
 	FloatingText.spawn(get_parent(), global_position, "-%d" % roundi(amount), Color(1.0, 0.95, 0.75))
 	
 	if hp <= 0.0:
+		AudioManager.play("enemy_die", 0.14, -4.0)
+		if chip_reward > 0:
+			AudioManager.play("coin_pickup", 0.06, -6.0)
 		enemy_died.emit(global_position, chip_reward)
 		queue_free()
 		return true
 	
+	AudioManager.play("hit_normal", 0.16, -7.0)
 	sprite.modulate = Color(2.0, 2.0, 2.0)
 	var tween := create_tween()
 	tween.tween_property(sprite, "modulate", Color.WHITE, 0.08)

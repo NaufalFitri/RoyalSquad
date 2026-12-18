@@ -3,6 +3,13 @@ extends AIController2D
 @onready var unit: BaseUnit = get_parent()
 @onready var ray_sensor: RaycastSensor2D = get_node_or_null("RaycastSensor2D")
 
+const SUIT_PREFIXES := {
+	CardData.Suit.SPADE: "spade",
+	CardData.Suit.HEART: "heart",
+	CardData.Suit.CLUB: "club",
+	CardData.Suit.DIAMOND: "diamond",
+}
+
 const SUIT_MODELS := {
 	CardData.Suit.SPADE: "res://models/spade.json",
 	CardData.Suit.HEART: "res://models/heart.json",
@@ -12,17 +19,27 @@ const SUIT_MODELS := {
 
 var _policy_data: Dictionary = {}
 
-func load_suit_policy(suit: int) -> void:
-	var path: String = SUIT_MODELS.get(suit, "")
-	if path == "" or not FileAccess.file_exists(path):
+func load_suit_policy(suit: int, variant: String = "") -> void:
+	var prefix: String = SUIT_PREFIXES.get(suit, "")
+	if prefix == "":
+		heuristic = "human"
+		return
+
+	# e.g., variant = "aggro" -> "res://models/spade_aggro.json", variant = "" -> "res://models/spade.json"
+	var path := "res://models/%s_%s.json" % [prefix, variant] if variant != "" else "res://models/%s.json" % prefix
+	if not FileAccess.file_exists(path):
+		# Fall back to the default <suit>.json if that specific variant isn't trained yet
+		path = "res://models/%s.json" % prefix
+	if not FileAccess.file_exists(path):
 		push_warning("Missing policy JSON at %s — using heuristic fallback." % path)
 		heuristic = "human"
 		return
+
 	var text := FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(text)
 	if parsed is Dictionary:
 		_policy_data = parsed
-		heuristic = "onnx" # Tells BaseUnit not to run _apply_fallback_tactics()
+		heuristic = "onnx"
 
 var suit_id: int = 0
 
@@ -30,12 +47,47 @@ func _ready() -> void:
 	super._ready()
 	add_to_group("AGENT")
 
+# Add to UnitAIController2D.gd:
+@export var aggression_multiplier: float = 1.0 # Set to 1.6 for your 60k Aggressive Relic fine-tune!
+
+func notify_stamina_attempt(action_type: String, success: bool, context_value: float = 0.0) -> void:
+	if not success:
+		# Tried to dash or cast skill without enough shared stamina
+		reward -= 0.15
+		return
+
+	match action_type:
+		"dash":
+			# context_value = distance to nearest enemy
+			if context_value <= 50.0:
+				reward += 0.35 # Clutch dodge / gap-close!
+			else:
+				reward -= 0.25 * (2.0 - aggression_multiplier) # Penalize random dashing when safe
+		"skill":
+			# context_value = number of valid targets hit / healed
+			if context_value <= 0.0:
+				reward -= 0.30 # Whiffed skill & wasted shared stamina
+			else:
+				reward += 0.25 * context_value * aggression_multiplier
+
 func set_suit(new_suit: int) -> void:
 	suit_id = new_suit
 
 # 1. OBSERVATION SPACE (Ray Sensor floats + 9 normalized tactical floats)
 func get_obs() -> Dictionary:
 	var obs: Array[float] = []
+	var stamina_ratio := 1.0
+	var can_dash := 1.0
+	var can_skill := 1.0
+	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	if board and unit:
+		stamina_ratio = board.get_stamina_ratio()
+		can_dash = 1.0 if board.can_spend_stamina(unit.DASH_STAMINA_COST) else 0.0
+		can_skill = 1.0 if board.can_spend_stamina(unit.skill_stamina_cost) else 0.0
+
+	obs.append(stamina_ratio)
+	obs.append(can_dash)
+	obs.append(can_skill)
 	
 	# 1. Self state (4 floats)
 	obs.append(unit.hp / maxf(1.0, unit.max_hp))
@@ -216,6 +268,13 @@ func _predict_action(obs: Array) -> Dictionary:
 	
 	if out.size() < 4:
 		return {"move": [0.0, 0.0], "dash": 0, "use_skill": 0}
+		
+	if out.size() >= 6:
+		return {
+			"move": [clampf(out[0], -1.0, 1.0), clampf(out[1], -1.0, 1.0)],
+			"dash": 1 if out[3] > out[2] else 0,
+			"use_skill": 1 if out[5] > out[4] else 0,
+		}
 	
 	# Print once every 2 seconds to see what raw logits your model actually outputs!
 	if Engine.get_physics_frames() % 120 == 0:
