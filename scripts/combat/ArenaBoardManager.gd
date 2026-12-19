@@ -4,6 +4,9 @@ extends Node
 signal hand_evaluated(hand_result: Dictionary)
 signal merge_executed(hand_name: String)
 
+# Arena fits directly inside the 960x540 HUD border at zoom 1.0.
+const ARENA_ACTOR_SCALE: float = 1.0
+
 @export var unit_scene: PackedScene # Assign res://scenes/units/BaseUnit.tscn
 @export var pedestals_container: Node2D # Assign PedestalSlots (with 5 Marker2D children)
 @export var active_units_container: Node2D # Assign Entities/ActiveUnits
@@ -67,6 +70,7 @@ func _ready() -> void:
 	for child in pedestals_container.get_children():
 		if child is Marker2D:
 			pedestal_markers.append(child)
+			child.scale = Vector2.ONE * ARENA_ACTOR_SCALE
 			var spr := child.get_node_or_null("Sprite2D") as Sprite2D
 			if spr:
 				spr.visible = false
@@ -106,6 +110,24 @@ func set_pedestals_sunken(sunken: bool) -> void:
 
 # Add to ArenaBoardManager.gd so clicking any occupied pedestal recalls the unit reliably:
 # 3. Replace _unhandled_input() and add _input() in ArenaBoardManager.gd:
+func _find_best_slot_at(click_world: Vector2, candidate_indices: Array, max_dist: float = 30.0) -> int:
+	var best_idx: int = -1
+	var best_dist: float = max_dist
+	for i in candidate_indices:
+		var slot_i: int = int(i)
+		if slot_i < 0 or slot_i >= pedestal_markers.size():
+			continue
+		var d: float = click_world.distance_to(pedestal_markers[slot_i].global_position)
+		if slot_units[slot_i] != null and is_instance_valid(slot_units[slot_i]):
+			var u_pos: Vector2 = slot_units[slot_i].global_position
+			d = minf(d, click_world.distance_to(u_pos))
+			d = minf(d, click_world.distance_to(u_pos + Vector2(0.0, -16.0)))
+		if d <= best_dist:
+			best_dist = d
+			best_idx = slot_i
+	return best_idx
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if training_mode:
 		return
@@ -121,28 +143,31 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif mb.button_index == MOUSE_BUTTON_LEFT:
 				var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
 				var eligible: Array = current_hand_result["slot_indices"]
-				for i in eligible:
-					if (slot_units[i] != null and click_world.distance_to(slot_units[i].global_position) <= 24.0) or click_world.distance_to(pedestal_markers[i].global_position) <= 22.0:
-						is_selecting_fusion_target = false
-						execute_royal_fusion(i)
-						get_viewport().set_input_as_handled()
-						return
+				var chosen: int = _find_best_slot_at(click_world, eligible, 30.0)
+				if chosen != -1:
+					is_selecting_fusion_target = false
+					execute_royal_fusion(chosen)
+					get_viewport().set_input_as_handled()
+					return
 				cancel_fusion_selection()
 				get_viewport().set_input_as_handled()
 		return
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
+		var occupied: Array[int] = []
 		for i in range(pedestal_markers.size()):
 			if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
-				if click_world.distance_to(slot_units[i].global_position) <= 22.0 or click_world.distance_to(pedestal_markers[i].global_position) <= 20.0:
-					unit_selected.emit(i)
-					# Allow dragging units only during Prep Phase (when wave is inactive)
-					if wave_spawner == null or not wave_spawner.is_wave_active:
-						_dragging_slot = i
-						_drag_origin_screen = mb.position
-						_is_unit_dragging = false
-					get_viewport().set_input_as_handled()
-					return
+				occupied.append(i)
+		var clicked_slot: int = _find_best_slot_at(click_world, occupied, 28.0)
+		if clicked_slot != -1:
+			unit_selected.emit(clicked_slot)
+			# Allow dragging units only during Prep Phase (when wave is inactive)
+			if wave_spawner == null or not wave_spawner.is_wave_active:
+				_dragging_slot = clicked_slot
+				_drag_origin_screen = mb.position
+				_is_unit_dragging = false
+			get_viewport().set_input_as_handled()
+			return
 		unit_deselected.emit()
 
 
@@ -386,6 +411,26 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 
 	var result_card: CardData = slot_cards[anchor_slot].duplicate()
 	var inherit_ratio := 0.15
+	if hand_type in [
+		PokerEvaluator.HandType.STRAIGHT,
+		PokerEvaluator.HandType.FLUSH,
+		PokerEvaluator.HandType.FULL_HOUSE,
+		PokerEvaluator.HandType.STRAIGHT_FLUSH,
+		PokerEvaluator.HandType.ROYAL_FLUSH
+	] and result_card.is_joker:
+		# If a Joker wildcard is clicked as the anchor of an Ascended hand, adopt the primary suit of the hand
+		var fallback_suit: int = current_hand_result.get("three_suit", -1)
+		if fallback_suit == -1:
+			for idx in indices:
+				var c := slot_cards[idx]
+				if c != null and not c.is_joker:
+					fallback_suit = c.suit
+					break
+		if fallback_suit != -1:
+			result_card.suit = fallback_suit
+		result_card.is_joker = false
+		result_card.card_name = _get_suit_unit_name(result_card.suit)
+
 	var base_name := _get_base_unit_name(result_card.card_name)
 
 	# Apply star caps, ascended forms, and locks per hand type
@@ -410,14 +455,14 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 			result_card.card_name = "Greater " + base_name
 			inherit_ratio = 0.18
 		PokerEvaluator.HandType.FULL_HOUSE:
-			var three_suit: int = current_hand_result.get("three_suit", result_card.suit)
-			var pair_suit: int = current_hand_result.get("pair_suit", result_card.suit)
-			result_card.suit = three_suit # Primary chassis = 3-of-a-kind suit
-			if not result_card.inherited_suits.has(pair_suit):
-				result_card.inherited_suits.append(pair_suit)
+			# Preserve the unit suit the player clicked while absorbing the other suits cleanly
+			for idx in indices:
+				var sc := slot_cards[idx]
+				if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
+					result_card.inherited_suits.append(sc.suit)
 			result_card.evolution_tier = maxi(result_card.evolution_tier, 4) # ★4 Paragon
 			result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
-			result_card.card_name = "Paragon " + _get_suit_unit_name(three_suit)
+			result_card.card_name = "Paragon " + base_name
 			inherit_ratio = 0.20
 		PokerEvaluator.HandType.FOUR_OF_A_KIND:
 			result_card.evolution_tier = maxi(result_card.evolution_tier, 5) # ★5
@@ -600,6 +645,7 @@ func _on_unit_died(slot_index: int) -> void:
 	_refresh_board_state()
 
 func _play_summon_tween(unit: Node2D) -> void:
-	unit.scale = Vector2(0.2, 1.6)
+	var target_scale: Vector2 = unit.scale
+	unit.scale = Vector2(target_scale.x * 0.2, target_scale.y * 1.6)
 	var tween := create_tween()
-	tween.tween_property(unit, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(unit, "scale", target_scale, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
