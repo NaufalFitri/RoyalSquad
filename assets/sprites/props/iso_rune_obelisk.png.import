@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://jdrh80kd8wwm"
-path="res://.godot/imported/pixellab-isometric-pixel-art-bulky-medi-1797312617608.png-aa27dd2ddae0edb8a6fa8d7b0c5cff55.ctex"
+uid="uid://dmfhdj3vth5ec"
+path="res://.godot/imported/iso_rune_obelisk.png-263d5d455d569de02e5359885474207d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/enemies/pixellab-isometric-pixel-art-bulky-medi-1797312617608.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-bulky-medi-1797312617608.png-aa27dd2ddae0edb8a6fa8d7b0c5cff55.ctex"]
+source_file="res://assets/sprites/props/iso_rune_obelisk.png"
+dest_files=["res://.godot/imported/iso_rune_obelisk.png-263d5d455d569de02e5359885474207d.ctex"]
 
 [params]
 
