@@ -115,6 +115,8 @@ var _orb_pulse_t: float = 0.0
 var minimap: Control
 var minimap_bg: TextureRect
 const TEX_MINIMAP := preload("res://assets/sprites/map/arena_map2.png")
+# World rect covered by the arena map sprite (scaled 0.75 around its center at 400, 225).
+const ARENA_WORLD := Rect2(-200.0, -112.5, 1200.0, 675.0)
 var _low_hp_vignette: ColorRect
 var discovered_cards: Array = []
 var auto_start_enabled: bool = true
@@ -1050,10 +1052,10 @@ func _slot_fx_at(slot_index: int, card_size: Vector2) -> Vector2:
 			return screen - card_size * 0.5
 	return Vector2(480.0, 270.0) - card_size * 0.5
 
-# Slides the card from `from_center` to the middle of the arena, then burns it there.
+# Slides the card from `from_center` to the upper-right of the arena, then burns it there.
 func _play_card_to_center_then_burn(from_center: Vector2, card: CardData = null) -> void:
 	var card_size := Vector2(60.0, 80.0)
-	var target_center := Vector2(480.0, 270.0)
+	var target_center := Vector2(760.0, 150.0)
 	var target_at := target_center - card_size * 0.5
 	var tex: Texture2D = _get_card_texture(card) if card != null else null
 	if tex == null or from_center.distance_to(target_center) < 10.0:
@@ -2119,8 +2121,8 @@ func _setup_prep_timer() -> void:
 
 func _setup_minimap() -> void:
 	minimap = Control.new()
-	minimap.position = Vector2(780.0, 430.0)
-	minimap.size = Vector2(176.0, 99.0)
+	minimap.position = Vector2(850.0, 472.0)
+	minimap.size = Vector2(100.0, 56.0)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	minimap.z_index = 5
 	add_child(minimap)
@@ -2145,10 +2147,10 @@ func _setup_minimap() -> void:
 
 	var lbl := Label.new()
 	lbl.text = "MAP"
-	lbl.position = Vector2(0, -16)
-	lbl.size = Vector2(minimap.size.x, 14)
+	lbl.position = Vector2(0, -14)
+	lbl.size = Vector2(100, 12)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", 8)
 	lbl.add_theme_color_override("font_color", Color(0.7, 0.6, 0.4))
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	minimap.add_child(lbl)
@@ -2176,9 +2178,9 @@ func _update_minimap() -> void:
 				continue
 			var dot := ColorRect.new()
 			dot.color = Color(0.3, 0.7, 1.0)
-			dot.size = Vector2(5, 5)
+			dot.size = Vector2(4, 4)
 			var p := u.global_position
-			dot.position = Vector2(p.x / 800.0 * minimap.size.x - 2.5, p.y / 450.0 * minimap.size.y - 2.5)
+			dot.position = Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x - 2, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y - 2)
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			minimap.add_child(dot)
 	# enemies
@@ -2187,9 +2189,9 @@ func _update_minimap() -> void:
 			continue
 		var dot := ColorRect.new()
 		dot.color = Color(1.0, 0.3, 0.3)
-		dot.size = Vector2(4, 4)
+		dot.size = Vector2(3, 3)
 		var p: Vector2 = e.global_position
-		dot.position = Vector2(p.x / 800.0 * minimap.size.x - 2, p.y / 450.0 * minimap.size.y - 2)
+		dot.position = Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x - 1.5, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y - 1.5)
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		minimap.add_child(dot)
 

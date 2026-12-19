@@ -35,7 +35,7 @@ script = ExtResource("8_cam")
 texture_filter = 1
 z_index = -10
 position = Vector2(400, 225)
-scale = Vector2(0.5, 0.5)
+scale = Vector2(0.75, 0.75)
 texture = ExtResource("7_map")
 
 [node name="ArenaFloor" type="Polygon2D" parent="." unique_id=1251118428]
@@ -45,7 +45,7 @@ collision_mask = 0
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="ArenaWalls" unique_id=487873424]
 build_mode = 1
-polygon = PackedVector2Array(1.25, 3.75, 803.75, 0, 798.75, 452.5, 5, 448.75, 1.883774, 78.9604)
+polygon = PackedVector2Array(-198.125, -106.875, 1005.625, -112.5, 998.125, 566.25, -192.5, 560.625, -197.1743, 5.9406)
 
 [node name="PedestalSlots" type="Node2D" parent="." unique_id=274732299]
 y_sort_enabled = true

@@ -94,13 +94,13 @@ func _spawn_one_enemy() -> void:
 	var edge := randi() % 4
 	match edge:
 		0: # Right
-			enemy.global_position = Vector2(718.75, randf_range(93.75, 381.25))
+			enemy.global_position = Vector2(878.125, randf_range(28.125, 459.375))
 		1: # Left
-			enemy.global_position = Vector2(81.25, randf_range(93.75, 381.25))
+			enemy.global_position = Vector2(-78.125, randf_range(28.125, 459.375))
 		2: # Top
-			enemy.global_position = Vector2(randf_range(93.75, 706.25), 90.0)
+			enemy.global_position = Vector2(randf_range(-59.375, 859.375), 22.5)
 		3: # Bottom
-			enemy.global_position = Vector2(randf_range(93.75, 706.25), 385.0)
+			enemy.global_position = Vector2(randf_range(-59.375, 859.375), 465.0)
 
 	enemies_container.add_child(enemy)
 	var wave_scale := 1.0 + (current_wave - 1) * 0.22

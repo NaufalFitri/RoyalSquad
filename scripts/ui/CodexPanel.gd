@@ -59,10 +59,10 @@ const SLIDE_DISTANCE := 900.0
 const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.72)
 
 const TABS := ["PROFILE", "CARDS", "RELICS", "STATS", "RECORDS"]
-# 5 equal tabs (112px wide, 4px gap = 576px total) centered over the book cover.
+# 5 equal compact tabs (84px wide, 4px gap = 436px total) centered over the book cover.
 const TAB_Y := 92.0
-const TAB_H := 46.0
-const TAB_W := 112.0
+const TAB_H := 34.0
+const TAB_W := 84.0
 const TAB_GAP := 4.0
 const TAB_START_X := BOOK_CENTER_X - (TAB_W * 5.0 + TAB_GAP * 4.0) * 0.5
 const TAB_RECTS := [
@@ -72,7 +72,7 @@ const TAB_RECTS := [
 	Rect2(TAB_START_X + (TAB_W + TAB_GAP) * 3.0, TAB_Y, TAB_W, TAB_H),
 	Rect2(TAB_START_X + (TAB_W + TAB_GAP) * 4.0, TAB_Y, TAB_W, TAB_H),
 ]
-const TAB_FONT_SIZES := [8, 8, 8, 8, 8]
+const TAB_FONT_SIZES := [7, 7, 7, 7, 7]
 
 # Sits in the empty top-right corner, clear of the RECORDS tab (right edge 767.5)
 # and of the book's gold corner bracket (visual right edge 742).
@@ -423,8 +423,8 @@ func _build_tabs() -> void:
 		lbl.text = TABS[i]
 		# Start text to the right of the baked-in icon (which occupies ~18%-39% of the tab width).
 		# Shrink the font until the whole label fits inside the parchment area, so no letters are cut.
-		var label_x := 44.0
-		var label_w: float = rect.size.x - label_x - 4.0
+		var label_x: float = round(rect.size.x * 0.393)
+		var label_w: float = rect.size.x - label_x - 3.0
 		var fs: int = TAB_FONT_SIZES[i]
 		while fs > 6 and FONT_PIXEL.get_string_size(TABS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > label_w - 2.0:
 			fs -= 1

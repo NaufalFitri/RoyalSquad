@@ -16,8 +16,8 @@ const WYVERN_IDLE_SHEET := preload("res://assets/sprites/units/wyvern_idle_sheet
 @onready var attack_timer: Timer = $AttackTimer
 @onready var ai_controller: Node = $AIController2D
 
-@export var arena_min: Vector2 = Vector2(75.0, 87.5)
-@export var arena_max: Vector2 = Vector2(725.0, 387.5)
+@export var arena_min: Vector2 = Vector2(-87.5, 18.75)
+@export var arena_max: Vector2 = Vector2(887.5, 468.75)
 
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 var _level_label: Label
