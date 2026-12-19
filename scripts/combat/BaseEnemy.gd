@@ -97,6 +97,7 @@ func take_damage(amount: float) -> bool:
 		AudioManager.play("enemy_die", 0.14, -4.0)
 		if chip_reward > 0:
 			AudioManager.play("coin_pickup", 0.06, -6.0)
+		FloatingText.spawn(get_parent(), global_position, "VANQUISHED", Color(1.0, 0.85, 0.4), true)
 		enemy_died.emit(global_position, chip_reward)
 		queue_free()
 		return true

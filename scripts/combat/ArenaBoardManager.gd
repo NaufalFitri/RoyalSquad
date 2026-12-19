@@ -135,7 +135,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		for i in range(pedestal_markers.size()):
 			if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
 				if click_world.distance_to(slot_units[i].global_position) <= 22.0 or click_world.distance_to(pedestal_markers[i].global_position) <= 20.0:
-					unit_selected.emit(i)
+					# The unit scroll opens on a double click only; a single click just starts a drag.
+					if mb.double_click:
+						unit_selected.emit(i)
 					# Allow dragging units only during Prep Phase (when wave is inactive)
 					if wave_spawner == null or not wave_spawner.is_wave_active:
 						_dragging_slot = i
@@ -600,6 +602,8 @@ func _on_unit_died(slot_index: int) -> void:
 	_refresh_board_state()
 
 func _play_summon_tween(unit: Node2D) -> void:
-	unit.scale = Vector2(0.2, 1.6)
+	# Keep the tier-based size from setup_from_card; only squash and pop around it.
+	var target_scale := unit.scale
+	unit.scale = Vector2(target_scale.x * 0.2, target_scale.y * 1.6)
 	var tween := create_tween()
-	tween.tween_property(unit, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(unit, "scale", target_scale, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)

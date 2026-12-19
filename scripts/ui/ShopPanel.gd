@@ -32,6 +32,7 @@ const GOLD_NATIVE := Rect2(482, 116, 170, 44)
 
 const BUBBLE_RECT := Rect2(478, 48, 350, 68)
 const HINT_RECT := Rect2(200, 458, 480, 40)
+const TEX_CLOSE_MEDAL := preload("res://assets/sprites/ui/codex_close.png")
 const DIM_COLOR := Color(0.02, 0.01, 0.035, 0.8)
 
 const RELICS := [
@@ -118,6 +119,7 @@ const GONE_LINE := "That one is already gone, commander."
 
 var wave_spawner: WaveSpawner
 var gold_label: Label
+var owned_label: Label
 var merchant: TextureRect
 var bubble_label: Label
 var buy_button: Button
@@ -137,7 +139,8 @@ var _relic_outline_mat: ShaderMaterial
 var _buy_disabled_sb: StyleBoxFlat
 var _content: Control
 var _slide_tween: Tween
-var _voice_seq: int = 0
+var _bubble_tween: Tween
+var _merchant_tween: Tween
 
 func setup(spawner: WaveSpawner) -> void:
 	wave_spawner = spawner
@@ -146,6 +149,7 @@ func setup(spawner: WaveSpawner) -> void:
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	size = Vector2(960.0, 540.0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	z_index = 100
@@ -153,8 +157,9 @@ func _ready() -> void:
 
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.position = Vector2.ZERO
+	_dim.size = Vector2(960.0, 540.0)
+	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_dim)
 
 	_content = Control.new()
@@ -173,6 +178,8 @@ func _ready() -> void:
 	_build_buy_button()
 	_build_close_button()
 	_build_hint()
+
+	_start_merchant_idle()
 
 func _build_background() -> void:
 	var bg := TextureRect.new()
@@ -225,6 +232,9 @@ func _build_relic_cards() -> void:
 		card.add_theme_stylebox_override("panel", _card_normal_sb)
 		card.gui_input.connect(_on_card_gui_input.bind(i))
 		card.mouse_entered.connect(_on_card_mouse_entered.bind(i))
+		card.pivot_offset = rect.size * 0.5
+		card.mouse_entered.connect(func(): _tween_card(card, 1.04, -4.0))
+		card.mouse_exited.connect(func(): _tween_card(card, 1.0, 0.0))
 		_content.add_child(card)
 		_offer_cards.append(card)
 
@@ -297,6 +307,19 @@ func _build_gold_label() -> void:
 	gold_label.add_theme_constant_override("outline_size", 2)
 	gold_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_content.add_child(gold_label)
+
+	owned_label = Label.new()
+	owned_label.position = Vector2(gold_rect.position.x + gold_rect.size.x + 8.0, gold_rect.position.y)
+	owned_label.size = Vector2(110.0, gold_rect.size.y)
+	owned_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	owned_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	owned_label.add_theme_font_size_override("font_size", 11)
+	owned_label.add_theme_color_override("font_color", Color(0.85, 0.75, 1.0))
+	owned_label.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
+	owned_label.add_theme_constant_override("outline_size", 2)
+	owned_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content.add_child(owned_label)
+	_update_owned_label()
 
 func _build_dialogue_bubble() -> void:
 	var bubble_bg := Panel.new()
@@ -390,27 +413,31 @@ func _build_buy_button() -> void:
 
 func _build_close_button() -> void:
 	close_button = Button.new()
-	close_button.position = Vector2(_content.size.x - 38.0, 10.0)
-	close_button.size = Vector2(28.0, 28.0)
+	close_button.text = ""
+	close_button.icon = TEX_CLOSE_MEDAL
+	close_button.expand_icon = true
+	# Seated on the shop frame's top-right corner ornament instead of floating above it.
+	close_button.position = Vector2(_content.size.x - 60.0, 74.0)
+	close_button.size = Vector2(48.0, 48.0)
 	close_button.custom_minimum_size = close_button.size
-	close_button.text = "X"
-	close_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	close_button.add_theme_font_size_override("font_size", 15)
-	close_button.add_theme_color_override("font_color", Color(1.0, 0.95, 0.7))
-	close_button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.9))
-	close_button.add_theme_color_override("font_pressed_color", Color(1.0, 0.85, 0.5))
-	close_button.add_theme_color_override("font_outline_color", Color(0.25, 0.1, 0.04))
-	close_button.add_theme_constant_override("outline_size", 2)
-	close_button.add_theme_stylebox_override("normal", _make_button_sb(Color(0.28, 0.11, 0.08, 0.95), Color(0.85, 0.68, 0.32), 0.0))
-	close_button.add_theme_stylebox_override("hover", _make_button_sb(Color(0.42, 0.16, 0.10, 0.98), Color(1.0, 0.85, 0.45), 0.0))
-	close_button.add_theme_stylebox_override("pressed", _make_button_sb(Color(0.20, 0.08, 0.06, 0.98), Color(0.7, 0.55, 0.25), 0.0))
-	close_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	close_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	close_button.pivot_offset = close_button.size * 0.5
+	close_button.focus_mode = Control.FOCUS_NONE
+	close_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	close_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	close_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	close_button.tooltip_text = "Close the shop (Esc)"
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		close_button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	close_button.mouse_entered.connect(func(): _tween_close_scale(1.12))
+	close_button.mouse_exited.connect(func(): _tween_close_scale(1.0))
 	close_button.pressed.connect(_close)
-	close_button.focus_mode = Control.FOCUS_NONE
 	_content.add_child(close_button)
+
+func _tween_close_scale(target: float) -> void:
+	if close_button == null or not is_instance_valid(close_button):
+		return
+	var tw := create_tween()
+	tw.tween_property(close_button, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _build_hint() -> void:
 	var hint := Label.new()
@@ -460,17 +487,19 @@ func _refresh_offers() -> void:
 	selected_offer = -1
 	_update_cards()
 	_update_buttons()
-	if selected_offer == -1:
-		bubble_label.text = GREETING
-		_voice_seq += 1
-		_play_merchant_voice(_voice_seq, 3)
-	else:
-		bubble_label.text = offers[selected_offer].get("desc", "")
-		_voice_seq += 1
-		_play_merchant_voice(_voice_seq, 4)
+	if bubble_label != null:
+		if selected_offer == -1:
+			_set_bubble_text(GREETING)
+		else:
+			_set_bubble_text(str(offers[selected_offer].get("desc", "")))
+
 
 func refresh_for_round() -> void:
 	_refresh_offers()
+
+func _update_owned_label() -> void:
+	if owned_label != null and is_instance_valid(owned_label):
+		owned_label.text = "RELICS %d/%d" % [owned_relic_ids.size(), RELICS.size()]
 
 func _update_cards() -> void:
 	for i in range(OFFER_COUNT):
@@ -511,7 +540,7 @@ func _select_offer(slot_index: int, play_sound: bool = false) -> void:
 		return
 	selected_offer = slot_index
 	var offer := offers[slot_index]
-	bubble_label.text = str(offer.get("desc", ""))
+	_set_bubble_text(str(offer.get("desc", "")))
 	if play_sound:
 		AudioManager.play("ui_click", 0.04, -5.0)
 	_update_cards()
@@ -527,23 +556,20 @@ func _buy() -> void:
 		return
 	var offer := offers[selected_offer]
 	if bool(offer.get("sold", false)):
-		bubble_label.text = GONE_LINE
+		_set_bubble_text(GONE_LINE)
 		return
 	if owned_relic_ids.has(str(offer.get("id", ""))):
-		bubble_label.text = GONE_LINE
+		_set_bubble_text(GONE_LINE)
 		return
 	if wave_spawner == null or not wave_spawner.spend_chips(RELIC_PRICE):
-		bubble_label.text = NO_GOLD_LINE
-		_voice_seq += 1
-		_play_merchant_voice(_voice_seq, 2)
+		_set_bubble_text(NO_GOLD_LINE)
 		return
 	offers[selected_offer]["sold"] = true
 	owned_relic_ids.append(str(offer.get("id", "")))
 	_update_cards()
+	_update_owned_label()
 	_update_buttons()
-	bubble_label.text = BOUGHT_LINE
-	_voice_seq += 1
-	_play_merchant_voice(_voice_seq, 2)
+	_set_bubble_text(BOUGHT_LINE)
 
 func _update_buttons() -> void:
 	if buy_button == null:
@@ -581,14 +607,10 @@ func _on_card_mouse_entered(slot_index: int) -> void:
 
 func _on_reroll_pressed() -> void:
 	if wave_spawner == null or not wave_spawner.spend_chips(REROLL_COST):
-		bubble_label.text = NO_GOLD_LINE
-		_voice_seq += 1
-		_play_merchant_voice(_voice_seq, 2)
+		_set_bubble_text(NO_GOLD_LINE)
 		return
 	_refresh_offers()
-	bubble_label.text = REROLL_LINE
-	_voice_seq += 1
-	_play_merchant_voice(_voice_seq, 2)
+	_set_bubble_text(REROLL_LINE)
 
 func _on_merge_executed(hand_name: String) -> void:
 	bubble_label.text = "FUSION EXECUTED: " + hand_name + "!"
@@ -597,13 +619,53 @@ func _on_merge_executed(hand_name: String) -> void:
 func _close() -> void:
 	close()
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		close()
+		get_viewport().set_input_as_handled()
+
+func _set_bubble_text(text: String) -> void:
+	if bubble_label == null:
+		return
+	if _bubble_tween != null and _bubble_tween.is_valid():
+		_bubble_tween.kill()
+	bubble_label.text = ""
+	_bubble_tween = create_tween()
+	for i in range(text.length()):
+		_bubble_tween.tween_callback(func():
+			if bubble_label != null and is_instance_valid(bubble_label):
+				bubble_label.text = text.substr(0, bubble_label.text.length() + 1)
+		)
+		_bubble_tween.tween_interval(0.016)
+
+func _start_merchant_idle() -> void:
+	if merchant == null:
+		return
+	var base_y := merchant.position.y
+	if _merchant_tween != null and _merchant_tween.is_valid():
+		_merchant_tween.kill()
+	_merchant_tween = create_tween().set_loops()
+	_merchant_tween.tween_property(merchant, "position:y", base_y - 4.0, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_merchant_tween.tween_property(merchant, "position:y", base_y + 4.0, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _tween_card(card: Control, scale: float, _y_off: float) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var tw := card.create_tween()
+	tw.tween_property(card, "scale", Vector2(scale, scale), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
 func open() -> void:
+	if visible:
+		return
 	visible = true
 	selected_offer = -1
 	_update_cards()
+	_update_owned_label()
 	_update_buttons()
 	if bubble_label != null:
-		bubble_label.text = GREETING
+		_set_bubble_text(GREETING)
 	if _dim != null:
 		_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
 	_content.position = VIEW_OFFSET - Vector2(SLIDE_DISTANCE, 0.0)
@@ -614,9 +676,12 @@ func open() -> void:
 	_slide_tween.tween_property(_content, "position", VIEW_OFFSET, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _dim != null:
 		_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.25)
+	AudioManager.play("shop_bell", 0.0, -3.0)
 	shop_opened.emit()
 
 func close() -> void:
+	if not visible:
+		return
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
@@ -626,26 +691,11 @@ func close() -> void:
 		_slide_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.2)
 	_slide_tween.chain().tween_callback(func():
 		visible = false
+		AudioManager.play("shop_bell", 0.0, -3.0)
 		shop_closed.emit()
 	)
 
 func _on_chips_changed(new_chips: int) -> void:
 	if gold_label != null:
 		gold_label.text = "GOLD: %d" % new_chips
-	_update_buttons()
-
-func _set_bubble(text: String, speak: bool) -> void:
-	var tw := create_tween()
-	tw.tween_property(bubble_label, "modulate", Color.WHITE, 0.25)
-	if speak:
-		_voice_seq += 1
-		_play_merchant_voice(_voice_seq, clampi(2 + text.length() / 30, 2, 5))
-	else:
-		_voice_seq += 1
-
-func _play_merchant_voice(seq: int, blips: int) -> void:
-	for i in range(blips):
-		if seq != _voice_seq or not is_inside_tree():
-			return
-		AudioManager.play("merchant_voice", 0.14, -8.0)
-		await get_tree().create_timer(0.12).timeout
+		_update_buttons()

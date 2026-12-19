@@ -8,7 +8,7 @@
 [ext_resource type="Script" uid="uid://c0heyplee0vlo" path="res://scripts/combat/WaveSpawner.gd" id="5_cbysq"]
 [ext_resource type="PackedScene" uid="uid://colxt5rtp3lkm" path="res://scenes/enemies/base_enemy.tscn" id="6_8dukd"]
 [ext_resource type="Script" uid="uid://c0siraka8vj15" path="res://scripts/combat/ArenaCamera.gd" id="8_cam"]
-[ext_resource type="Texture2D" uid="uid://dja40t5du18bq" path="res://assets/sprites/map/arena_map1.png" id="7_map"]
+[ext_resource type="Texture2D" uid="uid://iw6hjhnrqwmk" path="res://assets/sprites/map/arena_map2.png" id="7_map"]
 [ext_resource type="Script" uid="uid://dgkifsje27ite" path="res://scripts/ui/CombinationSidebar.gd" id="8_0soa3"]
 
 [node name="MainArena" type="Node2D" unique_id=880813463]
@@ -32,9 +32,10 @@ offset = Vector2(320, 180)
 script = ExtResource("8_cam")
 
 [node name="ArenaMap" type="Sprite2D" parent="." unique_id=1251118429]
+texture_filter = 1
 z_index = -10
 position = Vector2(400, 225)
-scale = Vector2(1.25, 1.25)
+scale = Vector2(0.5, 0.5)
 texture = ExtResource("7_map")
 
 [node name="ArenaFloor" type="Polygon2D" parent="." unique_id=1251118428]

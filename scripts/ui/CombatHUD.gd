@@ -22,17 +22,21 @@ const CARD_RANK_SUFFIX := {
 }
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 const TEX_SHOP_BUTTON := preload("res://assets/sprites/shop/shop_buttonV2.png")
-const TEX_CODEX_BUTTON := preload("res://assets/sprites/HUD/scroll.png")
+const TEX_CODEX_BUTTON := preload("res://assets/sprites/HUD/codex_button.png")
+const TEX_SETTINGS_BUTTON := preload("res://assets/sprites/HUD/settings.png")
 const TEX_DRAW_CARD := preload("res://assets/sprites/HUD/HUD_deck.png")
 const TEX_FUSE_BUTTON := preload("res://assets/sprites/HUD/fuse_button.png")
 const TEX_SELL_CARD := preload("res://assets/sprites/HUD/sell_card.png")
 const TEX_SCROLL := preload("res://assets/sprites/HUD/scroll.png")
+const SCROLL_UNROLL_DIR := "res://assets/sprites/HUD/paper/scroll_unroll/frames"
+const SCROLL_ROLLUP_DIR := "res://assets/sprites/HUD/paper/scroll_roll_up/frames"
 const TEX_TABLE := preload("res://assets/sprites/HUD/table.png")
 const TEX_HUD_MERGE := preload("res://assets/sprites/HUD/HUD_merge.png")
 const TEX_HUD_SELL := preload("res://assets/sprites/HUD/HUD_sell.png")
 const TEX_HUD_DECK := preload("res://assets/sprites/HUD/HUD_card.png")
 const TEX_HUD_CARD := preload("res://assets/sprites/HUD/HUD_card.png")
 const TEX_HUD_FRAME := preload("res://assets/sprites/shop/HUD.png")
+const TEX_CLOSE_MEDAL := preload("res://assets/sprites/ui/codex_close.png")
 const FONT_HUD := preload("res://assets/fonts/medieval-pixel.ttf")
 
 const HUD_WAVE_RECT := Rect2(15, 4, 94, 19)
@@ -42,6 +46,7 @@ const HUD_STAMINA_RECT := Rect2(563, 45, 155, 16)
 const HUD_START_RECT := Rect2(430, 6, 106, 92)
 const HUD_SHOP_RECT := Rect2(0, 128, 72, 72)
 const HUD_CODEX_RECT := Rect2(888, 128, 72, 72)
+const HUD_SETTINGS_RECT := Rect2(906, 4, 46, 46)
 
 const TABLE_SCREEN_X := 131.7
 const TABLE_SCREEN_W := 695.9
@@ -85,6 +90,7 @@ void fragment() {
 """
 const ShopPanelScript := preload("res://scripts/ui/ShopPanel.gd")
 const CodexPanelScript := preload("res://scripts/ui/CodexPanel.gd")
+const SettingsPanelScript := preload("res://scripts/ui/SettingsPanel.gd")
 
 const SUIT_INFO := {
 	CardData.Suit.SPADE: { "role": "Assassin", "skill": "Shadow Blink" },
@@ -94,6 +100,7 @@ const SUIT_INFO := {
 }
 
 var inspector_panel: Control
+var _inspector_dim: ColorRect
 var inspector_image: TextureRect
 var inspector_title: Label
 var inspector_stats: Label
@@ -102,6 +109,23 @@ var _selected_slot: int = -1
 var _gallery_drag_slot: int = -1
 var _gallery_drag_origin: Vector2 = Vector2.ZERO
 var _gallery_did_drag: bool = false
+var _inspector_tween: Tween
+var _fx_tex_cache: Dictionary = {}
+var _orb_pulse_t: float = 0.0
+var minimap: Control
+var minimap_bg: TextureRect
+const TEX_MINIMAP := preload("res://assets/sprites/map/arena_map2.png")
+var _low_hp_vignette: ColorRect
+var discovered_cards: Array = []
+var auto_start_enabled: bool = true
+var prep_timer_seconds: float = 30.0
+var prep_countdown: float = 0.0
+var _prep_timer_active: bool = false
+var prep_timer_label: Label
+var auto_start_toggle: Button
+var wave_banner: Label
+var wave_banner_tween: Tween
+var victory_overlay: Control
 
 @export var board_manager: ArenaBoardManager
 @export var wave_spawner: WaveSpawner
@@ -120,6 +144,8 @@ var shop_button: Button
 var shop_panel: Control
 var codex_button: Button
 var codex_panel: Control
+var settings_button: Button
+var settings_panel: Control
 var codex_stats := {
 	"waves_cleared": 0,
 	"units_summoned": 0,
@@ -150,6 +176,7 @@ var stamina_label: Label
 
 var draw_stack: Control
 var draw_layers: Array[TextureRect] = []
+var deck_count_label: Label
 var _deck_anim_tween: Tween
 var _shuffling: bool = false
 var _deck_draw_count: int = 0
@@ -171,6 +198,18 @@ var _table_home: Vector2 = Vector2.ZERO
 var _draw_home: Vector2 = Vector2.ZERO
 var _fusion_home: Vector2 = Vector2.ZERO
 var _sell_home: Vector2 = Vector2.ZERO
+var _burn_frames: Array[Texture2D] = []
+var _cast_frames: Array[Texture2D] = []
+var _card_flip_frames: Array[Texture2D] = []
+var _level_up_frames: Array[Texture2D] = []
+var _scroll_unroll_frames: Array[Texture2D] = []
+var _scroll_rollup_frames: Array[Texture2D] = []
+var _inspector_scroll_tex: TextureRect = null
+var _inspector_content: VBoxContainer = null
+var _inspector_scroll_tween: Tween = null
+var _inspector_blank_tex: Texture2D = null
+var _inspector_closing: bool = false
+var _last_inspector_select_ms: int = -1000
 
 func _ready() -> void:
 	_setup_extra_ui()
@@ -197,6 +236,13 @@ func _ready() -> void:
 			stamina_bar.value = cur
 		if stamina_label:
 			stamina_label.text = "STAM %d/%d" % [roundi(cur), roundi(max_s)]
+			var ratio := cur / maxf(1.0, max_s)
+			var scol := Color(1.0, 0.9, 0.7)
+			if ratio <= 0.25:
+				scol = Color(1.0, 0.35, 0.35)
+			elif ratio <= 0.5:
+				scol = Color(1.0, 0.75, 0.4)
+			stamina_label.add_theme_color_override("font_color", scol)
 	)
 	board_manager.fusion_selection_started.connect(func(_slots, hand_name):
 		hand_status_label.text = "CLICK UNIT TO FUSE %s (RMB CANCEL)" % hand_name
@@ -213,6 +259,10 @@ func _ready() -> void:
 	)
 	wave_spawner.wave_cleared.connect(func(w: int):
 		codex_stats["waves_cleared"] = maxi(int(codex_stats["waves_cleared"]), w)
+		show_wave_banner("WAVE %d CLEARED  +%d G" % [w, 10 + w * 3], Color(0.55, 1.0, 0.65), 2.2)
+		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 220.0), "+%d G" % (10 + w * 3), Color(1.0, 0.85, 0.3), true)
+		if wave_spawner != null and w >= wave_spawner.max_waves:
+			_show_victory.call_deferred(w)
 	)
 	chips_label.text = "GOLD: %d" % wave_spawner.chips
 	codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), wave_spawner.chips)
@@ -223,6 +273,11 @@ func _ready() -> void:
 	fusion_button.modulate = Color(0.5, 0.5, 0.55, 0.9)
 	for i in range(MAX_HAND_SIZE):
 		_draw_one_card(true)
+	_setup_wave_banner()
+	_setup_victory_overlay()
+	_setup_prep_timer()
+	_setup_minimap()
+	_setup_low_hp_vignette()
 	_on_prep_phase_started.call_deferred(1)
 
 func _setup_stamina_bar() -> void:
@@ -626,10 +681,14 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 		return
 
 	if sell_zone_panel.get_global_rect().has_point(screen_pos):
+		var _card := board_manager.slot_cards[slot_index] if slot_index >= 0 and slot_index < board_manager.slot_cards.size() else null
+		var fx_at := _slot_fx_at(slot_index, Vector2(60.0, 80.0))
 		var refund := board_manager.sell_unit_from_slot(slot_index)
 		if refund > 0:
+			_play_card_to_center_then_burn(fx_at + Vector2(30.0, 40.0), _card)
 			wave_spawner.add_chips(refund)
 			AudioManager.play("coin_pickup", 0.05, -2.0)
+			FloatingText.spawn(get_tree().current_scene, sell_zone_panel.global_position + Vector2(0, -20), "+%d G" % refund, Color(1.0, 0.85, 0.3))
 			if _selected_slot == slot_index:
 				_close_inspector()
 		return
@@ -647,32 +706,47 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 				_close_inspector()
 
 func _setup_inspector_sidebar() -> void:
+	_inspector_dim = ColorRect.new()
+	_inspector_dim.color = Color(0.0, 0.0, 0.0, 0.35)
+	_inspector_dim.position = Vector2.ZERO
+	_inspector_dim.size = Vector2(960.0, 540.0)
+	_inspector_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspector_dim.visible = false
+	_inspector_dim.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_close_inspector()
+	)
+	add_child(_inspector_dim)
+
 	inspector_panel = Control.new()
-	inspector_panel.position = Vector2(639.0, 15.0)
-	inspector_panel.size = Vector2(315.0, 420.0)
+	inspector_panel.size = Vector2(300.0, 400.0)
+	inspector_panel.position = Vector2(574.0, 62.0)
+	inspector_panel.pivot_offset = inspector_panel.size * 0.5
 	inspector_panel.visible = false
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	inspector_panel.z_index = 20
+	# Above HUD plaques so the scroll is never covered, below the Royal Codex (z 115).
+	inspector_panel.z_index = 105
 	add_child(inspector_panel)
 
 	var scroll := TextureRect.new()
-	scroll.texture = TEX_SCROLL
 	scroll.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	scroll.stretch_mode = TextureRect.STRETCH_SCALE
 	scroll.size = inspector_panel.size
-	scroll.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	scroll.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inspector_panel.add_child(scroll)
+	_inspector_scroll_tex = scroll
 
 	var content := VBoxContainer.new()
-	content.position = Vector2(51.0, 64.5)
-	content.size = Vector2(217.5, 303.0)
-	content.add_theme_constant_override("separation", 1)
+	_inspector_content = content
+	content.position = Vector2(46.0, 64.0)
+	content.size = Vector2(208.0, 274.0)
+	content.add_theme_constant_override("separation", 3)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inspector_panel.add_child(content)
 
 	inspector_image = TextureRect.new()
-	inspector_image.custom_minimum_size = Vector2(217.5, 90.0)
+	inspector_image.custom_minimum_size = Vector2(208.0, 88.0)
 	inspector_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	inspector_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	inspector_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -681,30 +755,45 @@ func _setup_inspector_sidebar() -> void:
 
 	inspector_title = Label.new()
 	inspector_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	inspector_title.add_theme_font_size_override("font_size", 7)
-	inspector_title.add_theme_color_override("font_color", Color(0.32, 0.13, 0.05))
+	inspector_title.add_theme_font_override("font", FONT_HUD)
+	inspector_title.add_theme_font_size_override("font_size", 17)
+	inspector_title.add_theme_color_override("font_color", Color(0.30, 0.14, 0.42))
 	inspector_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_title)
 
+	var divider := ColorRect.new()
+	divider.color = Color(0.55, 0.40, 0.22, 0.6)
+	divider.custom_minimum_size = Vector2(0.0, 1.0)
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(divider)
+
 	inspector_stats = Label.new()
 	inspector_stats.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inspector_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inspector_stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inspector_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inspector_stats.add_theme_font_size_override("font_size", 6)
+	inspector_stats.add_theme_font_size_override("font_size", 8)
 	inspector_stats.add_theme_color_override("font_color", Color(0.24, 0.13, 0.07))
+	inspector_stats.add_theme_constant_override("line_spacing", 5)
 	inspector_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_stats)
 
 	var close_btn := Button.new()
-	close_btn.text = "X"
-	close_btn.position = Vector2(270.0, 9.0)
-	close_btn.size = Vector2(33.0, 30.0)
-	close_btn.add_theme_font_size_override("font_size", 8)
-	var close_sb := StyleBoxFlat.new()
-	close_sb.bg_color = Color(0.24, 0.13, 0.08, 0.92)
-	close_sb.border_color = Color(0.74, 0.54, 0.24)
-	close_sb.set_border_width_all(1)
-	for state in ["normal", "hover", "pressed"]:
-		close_btn.add_theme_stylebox_override(state, close_sb)
+	close_btn.name = "InspectorClose"
+	close_btn.text = ""
+	close_btn.icon = TEX_CLOSE_MEDAL
+	close_btn.expand_icon = true
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.position = Vector2(inspector_panel.size.x - 54.0, 2.0)
+	close_btn.size = Vector2(44.0, 44.0)
+	close_btn.pivot_offset = Vector2(22.0, 22.0)
+	close_btn.tooltip_text = "Close unit details"
+	close_btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		close_btn.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	close_btn.mouse_entered.connect(func(): _tween_button_scale(close_btn, 1.12))
+	close_btn.mouse_exited.connect(func(): _tween_button_scale(close_btn, 1.0))
 	close_btn.pressed.connect(_close_inspector)
 	inspector_panel.add_child(close_btn)
 
@@ -714,15 +803,82 @@ func _on_unit_selected(slot_index: int) -> void:
 	if board_manager.slot_cards[slot_index] == null:
 		_close_inspector()
 		return
+	# One click can arrive twice (unit hit shape + board click). Ignore the echo.
+	var now := Time.get_ticks_msec()
+	if slot_index == _selected_slot and inspector_panel.visible and not _inspector_closing and now - _last_inspector_select_ms < 180:
+		return
+	_last_inspector_select_ms = now
+	# Re-selecting while the scroll is rolling up must restart the open animation,
+	# otherwise the roll-up would finish later and hide the refreshed panel.
+	var was_visible := inspector_panel.visible and not _inspector_closing
+	_inspector_closing = false
 	_selected_slot = slot_index
+	if _inspector_dim:
+		_inspector_dim.visible = true
 	inspector_panel.visible = true
 	AudioManager.play("ui_click", 0.04, -3.0)
+	if not was_visible:
+		if _inspector_tween and _inspector_tween.is_valid():
+			_inspector_tween.kill()
+		if _inspector_scroll_tween and _inspector_scroll_tween.is_valid():
+			_inspector_scroll_tween.kill()
+		_ensure_scroll_frames()
+		inspector_panel.scale = Vector2.ONE
+		inspector_panel.modulate = Color.WHITE
+		if _inspector_content != null:
+			_inspector_content.modulate = Color(1, 1, 1, 0)
+		if not _scroll_unroll_frames.is_empty() and _inspector_scroll_tex != null:
+			_inspector_scroll_tex.texture = _scroll_unroll_frames[0]
+			_inspector_scroll_tween = create_tween()
+			var step := 1.0 / 20.0
+			for i in range(_scroll_unroll_frames.size()):
+				_inspector_scroll_tween.tween_callback(_set_inspector_scroll_frame.bind(i)).set_delay(step if i > 0 else 0.0)
+			_inspector_scroll_tween.tween_callback(func():
+				if _selected_slot == -1 or _inspector_closing:
+					return
+				if is_instance_valid(_inspector_scroll_tex):
+					_inspector_scroll_tex.texture = _get_inspector_blank_scroll_tex()
+				if is_instance_valid(_inspector_content):
+					var tw := create_tween()
+					tw.tween_property(_inspector_content, "modulate:a", 1.0, 0.15)
+			)
 	_refresh_inspector()
 
 func _close_inspector() -> void:
 	_selected_slot = -1
-	if inspector_panel:
+	if inspector_panel == null:
+		return
+	if _inspector_dim:
+		_inspector_dim.visible = false
+	if not inspector_panel.visible:
+		_inspector_closing = false
+		return
+	if _inspector_tween and _inspector_tween.is_valid():
+		_inspector_tween.kill()
+	if _inspector_scroll_tween and _inspector_scroll_tween.is_valid():
+		_inspector_scroll_tween.kill()
+	_ensure_scroll_frames()
+	if _inspector_content != null:
+		_inspector_content.modulate = Color(1, 1, 1, 0)
+	if _scroll_rollup_frames.is_empty() or _inspector_scroll_tex == null:
+		_inspector_closing = false
 		inspector_panel.visible = false
+		inspector_panel.scale = Vector2.ONE
+		inspector_panel.modulate = Color.WHITE
+		return
+	_inspector_closing = true
+	_inspector_scroll_tex.texture = _scroll_rollup_frames[0]
+	_inspector_scroll_tween = create_tween()
+	var step := 1.0 / 20.0
+	for i in range(_scroll_rollup_frames.size()):
+		_inspector_scroll_tween.tween_callback(_set_inspector_rollup_frame.bind(i)).set_delay(step if i > 0 else 0.0)
+	_inspector_scroll_tween.tween_callback(func():
+		_inspector_closing = false
+		if is_instance_valid(inspector_panel) and _selected_slot == -1:
+			inspector_panel.visible = false
+			inspector_panel.scale = Vector2.ONE
+			inspector_panel.modulate = Color.WHITE
+	)
 
 func _refresh_inspector() -> void:
 	if _selected_slot == -1 or inspector_panel == null or not inspector_panel.visible:
@@ -746,9 +902,10 @@ func _refresh_inspector() -> void:
 	var atk_spd := 1.0 / maxf(0.05, unit.attack_timer.wait_time)
 
 	inspector_stats.text = (
-		"LV.%d  %s  ROLE: %s\n" +
-		"HP: %d/%d  ATK: %d\n" +
-		"SPD: %.1f/s  RNG: %d  MOVE: %d\n" +
+		"LV.%d  %s   ROLE: %s\n" +
+		"HP: %d/%d    ATK: %d\n" +
+		"ATK SPD: %.1f/s\n" +
+		"RNG: %d    MOVE: %d\n" +
 		"SKILL: %s"
 	) % [
 		card.rank, card.get_suit_symbol(),
@@ -772,11 +929,447 @@ func _on_inspector_take_pressed() -> void:
 func _on_inspector_sell_pressed() -> void:
 	if not is_prep_phase or _selected_slot == -1:
 		return
+	var _card := board_manager.slot_cards[_selected_slot] if _selected_slot >= 0 and _selected_slot < board_manager.slot_cards.size() else null
+	var fx_at := _slot_fx_at(_selected_slot, Vector2(60.0, 80.0))
 	var refund := board_manager.sell_unit_from_slot(_selected_slot)
 	if refund > 0:
+		_play_card_to_center_then_burn(fx_at + Vector2(30.0, 40.0), _card)
 		wave_spawner.add_chips(refund)
 		AudioManager.play("coin_pickup", 0.05, -2.0)
 	_close_inspector()
+
+func _ensure_burn_frames() -> void:
+	if not _burn_frames.is_empty():
+		return
+	for i in range(16):
+		var t := load("res://assets/sprites/HUD/cards/burn/frames/burn_%02d.png" % i) as Texture2D
+		if t != null:
+			_burn_frames.append(t)
+
+func _ensure_scroll_frames() -> void:
+	if _scroll_unroll_frames.is_empty():
+		for i in range(17):
+			var t := load("res://assets/sprites/HUD/paper/scroll_unroll/frames/unroll_%02d.png" % i) as Texture2D
+			if t != null:
+				_scroll_unroll_frames.append(_clean_scroll_frame(t))
+	if _scroll_rollup_frames.is_empty():
+		for i in range(17):
+			var t := load("res://assets/sprites/HUD/paper/scroll_roll_up/frames/roll_up_%02d.png" % i) as Texture2D
+			if t != null:
+				_scroll_rollup_frames.append(_clean_scroll_frame(t))
+
+func _is_parchment_pixel(c: Color) -> bool:
+	if c.a < 0.5:
+		return false
+	# Matches the scroll's three parchment tones (base, light speckle, warm speckle).
+	return c.r >= 0.78 and c.g >= 0.66 and c.b >= 0.45 and c.r >= c.g and c.g >= c.b
+
+func _clean_scroll_frame(tex: Texture2D) -> Texture2D:
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return tex
+	img = img.duplicate()
+	var w := img.get_width()
+	var h := img.get_height()
+	if w < 100 or h < 60:
+		return tex
+
+	# Scroll parchment interior spans x=33..206 in the 240x300 frames (keep dark side borders intact).
+	var x_left := int(round(w * (33.0 / 240.0)))
+	var x_right := int(round(w * (206.0 / 240.0)))
+	var y_top := int(round(h * (26.0 / 300.0)))
+
+	# Detect where the animated bottom roller begins by scanning the clean side margins
+	# (which never contain the wyvern art, bounty text, or wax seal).
+	var y_bottom := y_top
+	var probes := [
+		int(round(w * (36.0 / 240.0))),
+		int(round(w * (39.0 / 240.0))),
+		int(round(w * (42.0 / 240.0))),
+		int(round(w * (197.0 / 240.0))),
+		int(round(w * (200.0 / 240.0))),
+		int(round(w * (203.0 / 240.0))),
+	]
+	for y in range(y_top, h):
+		var roller_hits := 0
+		for px in probes:
+			if not _is_parchment_pixel(img.get_pixel(px, y)):
+				roller_hits += 1
+		if roller_hits >= 4:
+			y_bottom = y
+			break
+		y_bottom = y + 1
+
+	var paper_base := Color8(234, 212, 164, 255)
+	var paper_light := Color8(250, 238, 206, 255)
+	var paper_warm := Color8(210, 178, 128, 255)
+
+	# Keep the top roller, side outlines, and animated bottom roller intact;
+	# replace all baked bounty text, wyvern art, and wax seal inside the paper sheet.
+	for y in range(y_top, y_bottom):
+		for x in range(x_left, x_right + 1):
+			var c := img.get_pixel(x, y)
+			if c.a < 0.5:
+				continue
+			if not _is_parchment_pixel(c):
+				var hval := (x * 73856093 ^ y * 19349663) & 255
+				if hval < 8:
+					img.set_pixel(x, y, paper_light)
+				elif hval < 13:
+					img.set_pixel(x, y, paper_warm)
+				else:
+					img.set_pixel(x, y, paper_base)
+
+	return ImageTexture.create_from_image(img)
+
+func _set_inspector_scroll_frame(idx: int) -> void:
+	if is_instance_valid(_inspector_scroll_tex) and idx >= 0 and idx < _scroll_unroll_frames.size():
+		_inspector_scroll_tex.texture = _scroll_unroll_frames[idx]
+
+func _set_inspector_rollup_frame(idx: int) -> void:
+	if is_instance_valid(_inspector_scroll_tex) and idx >= 0 and idx < _scroll_rollup_frames.size():
+		_inspector_scroll_tex.texture = _scroll_rollup_frames[idx]
+
+func _get_inspector_blank_scroll_tex() -> Texture2D:
+	if _inspector_blank_tex != null:
+		return _inspector_blank_tex
+	_ensure_scroll_frames()
+	if _scroll_unroll_frames.is_empty():
+		return TEX_SCROLL
+	# Reuse the already-cleaned final unroll frame so there is no color pop after the animation.
+	_inspector_blank_tex = _scroll_unroll_frames[_scroll_unroll_frames.size() - 1]
+	return _inspector_blank_tex
+
+func _slot_fx_at(slot_index: int, card_size: Vector2) -> Vector2:
+	if board_manager != null and slot_index >= 0 and slot_index < board_manager.slot_cards.size():
+		if prep_gallery != null and prep_gallery.visible and slot_index < gallery_slots.size():
+			return gallery_slots[slot_index].get_global_rect().get_center() - card_size * 0.5
+		if slot_index < board_manager.pedestal_markers.size():
+			var world: Vector2 = board_manager.pedestal_markers[slot_index].global_position
+			var screen: Vector2 = get_viewport().get_canvas_transform() * world
+			return screen - card_size * 0.5
+	return Vector2(480.0, 270.0) - card_size * 0.5
+
+# Slides the card from `from_center` to the middle of the arena, then burns it there.
+func _play_card_to_center_then_burn(from_center: Vector2, card: CardData = null) -> void:
+	var card_size := Vector2(60.0, 80.0)
+	var target_center := Vector2(480.0, 270.0)
+	var target_at := target_center - card_size * 0.5
+	var tex: Texture2D = _get_card_texture(card) if card != null else null
+	if tex == null or from_center.distance_to(target_center) < 10.0:
+		_play_card_burn(target_at, card_size, card)
+		return
+	var fly := TextureRect.new()
+	fly.texture = tex
+	fly.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fly.stretch_mode = TextureRect.STRETCH_SCALE
+	fly.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	fly.size = card_size
+	fly.pivot_offset = card_size * 0.5
+	fly.position = from_center - card_size * 0.5
+	fly.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fly.z_index = 299
+	add_child(fly)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(fly, "position", target_at, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly, "scale", Vector2(1.1, 1.1), 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func():
+		if is_instance_valid(fly):
+			fly.queue_free()
+		_play_card_burn(target_at, card_size, card)
+	)
+
+func _play_card_burn(at: Vector2, card_size: Vector2, card: CardData = null) -> void:
+	var frames: Array = _burn_frames
+	if card != null:
+		var comp := _composite_burn_frames(card)
+		if not comp.is_empty():
+			frames = comp
+	else:
+		_ensure_burn_frames()
+	if frames.is_empty():
+		_ensure_burn_frames()
+		frames = _burn_frames
+	if frames.is_empty():
+		return
+	var overlay := TextureRect.new()
+	overlay.texture = frames[0]
+	overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var scale := card_size.x / 56.0
+	overlay.size = Vector2(88.0, 112.0) * scale
+	overlay.position = at - Vector2(16.0, 16.0) * scale
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.z_index = 300
+	add_child(overlay)
+	AudioManager.play("hit_normal", 0.04, -8.0)
+	var tw := create_tween()
+	var step := 0.055
+	for i in range(frames.size()):
+		tw.tween_callback(_burn_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
+	tw.tween_callback(func():
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+	)
+
+func _burn_frame_at_custom(overlay: TextureRect, frames: Array, i: int) -> void:
+	if is_instance_valid(overlay) and i >= 0 and i < frames.size():
+		overlay.texture = frames[i]
+
+func _fx_frame_image(tex: Texture2D) -> Image:
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	return img
+
+func _fx_key(c: Color) -> int:
+	return (int(c.r * 31.0) << 10) | (int(c.g * 31.0) << 5) | int(c.b * 31.0)
+
+# Places our own card art inside the 56x80 card area of an 88x112 effect frame,
+# keeping the animation's shape and effects.
+#  burn: card pixels (matching the frame-0 card palette) become our card; holes stay clear; fire and char stay.
+#  cast: card body becomes our card and follows the animation's white-hot flash; pure-particle frames stay untouched.
+#  flip: back-side frames stay as the crimson card back; front-side frames become our card, masked to the turning shape.
+func _composite_card_frames(card: CardData, source_frames: Array, mode: String = "burn") -> Array[Texture2D]:
+	var result: Array[Texture2D] = []
+	if card == null or source_frames.is_empty():
+		return result
+	var card_tex := _get_card_texture(card)
+	if card_tex == null:
+		return result
+	var cache_key := "%s|%s" % [card_tex.resource_path, mode]
+	if _fx_tex_cache.has(cache_key):
+		return _fx_tex_cache[cache_key]
+	var card_img := _fx_frame_image(card_tex)
+	if card_img == null:
+		return result
+	card_img = card_img.duplicate()
+	card_img.resize(56, 80, Image.INTERPOLATE_BILINEAR)
+	var cp := PackedColorArray()
+	cp.resize(56 * 80)
+	for cy in range(80):
+		for cx in range(56):
+			cp[cy * 56 + cx] = card_img.get_pixel(cx, cy)
+
+	var n := source_frames.size()
+	var palette := {}
+	var frame_opaque: Array[int] = []
+	var frame_sat: Array[float] = []
+	var base_opaque := 0
+	var base_sat := 0.0
+	if mode == "burn" or mode == "cast":
+		for i in range(n):
+			var fimg := _fx_frame_image(source_frames[i])
+			if fimg == null:
+				continue
+			if mode == "burn" and i == 0:
+				for y in range(16, 96):
+					for x in range(16, 72):
+						var p0 := fimg.get_pixel(x, y)
+						if p0.a > 0.1:
+							palette[_fx_key(p0)] = true
+			if mode == "cast":
+				var cnt := 0
+				var ssum := 0.0
+				for y in range(16, 96):
+					for x in range(16, 72):
+						var p := fimg.get_pixel(x, y)
+						if p.a > 0.1:
+							cnt += 1
+							var mx: float = maxf(p.r, maxf(p.g, p.b))
+							var mn: float = minf(p.r, minf(p.g, p.b))
+							ssum += (mx - mn) / maxf(mx, 0.001)
+				frame_opaque.append(cnt)
+				frame_sat.append(ssum / maxf(1.0, float(cnt)))
+				if i == 0:
+					base_opaque = cnt
+					base_sat = frame_sat[i]
+
+	var flip_front_start := n / 2 if mode == "flip" else 9999
+	for i in range(n):
+		var src: Texture2D = source_frames[i]
+		if src == null:
+			continue
+		if mode == "flip" and i < flip_front_start:
+			result.append(src)
+			continue
+		if mode == "cast" and i < frame_opaque.size() and frame_opaque[i] < int(base_opaque * 0.15):
+			result.append(src)
+			continue
+		var bimg := _fx_frame_image(src)
+		if bimg == null:
+			result.append(src)
+			continue
+		var out: Image = bimg.duplicate()
+		var flash := 0.0
+		if mode == "cast" and i < frame_sat.size():
+			flash = clampf((base_sat - frame_sat[i]) / maxf(0.05, base_sat * 0.62), 0.0, 1.0)
+		for y in range(16, 96):
+			for x in range(16, 72):
+				var bp := bimg.get_pixel(x, y)
+				var c := cp[(y - 16) * 56 + (x - 16)]
+				if mode == "burn":
+					if bp.a < 0.02:
+						out.set_pixel(x, y, Color(0, 0, 0, 0))
+					elif palette.has(_fx_key(bp)):
+						out.set_pixel(x, y, Color(c.r, c.g, c.b, bp.a * c.a))
+				else:
+					if bp.a < 0.02:
+						continue
+					if mode == "cast" and flash > 0.001:
+						out.set_pixel(x, y, Color(
+							lerpf(c.r, bp.r, flash),
+							lerpf(c.g, bp.g, flash),
+							lerpf(c.b, bp.b, flash),
+							bp.a * lerpf(c.a, 1.0, flash)
+						))
+					else:
+						out.set_pixel(x, y, Color(c.r, c.g, c.b, bp.a * c.a))
+		var tex_out := ImageTexture.create_from_image(out)
+		result.append(tex_out)
+	if _fx_tex_cache.size() > 16:
+		_fx_tex_cache.clear()
+	_fx_tex_cache[cache_key] = result
+	return result
+
+func _composite_burn_frames(card: CardData) -> Array[Texture2D]:
+	_ensure_burn_frames()
+	return _composite_card_frames(card, _burn_frames, "burn")
+
+func _burn_frame_at(overlay: TextureRect, i: int) -> void:
+	if is_instance_valid(overlay) and i < _burn_frames.size():
+		overlay.texture = _burn_frames[i]
+
+func _ensure_cast_frames() -> void:
+	if not _cast_frames.is_empty():
+		return
+	for i in range(12):
+		var t := load("res://assets/sprites/HUD/cards/cast/frames/cast_%02d.png" % i) as Texture2D
+		if t != null:
+			_cast_frames.append(t)
+
+func _play_card_cast(at: Vector2, card_size: Vector2, card: CardData = null) -> void:
+	_ensure_cast_frames()
+	var frames: Array = _cast_frames
+	if card != null:
+		var comp := _composite_card_frames(card, _cast_frames, "cast")
+		if not comp.is_empty():
+			frames = comp
+	if frames.is_empty():
+		return
+	var overlay := TextureRect.new()
+	overlay.texture = frames[0]
+	overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var scale := card_size.x / 56.0
+	overlay.size = Vector2(88.0, 112.0) * scale
+	overlay.position = at - Vector2(16.0, 16.0) * scale
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.z_index = 300
+	add_child(overlay)
+	AudioManager.play("shoot_magic", 0.05, -6.0)
+	var tw := create_tween()
+	var step := 0.05
+	for i in range(frames.size()):
+		tw.tween_callback(_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
+	tw.tween_callback(func():
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+	)
+
+func _frame_at_custom(overlay: TextureRect, frames: Array, i: int) -> void:
+	if is_instance_valid(overlay) and i >= 0 and i < frames.size():
+		overlay.texture = frames[i]
+
+func _ensure_card_flip_frames() -> void:
+	if not _card_flip_frames.is_empty():
+		return
+	for i in range(12):
+		var t := load("res://assets/sprites/HUD/cards/flip_crimson/frames/flip_crimson_%02d.png" % i) as Texture2D
+		if t != null:
+			_card_flip_frames.append(t)
+
+func _play_card_flip(at: Vector2, card_size: Vector2, card: CardData = null) -> void:
+	_ensure_card_flip_frames()
+	var frames: Array = _card_flip_frames
+	if card != null:
+		var comp := _composite_card_frames(card, _card_flip_frames, "flip")
+		if not comp.is_empty():
+			frames = comp
+	if frames.is_empty():
+		return
+	var overlay := TextureRect.new()
+	overlay.texture = frames[0]
+	overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var scale := card_size.x / 56.0
+	overlay.size = Vector2(88.0, 112.0) * scale
+	overlay.position = at - Vector2(16.0, 16.0) * scale
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.z_index = 300
+	add_child(overlay)
+	AudioManager.play("card_flip_1", 0.05, -5.0)
+	var tw := create_tween()
+	var step := 0.048
+	for i in range(frames.size()):
+		tw.tween_callback(_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
+	tw.tween_callback(func():
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+	)
+
+func _card_flip_frame_at(overlay: TextureRect, i: int) -> void:
+	if is_instance_valid(overlay) and i < _card_flip_frames.size():
+		overlay.texture = _card_flip_frames[i]
+
+func _ensure_level_up_frames() -> void:
+	if not _level_up_frames.is_empty():
+		return
+	for i in range(8):
+		var t := load("res://assets/sprites/HUD/notifications/level_up/frames/level_up_%02d.png" % i) as Texture2D
+		if t != null:
+			_level_up_frames.append(t)
+
+func _play_level_up_banner() -> void:
+	_ensure_level_up_frames()
+	if _level_up_frames.is_empty():
+		return
+	var overlay := TextureRect.new()
+	overlay.texture = _level_up_frames[0]
+	overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	overlay.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var w := 400.0
+	var h := 120.0
+	overlay.size = Vector2(w, h)
+	overlay.position = Vector2((960.0 - w) * 0.5, 90.0)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.z_index = 350
+	add_child(overlay)
+	AudioManager.play("wave_clear", 0.0, -4.0)
+	var tw := create_tween()
+	var step := 0.07
+	for i in range(_level_up_frames.size()):
+		tw.tween_callback(_level_up_frame_at.bind(overlay, i)).set_delay(step if i > 0 else 0.0)
+	tw.tween_interval(0.8)
+	tw.tween_property(overlay, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(func():
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+	)
+
+func _level_up_frame_at(overlay: TextureRect, i: int) -> void:
+	if is_instance_valid(overlay) and i < _level_up_frames.size():
+		overlay.texture = _level_up_frames[i]
 
 func _setup_extra_ui() -> void:
 	var panel_sb := _make_pixel_stylebox(TEX_PANEL, 4)
@@ -810,6 +1403,18 @@ func _setup_extra_ui() -> void:
 		layer.z_index = -i
 		draw_stack.add_child(layer)
 		draw_layers.append(layer)
+
+	deck_count_label = Label.new()
+	deck_count_label.position = Vector2(4.0, 148.0)
+	deck_count_label.size = Vector2(100.0, 16.0)
+	deck_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	deck_count_label.add_theme_font_override("font", FONT_HUD)
+	deck_count_label.add_theme_font_size_override("font_size", 10)
+	deck_count_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
+	deck_count_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
+	deck_count_label.add_theme_constant_override("outline_size", 2)
+	deck_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	draw_button.add_child(deck_count_label)
 
 	fusion_button.text = ""
 	fusion_button.icon = null
@@ -865,6 +1470,7 @@ func _setup_extra_ui() -> void:
 	_place_table_integrations()
 	_setup_shop_sidebar()
 	_setup_codex_sidebar()
+	_setup_settings_sidebar()
 	_setup_hud_frame()
 	if table_rect and is_instance_valid(table_rect) and hud_frame and is_instance_valid(hud_frame):
 		move_child(table_rect, hud_frame.get_index() + 1)
@@ -902,6 +1508,7 @@ func _setup_hud_frame() -> void:
 	start_wave_button.position = HUD_START_RECT.position
 	start_wave_button.size = HUD_START_RECT.size
 	start_wave_button.custom_minimum_size = HUD_START_RECT.size
+	start_wave_button.pivot_offset = HUD_START_RECT.size * 0.5
 	start_wave_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var orb_empty := StyleBoxEmpty.new()
 	for state in ["normal", "pressed", "focus", "disabled", "hover"]:
@@ -1121,6 +1728,9 @@ func _place_table_integrations() -> void:
 	draw_button.size = card_box.size
 	draw_button.custom_minimum_size = card_box.size
 	draw_button.pivot_offset = card_box.size * 0.5
+	if deck_count_label != null and is_instance_valid(deck_count_label):
+		deck_count_label.position = Vector2(4.0, -18.0)
+		deck_count_label.size = Vector2(card_box.size.x - 8.0, 16.0)
 	draw_button.rotation = 0.0
 	draw_stack.position = Vector2.ZERO
 	draw_stack.size = card_box.size
@@ -1194,6 +1804,8 @@ func _on_shop_button_pressed() -> void:
 	if shop_panel.visible:
 		shop_panel.close()
 	else:
+		if settings_panel != null and settings_panel.visible:
+			settings_panel.close()
 		shop_panel.open()
 
 func _on_shop_opened() -> void:
@@ -1231,9 +1843,9 @@ func _setup_codex_sidebar() -> void:
 	codex_button.tooltip_text = "Royal Codex"
 	codex_button.focus_mode = Control.FOCUS_NONE
 	codex_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	codex_button.add_theme_stylebox_override("normal", _make_hud_side_button_sb(Color(0.15, 0.085, 0.23, 0.92), Color(0.78, 0.60, 0.28, 0.95)))
-	codex_button.add_theme_stylebox_override("hover", _make_hud_side_button_sb(Color(0.23, 0.13, 0.34, 0.96), Color(1.0, 0.84, 0.42, 1.0)))
-	codex_button.add_theme_stylebox_override("pressed", _make_hud_side_button_sb(Color(0.11, 0.06, 0.17, 0.96), Color(1.0, 0.84, 0.42, 1.0)))
+	codex_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	codex_button.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	codex_button.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
 	codex_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 	var icon := TextureRect.new()
@@ -1241,15 +1853,15 @@ func _setup_codex_sidebar() -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	icon.position = Vector2(20.0, 4.0)
-	icon.size = Vector2(32.0, 43.0)
+	icon.position = Vector2(8.0, 2.0)
+	icon.size = Vector2(HUD_CODEX_RECT.size.x - 16.0, HUD_CODEX_RECT.size.y - 20.0)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	codex_button.add_child(icon)
 
 	var lbl := Label.new()
 	lbl.name = "CodexLbl"
 	lbl.text = "CODEX"
-	lbl.position = Vector2(0.0, 48.0)
+	lbl.position = Vector2(0.0, HUD_CODEX_RECT.size.y - 18.0)
 	lbl.size = Vector2(HUD_CODEX_RECT.size.x, 18.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1257,7 +1869,7 @@ func _setup_codex_sidebar() -> void:
 	lbl.add_theme_font_size_override("font_size", 10)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
-	lbl.add_theme_constant_override("outline_size", 2)
+	lbl.add_theme_constant_override("outline_size", 3)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	codex_button.add_child(lbl)
 
@@ -1281,10 +1893,365 @@ func _on_codex_button_pressed() -> void:
 	if codex_panel.visible:
 		codex_panel.close()
 	else:
+		if settings_panel != null and settings_panel.visible:
+			settings_panel.close()
 		if shop_panel != null and shop_panel.visible:
 			shop_panel.close()
 		_close_combo_sidebar()
 		codex_panel.open()
+
+func _setup_settings_sidebar() -> void:
+	settings_button = Button.new()
+	settings_button.z_index = 100
+	settings_button.text = ""
+	settings_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	settings_button.position = HUD_SETTINGS_RECT.position
+	settings_button.size = HUD_SETTINGS_RECT.size
+	settings_button.pivot_offset = HUD_SETTINGS_RECT.size * 0.5
+	settings_button.tooltip_text = "Settings"
+	settings_button.focus_mode = Control.FOCUS_NONE
+	settings_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		settings_button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+
+	var icon := TextureRect.new()
+	icon.texture = TEX_SETTINGS_BUTTON
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.position = Vector2(6.0, 6.0)
+	icon.size = Vector2(34.0, 34.0)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	settings_button.add_child(icon)
+
+	settings_button.mouse_entered.connect(func(): _tween_button_scale(settings_button, 1.07))
+	settings_button.mouse_exited.connect(func(): _tween_button_scale(settings_button, 1.0))
+	settings_button.pressed.connect(_on_settings_button_pressed)
+	add_child(settings_button)
+
+	settings_panel = SettingsPanelScript.new()
+	add_child(settings_panel)
+	settings_panel.gameplay_changed.connect(_apply_gameplay_settings)
+	settings_panel.settings_closed.connect(_apply_gameplay_settings)
+
+func _setup_wave_banner() -> void:
+	wave_banner = Label.new()
+	wave_banner.text = ""
+	wave_banner.position = Vector2(960.0 * 0.5 - 260.0, 58.0)
+	wave_banner.size = Vector2(520.0, 46.0)
+	wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wave_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	wave_banner.add_theme_font_override("font", FONT_HUD)
+	wave_banner.add_theme_font_size_override("font_size", 26)
+	wave_banner.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	wave_banner.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	wave_banner.add_theme_constant_override("outline_size", 6)
+	wave_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wave_banner.z_index = 95
+	wave_banner.visible = false
+	wave_banner.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	wave_banner.pivot_offset = wave_banner.size * 0.5
+	add_child(wave_banner)
+
+func show_wave_banner(text: String, color: Color = Color(1.0, 0.92, 0.45), dur: float = 1.6) -> void:
+	if wave_banner == null or not is_instance_valid(wave_banner):
+		return
+	wave_banner.text = text
+	wave_banner.add_theme_color_override("font_color", color)
+	wave_banner.visible = true
+	wave_banner.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	wave_banner.scale = Vector2(0.85, 0.85)
+	if wave_banner_tween != null and wave_banner_tween.is_valid():
+		wave_banner_tween.kill()
+	wave_banner_tween = create_tween()
+	wave_banner_tween.tween_property(wave_banner, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	wave_banner_tween.parallel().tween_property(wave_banner, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	wave_banner_tween.tween_interval(maxf(0.0, dur - 0.75))
+	wave_banner_tween.tween_property(wave_banner, "modulate:a", 0.0, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	wave_banner_tween.tween_callback(func():
+		if is_instance_valid(wave_banner):
+			wave_banner.visible = false
+	)
+
+func _setup_victory_overlay() -> void:
+	victory_overlay = Control.new()
+	victory_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	victory_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	victory_overlay.visible = false
+	victory_overlay.z_index = 200
+	add_child(victory_overlay)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.82)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	victory_overlay.add_child(dim)
+
+	var panel := Panel.new()
+	panel.size = Vector2(460.0, 340.0)
+	panel.position = Vector2((960.0 - 460.0) * 0.5, (540.0 - 340.0) * 0.5)
+	panel.pivot_offset = panel.size * 0.5
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.10, 0.06, 0.18, 0.98)
+	sb.border_color = Color(0.96, 0.78, 0.34, 1.0)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(14)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.6)
+	sb.shadow_size = 14
+	sb.shadow_offset = Vector2(0.0, 5.0)
+	panel.add_theme_stylebox_override("panel", sb)
+	victory_overlay.add_child(panel)
+
+	var title := Label.new()
+	title.text = "VICTORY"
+	title.position = Vector2(0.0, 16.0)
+	title.size = Vector2(panel.size.x, 44.0)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", FONT_HUD)
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
+	title.add_theme_color_override("font_outline_color", Color(0.10, 0.04, 0.18))
+	title.add_theme_constant_override("outline_size", 6)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "All waves cleared. The realm is safe."
+	subtitle.position = Vector2(0.0, 62.0)
+	subtitle.size = Vector2(panel.size.x, 22.0)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 12)
+	subtitle.add_theme_color_override("font_color", Color(0.90, 0.85, 0.75))
+	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(subtitle)
+
+	var stats := Label.new()
+	stats.name = "VictoryStats"
+	stats.position = Vector2(40.0, 96.0)
+	stats.size = Vector2(panel.size.x - 80.0, 160.0)
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stats.add_theme_font_size_override("font_size", 13)
+	stats.add_theme_color_override("font_color", Color(0.95, 0.90, 0.80))
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(stats)
+
+	var btn := Button.new()
+	btn.text = "PLAY AGAIN"
+	btn.position = Vector2((panel.size.x - 200.0) * 0.5, 272.0)
+	btn.size = Vector2(200.0, 38.0)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_font_override("font", FONT_HUD)
+	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_color_override("font_color", Color(0.12, 0.06, 0.02))
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(0.96, 0.82, 0.40)
+	bs.border_color = Color(0.45, 0.28, 0.08)
+	bs.set_border_width_all(2)
+	bs.set_corner_radius_all(6)
+	btn.add_theme_stylebox_override("normal", bs)
+	var bsh := bs.duplicate() as StyleBoxFlat
+	bsh.bg_color = Color(1.0, 0.90, 0.55)
+	btn.add_theme_stylebox_override("hover", bsh)
+	btn.add_theme_stylebox_override("pressed", bs)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.pressed.connect(func(): get_tree().reload_current_scene())
+	panel.add_child(btn)
+
+func _show_victory(cleared_wave: int) -> void:
+	if victory_overlay == null or not is_instance_valid(victory_overlay):
+		return
+	var stats: Label = victory_overlay.find_child("VictoryStats", true, false) as Label
+	if stats != null:
+		stats.text = "Waves cleared: %d\nPeak gold: %d\nRoyal fusions: %d\nUnits placed: %d\nBest hand: %s" % [
+			int(codex_stats["waves_cleared"]),
+			int(codex_stats["gold_peak"]),
+			int(codex_stats["fusions"]),
+			int(codex_stats["units_summoned"]),
+			str(codex_stats["best_hand"]),
+	]
+	AudioManager.stop_music()
+	AudioManager.play("wave_clear", 0.0, -1.0)
+	_play_level_up_banner()
+	victory_overlay.visible = true
+	victory_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tw := create_tween()
+	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _setup_prep_timer() -> void:
+	prep_timer_label = Label.new()
+	prep_timer_label.position = Vector2(430.0, 100.0)
+	prep_timer_label.size = Vector2(106.0, 20.0)
+	prep_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prep_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prep_timer_label.add_theme_font_override("font", FONT_HUD)
+	prep_timer_label.add_theme_font_size_override("font_size", 11)
+	prep_timer_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
+	prep_timer_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
+	prep_timer_label.add_theme_constant_override("outline_size", 2)
+	prep_timer_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	prep_timer_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	prep_timer_label.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			prep_countdown = prep_timer_seconds
+	)
+	add_child(prep_timer_label)
+
+	auto_start_toggle = Button.new()
+	auto_start_toggle.position = Vector2(430.0, 122.0)
+	auto_start_toggle.size = Vector2(106.0, 16.0)
+	auto_start_toggle.focus_mode = Control.FOCUS_NONE
+	auto_start_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	auto_start_toggle.add_theme_font_size_override("font_size", 9)
+	auto_start_toggle.add_theme_color_override("font_color", Color(0.85, 0.8, 0.65))
+	auto_start_toggle.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	auto_start_toggle.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	auto_start_toggle.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	auto_start_toggle.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	auto_start_toggle.pressed.connect(func():
+		auto_start_enabled = not auto_start_enabled
+		_update_auto_start_toggle()
+	)
+	add_child(auto_start_toggle)
+	_update_auto_start_toggle()
+
+func _setup_minimap() -> void:
+	minimap = Control.new()
+	minimap.position = Vector2(780.0, 430.0)
+	minimap.size = Vector2(176.0, 99.0)
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.z_index = 5
+	add_child(minimap)
+
+	minimap_bg = TextureRect.new()
+	minimap_bg.texture = TEX_MINIMAP
+	minimap_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	minimap_bg.stretch_mode = TextureRect.STRETCH_SCALE
+	minimap_bg.size = minimap.size
+	minimap_bg.modulate = Color(0.82, 0.80, 0.86, 0.95)
+	minimap_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	minimap_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.add_child(minimap_bg)
+
+	var border := ColorRect.new()
+	border.color = Color(0.72, 0.55, 0.20, 0.6)
+	border.position = Vector2(-1, -1)
+	border.size = minimap.size + Vector2(2, 2)
+	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	border.z_index = -1
+	minimap.add_child(border)
+
+	var lbl := Label.new()
+	lbl.text = "MAP"
+	lbl.position = Vector2(0, -16)
+	lbl.size = Vector2(minimap.size.x, 14)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(0.7, 0.6, 0.4))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.add_child(lbl)
+
+func _update_minimap() -> void:
+	if minimap == null or not is_instance_valid(minimap):
+		return
+	# remove old dots (keep bg + border + label)
+	for child in minimap.get_children():
+		if child != minimap_bg and child.get_class() != "ColorRect" and child.get_class() != "Label":
+			# remove dots (ColorRects beyond bg)
+			pass
+	# simpler: remove all ColorRect except bg and border
+	for child in minimap.get_children().duplicate():
+		if child is ColorRect and child != minimap_bg:
+			if child.size.x > minimap.size.x:
+				continue
+			if child.size.x >= minimap.size.x - 1:
+				continue
+			child.queue_free()
+	# units
+	if board_manager != null:
+		for u in board_manager.slot_units:
+			if u == null or not is_instance_valid(u):
+				continue
+			var dot := ColorRect.new()
+			dot.color = Color(0.3, 0.7, 1.0)
+			dot.size = Vector2(5, 5)
+			var p := u.global_position
+			dot.position = Vector2(p.x / 800.0 * minimap.size.x - 2.5, p.y / 450.0 * minimap.size.y - 2.5)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			minimap.add_child(dot)
+	# enemies
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(e):
+			continue
+		var dot := ColorRect.new()
+		dot.color = Color(1.0, 0.3, 0.3)
+		dot.size = Vector2(4, 4)
+		var p: Vector2 = e.global_position
+		dot.position = Vector2(p.x / 800.0 * minimap.size.x - 2, p.y / 450.0 * minimap.size.y - 2)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		minimap.add_child(dot)
+
+func _setup_low_hp_vignette() -> void:
+	_low_hp_vignette = ColorRect.new()
+	_low_hp_vignette.color = Color(0.9, 0.15, 0.15, 0.0)
+	_low_hp_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_low_hp_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low_hp_vignette.z_index = 60
+	add_child(_low_hp_vignette)
+
+func _update_low_hp_vignette() -> void:
+	if _low_hp_vignette == null or not is_instance_valid(_low_hp_vignette):
+		return
+	var low := false
+	if board_manager != null:
+		for u in board_manager.slot_units:
+			if u != null and is_instance_valid(u) and u.max_hp > 0 and (u.hp / u.max_hp) < 0.3:
+				low = true
+				break
+	var target := 0.22 if low else 0.0
+	_low_hp_vignette.color.a = lerpf(_low_hp_vignette.color.a, target, 0.15)
+
+func _apply_gameplay_settings() -> void:
+	if settings_panel == null or not is_instance_valid(settings_panel):
+		return
+	auto_start_enabled = settings_panel.auto_start_enabled
+	prep_timer_seconds = settings_panel.prep_timer_seconds
+	if minimap != null:
+		minimap.visible = settings_panel.show_minimap
+	if _low_hp_vignette != null:
+		_low_hp_vignette.visible = settings_panel.show_vignette
+	_update_auto_start_toggle()
+
+func _update_auto_start_toggle() -> void:
+	if auto_start_toggle != null:
+		auto_start_toggle.text = "AUTO: %s" % ("ON" if auto_start_enabled else "OFF")
+
+func _update_prep_timer_label() -> void:
+	if prep_timer_label == null or not is_instance_valid(prep_timer_label):
+		return
+	if not is_prep_phase:
+		prep_timer_label.text = "COMBAT"
+		prep_timer_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4))
+		return
+	if auto_start_enabled and _prep_timer_active:
+		prep_timer_label.text = "AUTO %ds" % maxi(0, int(ceil(prep_countdown)))
+		prep_timer_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5) if prep_countdown > 5.0 else Color(1.0, 0.45, 0.35))
+	else:
+		prep_timer_label.text = "MANUAL"
+		prep_timer_label.add_theme_color_override("font_color", Color(0.7, 0.7, 0.8))
+
+func _on_settings_button_pressed() -> void:
+	if settings_panel == null:
+		return
+	if settings_panel.visible:
+		settings_panel.close()
+	else:
+		if codex_panel != null and codex_panel.visible:
+			codex_panel.close()
+		_close_combo_sidebar()
+		settings_panel.open()
 
 func _apply_icon_button_style(btn: Button, empty_sb: StyleBoxEmpty, hover_sb: StyleBox) -> void:
 	btn.add_theme_stylebox_override("normal", empty_sb)
@@ -1304,6 +2271,10 @@ func _make_pixel_stylebox(tex: Texture2D, margin: int = 6) -> StyleBoxTexture:
 
 func _on_prep_phase_started(next_wave: int) -> void:
 	is_prep_phase = true
+	AudioManager.set_music_mode("battle" if (wave_spawner != null and wave_spawner.is_wave_active) else "prep")
+	_prep_timer_active = auto_start_enabled
+	prep_countdown = prep_timer_seconds
+	_update_prep_timer_label()
 	if prep_gallery:
 		prep_gallery.visible = true
 		_refresh_prep_gallery()
@@ -1324,6 +2295,9 @@ func _on_prep_phase_started(next_wave: int) -> void:
 
 func _on_combat_phase_started(active_wave: int) -> void:
 	is_prep_phase = false
+	_prep_timer_active = false
+	AudioManager.set_music_mode("battle")
+	show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
 	if prep_gallery:
 		prep_gallery.visible = false
 	_animate_table_out()
@@ -1426,6 +2400,13 @@ func _build_starter_deck() -> void:
 
 
 
+func _card_id(card: CardData) -> String:
+	if card == null:
+		return ""
+	if card.is_joker:
+		return "joker_" + ("moon" if card.card_name.to_lower().contains("moon") else "sun")
+	return "s%d_r%d" % [card.suit, card.rank]
+
 func _get_card_texture(card: CardData) -> Texture2D:
 	if card == null:
 		return null
@@ -1464,6 +2445,9 @@ func _deal_one_card(instant: bool = false) -> void:
 		_build_starter_deck()
 	var card: CardData = deck.pop_back()
 	codex_stats["cards_drawn"] = int(codex_stats["cards_drawn"]) + 1
+	var cid := _card_id(card)
+	if not discovered_cards.has(cid):
+		discovered_cards.append(cid)
 	_deck_draw_count += 1
 	_update_draw_stack()
 
@@ -1540,6 +2524,8 @@ func _update_draw_button_text() -> void:
 	draw_button.disabled = not enabled
 	draw_button.modulate = Color.WHITE if enabled else Color(0.93, 0.93, 0.96, 1.0)
 	draw_button.tooltip_text = "Draw a card (%dG)  [%d/%d left]" % [CARD_COST, draws_remaining, MAX_DRAWS_PER_WAVE]
+	if deck_count_label != null and is_instance_valid(deck_count_label):
+		deck_count_label.text = "DECK  %d" % deck.size()
 	_update_draw_stack()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1585,6 +2571,15 @@ func _rebuild_hand_ui() -> void:
 		hand_container.add_child(card_node)
 		card_nodes.append(card_node)
 
+		var tip := "%s  %s\n%s" % [card.get_rank_label(), card.get_suit_symbol(), card.card_name]
+		if not card.is_joker:
+			tip += "\n%s" % SUIT_INFO[card.suit]["role"]
+		if card.evolution_tier >= 2:
+			tip += "\nTier %d" % card.evolution_tier
+		if settings_panel == null or settings_panel.show_tooltips:
+			card_node.tooltip_text = tip
+		else:
+			card_node.tooltip_text = ""
 		card_node.mouse_entered.connect(func():
 			if _dragging_idx == -1:
 				_hovered_idx = card_nodes.find(card_node)
@@ -1626,6 +2621,26 @@ func _process(delta: float) -> void:
 		node.position = node.position.lerp(Vector2(target_x, target_y), delta * 18.0)
 		node.rotation_degrees = lerpf(node.rotation_degrees, target_rot, delta * 18.0)
 		node.z_index = 25 if is_hovered else i
+
+	if is_prep_phase and start_wave_button != null and is_instance_valid(start_wave_button):
+		_orb_pulse_t += delta
+		var sc := 1.0 + 0.04 * sin(_orb_pulse_t * 2.2)
+		start_wave_button.scale = Vector2(sc, sc)
+	else:
+		if start_wave_button != null and is_instance_valid(start_wave_button):
+			start_wave_button.scale = Vector2.ONE
+
+	if is_prep_phase and _prep_timer_active and auto_start_enabled:
+		prep_countdown -= delta
+		if prep_countdown <= 0.0:
+			_prep_timer_active = false
+			prep_countdown = 0.0
+			_on_start_wave_pressed()
+		_update_prep_timer_label()
+	elif is_prep_phase:
+		_update_prep_timer_label()
+	_update_minimap()
+	_update_low_hp_vignette()
 
 func _update_unit_rings() -> void:
 	if board_manager == null:
@@ -1720,6 +2735,8 @@ func _finish_card_drag(idx: int) -> void:
 
 	if is_prep_phase and sell_zone_panel.get_global_rect().has_point(mouse_pos):
 		var refund := board_manager.get_card_sell_value(card)
+		# The card flies from where it was dropped to the arena center, then burns.
+		_play_card_to_center_then_burn(mouse_pos, card)
 		hand.remove_at(idx)
 		codex_stats["cards_sold"] = int(codex_stats["cards_sold"]) + 1
 		wave_spawner.add_chips(refund)
@@ -1733,6 +2750,7 @@ func _finish_card_drag(idx: int) -> void:
 		if drop_slot != -1 and board_manager.slot_cards[drop_slot] != null:
 			var old_card := board_manager.swap_card_with_slot(card, drop_slot)
 			if old_card != null:
+				_play_card_flip(_slot_fx_at(drop_slot, Vector2(60.0, 80.0)), Vector2(60.0, 80.0), card)
 				hand[idx] = old_card
 				AudioManager.play("card_flip", 0.04, -2.0)
 				_update_draw_button_text()
@@ -1742,6 +2760,8 @@ func _finish_card_drag(idx: int) -> void:
 	if mouse_pos.y < ARENA_DROP_Y_LIMIT or not _did_drag_move:
 		var preferred_slot := _find_nearest_open_pedestal(mouse_pos)
 		if board_manager.summon_card_to_slot(card, preferred_slot):
+			var placed_slot: int = board_manager.slot_cards.find(card)
+			_play_card_cast(_slot_fx_at(placed_slot, Vector2(60.0, 80.0)), Vector2(60.0, 80.0), card)
 			codex_stats["units_summoned"] = int(codex_stats["units_summoned"]) + 1
 			AudioManager.play("card_flip", 0.04, -2.0)
 			hand.remove_at(idx)
@@ -1858,6 +2878,15 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 		codex_stats["best_hand_type"] = int(result["hand_type"])
 		codex_stats["best_hand"] = hand_name
 	hand_status_label.text = "BOARD: " + hand_name
+	var ht := int(result["hand_type"])
+	var hcol := Color(0.78, 0.78, 0.86)
+	if ht >= int(PokerEvaluator.HandType.STRAIGHT_FLUSH):
+		hcol = Color(1.0, 0.86, 0.40)
+	elif ht >= int(PokerEvaluator.HandType.STRAIGHT):
+		hcol = Color(0.72, 0.92, 0.72)
+	elif ht >= int(PokerEvaluator.HandType.PAIR):
+		hcol = Color(0.86, 0.86, 0.96)
+	hand_status_label.add_theme_color_override("font_color", hcol)
 	fusion_button.disabled = (result["hand_type"] == PokerEvaluator.HandType.NONE) or (not is_prep_phase)
 	fusion_button.modulate = Color(1.15, 1.1, 0.75) if not fusion_button.disabled else Color(0.5, 0.5, 0.55, 0.9)
 	if merge_hover != null and is_instance_valid(merge_hover):

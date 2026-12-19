@@ -239,7 +239,7 @@ func _setup_health_bar() -> void:
 	add_child(_hp_bar)
 
 func _input_event(_viewport: Viewport, event: InputEvent, _shape_idx: int) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.double_click:
 		unit_clicked.emit(slot_index)
 
 func _get_separation_force(group_name: String, min_dist: float = 22.0) -> Vector2:
@@ -565,6 +565,7 @@ func take_damage(amount: float) -> bool:
 	if hp <= 0.0:
 		if not is_training_unit:
 			AudioManager.play("enemy_die", 0.12, -3.0)
+		FloatingText.spawn(get_parent(), global_position, "FALLEN", Color(1.0, 0.4, 0.4), true)
 		unit_died.emit()
 		if is_training_unit:
 			is_dead = true
