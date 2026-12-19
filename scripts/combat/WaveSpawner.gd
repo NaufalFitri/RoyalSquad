@@ -90,21 +90,26 @@ func _spawn_one_enemy() -> void:
 		return
 	var enemy := enemy_scene.instantiate() as BaseEnemy
 
-	# Pick a random edge around the arena perimeter (0=Right, 1=Left, 2=Top, 3=Bottom)
+	# Pick a random edge around the HUD-framed arena perimeter (0=Right, 1=Left, 2=Top, 3=Bottom)
 	var edge := randi() % 4
 	match edge:
 		0: # Right
-			enemy.global_position = Vector2(718.75, randf_range(93.75, 381.25))
+			enemy.global_position = Vector2(785.0, randf_range(150.0, 410.0))
 		1: # Left
-			enemy.global_position = Vector2(81.25, randf_range(93.75, 381.25))
+			enemy.global_position = Vector2(175.0, randf_range(150.0, 410.0))
 		2: # Top
-			enemy.global_position = Vector2(randf_range(93.75, 706.25), 90.0)
+			enemy.global_position = Vector2(randf_range(190.0, 770.0), 145.0)
 		3: # Bottom
-			enemy.global_position = Vector2(randf_range(93.75, 706.25), 385.0)
+			enemy.global_position = Vector2(randf_range(190.0, 770.0), 420.0)
 
 	enemies_container.add_child(enemy)
 	var wave_scale := 1.0 + (current_wave - 1) * 0.22
-	var type := BaseEnemy.EnemyType.SKELETON_KNIGHT if (current_wave >= 2 and randf() < 0.3) else BaseEnemy.EnemyType.GOBLIN
+	var roll := randf()
+	var type := BaseEnemy.EnemyType.GOBLIN
+	if current_wave >= 3 and roll < 0.2:
+		type = BaseEnemy.EnemyType.GOBLIN_GOLEM
+	elif current_wave >= 2 and roll < 0.48:
+		type = BaseEnemy.EnemyType.SKELETON_KNIGHT
 	enemy.setup(type, wave_scale)
 	enemy.enemy_died.connect(func(_pos, reward): add_chips(reward))
 

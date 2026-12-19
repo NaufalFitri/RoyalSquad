@@ -1,0 +1,118 @@
+{
+  "ascend_elf": {
+    "strike": 7,
+    "count": 9
+  },
+  "ascend_golem": {
+    "strike": 5,
+    "count": 9
+  },
+  "ascend_phoenix": {
+    "strike": 5,
+    "count": 9
+  },
+  "ascend_wyvern": {
+    "strike": 3,
+    "count": 5
+  },
+  "elf": {
+    "strike": 7,
+    "count": 9
+  },
+  "golem": {
+    "strike": 7,
+    "count": 9
+  },
+  "greater_elf": {
+    "strike": 7,
+    "count": 9
+  },
+  "greater_golem": {
+    "strike": 5,
+    "count": 7
+  },
+  "greater_phoenix": {
+    "strike": 3,
+    "count": 9
+  },
+  "greater_wyvern": {
+    "strike": 3,
+    "count": 5
+  },
+  "monarch_elf": {
+    "strike": 7,
+    "count": 9
+  },
+  "monarch_golem": {
+    "strike": 5,
+    "count": 9
+  },
+  "monarch_phoenix": {
+    "strike": 6,
+    "count": 9
+  },
+  "monarch_wyvern": {
+    "strike": 2,
+    "count": 5
+  },
+  "moon_joker": {
+    "strike": 7,
+    "count": 9
+  },
+  "paragon_elf": {
+    "strike": 7,
+    "count": 9
+  },
+  "paragon_golem": {
+    "strike": 5,
+    "count": 9
+  },
+  "paragon_phoenix": {
+    "strike": 3,
+    "count": 9
+  },
+  "paragon_wyvern": {
+    "strike": 4,
+    "count": 7
+  },
+  "phoenix": {
+    "strike": 3,
+    "count": 9
+  },
+  "sovereign_elf": {
+    "strike": 4,
+    "count": 9
+  },
+  "sovereign_golem": {
+    "strike": 7,
+    "count": 9
+  },
+  "sovereign_phoenix": {
+    "strike": 7,
+    "count": 9
+  },
+  "sovereign_wyvern": {
+    "strike": 3,
+    "count": 5
+  },
+  "sun_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "wyvern": {
+    "strike": 4,
+    "count": 8
+  },
+  "enemy_golem": {
+    "strike": 4,
+    "count": 9
+  },
+  "goblin": {
+    "strike": 3,
+    "count": 5
+  },
+  "skeleton_knight": {
+    "strike": 6,
+    "count": 8
+  }
+}

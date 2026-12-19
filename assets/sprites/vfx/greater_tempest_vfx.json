@@ -1,0 +1,313 @@
+{
+ "frames": [
+  {
+   "filename": "greater-tempest-vfx 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 1.png",
+   "frame": {
+    "x": 110,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 2.png",
+   "frame": {
+    "x": 220,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 3.png",
+   "frame": {
+    "x": 330,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 4.png",
+   "frame": {
+    "x": 0,
+    "y": 53,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 5.png",
+   "frame": {
+    "x": 110,
+    "y": 53,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 6.png",
+   "frame": {
+    "x": 220,
+    "y": 53,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 7.png",
+   "frame": {
+    "x": 330,
+    "y": 53,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 8.png",
+   "frame": {
+    "x": 0,
+    "y": 106,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 9.png",
+   "frame": {
+    "x": 110,
+    "y": 106,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  },
+  {
+   "filename": "greater-tempest-vfx 10.png",
+   "frame": {
+    "x": 220,
+    "y": 106,
+    "w": 110,
+    "h": 53
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 53
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 53
+   },
+   "pivot": {
+    "x": 0.4818181818181818,
+    "y": 0.49056603773584906
+   },
+   "duration": 63
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "greater-tempest-vfx.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 440,
+   "h": 159
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 53,
+   "y": 26
+  },
+  "frameTags": [
+   {
+    "name": "greater-tempest-vfx",
+    "from": 0,
+    "to": 10,
+    "direction": "forward"
+   }
+  ]
+ }
+}

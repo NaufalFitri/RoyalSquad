@@ -1,0 +1,391 @@
+{
+ "frames": [
+  {
+   "filename": "sovereign-decree-vfx 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 1.png",
+   "frame": {
+    "x": 62,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 2.png",
+   "frame": {
+    "x": 124,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 3.png",
+   "frame": {
+    "x": 186,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 4.png",
+   "frame": {
+    "x": 0,
+    "y": 104,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 5.png",
+   "frame": {
+    "x": 62,
+    "y": 104,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 6.png",
+   "frame": {
+    "x": 124,
+    "y": 104,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 7.png",
+   "frame": {
+    "x": 186,
+    "y": 104,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 8.png",
+   "frame": {
+    "x": 0,
+    "y": 208,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 9.png",
+   "frame": {
+    "x": 62,
+    "y": 208,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 10.png",
+   "frame": {
+    "x": 124,
+    "y": 208,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 11.png",
+   "frame": {
+    "x": 186,
+    "y": 208,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 12.png",
+   "frame": {
+    "x": 0,
+    "y": 312,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  },
+  {
+   "filename": "sovereign-decree-vfx 13.png",
+   "frame": {
+    "x": 62,
+    "y": 312,
+    "w": 62,
+    "h": 104
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 104
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 104
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8653846153846154
+   },
+   "duration": 71
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "sovereign-decree-vfx.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 248,
+   "h": 416
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 31,
+   "y": 90
+  },
+  "frameTags": [
+   {
+    "name": "sovereign-decree-vfx",
+    "from": 0,
+    "to": 13,
+    "direction": "forward"
+   }
+  ]
+ }
+}
