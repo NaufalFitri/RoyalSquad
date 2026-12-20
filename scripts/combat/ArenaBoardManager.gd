@@ -76,6 +76,12 @@ func _ready() -> void:
 				spr.visible = false
 			_pedestal_base_positions.append(spr.position if spr else Vector2.ZERO)
 
+	# Keep all 5 ground pedestals outside the solid Royal Tower footprint in Tower Mode.
+	if GameConfig.mode == GameConfig.MODE_TOWER and pedestal_markers.size() >= 5:
+		pedestal_markers[1].position = Vector2(412.0, 220.0)
+		pedestal_markers[2].position = Vector2(480.0, 316.0)
+		pedestal_markers[3].position = Vector2(548.0, 220.0)
+
 	if wave_spawner:
 		wave_spawner.combat_phase_started.connect(func(_w): set_pedestals_sunken(true))
 		wave_spawner.prep_phase_started.connect(func(_w):
@@ -112,7 +118,15 @@ func set_pedestals_sunken(sunken: bool) -> void:
 # 3. Replace _unhandled_input() and add _input() in ArenaBoardManager.gd:
 func _find_best_slot_at(click_world: Vector2, candidate_indices: Array, max_dist: float = 30.0) -> int:
 	var best_idx: int = -1
-	var best_dist: float = max_dist
+	var has_stationed := false
+	for i in candidate_indices:
+		var si: int = int(i)
+		if si >= 0 and si < slot_units.size() and slot_units[si] != null and slot_units[si].get("stationed_on_tower") == true:
+			has_stationed = true
+	var effective_max := max_dist
+	if has_stationed:
+		effective_max = maxf(effective_max, 40.0)
+	var best_dist: float = effective_max
 	for i in candidate_indices:
 		var slot_i: int = int(i)
 		if slot_i < 0 or slot_i >= pedestal_markers.size():
@@ -120,6 +134,9 @@ func _find_best_slot_at(click_world: Vector2, candidate_indices: Array, max_dist
 		var d: float = click_world.distance_to(pedestal_markers[slot_i].global_position)
 		if slot_units[slot_i] != null and is_instance_valid(slot_units[slot_i]):
 			var u_pos: Vector2 = slot_units[slot_i].global_position
+			var click_radius: float = max_dist
+			if slot_units[slot_i].get("stationed_on_tower") == true:
+				click_radius = maxf(click_radius, 40.0)
 			d = minf(d, click_world.distance_to(u_pos))
 			d = minf(d, click_world.distance_to(u_pos + Vector2(0.0, -16.0)))
 		if d <= best_dist:
@@ -185,8 +202,10 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		if not _is_unit_dragging and mm.position.distance_to(_drag_origin_screen) > 6.0:
+		if not _is_unit_dragging and mm.position.distance_to(_drag_origin_screen) > 3.0:
 			_is_unit_dragging = true
+			if unit is BaseUnit and unit.stationed_on_tower:
+				unit.set_tower_stationed(false)
 			unit.z_index = 40
 			unit_drag_started.emit(_dragging_slot)
 		if _is_unit_dragging:
@@ -200,7 +219,10 @@ func _input(event: InputEvent) -> void:
 			var was_dragging := _is_unit_dragging
 			_dragging_slot = -1
 			_is_unit_dragging = false
-			unit.z_index = 0
+			if unit is BaseUnit and unit.stationed_on_tower:
+				unit.z_index = 20
+			else:
+				unit.z_index = 0
 
 			if was_dragging:
 				# Snap back to pedestal first; CombatHUD will recall/sell if dropped on deck or sell zone
@@ -318,6 +340,7 @@ func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
 	_play_summon_tween(unit_instance)
 	if not training_mode:
 		AudioManager.play("card_flip", 0.04, -2.0)
+		AudioManager.play("magic_ui_1", 0.05, -7.0)
 	_refresh_board_state()
 	return true
 
@@ -340,7 +363,7 @@ func recall_unit_from_slot(slot_index: int) -> CardData:
 		return null
 	_clear_slot(slot_index)
 	_refresh_board_state()
-	AudioManager.play("card_flip", 0.05, -2.0)
+	AudioManager.play("card_flip", 0.05, -3.0)
 	return card
 	
 func sell_unit_from_slot(slot_index: int) -> int:
@@ -366,6 +389,8 @@ func reset_units_to_pedestals() -> void:
 			slot_cards[i].awakened_this_prep = false
 		var unit := slot_units[i]
 		if unit != null and is_instance_valid(unit) and not unit.is_dead:
+			if unit.get("stationed_on_tower") == true:
+				continue
 			if unit.has_method("snap_to_pedestal"):
 				unit.snap_to_pedestal(pedestal_markers[i].global_position)
 
@@ -528,7 +553,11 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 			new_unit.attack_damage = min_atk
 
 	if not training_mode:
-		AudioManager.play("wave_clear", 0.0, -1.0)
+		AudioManager.play("magic_ui_2", 0.04, -3.0)
+		if result_card.ascended_form != CardData.AscendedForm.NONE:
+			AudioManager.play("hand_synergy", 0.0, -2.0)
+		else:
+			AudioManager.play("wave_clear", 0.0, -2.0)
 	unit_deselected.emit()
 	merge_executed.emit(current_hand_result["name"])
 	_refresh_board_state()
@@ -571,6 +600,40 @@ func _get_base_unit_name(raw_name: String) -> String:
 	return raw_name.strip_edges()
 
 # Add to ArenaBoardManager.gd so clicking any occupied pedestal recalls the unit reliably:
+
+func station_unit_on_tower(slot_index: int) -> void:
+	if GameConfig.mode != GameConfig.MODE_TOWER:
+		return
+	if slot_index < 0 or slot_index >= slot_units.size():
+		return
+	var unit := slot_units[slot_index] as BaseUnit
+	if unit == null or not is_instance_valid(unit) or unit.is_dead:
+		return
+	var tower := get_tree().get_first_node_in_group("tower")
+	if tower == null or not is_instance_valid(tower):
+		return
+	# Only one troop can stay on the tower: unstation any previous one.
+	for i in range(slot_units.size()):
+		if i == slot_index:
+			continue
+		var other := slot_units[i] as BaseUnit
+		if other != null and is_instance_valid(other) and other.get("stationed_on_tower") == true:
+			unstation_unit_from_tower(i)
+	var perch_pos: Vector2 = tower.get_perch_position() if tower.has_method("get_perch_position") else (tower.global_position + Vector2(0.0, -64.0))
+	unit.set_tower_stationed(true, perch_pos)
+
+func unstation_unit_from_tower(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= slot_units.size():
+		return
+	var unit := slot_units[slot_index] as BaseUnit
+	if unit == null or not is_instance_valid(unit):
+		return
+	unit.set_tower_stationed(false)
+	if slot_index < pedestal_markers.size():
+		if unit.has_method("snap_to_pedestal"):
+			unit.snap_to_pedestal(pedestal_markers[slot_index].global_position)
+		else:
+			unit.global_position = pedestal_markers[slot_index].global_position
 
 func _refresh_board_state() -> void:
 	var eval_cards: Array[CardData] = []

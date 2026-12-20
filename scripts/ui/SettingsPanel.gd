@@ -2,9 +2,16 @@
 extends Control
 
 signal settings_closed
+signal quit_game_requested
 
 const PATH_PANEL_BG := "res://assets/sprites/ui/settings_panel_bg.png"
-const TEX_CLOSE := preload("res://assets/sprites/ui/codex_close.png")
+const TEX_CLOSE := preload("res://assets/sprites/ui/medieval_close_btn.png")
+const TEX_MENU_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png")
+const TEX_MENU_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
+const TEX_MENU_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
+const TEX_SET_BTN_NORMAL := preload("res://assets/sprites/ui/settings_btn_normal.png")
+const TEX_SET_BTN_HOVER := preload("res://assets/sprites/ui/settings_btn_hover.png")
+const TEX_SET_BTN_PRESSED := preload("res://assets/sprites/ui/settings_btn_pressed.png")
 const FONT_PIXEL := preload("res://assets/fonts/medieval-pixel.ttf")
 
 const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.68)
@@ -111,14 +118,17 @@ func _ready() -> void:
 
 	_mute_all_button = Button.new()
 	_mute_all_button.text = "MUTE ALL"
-	_mute_all_button.position = Vector2(390.0, 146.0)
-	_mute_all_button.size = Vector2(104.0, 20.0)
+	_mute_all_button.position = Vector2(376.0, 146.0)
+	_mute_all_button.size = Vector2(118.0, 22.0)
 	_mute_all_button.focus_mode = Control.FOCUS_NONE
 	_mute_all_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_mute_all_button.add_theme_font_override("font", FONT_PIXEL)
 	_mute_all_button.add_theme_font_size_override("font_size", 8)
 	_mute_all_button.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
 	_mute_all_button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
+	_apply_compact_styles(_mute_all_button, Color.WHITE)
+	_mute_all_button.pivot_offset = _mute_all_button.size * 0.5
+	_bind_button_anim(_mute_all_button, 1.04, 0.96)
 	_mute_all_button.pressed.connect(_on_mute_all_pressed)
 	_panel.add_child(_mute_all_button)
 
@@ -173,7 +183,7 @@ func _ready() -> void:
 		mute.name = "Mute_" + id
 		mute.text = "ON"
 		mute.position = Vector2(442.0, row_y)
-		mute.size = Vector2(52.0, 20.0)
+		mute.size = Vector2(52.0, 22.0)
 		mute.focus_mode = Control.FOCUS_NONE
 		mute.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		mute.add_theme_font_override("font", FONT_PIXEL)
@@ -181,7 +191,9 @@ func _ready() -> void:
 		mute.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
 		mute.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
 		mute.add_theme_color_override("font_pressed_color", Color(1.0, 0.90, 0.60))
-		mute.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		_apply_compact_styles(mute, Color(0.72, 1.15, 0.78))
+		mute.pivot_offset = mute.size * 0.5
+		_bind_button_anim(mute, 1.04, 0.95)
 		mute.pressed.connect(_on_mute_pressed.bind(id))
 		_panel.add_child(mute)
 		_mute_buttons[id] = mute
@@ -225,15 +237,16 @@ func _ready() -> void:
 
 		var btn := Button.new()
 		btn.name = "Toggle_" + id
-		btn.position = Vector2(406.0, gy)
-		btn.size = Vector2(88.0, 20.0)
+		btn.position = Vector2(398.0, gy)
+		btn.size = Vector2(96.0, 22.0)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		btn.add_theme_font_override("font", FONT_PIXEL)
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.add_theme_font_size_override("font_size", 10)
 		btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
 		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
-		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		btn.pivot_offset = btn.size * 0.5
+		_bind_button_anim(btn, 1.04, 0.96)
 		btn.pressed.connect(_on_toggle_pressed.bind(id))
 		_panel.add_child(btn)
 		_gameplay_toggles[id] = btn
@@ -290,10 +303,9 @@ func _ready() -> void:
 	reset_btn.add_theme_font_size_override("font_size", 9)
 	reset_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
 	reset_btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
-	reset_btn.add_theme_stylebox_override("normal", _make_btn_sb(Color(0.28, 0.16, 0.42, 0.95), Color(0.76, 0.58, 0.26)))
-	reset_btn.add_theme_stylebox_override("hover", _make_btn_sb(Color(0.38, 0.22, 0.56, 0.98), Color(0.98, 0.82, 0.42)))
-	reset_btn.add_theme_stylebox_override("pressed", _make_btn_sb(Color(0.20, 0.11, 0.30, 0.98), Color(0.76, 0.58, 0.26)))
-	reset_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_apply_compact_styles(reset_btn, Color.WHITE)
+	reset_btn.pivot_offset = reset_btn.size * 0.5
+	_bind_button_anim(reset_btn, 1.04, 0.96)
 	reset_btn.pressed.connect(_reset_gameplay_defaults)
 	_panel.add_child(reset_btn)
 
@@ -310,6 +322,39 @@ func _ready() -> void:
 	note.position = Vector2(218.0, 424.0)
 	note.size = Vector2(214.0, 20.0)
 
+	# Quit game (no save) button.
+	var quit_btn := Button.new()
+	quit_btn.text = "QUIT GAME"
+	quit_btn.position = Vector2(86.0, 454.0)
+	quit_btn.size = Vector2(398.0, 28.0)
+	quit_btn.focus_mode = Control.FOCUS_NONE
+	quit_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	quit_btn.add_theme_font_override("font", FONT_PIXEL)
+	quit_btn.add_theme_font_size_override("font_size", 10)
+	quit_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
+	quit_btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
+	quit_btn.add_theme_stylebox_override("normal", _make_menu_btn_sb(TEX_MENU_BTN_NORMAL))
+	quit_btn.add_theme_stylebox_override("hover", _make_menu_btn_sb(TEX_MENU_BTN_HOVER))
+	quit_btn.add_theme_stylebox_override("pressed", _make_menu_btn_sb(TEX_MENU_BTN_PRESSED))
+	quit_btn.add_theme_stylebox_override("disabled", _make_menu_btn_sb(TEX_MENU_BTN_PRESSED))
+	quit_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	quit_btn.pivot_offset = quit_btn.size * 0.5
+	_bind_button_anim(quit_btn, 1.04, 0.96)
+	quit_btn.pressed.connect(_on_quit_game_pressed)
+	_panel.add_child(quit_btn)
+
+	var quit_note := Label.new()
+	quit_note.text = "Returns to main menu. Game progress is not saved."
+	quit_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	quit_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	quit_note.add_theme_font_override("font", FONT_PIXEL)
+	quit_note.add_theme_font_size_override("font_size", 7)
+	quit_note.add_theme_color_override("font_color", COLOR_SUBTLE)
+	quit_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quit_note.position = Vector2(86.0, 486.0)
+	quit_note.size = Vector2(398.0, 16.0)
+	_panel.add_child(quit_note)
+
 	# Close medal seated in the top-right octagonal gold socket.
 	var close_btn := Button.new()
 	close_btn.text = ""
@@ -324,8 +369,7 @@ func _ready() -> void:
 	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 		close_btn.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	close_btn.mouse_entered.connect(func(): _scale_node(close_btn, 1.12))
-	close_btn.mouse_exited.connect(func(): _scale_node(close_btn, 1.0))
+	_bind_button_anim(close_btn, 1.10, 0.94)
 	close_btn.pressed.connect(close)
 	_panel.add_child(close_btn)
 
@@ -366,14 +410,6 @@ func _make_fill_sb(col: Color) -> StyleBoxFlat:
 	sb.content_margin_bottom = 5.0
 	return sb
 
-func _make_btn_sb(bg: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(5)
-	return sb
-
 # Small round gold knob for the volume sliders.
 func _make_grabber_texture(size: int, highlight: bool) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
@@ -394,9 +430,76 @@ func _make_grabber_texture(size: int, highlight: bool) -> ImageTexture:
 			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
 
-func _scale_node(node: Control, target: float) -> void:
-	var tw := create_tween()
-	tw.tween_property(node, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+func _make_menu_btn_sb(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 32
+	sb.texture_margin_right = 32
+	sb.texture_margin_top = 10
+	sb.texture_margin_bottom = 10
+	sb.modulate_color = tint
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	return sb
+
+func _make_compact_btn_sb(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 14
+	sb.texture_margin_right = 14
+	sb.texture_margin_top = 9
+	sb.texture_margin_bottom = 9
+	sb.modulate_color = tint
+	sb.content_margin_left = 6.0
+	sb.content_margin_right = 6.0
+	sb.content_margin_top = 1.0
+	sb.content_margin_bottom = 2.0
+	return sb
+
+func _apply_compact_styles(btn: Button, tint: Color = Color.WHITE) -> void:
+	btn.add_theme_stylebox_override("normal", _make_compact_btn_sb(TEX_SET_BTN_NORMAL, tint))
+	btn.add_theme_stylebox_override("hover", _make_compact_btn_sb(TEX_SET_BTN_HOVER, tint))
+	btn.add_theme_stylebox_override("pressed", _make_compact_btn_sb(TEX_SET_BTN_PRESSED, tint))
+	btn.add_theme_stylebox_override("disabled", _make_compact_btn_sb(TEX_SET_BTN_PRESSED, tint))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+func _bind_button_anim(btn: Button, hover_scale: float = 1.04, press_scale: float = 0.96) -> void:
+	btn.set_meta("_hovered", false)
+	btn.mouse_entered.connect(func():
+		btn.set_meta("_hovered", true)
+		AudioManager.play("ui_hover", 0.05, -13.0)
+		_animate_button(btn, hover_scale, Color(1.07, 1.04, 1.0), 0.13)
+	)
+	btn.mouse_exited.connect(func():
+		btn.set_meta("_hovered", false)
+		_animate_button(btn, 1.0, Color.WHITE, 0.15)
+	)
+	btn.button_down.connect(func():
+		_animate_button(btn, press_scale, Color(0.92, 0.89, 0.86), 0.06)
+	)
+	btn.button_up.connect(func():
+		var hovered: bool = bool(btn.get_meta("_hovered", false))
+		_animate_button(
+			btn,
+			hover_scale if hovered else 1.0,
+			Color(1.07, 1.04, 1.0) if hovered else Color.WHITE,
+			0.11
+		)
+	)
+
+func _animate_button(btn: Control, target_scale: float, target_mod: Color, duration: float) -> void:
+	if btn == null or not is_instance_valid(btn):
+		return
+	if btn.has_meta("_anim_tween"):
+		var old_tw := btn.get_meta("_anim_tween") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	var tw := btn.create_tween().set_parallel(true)
+	tw.tween_property(btn, "scale", Vector2(target_scale, target_scale), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(btn, "modulate", target_mod, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	btn.set_meta("_anim_tween", tw)
 
 func _on_slider_changed(value: float, channel: String) -> void:
 	AudioManager.set_channel(channel, value / 100.0)
@@ -405,13 +508,13 @@ func _on_mute_pressed(channel: String) -> void:
 	var now_muted := not AudioManager.is_channel_muted(channel)
 	AudioManager.set_channel_muted(channel, now_muted)
 	if not now_muted:
-		AudioManager.play("ui_click", 0.04, -4.0)
+		AudioManager.play("ui_toggle", 0.04, -5.0)
 
 func _on_mute_all_pressed() -> void:
 	var mute := not AudioManager.is_all_muted()
 	AudioManager.set_mute_all(mute)
 	if not mute:
-		AudioManager.play("ui_click", 0.04, -4.0)
+		AudioManager.play("ui_toggle", 0.04, -5.0)
 
 func _refresh_controls() -> void:
 	for ch in CHANNELS:
@@ -429,21 +532,11 @@ func _refresh_controls() -> void:
 		var mb: Button = _mute_buttons.get(id)
 		if mb != null:
 			mb.text = "MUTED" if muted else "ON"
-			mb.add_theme_stylebox_override("normal", _make_btn_sb(Color(0.42, 0.12, 0.12, 0.95) if muted else Color(0.16, 0.26, 0.14, 0.95), Color(0.85, 0.55, 0.35) if muted else Color(0.62, 0.62, 0.32)))
-			mb.add_theme_stylebox_override("hover", _make_btn_sb(Color(0.52, 0.16, 0.16, 0.98) if muted else Color(0.22, 0.34, 0.18, 0.98), Color(1.0, 0.72, 0.45) if muted else Color(0.86, 0.84, 0.46)))
-			mb.add_theme_stylebox_override("pressed", _make_btn_sb(Color(0.30, 0.08, 0.08, 0.98) if muted else Color(0.12, 0.20, 0.10, 0.98), Color(0.85, 0.55, 0.35) if muted else Color(0.62, 0.62, 0.32)))
+			_apply_compact_styles(mb, Color(1.20, 0.62, 0.58) if muted else Color(0.72, 1.15, 0.78))
 	if _mute_all_button != null:
 		var all_muted := AudioManager.is_all_muted()
 		_mute_all_button.text = "UNMUTE ALL" if all_muted else "MUTE ALL"
-		_mute_all_button.add_theme_stylebox_override("normal", _mute_all_sb(all_muted, false))
-		_mute_all_button.add_theme_stylebox_override("hover", _mute_all_sb(all_muted, true))
-		_mute_all_button.add_theme_stylebox_override("pressed", _mute_all_sb(all_muted, false))
-		_mute_all_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-
-func _mute_all_sb(active: bool, hover: bool) -> StyleBoxFlat:
-	if active:
-		return _make_btn_sb(Color(0.46, 0.14, 0.14, 0.98) if not hover else Color(0.58, 0.18, 0.18, 1.0), Color(1.0, 0.72, 0.45) if hover else Color(0.88, 0.58, 0.36))
-	return _make_btn_sb(Color(0.30, 0.16, 0.46, 0.98) if not hover else Color(0.38, 0.21, 0.58, 1.0), Color(0.98, 0.82, 0.42) if hover else Color(0.78, 0.60, 0.28))
+		_apply_compact_styles(_mute_all_button, Color(1.20, 0.62, 0.58) if all_muted else Color.WHITE)
 
 func _load_gameplay_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -470,8 +563,7 @@ func _refresh_gameplay_controls() -> void:
 		var btn: Button = _gameplay_toggles[id]
 		var val := _gameplay_value(id)
 		btn.text = "ON" if val else "OFF"
-		btn.add_theme_stylebox_override("normal", _make_btn_sb(Color(0.16, 0.26, 0.14, 0.95) if val else Color(0.28, 0.13, 0.13, 0.95), Color(0.66, 0.64, 0.32) if val else Color(0.76, 0.44, 0.32)))
-		btn.add_theme_stylebox_override("hover", _make_btn_sb(Color(0.22, 0.34, 0.18, 0.98) if val else Color(0.36, 0.17, 0.17, 0.98), Color(0.90, 0.86, 0.48) if val else Color(0.94, 0.58, 0.40)))
+		_apply_compact_styles(btn, Color(0.72, 1.15, 0.78) if val else Color(1.20, 0.62, 0.58))
 	if _prep_seconds_slider != null:
 		_prep_seconds_slider.set_value_no_signal(prep_timer_seconds)
 	if _prep_seconds_label != null:
@@ -499,7 +591,7 @@ func _on_toggle_pressed(id: String) -> void:
 	_save_gameplay_settings()
 	_refresh_gameplay_controls()
 	gameplay_changed.emit()
-	AudioManager.play("ui_click", 0.04, -4.0)
+	AudioManager.play("ui_toggle", 0.04, -5.0)
 
 func _on_prep_seconds_changed(value: float) -> void:
 	prep_timer_seconds = value
@@ -518,7 +610,11 @@ func _reset_gameplay_defaults() -> void:
 	_save_gameplay_settings()
 	_refresh_gameplay_controls()
 	gameplay_changed.emit()
+	AudioManager.play("ui_toggle", 0.04, -5.0)
+
+func _on_quit_game_pressed() -> void:
 	AudioManager.play("ui_click", 0.04, -4.0)
+	quit_game_requested.emit()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:

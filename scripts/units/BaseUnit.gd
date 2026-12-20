@@ -113,6 +113,7 @@ var skill_max_cooldown: float = 6.0
 
 var is_dead: bool = false
 var is_training_unit: bool = false
+var stationed_on_tower: bool = false
 var _respawn_timer: float = 0.0
 const TRAINING_RESPAWN_DELAY: float = 2.0
 
@@ -138,11 +139,32 @@ const BADGE_SUIT_TEXTURES := {
 const JOKER_SYM_PATH := "res://assets/sprites/ui/cards/jokerSym.png"
 const STAR_SYM_PATH := "res://assets/sprites/ui/cards/star.png"
 
-func _clamp_to_arena(pos: Vector2) -> Vector2:
-	return Vector2(
+func _clamp_to_arena(pos: Vector2, allow_tower: bool = false) -> Vector2:
+	var clamped := Vector2(
 		clampf(pos.x, arena_min.x, arena_max.x),
 		clampf(pos.y, arena_min.y, arena_max.y)
 	)
+	if not allow_tower and is_inside_tree():
+		var tower := get_tree().get_first_node_in_group("tower")
+		if tower != null and is_instance_valid(tower) and tower.has_method("push_outside_tower"):
+			clamped = tower.push_outside_tower(clamped, 10.0)
+	return clamped
+
+func set_tower_stationed(stationed: bool, perch_pos: Vector2 = Vector2.ZERO) -> void:
+	stationed_on_tower = stationed
+	var col_shape := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if stationed:
+		collision_mask = 0
+		if col_shape != null:
+			col_shape.set_deferred("disabled", true)
+		z_index = 20
+		if perch_pos != Vector2.ZERO:
+			snap_to_pedestal(perch_pos)
+	else:
+		collision_mask = 1
+		if col_shape != null:
+			col_shape.set_deferred("disabled", false)
+		z_index = 0
 
 func _ready() -> void:
 	add_to_group("player_units")
@@ -721,6 +743,15 @@ func _physics_process(delta: float) -> void:
 			anim_sprite.play("idle")
 		_set_visual_rotation(lerpf(sprite.rotation, 0.0, delta * 10.0))
 		return
+
+	if stationed_on_tower:
+		velocity = Vector2.ZERO
+		desired_move_dir = Vector2.ZERO
+		global_position = _clamp_to_arena(global_position, true)
+		if anim_sprite and anim_sprite.sprite_frames and anim_sprite.sprite_frames.has_animation("idle") and anim_sprite.animation != "idle":
+			anim_sprite.play("idle")
+		_set_visual_rotation(lerpf(sprite.rotation, 0.0, delta * 10.0))
+		return
 	
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
@@ -829,13 +860,18 @@ func _apply_synced_unit_attack(target_id: int) -> void:
 	if target == null or not is_instance_valid(target) or global_position.distance_to(target.global_position) > attack_range + 30.0:
 		return
 	if not is_training_unit and card_data:
-		match card_data.suit:
-			CardData.Suit.DIAMOND:
-				AudioManager.play("shoot_arrow", 0.12, -5.0)
-			CardData.Suit.SPADE, CardData.Suit.CLUB:
-				AudioManager.play("hit_normal", 0.15, -6.0)
-			CardData.Suit.HEART:
-				AudioManager.play("shoot_magic", 0.12, -6.0)
+		if card_data.is_joker:
+			AudioManager.play("arcane_shot", 0.10, -8.0)
+		else:
+			match card_data.suit:
+				CardData.Suit.DIAMOND:
+					AudioManager.play("bow_snap", 0.12, -6.0)
+				CardData.Suit.SPADE:
+					AudioManager.play("stab", 0.14, -6.0)
+				CardData.Suit.CLUB:
+					AudioManager.play("rock_impact", 0.14, -6.0)
+				CardData.Suit.HEART:
+					AudioManager.play("fire_whoosh", 0.12, -7.0)
 	_flash_attack_lunge(target.global_position, Color.WHITE)
 	if card_data:
 		var from_p := global_position + Vector2(0.0, -14.0)
@@ -883,6 +919,11 @@ func take_damage(amount: float) -> bool:
 			queue_free()
 		return true
 	
+	if not is_training_unit:
+		if card_data != null and card_data.suit == CardData.Suit.CLUB:
+			AudioManager.play("shield_metal", 0.12, -10.0)
+		else:
+			AudioManager.play("hit_melee", 0.14, -11.0)
 	var base_color := Color(1.3, 1.2, 0.7) if hive_link_active else Color.WHITE
 	_set_visual_modulate(Color(1.8, 0.4, 0.4))
 	FloatingText.spawn(get_parent(), global_position, "-%d" % roundi(amount), Color(1.0, 0.35, 0.35))
@@ -941,7 +982,7 @@ func _exit_tree() -> void:
 		print_stack()
 
 func trigger_dash() -> void:
-	if is_dead or not _is_combat_active() or dash_cooldown > 0.0 or desired_move_dir == Vector2.ZERO:
+	if stationed_on_tower or is_dead or not _is_combat_active() or dash_cooldown > 0.0 or desired_move_dir == Vector2.ZERO:
 		return
 
 	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
@@ -991,7 +1032,7 @@ func trigger_dash() -> void:
 			ai_controller.reward -= 0.25 # Dashing with no enemies around!
 	
 	if not is_training_unit:
-		AudioManager.play("dash", 0.10, -3.0)
+		AudioManager.play("dash" if randf() < 0.5 else "whoosh", 0.10, -4.0)
 
 func snap_to_pedestal(pos: Vector2) -> void:
 	if _dash_tween and _dash_tween.is_valid():
@@ -1043,22 +1084,26 @@ func trigger_skill() -> void:
 		match card_data.suit:
 			CardData.Suit.SPADE:
 				if not is_training_unit:
-					AudioManager.play("hit_crit", 0.08, -2.0)
+					AudioManager.play("whoosh_2", 0.08, -3.0)
+					AudioManager.play("stab", 0.08, -2.0)
 				FloatingText.spawn(get_parent(), global_position, "SHADOW BLINK!", Color(0.8, 0.45, 1.0), true)
 				targets_affected = _skill_shadow_blink()
 			CardData.Suit.HEART:
 				if not is_training_unit:
-					AudioManager.play("hand_synergy", 0.0, -3.0)
+					AudioManager.play("fire_whoosh", 0.08, -3.0)
+					AudioManager.play("magic_ui_1", 0.05, -4.0)
 				FloatingText.spawn(get_parent(), global_position, "SOLAR PULSE!", Color(1.0, 0.88, 0.35), true)
 				targets_affected = _skill_solar_pulse()
 			CardData.Suit.CLUB:
 				if not is_training_unit:
-					AudioManager.play("hit_crit", 0.10, -1.0)
+					AudioManager.play("rock_debris", 0.08, -2.0)
+					AudioManager.play("hit_crit", 0.10, -2.0)
 				FloatingText.spawn(get_parent(), global_position, "SEISMIC SLAM!", Color(1.0, 0.65, 0.25), true)
 				targets_affected = _skill_seismic_slam()
 			CardData.Suit.DIAMOND:
 				if not is_training_unit:
-					AudioManager.play("shoot_magic", 0.06, -2.0)
+					AudioManager.play("bow_snap_1", 0.08, -3.0)
+					AudioManager.play("whoosh_1", 0.08, -4.0)
 				FloatingText.spawn(get_parent(), global_position, "PIERCING VOLLEY!", Color(0.4, 0.95, 1.0), true)
 				targets_affected = _skill_piercing_volley()
 
@@ -1067,21 +1112,35 @@ func trigger_skill() -> void:
 
 func _trigger_ascended_skill(form: CardData.AscendedForm) -> int:
 	if not is_training_unit:
-		AudioManager.play("hand_synergy", 0.05, -2.0)
+		AudioManager.play("hand_synergy", 0.05, -3.0)
 	match form:
 		CardData.AscendedForm.STRAIGHT_AVATAR:
+			if not is_training_unit:
+				AudioManager.play("magic_ui_2", 0.06, -3.0)
+				AudioManager.play("explosion_med", 0.08, -5.0)
 			FloatingText.spawn(get_parent(), global_position, "ASTRAL NOVA!", Color(0.5, 0.95, 1.0), true)
 			return _skill_astral_nova()
 		CardData.AscendedForm.GREATER_FLUSH:
+			if not is_training_unit:
+				AudioManager.play("water_splash", 0.08, -3.0)
+				AudioManager.play("mystic_submerge", 0.06, -5.0)
 			FloatingText.spawn(get_parent(), global_position, "GRAND TEMPEST!", Color(0.65, 0.9, 1.0), true)
 			return _skill_grand_tempest()
 		CardData.AscendedForm.FULL_HOUSE_PARAGON:
+			if not is_training_unit:
+				AudioManager.play("arcane_charge", 0.06, -5.0)
+				AudioManager.play("explosion_med", 0.08, -5.0)
 			FloatingText.spawn(get_parent(), global_position, "TRIAD CONVERGENCE!", Color(0.85, 0.55, 1.0), true)
 			return _skill_triad_convergence()
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			if not is_training_unit:
+				AudioManager.play("magic_ui_2", 0.06, -3.0)
+				AudioManager.play("explosion_large", 0.06, -4.0)
 			FloatingText.spawn(get_parent(), global_position, "SOVEREIGN DECREE!", Color(0.95, 0.55, 1.0), true)
 			return _skill_sovereign_decree()
 		CardData.AscendedForm.ROYAL_MONARCH:
+			if not is_training_unit:
+				AudioManager.play("explosion_large", 0.06, -3.0)
 			FloatingText.spawn(get_parent(), global_position, "CROWN CATACLYSM!", Color(1.0, 0.84, 0.35), true)
 			return _skill_crown_cataclysm()
 	return 0
@@ -1219,6 +1278,8 @@ func _skill_crown_cataclysm() -> int:
 
 # 1. SPADE: Shadow Blink (Teleport behind nearest enemy within 150px & deal 2.2x backstab)
 func _skill_shadow_blink() -> int:
+	if stationed_on_tower:
+		return 0
 	var target := _find_nearest_enemy()
 	if not target:
 		if ai_controller and ai_controller.has_method("reward_skill_whiff"):

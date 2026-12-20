@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://c8sapp4tn34ei"
+path="res://.godot/imported/Whoosh 1-1.wav-a70b81e79907e7d9b828dc963e24d7d9.sample"
+
+[deps]
+
+source_file="res://assets/audio/Free Sounds Pack/Whoosh 1-1.wav"
+dest_files=["res://.godot/imported/Whoosh 1-1.wav-a70b81e79907e7d9b828dc963e24d7d9.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

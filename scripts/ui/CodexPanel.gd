@@ -8,10 +8,7 @@ const TEX_BOOK := preload("res://assets/sprites/HUD/book/open/frames/open_15.png
 const TEX_CLOSE := preload("res://assets/sprites/ui/codex_sheet/close_x.png")
 
 const TEX_SEAL := preload("res://assets/sprites/ui/codex_sheet/shield.png")
-const TEX_TAB_GOLD := preload("res://assets/sprites/ui/codex_sheet/tab_gold_wardrobe.png")
-const TEX_TAB_SCROLL := preload("res://assets/sprites/ui/codex_sheet/tab_bronze_scroll.png")
-const TEX_TAB_TROPHY := preload("res://assets/sprites/ui/codex_sheet/tab_bronze_trophy.png")
-const TEX_TAB_CARDS := preload("res://assets/sprites/ui/codex_sheet/tab_bronze_cards.png")
+const TEX_BOOKMARK_TAB := preload("res://assets/sprites/ui/codex_sheet/bookmark_tab.png")
 const TEX_BAR_SMALL := preload("res://assets/sprites/ui/codex_sheet/bar_small.png")
 const RES_SWORDS := preload("res://assets/sprites/ui/codex_sheet/res_swords.png")
 const RES_SHIELD := preload("res://assets/sprites/ui/codex_sheet/res_shield.png")
@@ -26,7 +23,7 @@ const TEX_PARCHMENT_SMALL := preload("res://assets/sprites/ui/codex_sheet/parchm
 const TEX_PARCHMENT_MEDIUM := preload("res://assets/sprites/ui/codex_sheet/parchment_medium.png")
 
 const TEX_CARD_BACK := preload("res://assets/sprites/ui/codex_sheet/card_back.png")
-const FONT_PIXEL := preload("res://assets/fonts/medieval-pixel.ttf")
+const FONT_PIXEL := preload("res://assets/fonts/smallburg-Regular.ttf")
 const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/"
 
 # New book art: Pixel Journal (Antahonist). Frame 492x336.
@@ -59,11 +56,11 @@ const SLIDE_DISTANCE := 900.0
 const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.72)
 
 const TABS := ["PROFILE", "CARDS", "RELICS", "STATS", "RECORDS"]
-# 5 equal compact tabs (84px wide, 4px gap = 436px total) centered over the book cover.
-const TAB_Y := 92.0
-const TAB_H := 34.0
-const TAB_W := 84.0
-const TAB_GAP := 4.0
+# 5 equal pixel-art bookmark tabs tucked behind the top edge of the open book (y=131).
+const TAB_Y := 104.0
+const TAB_H := 36.0
+const TAB_W := 86.0
+const TAB_GAP := 6.0
 const TAB_START_X := BOOK_CENTER_X - (TAB_W * 5.0 + TAB_GAP * 4.0) * 0.5
 const TAB_RECTS := [
 	Rect2(TAB_START_X + (TAB_W + TAB_GAP) * 0.0, TAB_Y, TAB_W, TAB_H),
@@ -72,7 +69,7 @@ const TAB_RECTS := [
 	Rect2(TAB_START_X + (TAB_W + TAB_GAP) * 3.0, TAB_Y, TAB_W, TAB_H),
 	Rect2(TAB_START_X + (TAB_W + TAB_GAP) * 4.0, TAB_Y, TAB_W, TAB_H),
 ]
-const TAB_FONT_SIZES := [7, 7, 7, 7, 7]
+const TAB_FONT_SIZES := [8, 8, 8, 8, 8]
 
 # Sits in the empty top-right corner, clear of the RECORDS tab (right edge 767.5)
 # and of the book's gold corner bracket (visual right edge 742).
@@ -273,6 +270,9 @@ func _ready() -> void:
 	_content.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_content)
 
+	# Add bookmark tabs before _book_bg so their flat bottom edge tucks cleanly behind the top cover.
+	_build_tabs()
+
 	_book_bg = TextureRect.new()
 	_book_bg.name = "BookBg"
 	_book_bg.texture = _open_frames.back() if not _open_frames.is_empty() else TEX_BOOK
@@ -287,7 +287,6 @@ func _ready() -> void:
 	_right_page = _make_page(RIGHT_PAGE_RECT)
 
 	_build_leaf()
-	_build_tabs()
 	_build_close_button()
 
 func _make_page(rect: Rect2) -> Control:
@@ -390,9 +389,35 @@ func _build_styles() -> void:
 	_sb_row_sel.content_margin_top = 0
 	_sb_row_sel.content_margin_bottom = 0
 
+const TAB_HIDDEN_OFFSET := 38.0
+
+var _tabs_open_progress: float = 0.0
+var _tabs_tween: Tween
+
+func _update_tabs_visibility(progress: float) -> void:
+	_tabs_open_progress = clampf(progress, 0.0, 1.0)
+	var show_any := _tabs_open_progress > 0.01
+	for i in range(_tab_buttons.size()):
+		var btn := _tab_buttons[i]
+		# Stagger right-to-left slightly so tabs emerge naturally as the cover swings open from the right.
+		var stagger := float(_tab_buttons.size() - 1 - i) * 0.08
+		var local_p := clampf((_tabs_open_progress - stagger) / maxf(0.001, 1.0 - 0.32), 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - local_p, 3.0)
+		var target_y := TAB_Y - (6.0 if i == active_tab else 0.0)
+		btn.position.y = lerpf(TAB_Y + TAB_HIDDEN_OFFSET, target_y, eased)
+		btn.modulate.a = clampf(local_p * 1.4, 0.0, 1.0)
+		btn.visible = show_any and local_p > 0.02
+		btn.mouse_filter = Control.MOUSE_FILTER_STOP if local_p > 0.85 else Control.MOUSE_FILTER_IGNORE
+
+func _animate_tabs_to(target: float, dur: float, delay: float = 0.0) -> void:
+	if _tabs_tween and _tabs_tween.is_valid():
+		_tabs_tween.kill()
+	_tabs_tween = create_tween()
+	if delay > 0.0:
+		_tabs_tween.tween_interval(delay)
+	_tabs_tween.tween_method(_update_tabs_visibility, _tabs_open_progress, target, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if target > 0.5 else Tween.EASE_IN)
+
 func _build_tabs() -> void:
-	# Keep each tab's own baked-in icon texture so hover/select never swaps the wrong icon.
-	var tab_textures := [TEX_TAB_SCROLL, TEX_TAB_GOLD, TEX_TAB_TROPHY, TEX_TAB_SCROLL, TEX_TAB_CARDS]
 	for i in range(TABS.size()):
 		var rect: Rect2 = TAB_RECTS[i]
 		var btn := Button.new()
@@ -410,7 +435,7 @@ func _build_tabs() -> void:
 
 		var tab_bg := TextureRect.new()
 		tab_bg.name = "Ribbon"
-		tab_bg.texture = tab_textures[i]
+		tab_bg.texture = TEX_BOOKMARK_TAB
 		tab_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tab_bg.stretch_mode = TextureRect.STRETCH_SCALE
 		tab_bg.size = rect.size
@@ -421,39 +446,44 @@ func _build_tabs() -> void:
 		var lbl := Label.new()
 		lbl.name = "Lbl"
 		lbl.text = TABS[i]
-		# Start text to the right of the baked-in icon (which occupies ~18%-39% of the tab width).
-		# Shrink the font until the whole label fits inside the parchment area, so no letters are cut.
-		var label_x: float = round(rect.size.x * 0.393)
-		var label_w: float = rect.size.x - label_x - 3.0
+		# Center label inside the flat crimson panel below the arched top peak.
+		var label_x: float = 6.0
+		var label_w: float = rect.size.x - 12.0
 		var fs: int = TAB_FONT_SIZES[i]
 		while fs > 6 and FONT_PIXEL.get_string_size(TABS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > label_w - 2.0:
 			fs -= 1
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.clip_text = false
-		# Set the font BEFORE the size: otherwise the size is clamped to the default-font
-		# minimum width (16px per letter) and the text ends up pushed to the right.
+		# Set the font BEFORE the size so it isn't clamped to the default font's minimum width.
 		lbl.add_theme_font_override("font", FONT_PIXEL)
 		lbl.add_theme_font_size_override("font_size", fs)
-		lbl.add_theme_color_override("font_color", Color(0.24, 0.13, 0.06))
+		lbl.add_theme_color_override("font_color", Color(0.95, 0.87, 0.70))
+		lbl.add_theme_color_override("font_shadow_color", Color(0.18, 0.05, 0.04, 0.95))
+		lbl.add_theme_constant_override("shadow_offset_x", 0)
+		lbl.add_theme_constant_override("shadow_offset_y", 1)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(lbl)
-		lbl.position = Vector2(label_x, 2.0)
-		lbl.size = Vector2(label_w, rect.size.y - 4.0)
+		lbl.position = Vector2(label_x, 9.0)
+		lbl.size = Vector2(label_w, rect.size.y - 16.0)
 
 		_tab_buttons.append(btn)
-		_tab_idle_tex.append(tab_textures[i])
+		_tab_idle_tex.append(TEX_BOOKMARK_TAB)
 	_update_tab_styles()
+	_update_tabs_visibility(0.0)
 
 func _on_tab_hover(index: int, entered: bool) -> void:
-	if index == active_tab or index >= _tab_buttons.size():
+	if index == active_tab or index >= _tab_buttons.size() or _tabs_open_progress < 0.99:
 		return
 	var btn := _tab_buttons[index]
 	var bg: TextureRect = btn.get_node_or_null("Ribbon")
+	var lbl: Label = btn.get_node_or_null("Lbl")
 	if bg != null:
 		bg.texture = _tab_idle_tex[index]
-		bg.modulate = Color(1.14, 1.09, 0.98) if entered else Color(0.86, 0.80, 0.74)
-	btn.position.y = TAB_Y - (2.0 if entered else 0.0)
+		bg.modulate = Color(1.02, 0.96, 0.92) if entered else Color(0.76, 0.72, 0.70)
+	if lbl != null:
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.65) if entered else Color(0.95, 0.87, 0.70))
+	btn.position.y = TAB_Y - (3.0 if entered else 0.0)
 
 func _update_tab_styles() -> void:
 	for i in range(_tab_buttons.size()):
@@ -463,10 +493,11 @@ func _update_tab_styles() -> void:
 		var bg: TextureRect = btn.get_node_or_null("Ribbon")
 		if bg != null:
 			bg.texture = _tab_idle_tex[i]
-			bg.modulate = Color(1.16, 1.10, 0.96) if sel else Color(0.86, 0.80, 0.74)
+			bg.modulate = Color(1.12, 1.06, 1.02) if sel else Color(0.76, 0.72, 0.70)
 		if lbl != null:
-			lbl.add_theme_color_override("font_color", Color(0.20, 0.09, 0.03) if sel else Color(0.38, 0.24, 0.12))
-		btn.position.y = TAB_Y - (4.0 if sel else 0.0)
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.52) if sel else Color(0.95, 0.87, 0.70))
+		if _tabs_open_progress >= 0.99:
+			btn.position.y = TAB_Y - (6.0 if sel else 0.0)
 	# The bookmark belongs to the closed cover only; it is hidden while the book is open.
 	if _bookmark != null:
 		_bookmark.visible = false
@@ -506,6 +537,7 @@ func _turn_to_tab(index: int) -> void:
 		return
 	if _flip_active:
 		_finish_flip()
+	AudioManager.play("book_page", 0.06, -4.0)
 	_pending_tab = index
 	_active_swap_pending = true
 	_start_flip(0.0, 1.0, 0.44)
@@ -816,15 +848,21 @@ func open() -> void:
 	_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.26)
 	# Play the book's open animation, then reveal text.
 	_set_book_frame(_open_frames, 0)
+	_update_tabs_visibility(0.0)
+	# Start raising the bookmark tabs once the cover begins opening (after open_05 / ~0.50s),
+	# so they rise out smoothly behind the book spread as it settles open.
+	var open_anim_dur := float(maxi(_open_frames.size(), 1)) / 18.0
+	_animate_tabs_to(1.0, maxf(0.28, open_anim_dur * 0.52), 0.22 + open_anim_dur * 0.36)
 	# Hold the closed cover (RoyalSquad title + bookmark) briefly after the slide-in
 	# so the cover is readable before the pages start to open.
 	_play_frames(_open_frames, 18.0, func():
 		_set_book_frame(_open_frames, _open_frames.size() - 1)
 		_set_pages_visible(true)
 		_fade_pages_in()
+		_update_tabs_visibility(1.0)
 		_update_tab_styles()
 	, 0.22)
-	AudioManager.play("card_flip", 0.05, -4.0)
+	AudioManager.play("book_handle", 0.05, -3.0)
 	codex_opened.emit()
 
 func close() -> void:
@@ -838,6 +876,9 @@ func close() -> void:
 	if _bookmark != null:
 		_bookmark.visible = false
 	_set_book_frame(_close_frames, 0)
+	# Tuck the bookmark tabs smoothly back down into the top edge as the book closes.
+	var close_anim_dur := float(maxi(_close_frames.size(), 1)) / 18.0
+	_animate_tabs_to(0.0, maxf(0.18, close_anim_dur * 0.45), 0.0)
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = null
@@ -853,7 +894,7 @@ func close() -> void:
 			_is_closing = false
 			visible = false
 			_finish_flip()
-			AudioManager.play("ui_click", 0.04, -6.0)
+			AudioManager.play("book_handle", 0.04, -4.0)
 			codex_closed.emit()
 		)
 	)
@@ -890,8 +931,7 @@ func _make_label(parent: Control, text: String, px: Vector2, sz: Vector2, font_s
 	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
-	if pixel:
-		l.add_theme_font_override("font", FONT_PIXEL)
+	l.add_theme_font_override("font", FONT_PIXEL)
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.text = text
@@ -1110,11 +1150,12 @@ func _build_cards() -> void:
 	_heading(_right_page, "CARD COLLECTION")
 	var discovered: Array = hud.discovered_cards if (hud != null and hud.get("discovered_cards") != null) else []
 
-	# Build the full possible card pool (4 suits x ranks 2-6 + 2 jokers).
+	# Build the full 54-card pool (4 suits x Ace/2..10/J/Q/K + 2 Jokers).
 	var suit_names := {CardData.Suit.SPADE: "Wyvern", CardData.Suit.HEART: "Phoenix", CardData.Suit.CLUB: "Golem", CardData.Suit.DIAMOND: "Archer"}
+	var rank_order := [14, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 	var pool: Array = []
 	for suit in suit_names.keys():
-		for rank in range(2, 7):
+		for rank in rank_order:
 			var c := CardData.new()
 			c.suit = suit
 			c.rank = rank
@@ -1144,18 +1185,25 @@ func _build_cards() -> void:
 	var bar_lbl := _make_label(_right_page, "DISCOVERED  %d / %d" % [found_count, pool.size()], bar.position, bar.size, 8, Color(0.98, 0.92, 0.74), true, HORIZONTAL_ALIGNMENT_CENTER)
 	bar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-	# All 22 cards fit cleanly inside the ~231px parchment page: 6 cols x 4 rows (219px wide).
-	var slot_w := 34.0
-	var slot_h := 40.0
+	# Scrollable 6-column grid inside the ~231px right parchment page for all 54 cards.
+	var slot_w := 33.0
+	var slot_h := 41.0
 	var h_sep := 3
-	var v_sep := 3
+	var v_sep := 4
 	var grid_w := slot_w * 6.0 + float(h_sep) * 5.0
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(floorf((_right_page.size.x - (grid_w + 14.0)) * 0.5), 90.0)
+	sc.size = Vector2(grid_w + 14.0, _right_page.size.y - 100.0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_right_page.add_child(sc)
+	_style_scrollbar(sc)
+
 	var grid := GridContainer.new()
 	grid.columns = 6
-	grid.position = Vector2(floorf((_right_page.size.x - grid_w) * 0.5), 90.0)
 	grid.add_theme_constant_override("h_separation", h_sep)
 	grid.add_theme_constant_override("v_separation", v_sep)
-	_right_page.add_child(grid)
+	sc.add_child(grid)
 
 	for c in pool:
 		var cid := ""
@@ -1191,6 +1239,7 @@ func _build_cards() -> void:
 			lbl.position = Vector2(1, slot_h - 12.0)
 			lbl.size = Vector2(slot_w - 2.0, 11.0)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			lbl.add_theme_font_override("font", FONT_PIXEL)
 			lbl.add_theme_font_size_override("font_size", 7)
 			lbl.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
 			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1210,6 +1259,7 @@ func _build_cards() -> void:
 			q.size = Vector2(slot_w, slot_h)
 			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			q.add_theme_font_override("font", FONT_PIXEL)
 			q.add_theme_font_size_override("font_size", 11)
 			q.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
 			q.mouse_filter = Control.MOUSE_FILTER_IGNORE

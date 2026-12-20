@@ -7,6 +7,7 @@ signal chips_changed(new_chips: int)
 signal prep_phase_started(next_wave: int)
 signal combat_phase_started(active_wave: int)
 signal wave_cleared(cleared_wave: int)
+signal tower_destroyed
 
 @export var enemy_scene: PackedScene
 @export var enemies_container: Node2D
@@ -17,6 +18,8 @@ signal wave_cleared(cleared_wave: int)
 var current_wave: int = 0
 var chips: int = 30
 var is_wave_active: bool = false
+var tower: RoyalTower = null
+var tower_lost: bool = false
 
 var _enemies_to_spawn: int = 0
 var _spawn_timer: float = 0.0
@@ -28,6 +31,15 @@ func _ready() -> void:
 		is_wave_active = true
 		_spawn_timer = 0.2
 	else:
+		# Read the mode chosen on the main menu.
+		match GameConfig.mode:
+			GameConfig.MODE_INFINITY:
+				max_waves = 99999
+			GameConfig.MODE_TOWER:
+				max_waves = 10
+				_spawn_royal_tower()
+			_:
+				max_waves = 10
 		# Normal player mode: start in Prep Phase before Wave 1
 		chips = starting_chips
 		chips_changed.emit(chips)
@@ -35,12 +47,28 @@ func _ready() -> void:
 		prep_phase_started.emit(1)
 
 
+func _spawn_royal_tower() -> void:
+	if enemies_container == null:
+		return
+	tower = RoyalTower.new()
+	tower.position = Vector2(480.0, 248.0)
+	tower.tower_destroyed.connect(_on_tower_destroyed)
+	enemies_container.add_child(tower)
+
+
+func _on_tower_destroyed() -> void:
+	tower_lost = true
+	is_wave_active = false
+	_enemies_to_spawn = 0
+	tower_destroyed.emit()
+
+
 func _process(delta: float) -> void:
 	if board_manager and board_manager.training_mode:
 		_process_training_spawns(delta)
 		return
 
-	if not is_wave_active:
+	if tower_lost or not is_wave_active:
 		return
 
 	if _enemies_to_spawn > 0:
@@ -62,6 +90,7 @@ func start_next_wave() -> bool:
 	_spawn_timer = 0.2
 	wave_changed.emit(current_wave, max_waves)
 	combat_phase_started.emit(current_wave)
+	AudioManager.play("draw_weapon", 0.06, -4.0)
 	return true
 
 func _finish_current_wave() -> void:
@@ -70,6 +99,7 @@ func _finish_current_wave() -> void:
 	add_chips(clear_bonus)
 	wave_cleared.emit(current_wave)
 	AudioManager.play("wave_clear", 0.0, -1.0)
+	AudioManager.play("coin_bag", 0.06, -4.0)
 	if current_wave < max_waves:
 		wave_changed.emit(current_wave + 1, max_waves)
 		prep_phase_started.emit(current_wave + 1)
@@ -103,7 +133,7 @@ func _spawn_one_enemy() -> void:
 			enemy.global_position = Vector2(randf_range(-59.375, 859.375), 465.0)
 
 	enemies_container.add_child(enemy)
-	var wave_scale := 1.0 + (current_wave - 1) * 0.22
+	var wave_scale := (1.0 + (current_wave - 1) * 0.22) * GameConfig.enemy_scale()
 	var roll := randf()
 	var type := BaseEnemy.EnemyType.GOBLIN
 	if current_wave >= 3 and roll < 0.2:

@@ -24,6 +24,9 @@ const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 const TEX_SHOP_BUTTON := preload("res://assets/sprites/shop/shop_buttonV2.png")
 const TEX_CODEX_BUTTON := preload("res://assets/sprites/HUD/codex_button.png")
 const TEX_SETTINGS_BUTTON := preload("res://assets/sprites/HUD/settings.png")
+const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png")
+const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
+const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
 const TEX_DRAW_CARD := preload("res://assets/sprites/HUD/HUD_deck.png")
 const TEX_FUSE_BUTTON := preload("res://assets/sprites/HUD/fuse_button.png")
 const TEX_SELL_CARD := preload("res://assets/sprites/HUD/sell_card.png")
@@ -114,7 +117,7 @@ var _fx_tex_cache: Dictionary = {}
 var _orb_pulse_t: float = 0.0
 var minimap: Control
 var minimap_bg: TextureRect
-const TEX_MINIMAP := preload("res://assets/sprites/map/arena_map2.png")
+const TEX_MINIMAP := preload("res://assets/sprites/map/arena_map_minimap.png")
 # World rect covered by the arena map sprite (scaled 0.75 around its center at 400, 225).
 const ARENA_WORLD := Rect2(-200.0, -112.5, 1200.0, 675.0)
 var _low_hp_vignette: ColorRect
@@ -128,6 +131,8 @@ var auto_start_toggle: Button
 var wave_banner: Label
 var wave_banner_tween: Tween
 var victory_overlay: Control
+var _victory_title: Label
+var _victory_subtitle: Label
 
 @export var board_manager: ArenaBoardManager
 @export var wave_spawner: WaveSpawner
@@ -259,7 +264,20 @@ func _ready() -> void:
 		_on_hand_evaluated(board_manager.current_hand_result)
 	)
 
-	wave_spawner.wave_changed.connect(func(w, m): wave_label.text = "WAVE %d/%d" % [w, m])
+	wave_spawner.wave_changed.connect(func(w, m):
+		var mode_txt := ""
+		if GameConfig.mode == GameConfig.MODE_INFINITY:
+			mode_txt = "  -  INFINITY"
+		elif GameConfig.mode == GameConfig.MODE_TOWER:
+			mode_txt = "  -  TOWER"
+		else:
+			mode_txt = "  -  " + GameConfig.difficulty_label()
+		if m > 1000:
+			wave_label.text = "WAVE %d%s" % [w, mode_txt]
+		else:
+			wave_label.text = "WAVE %d/%d%s" % [w, m, mode_txt]
+	)
+	wave_spawner.tower_destroyed.connect(func(): _show_defeat.call_deferred("The royal tower has fallen."))
 	wave_spawner.chips_changed.connect(func(c):
 		chips_label.text = "GOLD: %d" % c
 		codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), c)
@@ -700,6 +718,16 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 				_close_inspector()
 		return
 
+	if GameConfig.mode == GameConfig.MODE_TOWER:
+		var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+		var tower_rect := Rect2(416.0, 128.0, 128.0, 165.0)
+		if tower_rect.has_point(world_pos):
+			board_manager.station_unit_on_tower(slot_index)
+			FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 132.0), "ON TOWER", Color(0.6, 1.0, 0.7))
+			if _selected_slot == slot_index:
+				_close_inspector()
+			return
+
 	if screen_pos.y >= ARENA_DROP_Y_LIMIT:
 		if hand.size() >= MAX_HAND_SIZE:
 			hand_status_label.text = "HAND FULL (5/5)!"
@@ -823,7 +851,8 @@ func _on_unit_selected(slot_index: int) -> void:
 	if _inspector_dim:
 		_inspector_dim.visible = true
 	inspector_panel.visible = true
-	AudioManager.play("ui_click", 0.04, -3.0)
+	AudioManager.play("book_page", 0.05, -7.0)
+	AudioManager.play("scroll_ping", 0.04, -10.0)
 	if not was_visible:
 		if _inspector_tween and _inspector_tween.is_valid():
 			_inspector_tween.kill()
@@ -942,7 +971,8 @@ func _on_inspector_sell_pressed() -> void:
 	if refund > 0:
 		_play_card_to_center_then_burn(fx_at + Vector2(30.0, 40.0), _card)
 		wave_spawner.add_chips(refund)
-		AudioManager.play("coin_pickup", 0.05, -2.0)
+		AudioManager.play("fire_whoosh", 0.06, -9.0)
+		AudioManager.play("coins_clink", 0.05, -3.0)
 	_close_inspector()
 
 func _ensure_burn_frames() -> void:
@@ -1060,7 +1090,7 @@ func _slot_fx_at(slot_index: int, card_size: Vector2) -> Vector2:
 # Slides the card from `from_center` to the upper-right of the arena, then burns it there.
 func _play_card_to_center_then_burn(from_center: Vector2, card: CardData = null) -> void:
 	var card_size := Vector2(60.0, 80.0)
-	var target_center := Vector2(760.0, 150.0)
+	var target_center := Vector2(760.0, 160.0)
 	var target_at := target_center - card_size * 0.5
 	var tex: Texture2D = _get_card_texture(card) if card != null else null
 	if tex == null or from_center.distance_to(target_center) < 10.0:
@@ -1941,6 +1971,7 @@ func _setup_settings_sidebar() -> void:
 	add_child(settings_panel)
 	settings_panel.gameplay_changed.connect(_apply_gameplay_settings)
 	settings_panel.settings_closed.connect(_apply_gameplay_settings)
+	settings_panel.quit_game_requested.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
 
 func _setup_wave_banner() -> void:
 	wave_banner = Label.new()
@@ -2011,6 +2042,7 @@ func _setup_victory_overlay() -> void:
 	victory_overlay.add_child(panel)
 
 	var title := Label.new()
+	_victory_title = title
 	title.text = "VICTORY"
 	title.position = Vector2(0.0, 16.0)
 	title.size = Vector2(panel.size.x, 44.0)
@@ -2025,6 +2057,7 @@ func _setup_victory_overlay() -> void:
 	panel.add_child(title)
 
 	var subtitle := Label.new()
+	_victory_subtitle = subtitle
 	subtitle.text = "All waves cleared. The realm is safe."
 	subtitle.position = Vector2(0.0, 62.0)
 	subtitle.size = Vector2(panel.size.x, 22.0)
@@ -2047,30 +2080,43 @@ func _setup_victory_overlay() -> void:
 
 	var btn := Button.new()
 	btn.text = "PLAY AGAIN"
-	btn.position = Vector2((panel.size.x - 200.0) * 0.5, 272.0)
-	btn.size = Vector2(200.0, 38.0)
+	btn.position = Vector2(46.0, 272.0)
+	btn.size = Vector2(176.0, 38.0)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_override("font", FONT_HUD)
 	btn.add_theme_font_size_override("font_size", 16)
 	btn.add_theme_color_override("font_color", Color(0.12, 0.06, 0.02))
-	var bs := StyleBoxFlat.new()
-	bs.bg_color = Color(0.96, 0.82, 0.40)
-	bs.border_color = Color(0.45, 0.28, 0.08)
-	bs.set_border_width_all(2)
-	bs.set_corner_radius_all(6)
-	btn.add_theme_stylebox_override("normal", bs)
-	var bsh := bs.duplicate() as StyleBoxFlat
-	bsh.bg_color = Color(1.0, 0.90, 0.55)
-	btn.add_theme_stylebox_override("hover", bsh)
-	btn.add_theme_stylebox_override("pressed", bs)
+	btn.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL))
+	btn.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER))
+	btn.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	btn.pressed.connect(func(): get_tree().reload_current_scene())
 	panel.add_child(btn)
 
+	var menu_btn := Button.new()
+	menu_btn.text = "MAIN MENU"
+	menu_btn.position = Vector2(238.0, 272.0)
+	menu_btn.size = Vector2(176.0, 38.0)
+	menu_btn.focus_mode = Control.FOCUS_NONE
+	menu_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	menu_btn.add_theme_font_override("font", FONT_HUD)
+	menu_btn.add_theme_font_size_override("font_size", 16)
+	menu_btn.add_theme_color_override("font_color", Color(0.12, 0.06, 0.02))
+	menu_btn.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL))
+	menu_btn.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER))
+	menu_btn.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED))
+	menu_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	menu_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	panel.add_child(menu_btn)
+
 func _show_victory(cleared_wave: int) -> void:
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
+	if _victory_title != null:
+		_victory_title.text = "VICTORY"
+	if _victory_subtitle != null:
+		_victory_subtitle.text = "All waves cleared. The realm is safe."
 	var stats: Label = victory_overlay.find_child("VictoryStats", true, false) as Label
 	if stats != null:
 		stats.text = "Waves cleared: %d\nPeak gold: %d\nRoyal fusions: %d\nUnits placed: %d\nBest hand: %s" % [
@@ -2079,14 +2125,40 @@ func _show_victory(cleared_wave: int) -> void:
 			int(codex_stats["fusions"]),
 			int(codex_stats["units_summoned"]),
 			str(codex_stats["best_hand"]),
-	]
+		]
 	AudioManager.stop_music()
+	AudioManager.stop_ambient()
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	_play_level_up_banner()
 	victory_overlay.visible = true
 	victory_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	var tw := create_tween()
 	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _show_defeat(reason: String) -> void:
+	if victory_overlay == null or not is_instance_valid(victory_overlay):
+		return
+	if _victory_title != null:
+		_victory_title.text = "YOU LOST"
+	if _victory_subtitle != null:
+		_victory_subtitle.text = reason
+	var stats: Label = victory_overlay.find_child("VictoryStats", true, false) as Label
+	if stats != null:
+		stats.text = "Waves survived: %d\nPeak gold: %d\nRoyal fusions: %d\nUnits placed: %d\nBest hand: %s" % [
+			int(codex_stats["waves_cleared"]),
+			int(codex_stats["gold_peak"]),
+			int(codex_stats["fusions"]),
+			int(codex_stats["units_summoned"]),
+			str(codex_stats["best_hand"]),
+		]
+	AudioManager.stop_music()
+	AudioManager.stop_ambient()
+	AudioManager.play("game_over", 0.0, -2.0)
+	victory_overlay.visible = true
+	victory_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tw := create_tween()
+	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 
 func _setup_prep_timer() -> void:
 	prep_timer_label = Label.new()
@@ -2277,9 +2349,25 @@ func _make_pixel_stylebox(tex: Texture2D, margin: int = 6) -> StyleBoxTexture:
 	sb.texture_margin_bottom = margin
 	return sb
 
+func _make_medieval_sb(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = 30
+	sb.texture_margin_right = 30
+	sb.texture_margin_top = 12
+	sb.texture_margin_bottom = 12
+	sb.modulate_color = tint
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	return sb
+
 func _on_prep_phase_started(next_wave: int) -> void:
 	is_prep_phase = true
-	AudioManager.set_music_mode("battle" if (wave_spawner != null and wave_spawner.is_wave_active) else "prep")
+	var in_battle := wave_spawner != null and wave_spawner.is_wave_active
+	AudioManager.set_music_mode("battle" if in_battle else "prep")
+	AudioManager.set_ambient_mode("battle" if in_battle else "prep")
 	_prep_timer_active = auto_start_enabled
 	prep_countdown = prep_timer_seconds
 	_update_prep_timer_label()
@@ -2308,6 +2396,7 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	is_prep_phase = false
 	_prep_timer_active = false
 	AudioManager.set_music_mode("battle")
+	AudioManager.set_ambient_mode("storm" if active_wave >= 5 else "battle")
 	show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
 	_on_hand_evaluated(board_manager.current_hand_result)
 	_shuffle_on_table_in = false
@@ -2358,6 +2447,7 @@ func _set_table_shown(shown: bool, instant: bool = false) -> void:
 	if instant:
 		_apply_table_offset(target)
 		return
+	AudioManager.play("card_flip", 0.05, -7.0)
 	table_tween = create_tween()
 	table_tween.tween_method(_apply_table_offset, _table_offset, target, 0.42 if shown else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if shown else Tween.EASE_IN)
 	if shown:
@@ -2406,8 +2496,7 @@ func _build_starter_deck() -> void:
 		CardData.Suit.DIAMOND: "Archer"
 	}
 	for suit in suit_names.keys():
-		for rank in range(2, 7):
-
+		for rank in range(2, 15):
 			var c := CardData.new()
 			c.suit = suit
 			c.rank = rank
@@ -2453,6 +2542,7 @@ func _draw_one_card(free_draw: bool = false) -> void:
 			return
 		draws_remaining -= 1
 		_pending_draws += 1
+		AudioManager.play("bag_handle", 0.06, -5.0)
 		AudioManager.play("card_flip", 0.05, -2.0)
 
 	if deck.is_empty():
@@ -2773,7 +2863,8 @@ func _finish_card_drag(idx: int) -> void:
 		hand.remove_at(idx)
 		codex_stats["cards_sold"] = int(codex_stats["cards_sold"]) + 1
 		wave_spawner.add_chips(refund)
-		AudioManager.play("coin_pickup", 0.05, -2.0)
+		AudioManager.play("fire_whoosh", 0.06, -9.0)
+		AudioManager.play("coins_clink", 0.05, -3.0)
 		_update_draw_button_text()
 		_rebuild_hand_ui()
 		return
@@ -2795,6 +2886,11 @@ func _finish_card_drag(idx: int) -> void:
 		if board_manager.summon_card_to_slot(card, preferred_slot):
 			var placed_slot: int = board_manager.slot_cards.find(card)
 			_play_card_cast(_slot_fx_at(placed_slot, Vector2(60.0, 80.0)), Vector2(60.0, 80.0), card)
+			if GameConfig.mode == GameConfig.MODE_TOWER and _did_drag_move:
+				var drop_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
+				if Rect2(416.0, 128.0, 128.0, 165.0).has_point(drop_world):
+					board_manager.station_unit_on_tower(placed_slot)
+					FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 132.0), "ON TOWER", Color(0.6, 1.0, 0.7))
 			codex_stats["units_summoned"] = int(codex_stats["units_summoned"]) + 1
 			AudioManager.play("card_flip", 0.04, -2.0)
 			hand.remove_at(idx)

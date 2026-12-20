@@ -3,6 +3,7 @@ extends Node
 # res://scripts/autoload/AudioManager.gd
 
 const SFX := {
+	# Original core SFX
 	"shoot_arrow": preload("res://assets/audio/sfx/shoot_arrow.wav"),
 	"shoot_magic": preload("res://assets/audio/sfx/shoot_magic.wav"),
 	"hit_normal": preload("res://assets/audio/sfx/hit_normal.wav"),
@@ -18,13 +19,77 @@ const SFX := {
 	"shop_bell": preload("res://assets/audio/sfx/shop.mp3"),
 	"wave_clear": preload("res://assets/audio/sfx/wave_clear.wav"),
 	"game_over": preload("res://assets/audio/sfx/game_over.wav"),
+	# Free Sounds Pack — UI, Book, Shop & Economy
+	"bag_handle": preload("res://assets/audio/Free Sounds Pack/Bag Handle 1-5.wav"),
+	"book_handle": preload("res://assets/audio/Free Sounds Pack/Book Handle 1-5.wav"),
+	"book_page": preload("res://assets/audio/Free Sounds Pack/Book Page 1-2.wav"),
+	"shop_purchase": preload("res://assets/audio/Free Sounds Pack/Cash Register 1-2.wav"),
+	"coin_bag": preload("res://assets/audio/Free Sounds Pack/Coin Bag 3-1.wav"),
+	"coins_clink": preload("res://assets/audio/Free Sounds Pack/Coins 2-1.wav"),
+	"door_close": preload("res://assets/audio/Free Sounds Pack/Door Close 4-1.wav"),
+	"door_open": preload("res://assets/audio/Free Sounds Pack/Door Open 4-1.wav"),
+	"ui_interface_1": preload("res://assets/audio/Free Sounds Pack/Interface 1-1.wav"),
+	"ui_interface_2": preload("res://assets/audio/Free Sounds Pack/Interface 3-3.wav"),
+	"magic_ui_1": preload("res://assets/audio/Free Sounds Pack/Magical Interface 5-1.wav"),
+	"magic_ui_2": preload("res://assets/audio/Free Sounds Pack/Magical Interface 8-1.wav"),
+	"scroll_ping": preload("res://assets/audio/Free Sounds Pack/Sci-Fi Interface 8-1.wav"),
+	# Free Sounds Pack — Combat, Skills, Magic & Enemies
+	"draw_weapon": preload("res://assets/audio/Free Sounds Pack/Draw Weapon Metal 1-1.wav"),
+	"explosion_large": preload("res://assets/audio/Free Sounds Pack/Explosion Large 1-1.wav"),
+	"explosion_med": preload("res://assets/audio/Free Sounds Pack/Explosion Medium 2-1.wav"),
+	"fire_whoosh": preload("res://assets/audio/Free Sounds Pack/Fire Whoosh 2-15.wav"),
+	"bow_snap_1": preload("res://assets/audio/Free Sounds Pack/Gunshot 1-1.wav"),
+	"bow_snap_2": preload("res://assets/audio/Free Sounds Pack/Gunshot 7-1.wav"),
+	"hit_generic_1": preload("res://assets/audio/Free Sounds Pack/Hit Generic 2-1.wav"),
+	"hit_generic_2": preload("res://assets/audio/Free Sounds Pack/Hit Generic 5-1.wav"),
+	"hit_punch": preload("res://assets/audio/Free Sounds Pack/Punch 2-1.wav"),
+	"rock_impact_1": preload("res://assets/audio/Free Sounds Pack/Rock Impact 11.wav"),
+	"rock_impact_2": preload("res://assets/audio/Free Sounds Pack/Rock Impact 37.wav"),
+	"rock_debris": preload("res://assets/audio/Free Sounds Pack/Rock Large Debris 1-3.wav"),
+	"arcane_charge": preload("res://assets/audio/Free Sounds Pack/Sci-Fi Gun 1 Reload.wav"),
+	"arcane_shot": preload("res://assets/audio/Free Sounds Pack/Sci-Fi Gun 1-1.wav"),
+	"shield_metal": preload("res://assets/audio/Free Sounds Pack/Shield Metal Impact 1-3.wav"),
+	"stab": preload("res://assets/audio/Free Sounds Pack/Stab 4-1.wav"),
+	"mystic_submerge": preload("res://assets/audio/Free Sounds Pack/Underwater 01.wav"),
+	"water_splash": preload("res://assets/audio/Free Sounds Pack/Water Splash 5-2.wav"),
+	"whoosh_1": preload("res://assets/audio/Free Sounds Pack/Whoosh 1-1.wav"),
+	"whoosh_2": preload("res://assets/audio/Free Sounds Pack/Whoosh 4-1.wav"),
+	"creature_cry": preload("res://assets/audio/Free Sounds Pack/Creature 1-21.wav"),
+	"zombie_groan": preload("res://assets/audio/Free Sounds Pack/Zombie 1 - Short 1-01.wav"),
+}
+
+# Ambient atmosphere loops from Free Sounds Pack.
+const AMBIENT_TRACKS := {
+	"amb_wind": preload("res://assets/audio/Free Sounds Pack/Ambient Wind Loop 1.wav"),
+	"amb_birds": preload("res://assets/audio/Free Sounds Pack/Ambient Birds Loop 04.wav"),
+	"amb_stream": preload("res://assets/audio/Free Sounds Pack/Ambient Water Stream Calm 3.wav"),
+	"amb_rain": preload("res://assets/audio/Free Sounds Pack/Ambient Rain Moderate Loop 1.wav"),
+	"amb_fire": preload("res://assets/audio/Free Sounds Pack/Fire Burning Loop 2.wav"),
+}
+const AMBIENT_LEVEL_DB := {
+	"amb_wind": -20.0,
+	"amb_birds": -22.0,
+	"amb_stream": -24.0,
+	"amb_rain": -21.0,
+	"amb_fire": -19.0,
+}
+const AMBIENT_MODES := {
+	"menu": ["amb_wind"],
+	"prep": ["amb_birds", "amb_stream"],
+	"battle": ["amb_fire"],
+	"storm": ["amb_fire", "amb_rain", "amb_wind"],
 }
 
 # Background music: calm song during Prep, battle song during a wave.
-const MUSIC_TRACKS := {
-	"prep": preload("res://assets/audio/Background_song/song1.mp3"),
-	"battle": preload("res://assets/audio/Background_song/battle_song1.mp3"),
-}
+# Three new prep tracks rotate each time the game is opened (normal mode only).
+const PREP_TRACKS_NORMAL := [
+	preload("res://assets/audio/Background_song/blendertimer-medieval-kingdoms-598387.mp3"),
+	preload("res://assets/audio/Background_song/kiravale-medieval-music-593694.mp3"),
+	preload("res://assets/audio/Background_song/tunetank-medieval-waltz-music-412748.mp3"),
+]
+const PREP_TRACK_DEFAULT := preload("res://assets/audio/Background_song/song1.mp3")
+const BATTLE_TRACK := preload("res://assets/audio/Background_song/battle_song1.mp3")
+var MUSIC_TRACKS := {}
 const MUSIC_LEVEL_DB := {"prep": -6.0, "battle": -4.0}
 const MUSIC_TRIM_DB := -4.0
 const SILENT_DB := -60.0
@@ -32,7 +97,44 @@ const SILENT_DB := -60.0
 const SETTINGS_PATH := "user://audio_settings.cfg"
 const BUS_MUSIC := &"Music"
 const BUS_SFX := &"SFX"
-const CARD_VARIANTS := ["card_flip_1", "card_flip_2"]
+const SFX_POOL_SIZE := 20
+const SFX_VARIANTS := {
+	"card_flip": ["card_flip_1", "card_flip_2"],
+	"hit_melee": ["hit_normal", "hit_generic_1", "hit_generic_2", "hit_punch"],
+	"rock_impact": ["rock_impact_1", "rock_impact_2"],
+	"whoosh": ["whoosh_1", "whoosh_2"],
+	"bow_snap": ["bow_snap_1", "bow_snap_2", "shoot_arrow"],
+	"ui_hover": ["ui_interface_1"],
+	"ui_toggle": ["ui_interface_2"],
+}
+const SFX_BASE_PITCH := {
+	"bow_snap_1": 1.45,
+	"bow_snap_2": 1.35,
+	"arcane_shot": 0.78,
+	"arcane_charge": 0.85,
+	"scroll_ping": 0.72,
+}
+const SFX_THROTTLE_MS := {
+	"hit_normal": 60,
+	"hit_generic_1": 60,
+	"hit_generic_2": 60,
+	"hit_punch": 60,
+	"shield_metal": 70,
+	"rock_impact_1": 75,
+	"rock_impact_2": 75,
+	"bow_snap_1": 55,
+	"bow_snap_2": 55,
+	"shoot_arrow": 55,
+	"shoot_magic": 65,
+	"stab": 60,
+	"fire_whoosh": 70,
+	"arcane_shot": 70,
+	"creature_cry": 180,
+	"zombie_groan": 180,
+	"enemy_die": 60,
+	"coin_pickup": 50,
+	"ui_interface_1": 45,
+}
 
 signal settings_changed
 
@@ -45,17 +147,35 @@ var sfx_muted: bool = false
 
 var _players: Array[AudioStreamPlayer] = []
 var _next_idx := 0
+var _last_play_ms := {}
 var _music_players := {}
 var _music_tweens := {}
 var _music_mode := ""
+var _ambient_players := {}
+var _ambient_tweens := {}
+var _ambient_mode := ""
+var _active_ambient_keys: Array[String] = []
 
 func _ready() -> void:
 	_ensure_buses()
-	for i in range(12):
+	for i in range(SFX_POOL_SIZE):
 		var p := AudioStreamPlayer.new()
 		p.bus = BUS_SFX
 		add_child(p)
 		_players.append(p)
+	# Pick the prep track for this session.
+	var cfg := ConfigFile.new()
+	var prep_stream: AudioStream = PREP_TRACK_DEFAULT
+	if GameConfig.mode == GameConfig.MODE_NORMAL:
+		var idx := 0
+		if cfg.load(SETTINGS_PATH) == OK:
+			idx = int(cfg.get_value("music", "prep_track_index", 0))
+		idx = posmod(idx, PREP_TRACKS_NORMAL.size())
+		prep_stream = PREP_TRACKS_NORMAL[idx]
+		cfg.set_value("music", "prep_track_index", (idx + 1) % PREP_TRACKS_NORMAL.size())
+		cfg.save(SETTINGS_PATH)
+	MUSIC_TRACKS["prep"] = prep_stream
+	MUSIC_TRACKS["battle"] = BATTLE_TRACK
 	for key in MUSIC_TRACKS.keys():
 		var mp := AudioStreamPlayer.new()
 		mp.bus = BUS_MUSIC
@@ -67,6 +187,14 @@ func _ready() -> void:
 		mp.volume_db = SILENT_DB
 		add_child(mp)
 		_music_players[key] = mp
+	for key in AMBIENT_TRACKS.keys():
+		var ap := AudioStreamPlayer.new()
+		ap.bus = BUS_SFX
+		ap.stream = AMBIENT_TRACKS[key]
+		ap.volume_db = SILENT_DB
+		ap.finished.connect(_on_ambient_finished.bind(key))
+		add_child(ap)
+		_ambient_players[key] = ap
 	load_settings()
 	_apply_volumes(false)
 
@@ -82,18 +210,78 @@ func play(sfx_name: String, pitch_jitter: float = 0.08, volume_db: float = -4.0)
 	if sfx_muted:
 		return
 	var resolved_name := sfx_name
-	if sfx_name == "card_flip":
-		resolved_name = CARD_VARIANTS.pick_random()
+	if SFX_VARIANTS.has(sfx_name):
+		var variants: Array = SFX_VARIANTS[sfx_name]
+		resolved_name = str(variants.pick_random())
 
 	if not SFX.has(resolved_name):
 		return
 
+	var cooldown_ms: int = int(SFX_THROTTLE_MS.get(resolved_name, 0))
+	if cooldown_ms > 0:
+		var now_ms := Time.get_ticks_msec()
+		var last_ms: int = int(_last_play_ms.get(resolved_name, -99999))
+		if now_ms - last_ms < cooldown_ms:
+			return
+		_last_play_ms[resolved_name] = now_ms
+
 	var p := _players[_next_idx]
 	_next_idx = (_next_idx + 1) % _players.size()
+	var base_pitch: float = float(SFX_BASE_PITCH.get(resolved_name, 1.0))
 	p.stream = SFX[resolved_name]
-	p.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
+	p.pitch_scale = base_pitch * randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	p.volume_db = volume_db
 	p.play()
+
+# ---------- Ambient soundscapes ----------
+
+func _on_ambient_finished(key: String) -> void:
+	if _active_ambient_keys.has(key):
+		var ap: AudioStreamPlayer = _ambient_players.get(key)
+		if ap != null and not ap.playing:
+			ap.play()
+
+func set_ambient_mode(mode: String) -> void:
+	if mode != "" and not AMBIENT_MODES.has(mode):
+		mode = ""
+	if mode == _ambient_mode:
+		for key in _active_ambient_keys:
+			var ap: AudioStreamPlayer = _ambient_players.get(key)
+			if ap != null and not ap.playing:
+				ap.volume_db = SILENT_DB
+				ap.play()
+				_fade_ambient(key, float(AMBIENT_LEVEL_DB.get(key, -20.0)), 1.4, false)
+		return
+	_ambient_mode = mode
+	_active_ambient_keys.clear()
+	if mode != "":
+		for k in AMBIENT_MODES[mode]:
+			_active_ambient_keys.append(str(k))
+	for key in _ambient_players.keys():
+		if _active_ambient_keys.has(key):
+			var ap: AudioStreamPlayer = _ambient_players[key]
+			if not ap.playing:
+				ap.volume_db = SILENT_DB
+				ap.play()
+			_fade_ambient(key, float(AMBIENT_LEVEL_DB.get(key, -20.0)), 1.4, false)
+		else:
+			_fade_ambient(key, SILENT_DB, 1.0, true)
+
+func stop_ambient() -> void:
+	set_ambient_mode("")
+
+func _fade_ambient(key: String, target_db: float, dur: float, stop_after: bool) -> void:
+	var ap: AudioStreamPlayer = _ambient_players.get(key)
+	if ap == null:
+		return
+	var old: Tween = _ambient_tweens.get(key)
+	if old != null and old.is_valid():
+		old.kill()
+	var tw := create_tween()
+	tw.tween_property(ap, "volume_db", target_db, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if stop_after:
+		tw.tween_callback(ap.stop)
+	_ambient_tweens[key] = tw
 
 # ---------- Background music ----------
 

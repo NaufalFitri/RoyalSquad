@@ -4,12 +4,13 @@ extends Control
 signal shop_opened
 signal shop_closed
 
-const TEX_SHOP := preload("res://assets/sprites/shop/shopV2.png")
-const TEX_MERCHANT := preload("res://assets/sprites/shop/merchantV2.png")
+const TEX_SHOP := preload("res://assets/sprites/shop/shop_medieval.png")
+const TEX_MERCHANT := preload("res://assets/sprites/shop/merchant_medieval.png")
 const TEX_PANEL := preload("res://assets/sprites/ui/ui_panel_9patch.png")
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
 const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/"
 const RELIC_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
+const FONT_SHOP := preload("res://assets/fonts/smallburg-Regular.ttf")
 
 const RELIC_PRICE := 5
 const REROLL_COST := 2
@@ -21,14 +22,14 @@ const VIEW_OFFSET := Vector2((960.0 - 960.0 * VIEW_SCALE) * 0.5, (540.0 - 540.0 
 const SLIDE_DISTANCE := 860.0
 
 const SLOT_NATIVE := [
-	Rect2(422, 290, 172, 218),
-	Rect2(707, 300, 171, 204),
-	Rect2(999, 290, 171, 218),
+	Rect2(478, 305, 186, 172),
+	Rect2(698, 305, 186, 172),
+	Rect2(920, 305, 186, 172),
 ]
-const REROLL_NATIVE := Rect2(1030, 552, 236, 104)
-const MERCHANT_NATIVE := Rect2(114.6, 148.0, 180.1, 180.1)
-const WINDOW_CLIP_NATIVE := Rect2(124.0, 132.0, 173.0, 200.0)
-const GOLD_NATIVE := Rect2(482, 116, 170, 44)
+const REROLL_NATIVE := Rect2(1034, 558, 240, 96)
+const MERCHANT_NATIVE := Rect2(118.0, 144.0, 186.0, 186.0)
+const WINDOW_CLIP_NATIVE := Rect2(112.0, 128.0, 198.0, 168.0)
+const GOLD_NATIVE := Rect2(482, 122, 174, 42)
 
 const BUBBLE_RECT := Rect2(478, 48, 350, 68)
 const HINT_RECT := Rect2(200, 458, 480, 40)
@@ -211,6 +212,7 @@ func _build_merchant() -> void:
 	merchant.position = m_rect.position - clip_rect.position
 	merchant.size = m_rect.size
 	merchant.modulate = Color(0.95, 0.92, 0.88, 1.0)
+	merchant.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	merchant.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip.add_child(merchant)
 
@@ -259,6 +261,7 @@ func _build_relic_cards() -> void:
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.add_theme_font_override("font", FONT_SHOP)
 		name_label.add_theme_font_size_override("font_size", 9)
 		name_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
 		name_label.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
@@ -272,6 +275,7 @@ func _build_relic_cards() -> void:
 		state_label.size = rect.size
 		state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		state_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		state_label.add_theme_font_override("font", FONT_SHOP)
 		state_label.add_theme_font_size_override("font_size", 20)
 		state_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
 		state_label.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.02))
@@ -301,6 +305,7 @@ func _build_gold_label() -> void:
 	gold_label.size = gold_rect.size
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	gold_label.add_theme_font_override("font", FONT_SHOP)
 	gold_label.add_theme_font_size_override("font_size", 13)
 	gold_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	gold_label.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
@@ -313,8 +318,9 @@ func _build_gold_label() -> void:
 	owned_label.size = Vector2(110.0, gold_rect.size.y)
 	owned_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	owned_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	owned_label.add_theme_font_override("font", FONT_SHOP)
 	owned_label.add_theme_font_size_override("font_size", 11)
-	owned_label.add_theme_color_override("font_color", Color(0.85, 0.75, 1.0))
+	owned_label.add_theme_color_override("font_color", Color(0.98, 0.89, 0.65))
 	owned_label.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
 	owned_label.add_theme_constant_override("outline_size", 2)
 	owned_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -341,6 +347,7 @@ func _build_dialogue_bubble() -> void:
 	bubble_label.size = BUBBLE_RECT.size - Vector2(24.0, 16.0)
 	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	bubble_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	bubble_label.add_theme_font_override("font", FONT_SHOP)
 	bubble_label.add_theme_font_size_override("font_size", 11)
 	bubble_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
 	bubble_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0))
@@ -369,6 +376,7 @@ func _build_buy_button() -> void:
 	buy_button.text = "SELECT A RELIC"
 	buy_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buy_button.focus_mode = Control.FOCUS_NONE
+	buy_button.add_theme_font_override("font", FONT_SHOP)
 	buy_button.add_theme_font_size_override("font_size", 11)
 	buy_button.add_theme_color_override("font_color", Color(1.0, 0.93, 0.7))
 	buy_button.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.85))
@@ -404,6 +412,7 @@ func _build_buy_button() -> void:
 	buy_cost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	buy_cost_label.size = Vector2(18.0, buy_button.size.y)
 	buy_cost_label.position = Vector2(buy_button.size.x - 40.0, 0.0)
+	buy_cost_label.add_theme_font_override("font", FONT_SHOP)
 	buy_cost_label.add_theme_font_size_override("font_size", 11)
 	buy_cost_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.6))
 	buy_cost_label.add_theme_color_override("font_outline_color", Color(0.16, 0.08, 0.03))
@@ -445,10 +454,11 @@ func _build_hint() -> void:
 	hint.text = REROLL_HINT
 	hint.position = HINT_RECT.position
 	hint.size = HINT_RECT.size
+	hint.add_theme_font_override("font", FONT_SHOP)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 9)
-	hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.85))
+	hint.add_theme_color_override("font_color", Color(0.88, 0.82, 0.68))
 	hint.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
 	hint.add_theme_constant_override("outline_size", 1)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -546,10 +556,19 @@ func _select_offer(slot_index: int, play_sound: bool = false) -> void:
 	_update_cards()
 	_update_buttons()
 
+var _last_click_slot: int = -1
+var _last_click_time: int = 0
+
 func _on_card_gui_input(event: InputEvent, slot_index: int) -> void:
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_select_offer(slot_index, true)
+			var now := Time.get_ticks_msec()
+			if selected_offer == slot_index and _last_click_slot == slot_index and now - _last_click_time < 420:
+				_buy()
+			else:
+				_select_offer(slot_index, true)
+			_last_click_slot = slot_index
+			_last_click_time = now
 
 func _buy() -> void:
 	if selected_offer < 0 or selected_offer >= offers.size():
@@ -566,6 +585,8 @@ func _buy() -> void:
 		return
 	offers[selected_offer]["sold"] = true
 	owned_relic_ids.append(str(offer.get("id", "")))
+	AudioManager.play("shop_purchase", 0.04, -3.0)
+	AudioManager.play("coins_clink", 0.06, -5.0)
 	_update_cards()
 	_update_owned_label()
 	_update_buttons()
@@ -609,6 +630,8 @@ func _on_reroll_pressed() -> void:
 	if wave_spawner == null or not wave_spawner.spend_chips(REROLL_COST):
 		_set_bubble_text(NO_GOLD_LINE)
 		return
+	AudioManager.play("shop_reroll", 0.06, -3.0)
+	AudioManager.play("coins_clink", 0.06, -6.0)
 	_refresh_offers()
 	_set_bubble_text(REROLL_LINE)
 
@@ -677,6 +700,7 @@ func open() -> void:
 	if _dim != null:
 		_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.25)
 	AudioManager.play("shop_bell", 0.0, -3.0)
+	AudioManager.play("door_open", 0.04, -6.0)
 	shop_opened.emit()
 
 func close() -> void:
@@ -691,7 +715,8 @@ func close() -> void:
 		_slide_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.2)
 	_slide_tween.chain().tween_callback(func():
 		visible = false
-		AudioManager.play("shop_bell", 0.0, -3.0)
+		AudioManager.play("door_close", 0.04, -6.0)
+		AudioManager.play("shop_bell", 0.0, -4.0)
 		shop_closed.emit()
 	)
 

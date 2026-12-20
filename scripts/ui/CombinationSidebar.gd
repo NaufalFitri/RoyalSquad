@@ -253,7 +253,7 @@ func _build_ui() -> void:
 
 func _create_combo_row(combo: Dictionary) -> Control:
 	var row_panel := PanelContainer.new()
-	var s := _make_panel_sb(Color(0.06, 0.14, 0.16, 0.88), Color(0.72, 0.54, 0.26, 0.85), 5, 1, 6)
+	var s := _make_panel_sb(Color(0.11, 0.08, 0.13, 0.90), Color(0.76, 0.58, 0.28, 0.88), 5, 1, 6)
 	s.content_margin_left = 7
 	s.content_margin_right = 7
 	row_panel.add_theme_stylebox_override("panel", s)
@@ -360,6 +360,7 @@ func _create_mini_card(rank: String, suit: String, card_w: float, card_h: float)
 
 func toggle_sidebar() -> void:
 	_is_open = not _is_open
+	AudioManager.play("book_page" if _is_open else "ui_click", 0.05, -5.0)
 	if _tween and _tween.is_valid():
 		_tween.kill()
 
