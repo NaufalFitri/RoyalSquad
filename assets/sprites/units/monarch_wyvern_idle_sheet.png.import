@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://jdrh80kd8wwm"
-path="res://.godot/imported/pixellab-isometric-pixel-art-bulky-medi-1797312617608.png-aa27dd2ddae0edb8a6fa8d7b0c5cff55.ctex"
+uid="uid://dsu8fr0bh3ijs"
+path="res://.godot/imported/monarch_wyvern_idle_sheet.png-8688d9dd745f98ce9d37880a927ce428.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/enemies/pixellab-isometric-pixel-art-bulky-medi-1797312617608.png"
-dest_files=["res://.godot/imported/pixellab-isometric-pixel-art-bulky-medi-1797312617608.png-aa27dd2ddae0edb8a6fa8d7b0c5cff55.ctex"]
+source_file="res://assets/sprites/units/monarch_wyvern_idle_sheet.png"
+dest_files=["res://.godot/imported/monarch_wyvern_idle_sheet.png-8688d9dd745f98ce9d37880a927ce428.ctex"]
 
 [params]
 

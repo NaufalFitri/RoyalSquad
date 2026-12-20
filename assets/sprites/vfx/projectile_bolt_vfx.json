@@ -1,0 +1,131 @@
+{
+ "frames": [
+  {
+   "filename": "projectile-bolt-vfx 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 39,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 39,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 39,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.7948717948717948,
+    "y": 0.4375
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-bolt-vfx 1.png",
+   "frame": {
+    "x": 39,
+    "y": 0,
+    "w": 39,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 39,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 39,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.7948717948717948,
+    "y": 0.4375
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-bolt-vfx 2.png",
+   "frame": {
+    "x": 0,
+    "y": 16,
+    "w": 39,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 39,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 39,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.7948717948717948,
+    "y": 0.4375
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-bolt-vfx 3.png",
+   "frame": {
+    "x": 39,
+    "y": 16,
+    "w": 39,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 39,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 39,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.7948717948717948,
+    "y": 0.4375
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "projectile-bolt-vfx.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 78,
+   "h": 32
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 31,
+   "y": 7
+  },
+  "frameTags": [
+   {
+    "name": "projectile-bolt-vfx",
+    "from": 0,
+    "to": 3,
+    "direction": "forward"
+   }
+  ]
+ }
+}

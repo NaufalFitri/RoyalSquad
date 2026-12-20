@@ -4,8 +4,34 @@ extends CharacterBody2D
 signal unit_died
 
 var anim_sprite: AnimatedSprite2D
+# Arena fits directly inside the 960x540 HUD border at zoom 1.0.
+const ARENA_ACTOR_SCALE: float = 1.0
 const PHOENIX_IDLE_SHEET := preload("res://assets/sprites/units/phoenix_idle_sheet.png")
 const WYVERN_IDLE_SHEET := preload("res://assets/sprites/units/wyvern_idle_sheet.png")
+const GOLEM_IDLE_SHEET := preload("res://assets/sprites/units/golem_idle_sheet.png")
+const ELF_IDLE_SHEET := preload("res://assets/sprites/units/elf_idle_sheet.png")
+const SUN_JOKER_IDLE_SHEET := preload("res://assets/sprites/units/sun_joker_idle_sheet.png")
+const MOON_JOKER_IDLE_SHEET := preload("res://assets/sprites/units/moon_joker_idle_sheet.png")
+
+const BASE_IDLE_SHEETS := {
+	CardData.Suit.SPADE: WYVERN_IDLE_SHEET,
+	CardData.Suit.HEART: PHOENIX_IDLE_SHEET,
+	CardData.Suit.CLUB: GOLEM_IDLE_SHEET,
+	CardData.Suit.DIAMOND: ELF_IDLE_SHEET,
+}
+const ASCENDED_FORM_PREFIX := {
+	CardData.AscendedForm.STRAIGHT_AVATAR: "ascend",
+	CardData.AscendedForm.GREATER_FLUSH: "greater",
+	CardData.AscendedForm.FULL_HOUSE_PARAGON: "paragon",
+	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "sovereign",
+	CardData.AscendedForm.ROYAL_MONARCH: "monarch",
+}
+const SUIT_SHEET_SLUG := {
+	CardData.Suit.SPADE: "wyvern",
+	CardData.Suit.HEART: "phoenix",
+	CardData.Suit.CLUB: "golem",
+	CardData.Suit.DIAMOND: "elf",
+}
 
 @export var tex_spade: Texture2D = preload("res://assets/sprites/units/Wyvern.png")
 @export var tex_heart: Texture2D = preload("res://assets/sprites/units/Phoenix.png")
@@ -20,8 +46,55 @@ const WYVERN_IDLE_SHEET := preload("res://assets/sprites/units/wyvern_idle_sheet
 @export var arena_max: Vector2 = Vector2(887.5, 468.75)
 
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
+const PHOENIX_HEAL_AURA_SHEET := preload("res://assets/sprites/vfx/phoenix_heal_aura.png")
+const SHADOW_BLINK_VFX_SHEET := preload("res://assets/sprites/vfx/shadow_blink_vfx.png")
+const SEISMIC_SLAM_VFX_SHEET := preload("res://assets/sprites/vfx/seismic_slam_vfx.png")
+const PIERCING_VOLLEY_VFX_SHEET := preload("res://assets/sprites/vfx/piercing_volley_vfx.png")
+const PROJECTILE_BOLT_VFX_SHEET := preload("res://assets/sprites/vfx/projectile_bolt_vfx.png")
+const ARCHER_ARROW_TEX := preload("res://assets/sprites/vfx/archer_arrow_vfx.png")
+const PROJECTILE_ORB_VFX_SHEET := preload("res://assets/sprites/vfx/projectile_orb_vfx.png")
+const IMPACT_BURST_VFX_SHEET := preload("res://assets/sprites/vfx/impact_burst_vfx.png")
+const ATTACK_SYNC_META_PATH := "res://assets/sprites/attack_sync_meta.json"
+static var _unit_attack_sync_cache: Dictionary = {}
+const ASCENDED_NOVA_VFX_SHEET := preload("res://assets/sprites/vfx/ascended_nova_vfx.png")
+const GREATER_TEMPEST_VFX_SHEET := preload("res://assets/sprites/vfx/greater_tempest_vfx.png")
+const PARAGON_CONVERGENCE_VFX_SHEET := preload("res://assets/sprites/vfx/paragon_convergence_vfx.png")
+const SOVEREIGN_DECREE_VFX_SHEET := preload("res://assets/sprites/vfx/sovereign_decree_vfx.png")
+const MONARCH_CATACLYSM_VFX_SHEET := preload("res://assets/sprites/vfx/monarch_cataclysm_vfx.png")
+
+const EVOLUTION_SKILL_NAMES := {
+	CardData.AscendedForm.STRAIGHT_AVATAR: "Astral Nova",
+	CardData.AscendedForm.GREATER_FLUSH: "Grand Tempest",
+	CardData.AscendedForm.FULL_HOUSE_PARAGON: "Triad Convergence",
+	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign Decree",
+	CardData.AscendedForm.ROYAL_MONARCH: "Crown Cataclysm",
+}
+
+const SUIT_VFX_TINT := {
+	CardData.Suit.SPADE: Color(0.85, 0.55, 1.35, 1.0),
+	CardData.Suit.HEART: Color(1.15, 0.95, 0.45, 1.0),
+	CardData.Suit.CLUB: Color(1.2, 0.8, 0.4, 1.0),
+	CardData.Suit.DIAMOND: Color(0.55, 1.15, 1.35, 1.0),
+}
+
+static func get_card_skill_name(data: CardData) -> String:
+	if data == null:
+		return "Shadow Blink"
+	if data.ascended_form != CardData.AscendedForm.NONE:
+		return str(EVOLUTION_SKILL_NAMES.get(data.ascended_form, "Astral Nova"))
+	match data.suit:
+		CardData.Suit.SPADE: return "Shadow Blink"
+		CardData.Suit.HEART: return "Solar Pulse"
+		CardData.Suit.CLUB: return "Seismic Slam"
+		CardData.Suit.DIAMOND: return "Piercing Volley"
+	return "Shadow Blink"
 var _level_label: Label
 var _hp_bar: PixelHealthBar
+var _action_anim: String = ""
+var _action_anim_timer: float = 0.0
+var _attack_strike_delay: float = 0.24
+var _attack_duration: float = 0.45
+var _attack_hit_tween: Tween
 
 var card_data: CardData
 var slot_index: int = 0
@@ -87,9 +160,19 @@ func _ready() -> void:
 	
 func _build_sheet_frames(sheet: Texture2D, hframes: int, vframes: int, frame_count: int, fps: float = 12.0) -> SpriteFrames:
 	var sf := SpriteFrames.new()
-	sf.add_animation("idle")
-	sf.set_animation_speed("idle", fps)
-	sf.set_animation_loop("idle", true)
+	_add_sheet_animation(sf, "idle", sheet, hframes, vframes, frame_count, fps, true)
+	return sf
+
+
+func _add_sheet_animation(sf: SpriteFrames, anim_name: String, sheet: Texture2D, hframes: int, vframes: int, frame_count: int, fps: float, should_loop: bool) -> void:
+	if sheet == null:
+		return
+	if not sf.has_animation(anim_name):
+		sf.add_animation(anim_name)
+	else:
+		sf.clear(anim_name)
+	sf.set_animation_speed(anim_name, fps)
+	sf.set_animation_loop(anim_name, should_loop)
 
 	var frame_w := int(sheet.get_width() / hframes)
 	var frame_h := int(sheet.get_height() / vframes)
@@ -100,8 +183,7 @@ func _build_sheet_frames(sheet: Texture2D, hframes: int, vframes: int, frame_cou
 		var atlas := AtlasTexture.new()
 		atlas.atlas = sheet
 		atlas.region = Rect2(col * frame_w, row * frame_h, frame_w, frame_h)
-		sf.add_frame("idle", atlas)
-	return sf
+		sf.add_frame(anim_name, atlas)
 
 func set_badge_visible(show: bool, duration: float = 0.25) -> void:
 	_show_badge = show
@@ -239,8 +321,17 @@ func _setup_health_bar() -> void:
 	add_child(_hp_bar)
 
 func _input_event(_viewport: Viewport, event: InputEvent, _shape_idx: int) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.double_click:
-		unit_clicked.emit(slot_index)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+		if board and board.is_selecting_fusion_target:
+			var eligible: Array = board.current_hand_result.get("slot_indices", [])
+			if slot_index in eligible:
+				board.is_selecting_fusion_target = false
+				board.execute_royal_fusion(slot_index)
+				get_viewport().set_input_as_handled()
+			return
+		if event.double_click:
+			unit_clicked.emit(slot_index)
 
 func _get_separation_force(group_name: String, min_dist: float = 22.0) -> Vector2:
 	var push := Vector2.ZERO
@@ -385,23 +476,20 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			CardData.AscendedForm.ROYAL_MONARCH:
 				sprite.modulate = Color(1.6, 1.35, 0.5)
 	
-	# --- 2. ANIMATED BASE PHOENIX (skip for Jokers & Ascended forms!) ---
-	var idle_frames: SpriteFrames = null
-	if not data.is_joker and data.ascended_form == CardData.AscendedForm.NONE:
-		match data.suit:
-			CardData.Suit.HEART:
-				idle_frames = _build_sheet_frames(PHOENIX_IDLE_SHEET, 5, 4, 17, 12.0)
-			CardData.Suit.SPADE:
-				# Update (cols, rows, total_frames, fps) to match your wyvern sheet!
-				idle_frames = _build_sheet_frames(WYVERN_IDLE_SHEET, 5, 4, 17, 12.0)
+	# --- 2. IDLE ANIMATION SHEETS (base suits, jokers, and ascended forms) ---
+	var idle_frames: SpriteFrames = _resolve_idle_frames(data)
 
 	if idle_frames != null:
 		if anim_sprite == null:
 			anim_sprite = AnimatedSprite2D.new()
 			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			anim_sprite.position = sprite.position
+			anim_sprite.offset = sprite.offset
 			anim_sprite.scale = sprite.scale
+			anim_sprite.animation_finished.connect(_on_anim_sprite_finished)
 			add_child(anim_sprite)
+		_action_anim = ""
+		_action_anim_timer = 0.0
 		anim_sprite.sprite_frames = idle_frames
 		anim_sprite.modulate = sprite.modulate
 		anim_sprite.visible = true
@@ -416,7 +504,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp, true)
 	
-	scale = Vector2.ONE * (1.0 + (data.evolution_tier - 1) * 0.15)
+	scale = Vector2.ONE * ARENA_ACTOR_SCALE * (1.0 + clampf(float(data.evolution_tier - 1), 0.0, 6.0) * 0.04)
 	if ai_controller and ai_controller.has_method("set_suit"):
 		ai_controller.set_suit(data.suit)
 		var board := get_tree().get_first_node_in_group("board_manager")
@@ -427,6 +515,151 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	_setup_rank_badge()
 	_align_head_ui()
 	queue_redraw()
+
+func _resolve_idle_frames(data: CardData) -> SpriteFrames:
+	var sf: SpriteFrames = null
+	if data.is_joker:
+		var joker_sheet: Texture2D = MOON_JOKER_IDLE_SHEET if data.card_name.to_lower().contains("moon") else SUN_JOKER_IDLE_SHEET
+		sf = _build_sheet_frames(joker_sheet, 5, 4, 17, 10.0)
+	elif data.ascended_form != CardData.AscendedForm.NONE:
+		var form_prefix: String = ASCENDED_FORM_PREFIX.get(data.ascended_form, "")
+		var suit_slug: String = SUIT_SHEET_SLUG.get(data.suit, "")
+		if form_prefix != "" and suit_slug != "":
+			var sheet_path := "res://assets/sprites/units/%s_%s_idle_sheet.png" % [form_prefix, suit_slug]
+			if ResourceLoader.exists(sheet_path):
+				var tex := load(sheet_path) as Texture2D
+				sf = _build_sheet_frames(tex, 3, 3, 9, 9.0)
+	else:
+		var base_sheet: Texture2D = BASE_IDLE_SHEETS.get(data.suit)
+		if base_sheet != null:
+			var fps := 12.0 if (data.suit == CardData.Suit.SPADE or data.suit == CardData.Suit.HEART) else 10.0
+			sf = _build_sheet_frames(base_sheet, 5, 4, 17, fps)
+
+	if sf == null:
+		return null
+
+	var move_sheet := _resolve_action_sheet(data, "move")
+	if move_sheet != null:
+		var move_fps := 13.0 if (data.suit == CardData.Suit.SPADE or data.suit == CardData.Suit.HEART) else 11.5
+		_add_sheet_animation(sf, "move", move_sheet, 9, 1, 9, move_fps, true)
+
+	var dash_sheet := _resolve_action_sheet(data, "dash")
+	if dash_sheet != null:
+		var dash_fps := 26.0 if data.ascended_form != CardData.AscendedForm.NONE else 20.0
+		_add_sheet_animation(sf, "dash", dash_sheet, 9, 1, 9, dash_fps, false)
+
+	var attack_sheet := _resolve_action_sheet(data, "attack")
+	if attack_sheet != null:
+		var atk_key := _get_attack_sheet_key(data)
+		var sync_meta: Dictionary = _get_unit_attack_sync_meta(atk_key)
+		var frame_count: int = clampi(int(sync_meta.get("count", 9)), 2, 9)
+		var strike_frame: int = clampi(int(sync_meta.get("strike", 4)), 1, frame_count - 1)
+		var wait_t: float = attack_timer.wait_time if attack_timer else 0.75
+		var target_dur: float = clampf(wait_t * 0.72, 0.28, 0.46)
+		var atk_fps: float = float(frame_count) / target_dur
+		_attack_duration = target_dur
+		_attack_strike_delay = float(strike_frame) / atk_fps
+		_add_sheet_animation(sf, "attack", attack_sheet, 9, 1, frame_count, atk_fps, false)
+
+	var skill_sheet := _resolve_action_sheet(data, "skill")
+	if skill_sheet != null:
+		_add_sheet_animation(sf, "skill", skill_sheet, 9, 1, 9, 16.0, false)
+
+	return sf
+
+
+func _get_attack_sheet_key(data: CardData) -> String:
+	if data.is_joker:
+		return "moon_joker" if data.card_name.to_lower().contains("moon") else "sun_joker"
+	var suit_slug: String = SUIT_SHEET_SLUG.get(data.suit, "wyvern")
+	if data.ascended_form != CardData.AscendedForm.NONE:
+		var form_prefix: String = ASCENDED_FORM_PREFIX.get(data.ascended_form, "")
+		if form_prefix != "":
+			var key := "%s_%s" % [form_prefix, suit_slug]
+			var p := "res://assets/sprites/units/%s_attack_sheet.png" % key
+			if ResourceLoader.exists(p):
+				return key
+	return suit_slug
+
+
+static func _get_unit_attack_sync_meta(key: String) -> Dictionary:
+	if _unit_attack_sync_cache.is_empty() and FileAccess.file_exists(ATTACK_SYNC_META_PATH):
+		var raw := FileAccess.get_file_as_string(ATTACK_SYNC_META_PATH)
+		var parsed = JSON.parse_string(raw)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_unit_attack_sync_cache = parsed
+	return _unit_attack_sync_cache.get(key, {})
+
+
+func _resolve_action_sheet(data: CardData, action_slug: String) -> Texture2D:
+	if data.is_joker:
+		var joker_slug := "moon_joker" if data.card_name.to_lower().contains("moon") else "sun_joker"
+		var j_path := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, action_slug]
+		if ResourceLoader.exists(j_path):
+			return load(j_path) as Texture2D
+		return null
+
+	var suit_slug: String = SUIT_SHEET_SLUG.get(data.suit, "")
+	if suit_slug == "":
+		return null
+
+	if data.ascended_form != CardData.AscendedForm.NONE:
+		var form_prefix: String = ASCENDED_FORM_PREFIX.get(data.ascended_form, "")
+		if form_prefix != "":
+			var asc_path := "res://assets/sprites/units/%s_%s_%s_sheet.png" % [form_prefix, suit_slug, action_slug]
+			if ResourceLoader.exists(asc_path):
+				return load(asc_path) as Texture2D
+			# Keep evolved unit silhouette intact during dash/skill instead of reverting to tier-1 base sprite.
+			var fallback_action := "move" if action_slug == "dash" else "attack"
+			var asc_fallback := "res://assets/sprites/units/%s_%s_%s_sheet.png" % [form_prefix, suit_slug, fallback_action]
+			if ResourceLoader.exists(asc_fallback):
+				return load(asc_fallback) as Texture2D
+
+	var base_path := "res://assets/sprites/units/%s_%s_sheet.png" % [suit_slug, action_slug]
+	if ResourceLoader.exists(base_path):
+		return load(base_path) as Texture2D
+	return null
+
+
+func _play_action_anim(anim_name: String, duration_fallback: float = 0.6) -> void:
+	if anim_sprite == null or anim_sprite.sprite_frames == null:
+		return
+	if not anim_sprite.sprite_frames.has_animation(anim_name):
+		return
+	_action_anim = anim_name
+	_action_anim_timer = duration_fallback
+	anim_sprite.play(anim_name)
+
+
+func _on_anim_sprite_finished() -> void:
+	if _action_anim == "":
+		return
+	_action_anim = ""
+	_action_anim_timer = 0.0
+	if anim_sprite == null or anim_sprite.sprite_frames == null:
+		return
+	if _is_combat_active() and velocity.length() > 5.0 and anim_sprite.sprite_frames.has_animation("move"):
+		anim_sprite.play("move")
+	elif anim_sprite.sprite_frames.has_animation("idle"):
+		anim_sprite.play("idle")
+
+func _set_visual_flip_h(flipped: bool) -> void:
+	if sprite:
+		sprite.flip_h = flipped
+	if anim_sprite:
+		anim_sprite.flip_h = flipped
+
+func _set_visual_rotation(angle: float) -> void:
+	if sprite:
+		sprite.rotation = angle
+	if anim_sprite:
+		anim_sprite.rotation = angle
+
+func _set_visual_modulate(col: Color) -> void:
+	if sprite:
+		sprite.modulate = col
+	if anim_sprite:
+		anim_sprite.modulate = col
 
 func _get_sheet_frame(tex: Texture2D, hframes: int = 4, vframes: int = 4, index: int = 0) -> Texture2D:
 	if tex == null:
@@ -465,7 +698,7 @@ func activate_squad_awakening(hand_type: int) -> void:
 	hp = max_hp
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp, true)
-	sprite.modulate = Color(1.3, 1.2, 0.7)
+	_set_visual_modulate(Color(1.3, 1.2, 0.7))
 	if not is_training_unit:
 		AudioManager.play("wave_clear", 0.0, -2.0)
 	_update_fusion_visuals()
@@ -482,11 +715,23 @@ func _physics_process(delta: float) -> void:
 	if not _is_combat_active():
 		velocity = Vector2.ZERO
 		desired_move_dir = Vector2.ZERO
-		sprite.rotation = lerpf(sprite.rotation, 0.0, delta * 10.0)
+		_action_anim = ""
+		_action_anim_timer = 0.0
+		if anim_sprite and anim_sprite.sprite_frames and anim_sprite.sprite_frames.has_animation("idle") and anim_sprite.animation != "idle":
+			anim_sprite.play("idle")
+		_set_visual_rotation(lerpf(sprite.rotation, 0.0, delta * 10.0))
 		return
 	
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
+	if _action_anim != "":
+		_action_anim_timer -= delta
+		if _action_anim_timer <= 0.0:
+			_action_anim = ""
+		elif _action_anim == "attack" or _action_anim == "skill":
+			velocity = Vector2.ZERO
+			_set_visual_rotation(lerpf(sprite.rotation, 0.0, delta * 12.0))
+			return
 	
 	if ai_controller == null or ai_controller.heuristic == "human":
 		_apply_fallback_tactics()
@@ -496,18 +741,24 @@ func _physics_process(delta: float) -> void:
 	var final_dir := (desired_move_dir + ally_sep + enemy_sep).limit_length(1.0)
 	var iso_velocity := Vector2(final_dir.x, final_dir.y * 0.5) * move_speed
 	velocity = iso_velocity
-	
-	velocity = iso_velocity
 	move_and_slide()
 	global_position = _clamp_to_arena(global_position)
 	
-	if absf(desired_move_dir.x) > 0.1:
-		sprite.flip_h = desired_move_dir.x < 0.0
+	if absf(desired_move_dir.x) > 0.1 and _action_anim == "":
+		_set_visual_flip_h(desired_move_dir.x < 0.0)
 	
-	if velocity.length() > 5.0:
-		sprite.rotation = sin(Time.get_ticks_msec() * 0.015) * 0.07
+	var is_moving := velocity.length() > 5.0
+	if anim_sprite and anim_sprite.sprite_frames and _action_anim == "":
+		var desired_locomotion := "move" if (is_moving and anim_sprite.sprite_frames.has_animation("move")) else "idle"
+		if anim_sprite.animation != desired_locomotion or not anim_sprite.is_playing():
+			anim_sprite.play(desired_locomotion)
+
+	var has_move_clip := anim_sprite != null and anim_sprite.sprite_frames != null and anim_sprite.sprite_frames.has_animation("move")
+	if is_moving:
+		var lean_amp := 0.025 if has_move_clip else 0.07
+		_set_visual_rotation(sin(Time.get_ticks_msec() * 0.015) * lean_amp)
 	else:
-		sprite.rotation = lerpf(sprite.rotation, 0.0, delta * 10.0)
+		_set_visual_rotation(lerpf(sprite.rotation, 0.0, delta * 10.0))
 
 func _is_combat_active() -> bool:
 	if is_training_unit:
@@ -525,33 +776,83 @@ func _on_attack_timer_timeout() -> void:
 	if card_data and card_data.suit == CardData.Suit.HEART:
 		var injured := _find_lowest_hp_ally()
 		if injured and injured != self and not injured.is_dead and injured.hp < injured.max_hp:
-			injured.heal(attack_damage * 1.2)
-			var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
-			if board:
-				board.add_squad_stamina(5.0)
-			if not is_training_unit:
-				AudioManager.play("hand_synergy", 0.12, -8.0)
-			_flash_attack_lunge(injured.global_position, Color(0.4, 1.0, 0.6))
-			if ai_controller and ai_controller.has_method("reward_heal"):
-				ai_controller.reward_heal()
+			_set_visual_flip_h((injured.global_position.x - global_position.x) < 0.0)
+			if anim_sprite:
+				anim_sprite.frame = 0
+			_play_action_anim("attack", _attack_duration + 0.04)
+			if _attack_hit_tween and _attack_hit_tween.is_valid():
+				_attack_hit_tween.kill()
+			_attack_hit_tween = create_tween()
+			_attack_hit_tween.tween_interval(_attack_strike_delay)
+			_attack_hit_tween.tween_callback(_apply_synced_unit_heal.bind(injured.get_instance_id()))
 			return
 
 	var target := _find_nearest_enemy()
 	if target and global_position.distance_to(target.global_position) <= attack_range:
-		if not is_training_unit and card_data:
-			match card_data.suit:
-				CardData.Suit.DIAMOND:
-					AudioManager.play("shoot_arrow", 0.12, -5.0)
-				CardData.Suit.SPADE, CardData.Suit.CLUB:
-					AudioManager.play("hit_normal", 0.15, -6.0)
-		_flash_attack_lunge(target.global_position, Color.WHITE)
-		var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
-		if board:
-			board.add_squad_stamina(5.0)
-		if target.has_method("take_damage"):
-			var killed: bool = target.take_damage(attack_damage)
-			if killed and ai_controller and ai_controller.has_method("reward_kill"):
-				ai_controller.reward_kill()
+		_set_visual_flip_h((target.global_position.x - global_position.x) < 0.0)
+		if anim_sprite:
+			anim_sprite.frame = 0
+		_play_action_anim("attack", _attack_duration + 0.04)
+		if _attack_hit_tween and _attack_hit_tween.is_valid():
+			_attack_hit_tween.kill()
+		_attack_hit_tween = create_tween()
+		_attack_hit_tween.tween_interval(_attack_strike_delay)
+		_attack_hit_tween.tween_callback(_apply_synced_unit_attack.bind(target.get_instance_id()))
+
+
+func _apply_synced_unit_heal(ally_id: int) -> void:
+	if is_dead or not _is_combat_active():
+		return
+	var injured: BaseUnit = instance_from_id(ally_id) as BaseUnit if is_instance_id_valid(ally_id) else null
+	if injured == null or not is_instance_valid(injured) or injured.is_dead or injured.hp >= injured.max_hp:
+		injured = _find_lowest_hp_ally()
+	if injured == null or injured == self or injured.is_dead or injured.hp >= injured.max_hp:
+		return
+	injured.heal(attack_damage * 1.2)
+	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	if board:
+		board.add_squad_stamina(5.0)
+	if not is_training_unit:
+		AudioManager.play("hand_synergy", 0.12, -8.0)
+	_flash_attack_lunge(injured.global_position, Color(0.4, 1.0, 0.6))
+	_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, global_position + Vector2(0.0, -14.0), injured.global_position + Vector2(0.0, -12.0), Color(0.55, 1.35, 0.75), 0.72, 3, 3, 8, 0.12)
+	if ai_controller and ai_controller.has_method("reward_heal"):
+		ai_controller.reward_heal()
+
+
+func _apply_synced_unit_attack(target_id: int) -> void:
+	if is_dead or not _is_combat_active():
+		return
+	var target: Node2D = instance_from_id(target_id) as Node2D if is_instance_id_valid(target_id) else null
+	if target == null or not is_instance_valid(target) or global_position.distance_to(target.global_position) > attack_range + 30.0:
+		target = _find_nearest_enemy()
+	if target == null or not is_instance_valid(target) or global_position.distance_to(target.global_position) > attack_range + 30.0:
+		return
+	if not is_training_unit and card_data:
+		match card_data.suit:
+			CardData.Suit.DIAMOND:
+				AudioManager.play("shoot_arrow", 0.12, -5.0)
+			CardData.Suit.SPADE, CardData.Suit.CLUB:
+				AudioManager.play("hit_normal", 0.15, -6.0)
+			CardData.Suit.HEART:
+				AudioManager.play("shoot_magic", 0.12, -6.0)
+	_flash_attack_lunge(target.global_position, Color.WHITE)
+	if card_data:
+		var from_p := global_position + Vector2(0.0, -14.0)
+		var to_p := target.global_position + Vector2(0.0, -12.0)
+		if card_data.suit == CardData.Suit.DIAMOND:
+			var arrow_tint: Color = Color(1.25, 1.05, 0.55) if card_data.ascended_form != CardData.AscendedForm.NONE else Color(1.0, 1.15, 1.2)
+			_spawn_projectile_vfx(ARCHER_ARROW_TEX, from_p, to_p, arrow_tint, 0.65, 1, 1, 1, 0.10)
+		elif card_data.suit == CardData.Suit.HEART or card_data.is_joker:
+			var orb_tint: Color = Color(0.95, 0.6, 1.35) if (card_data.is_joker and card_data.card_name.to_lower().contains("moon")) else Color(1.25, 1.05, 0.6)
+			_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, from_p, to_p, orb_tint, 0.72, 3, 3, 8, 0.12)
+	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	if board:
+		board.add_squad_stamina(5.0)
+	if target.has_method("take_damage"):
+		var killed: bool = target.take_damage(attack_damage)
+		if killed and ai_controller and ai_controller.has_method("reward_kill"):
+			ai_controller.reward_kill()
 
 func take_damage(amount: float) -> bool:
 	if is_dead:
@@ -563,6 +864,8 @@ func take_damage(amount: float) -> bool:
 		ai_controller.reward_damage(amount / max_hp)
 	
 	if hp <= 0.0:
+		if _attack_hit_tween and _attack_hit_tween.is_valid():
+			_attack_hit_tween.kill()
 		if not is_training_unit:
 			AudioManager.play("enemy_die", 0.12, -3.0)
 		FloatingText.spawn(get_parent(), global_position, "FALLEN", Color(1.0, 0.4, 0.4), true)
@@ -581,11 +884,14 @@ func take_damage(amount: float) -> bool:
 		return true
 	
 	var base_color := Color(1.3, 1.2, 0.7) if hive_link_active else Color.WHITE
-	sprite.modulate = Color(1.8, 0.4, 0.4)
+	_set_visual_modulate(Color(1.8, 0.4, 0.4))
 	FloatingText.spawn(get_parent(), global_position, "-%d" % roundi(amount), Color(1.0, 0.35, 0.35))
 	queue_redraw()
-	var tween := create_tween()
-	tween.tween_property(sprite, "modulate", base_color, 0.08)
+	var tween := create_tween().set_parallel(true)
+	if sprite:
+		tween.tween_property(sprite, "modulate", base_color, 0.08)
+	if anim_sprite:
+		tween.tween_property(anim_sprite, "modulate", base_color, 0.08)
 	return false
 
 func revive_at(pos: Vector2) -> void:
@@ -616,7 +922,7 @@ func _align_head_ui() -> void:
 		_rank_badge.position = Vector2(-badge_size.x * 0.5, top_y - badge_size.y - 16.0)
 		
 func _respawn_training_unit() -> void:
-	var spawn_pos := _clamp_to_arena(Vector2(400.0, 237.5))
+	var spawn_pos := _clamp_to_arena(Vector2(480.0, 260.0))
 	var board := get_tree().get_first_node_in_group("board_manager")
 	if board and "pedestal_markers" in board and slot_index < board.pedestal_markers.size():
 		spawn_pos = board.pedestal_markers[slot_index].global_position
@@ -637,17 +943,7 @@ func _exit_tree() -> void:
 func trigger_dash() -> void:
 	if is_dead or not _is_combat_active() or dash_cooldown > 0.0 or desired_move_dir == Vector2.ZERO:
 		return
-	dash_cooldown = 2.2
-	
-	var dash_dir := Vector2(desired_move_dir.x, desired_move_dir.y * 0.5).normalized()
-	var target_pos := _clamp_to_arena(global_position + dash_dir * 38.0)
-	var actual_dist := global_position.distance_to(target_pos)
-	
-	if _dash_tween and _dash_tween.is_valid():
-		_dash_tween.kill()
-	_dash_tween = create_tween()
-	_dash_tween.tween_property(self, "global_position", target_pos, 0.12)
-	
+
 	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 	if board:
 		var nearest_enemy_dist := _get_nearest_enemy_distance()
@@ -657,6 +953,21 @@ func trigger_dash() -> void:
 			return
 		if ai_controller and is_training_unit:
 			ai_controller.notify_stamina_attempt("dash", true, nearest_enemy_dist)
+
+	dash_cooldown = 2.2
+	var start_pos := global_position
+	var dash_dir := Vector2(desired_move_dir.x, desired_move_dir.y * 0.5).normalized()
+	var target_pos := _clamp_to_arena(global_position + dash_dir * 38.0)
+	var actual_dist := start_pos.distance_to(target_pos)
+
+	if _dash_tween and _dash_tween.is_valid():
+		_dash_tween.kill()
+	_dash_tween = create_tween()
+	_dash_tween.tween_property(self, "global_position", target_pos, 0.12)
+	if absf(dash_dir.x) > 0.05:
+		_set_visual_flip_h(dash_dir.x < 0.0)
+	_play_action_anim("dash", 0.36)
+	_spawn_dash_afterimages(start_pos, target_pos)
 	
 	# Reward/penalize dash timing during training!
 	if ai_controller and is_training_unit:
@@ -679,21 +990,23 @@ func trigger_dash() -> void:
 		else:
 			ai_controller.reward -= 0.25 # Dashing with no enemies around!
 	
-	var tween := create_tween()
-	tween.tween_property(self, "global_position", target_pos, 0.12)
 	if not is_training_unit:
 		AudioManager.play("dash", 0.10, -3.0)
 
 func snap_to_pedestal(pos: Vector2) -> void:
 	if _dash_tween and _dash_tween.is_valid():
 		_dash_tween.kill()
+	if _attack_hit_tween and _attack_hit_tween.is_valid():
+		_attack_hit_tween.kill()
 	desired_move_dir = Vector2.ZERO
 	velocity = Vector2.ZERO
 	global_position = pos
+	_set_visual_flip_h(false)
+	_set_visual_rotation(0.0)
 	if sprite:
-		sprite.flip_h = false
-		sprite.rotation = 0.0
 		sprite.position = Vector2.ZERO
+	if anim_sprite:
+		anim_sprite.position = Vector2.ZERO
 	hp = max_hp
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp, true)
@@ -722,31 +1035,185 @@ func trigger_skill() -> void:
 			return
 		# After executing the suit skill and counting `targets_affected`:
 	
+	_play_action_anim("skill", 0.62)
 	var targets_affected: int = 0
-	match card_data.suit:
-		CardData.Suit.SPADE:
-			if not is_training_unit:
-				AudioManager.play("hit_crit", 0.08, -2.0)
-			FloatingText.spawn(get_parent(), global_position, "SHADOW BLINK!", Color(0.8, 0.45, 1.0), true)
-			targets_affected = _skill_shadow_blink()
-		CardData.Suit.HEART:
-			if not is_training_unit:
-				AudioManager.play("hand_synergy", 0.0, -3.0)
-			FloatingText.spawn(get_parent(), global_position, "SOLAR PULSE!", Color(1.0, 0.88, 0.35), true)
-			targets_affected = _skill_solar_pulse()
-		CardData.Suit.CLUB:
-			if not is_training_unit:
-				AudioManager.play("hit_crit", 0.10, -1.0)
-			FloatingText.spawn(get_parent(), global_position, "SEISMIC SLAM!", Color(1.0, 0.65, 0.25), true)
-			targets_affected = _skill_seismic_slam()
-		CardData.Suit.DIAMOND:
-			if not is_training_unit:
-				AudioManager.play("shoot_magic", 0.06, -2.0)
-			FloatingText.spawn(get_parent(), global_position, "PIERCING VOLLEY!", Color(0.4, 0.95, 1.0), true)
-			targets_affected = _skill_piercing_volley()
+	if card_data.ascended_form != CardData.AscendedForm.NONE:
+		targets_affected = _trigger_ascended_skill(card_data.ascended_form)
+	else:
+		match card_data.suit:
+			CardData.Suit.SPADE:
+				if not is_training_unit:
+					AudioManager.play("hit_crit", 0.08, -2.0)
+				FloatingText.spawn(get_parent(), global_position, "SHADOW BLINK!", Color(0.8, 0.45, 1.0), true)
+				targets_affected = _skill_shadow_blink()
+			CardData.Suit.HEART:
+				if not is_training_unit:
+					AudioManager.play("hand_synergy", 0.0, -3.0)
+				FloatingText.spawn(get_parent(), global_position, "SOLAR PULSE!", Color(1.0, 0.88, 0.35), true)
+				targets_affected = _skill_solar_pulse()
+			CardData.Suit.CLUB:
+				if not is_training_unit:
+					AudioManager.play("hit_crit", 0.10, -1.0)
+				FloatingText.spawn(get_parent(), global_position, "SEISMIC SLAM!", Color(1.0, 0.65, 0.25), true)
+				targets_affected = _skill_seismic_slam()
+			CardData.Suit.DIAMOND:
+				if not is_training_unit:
+					AudioManager.play("shoot_magic", 0.06, -2.0)
+				FloatingText.spawn(get_parent(), global_position, "PIERCING VOLLEY!", Color(0.4, 0.95, 1.0), true)
+				targets_affected = _skill_piercing_volley()
 
 	if ai_controller and is_training_unit:
 		ai_controller.notify_stamina_attempt("skill", true, float(targets_affected))
+
+func _trigger_ascended_skill(form: CardData.AscendedForm) -> int:
+	if not is_training_unit:
+		AudioManager.play("hand_synergy", 0.05, -2.0)
+	match form:
+		CardData.AscendedForm.STRAIGHT_AVATAR:
+			FloatingText.spawn(get_parent(), global_position, "ASTRAL NOVA!", Color(0.5, 0.95, 1.0), true)
+			return _skill_astral_nova()
+		CardData.AscendedForm.GREATER_FLUSH:
+			FloatingText.spawn(get_parent(), global_position, "GRAND TEMPEST!", Color(0.65, 0.9, 1.0), true)
+			return _skill_grand_tempest()
+		CardData.AscendedForm.FULL_HOUSE_PARAGON:
+			FloatingText.spawn(get_parent(), global_position, "TRIAD CONVERGENCE!", Color(0.85, 0.55, 1.0), true)
+			return _skill_triad_convergence()
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			FloatingText.spawn(get_parent(), global_position, "SOVEREIGN DECREE!", Color(0.95, 0.55, 1.0), true)
+			return _skill_sovereign_decree()
+		CardData.AscendedForm.ROYAL_MONARCH:
+			FloatingText.spawn(get_parent(), global_position, "CROWN CATACLYSM!", Color(1.0, 0.84, 0.35), true)
+			return _skill_crown_cataclysm()
+	return 0
+
+func _skill_astral_nova() -> int:
+	var suit_tint: Color = SUIT_VFX_TINT.get(card_data.suit, Color(0.6, 0.95, 1.0))
+	_spawn_sheet_vfx(ASCENDED_NOVA_VFX_SHEET, global_position, 6, 6, 32, 20.0, Vector2(0.0, -14.0), Vector2.ONE * 0.9, false, Color.WHITE)
+	var affected := 0
+	var ranged_targets: Array[Node2D] = []
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and is_instance_valid(node):
+			var d := global_position.distance_to(node.global_position)
+			if d <= 75.0:
+				affected += 1
+				if node.has_method("take_damage"):
+					var killed: bool = node.take_damage(attack_damage * 1.35)
+					if killed and ai_controller and ai_controller.has_method("reward_kill"):
+						ai_controller.reward_kill()
+			elif d <= 185.0:
+				ranged_targets.append(node as Node2D)
+	for i in range(mini(4, ranged_targets.size())):
+		var enemy := ranged_targets[i]
+		affected += 1
+		var nova_proj_tex: Texture2D = ARCHER_ARROW_TEX if card_data.suit == CardData.Suit.DIAMOND else PROJECTILE_BOLT_VFX_SHEET
+		var nova_scale: float = 0.72 if card_data.suit == CardData.Suit.DIAMOND else 0.9
+		var nova_grid: int = 1 if card_data.suit == CardData.Suit.DIAMOND else 2
+		var nova_cnt: int = 1 if card_data.suit == CardData.Suit.DIAMOND else 4
+		_spawn_projectile_vfx(nova_proj_tex, global_position + Vector2(0.0, -14.0), enemy.global_position + Vector2(0.0, -12.0), suit_tint, nova_scale, nova_grid, nova_grid, nova_cnt, 0.12)
+		if enemy.has_method("take_damage"):
+			var killed: bool = enemy.take_damage(attack_damage * 1.6)
+			if killed and ai_controller and ai_controller.has_method("reward_kill"):
+				ai_controller.reward_kill()
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 95.0:
+			node.heal(node.max_hp * 0.15)
+			affected += 1
+	return maxi(1, affected)
+
+func _skill_grand_tempest() -> int:
+	var suit_tint: Color = SUIT_VFX_TINT.get(card_data.suit, Color(0.65, 0.95, 1.0))
+	_spawn_sheet_vfx(GREATER_TEMPEST_VFX_SHEET, global_position, 4, 3, 11, 16.0, Vector2(0.0, -10.0), Vector2.ONE * 1.25, false, suit_tint)
+	var affected := 0
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and is_instance_valid(node):
+			var to_enemy: Vector2 = node.global_position - global_position
+			var dist := to_enemy.length()
+			if dist <= 135.0:
+				affected += 1
+				var push_dir := to_enemy.normalized() if dist > 0.01 else Vector2.RIGHT
+				node.global_position = _clamp_to_arena(node.global_position + push_dir * 20.0)
+				_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, global_position + Vector2(0.0, -14.0), node.global_position + Vector2(0.0, -12.0), suit_tint, 0.75, 3, 3, 8, 0.11)
+				if node.has_method("take_damage"):
+					var killed: bool = node.take_damage(attack_damage * 1.9)
+					if killed and ai_controller and ai_controller.has_method("reward_kill"):
+						ai_controller.reward_kill()
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 110.0:
+			node.heal(attack_damage * 1.1)
+	return maxi(1, affected)
+
+func _skill_triad_convergence() -> int:
+	var focus_target := _find_nearest_enemy()
+	var focus_pos: Vector2 = focus_target.global_position if (focus_target and global_position.distance_to(focus_target.global_position) <= 175.0) else global_position
+	_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, focus_pos, 4, 3, 12, 12.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color(1.0, 1.0, 1.0, 0.92))
+	var primary_tint: Color = SUIT_VFX_TINT.get(card_data.suit, Color(0.85, 0.55, 1.0))
+	var secondary_suit: int = card_data.inherited_suits[0] if not card_data.inherited_suits.is_empty() else card_data.suit
+	var secondary_tint: Color = SUIT_VFX_TINT.get(secondary_suit, Color(0.45, 0.95, 1.0))
+	if focus_pos.distance_to(global_position) > 8.0:
+		_spawn_vfx_beam(global_position + Vector2(-4.0, -14.0), focus_pos + Vector2(-4.0, -8.0), primary_tint)
+		_spawn_vfx_beam(global_position + Vector2(4.0, -14.0), focus_pos + Vector2(4.0, -8.0), secondary_tint)
+	var affected := 0
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and is_instance_valid(node) and focus_pos.distance_to(node.global_position) <= 90.0:
+			affected += 1
+			if node.has_method("take_damage"):
+				var killed: bool = node.take_damage(attack_damage * 2.25)
+				if killed and ai_controller and ai_controller.has_method("reward_kill"):
+					ai_controller.reward_kill()
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if node is BaseUnit and not node.is_dead and focus_pos.distance_to(node.global_position) <= 105.0:
+			node.heal(attack_damage * 1.4)
+	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	if board:
+		board.add_squad_stamina(15.0)
+	return maxi(1, affected)
+
+func _skill_sovereign_decree() -> int:
+	var candidates: Array[Node2D] = []
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and is_instance_valid(node) and global_position.distance_to(node.global_position) <= 200.0:
+			candidates.append(node as Node2D)
+	var affected := 0
+	var strike_count := mini(4, candidates.size())
+	if strike_count == 0:
+		_spawn_sheet_vfx(SOVEREIGN_DECREE_VFX_SHEET, global_position, 4, 4, 14, 16.0, Vector2(0.0, -38.0), Vector2.ONE, false, Color.WHITE)
+	else:
+		for i in range(strike_count):
+			var target_pos: Vector2 = candidates[i].global_position
+			_spawn_sheet_vfx(SOVEREIGN_DECREE_VFX_SHEET, target_pos, 4, 4, 14, 16.0, Vector2(0.0, -38.0), Vector2.ONE * 0.9, false, Color.WHITE)
+			for enemy in candidates:
+				if is_instance_valid(enemy) and target_pos.distance_to(enemy.global_position) <= 45.0:
+					affected += 1
+					if enemy.has_method("take_damage"):
+						var killed: bool = enemy.take_damage(attack_damage * 2.5)
+						if killed and ai_controller and ai_controller.has_method("reward_kill"):
+							ai_controller.reward_kill()
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 130.0:
+			node.heal(attack_damage * 1.7)
+	return maxi(1, affected)
+
+func _skill_crown_cataclysm() -> int:
+	_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, global_position, 4, 3, 12, 12.0, Vector2.ZERO, Vector2.ONE * 1.6, true, Color(1.3, 0.95, 0.45, 0.9))
+	_spawn_sheet_vfx(MONARCH_CATACLYSM_VFX_SHEET, global_position, 6, 6, 32, 20.0, Vector2(0.0, -84.0), Vector2.ONE * 0.85, false, Color.WHITE)
+	var affected := 0
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and is_instance_valid(node):
+			var to_enemy: Vector2 = node.global_position - global_position
+			var dist := to_enemy.length()
+			if dist <= 210.0:
+				affected += 1
+				var push_dir := to_enemy.normalized() if dist > 0.01 else Vector2.RIGHT
+				node.global_position = _clamp_to_arena(node.global_position + push_dir * 24.0)
+				_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, global_position + Vector2(0.0, -14.0), node.global_position + Vector2(0.0, -12.0), Color(1.35, 1.05, 0.45), 0.9, 3, 3, 8, 0.12)
+				if node.has_method("take_damage"):
+					var killed: bool = node.take_damage(attack_damage * 3.2)
+					if killed and ai_controller and ai_controller.has_method("reward_kill"):
+						ai_controller.reward_kill()
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 160.0:
+			node.heal(attack_damage * 2.2)
+	return maxi(1, affected)
 
 # --- 4 SUIT SIGNATURE SKILLS ---
 
@@ -766,7 +1233,7 @@ func _skill_shadow_blink() -> int:
 
 	var dir := (target.global_position - global_position).normalized()
 	global_position = _clamp_to_arena(target.global_position + dir * 18.0)
-	_spawn_vfx_ring(global_position, 22.0, Color(0.65, 0.25, 0.95, 0.8))
+	_spawn_sheet_vfx(SHADOW_BLINK_VFX_SHEET, global_position, 3, 3, 7, 16.0, Vector2(0.0, -14.0), Vector2.ONE, false, Color.WHITE)
 	
 	if target.has_method("take_damage"):
 		var killed: bool = target.take_damage(attack_damage * 2.2)
@@ -784,7 +1251,7 @@ func _skill_shadow_blink() -> int:
 
 # 2. HEART: Solar Pulse (AoE heal wave restoring HP to all allies within 90px)
 func _skill_solar_pulse() -> int:
-	_spawn_vfx_ring(global_position, 90.0, Color(1.0, 0.85, 0.25, 0.7))
+	_spawn_phoenix_heal_vfx(global_position, 90.0)
 	var healed_count := 0
 	var urgency_bonus := 0.0
 	var heal_amount := attack_damage * 1.6
@@ -811,7 +1278,7 @@ func _skill_solar_pulse() -> int:
 
 # 3. CLUB: Seismic Slam (AoE stun/knockback + 1.5x damage to all enemies within 50px)
 func _skill_seismic_slam() -> int:
-	_spawn_vfx_ring(global_position, 50.0, Color(0.85, 0.55, 0.2, 0.85))
+	_spawn_sheet_vfx(SEISMIC_SLAM_VFX_SHEET, global_position, 3, 3, 8, 14.0, Vector2.ZERO, Vector2.ONE * (50.0 / 44.0), true, Color(1.0, 1.0, 1.0, 0.9))
 	var hit_count := 0
 	
 	for node in get_tree().get_nodes_in_group("enemies"):
@@ -856,6 +1323,7 @@ func _skill_piercing_volley() -> int:
 			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(enemy.global_position, global_position, end_pos)
 			if enemy.global_position.distance_to(closest) <= 18.0:
 				hit_count += 1
+				_spawn_sheet_vfx(PIERCING_VOLLEY_VFX_SHEET, enemy.global_position, 3, 3, 7, 18.0, Vector2(0.0, -14.0), Vector2.ONE, false, Color.WHITE)
 				if enemy.has_method("take_damage"):
 					var killed: bool = enemy.take_damage(attack_damage * 1.4)
 					if killed and ai_controller and ai_controller.has_method("reward_kill"):
@@ -870,6 +1338,66 @@ func _skill_piercing_volley() -> int:
 			ai_controller.reward_skill_whiff(0.6)
 			
 	return 1
+
+func _spawn_phoenix_heal_vfx(center: Vector2, radius: float) -> void:
+	# Dedicated 2:1 isometric golden aura rendered on GroundVFX behind all units
+	var aura_scale: float = radius / 54.0
+	_spawn_sheet_vfx(
+		PHOENIX_HEAL_AURA_SHEET,
+		center,
+		4,
+		3,
+		12,
+		12.0,
+		Vector2(0.0, -16.0),
+		Vector2.ONE * aura_scale,
+		true,
+		Color(1.0, 1.0, 1.0, 0.85)
+	)
+
+
+func _spawn_sheet_vfx(sheet: Texture2D, world_pos: Vector2, hframes: int, vframes: int, frame_count: int, fps: float, vfx_offset: Vector2, vfx_scale: Vector2, on_ground: bool, tint: Color) -> void:
+	if sheet == null:
+		return
+	var target_layer: Node = null
+	if on_ground:
+		var scene := get_tree().current_scene
+		if scene:
+			target_layer = scene.get_node_or_null("GroundVFX")
+		if target_layer == null:
+			var ancestor: Node = get_parent()
+			while ancestor != null:
+				target_layer = ancestor.get_node_or_null("GroundVFX")
+				if target_layer != null:
+					break
+				ancestor = ancestor.get_parent()
+	if target_layer == null:
+		target_layer = get_parent()
+	if target_layer == null:
+		return
+
+	var sf := SpriteFrames.new()
+	_add_sheet_animation(sf, "play", sheet, hframes, vframes, frame_count, fps, false)
+	var vfx := AnimatedSprite2D.new()
+	vfx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	vfx.sprite_frames = sf
+	vfx.offset = vfx_offset
+	vfx.scale = vfx_scale
+	vfx.modulate = tint
+	if on_ground and target_layer == get_parent():
+		vfx.z_index = -5
+	elif not on_ground:
+		vfx.z_index = 2
+	vfx.global_position = world_pos
+	target_layer.add_child(vfx)
+	vfx.play("play")
+	vfx.animation_finished.connect(func():
+		if is_instance_valid(vfx):
+			var fade := vfx.create_tween()
+			fade.tween_property(vfx, "modulate:a", 0.0, 0.15)
+			fade.tween_callback(vfx.queue_free)
+	)
+
 
 func _spawn_vfx_ring(center: Vector2, radius: float, color: Color) -> void:
 	var poly := Polygon2D.new()
@@ -955,11 +1483,95 @@ func heal(amount: float) -> void:
 		FloatingText.spawn(get_parent(), global_position, "+%d" % roundi(actual_heal), Color(0.35, 1.0, 0.55))
 	queue_redraw()
 
-func _flash_attack_lunge(target_pos: Vector2, tint: Color) -> void:
+func _spawn_projectile_vfx(sheet: Texture2D, from_pos: Vector2, to_pos: Vector2, tint: Color = Color.WHITE, scale_mult: float = 0.8, hframes: int = 2, vframes: int = 2, frame_count: int = 4, flight_time: float = 0.12) -> void:
+	var parent_layer := get_parent()
+	if parent_layer == null or sheet == null:
+		return
+	var dir := to_pos - from_pos
+	var angle := dir.angle() if dir.length_squared() > 0.01 else 0.0
+
+	var trail := Line2D.new()
+	trail.add_point(from_pos)
+	trail.add_point(to_pos)
+	trail.width = 1.6 if (hframes == 1 and vframes == 1) else 2.4
+	trail.default_color = Color(tint.r, tint.g, tint.b, 0.42)
+	trail.z_index = 2
+	parent_layer.add_child(trail)
+	var trail_tw := trail.create_tween()
+	trail_tw.tween_property(trail, "modulate:a", 0.0, flight_time + 0.08)
+	trail_tw.tween_callback(trail.queue_free)
+
+	var proj: Node2D
+	if hframes == 1 and vframes == 1 and frame_count == 1:
+		var spr := Sprite2D.new()
+		spr.texture = sheet
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		proj = spr
+	else:
+		var sf := SpriteFrames.new()
+		_add_sheet_animation(sf, "fly", sheet, hframes, vframes, frame_count, 16.0, true)
+		var anim_proj := AnimatedSprite2D.new()
+		anim_proj.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		anim_proj.sprite_frames = sf
+		anim_proj.play("fly")
+		proj = anim_proj
+
+	proj.scale = Vector2.ONE * scale_mult
+	proj.modulate = tint
+	proj.rotation = angle
+	proj.z_index = 3
+	proj.global_position = from_pos
+	parent_layer.add_child(proj)
+
+	var tw := proj.create_tween()
+	tw.tween_property(proj, "global_position", to_pos, flight_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		if is_instance_valid(proj):
+			proj.queue_free()
+		_spawn_sheet_vfx(IMPACT_BURST_VFX_SHEET, to_pos, 3, 3, 7, 18.0, Vector2.ZERO, Vector2.ONE * 0.5, false, tint)
+	)
+
+
+func _spawn_dash_afterimages(from_pos: Vector2, to_pos: Vector2) -> void:
+	var parent_layer := get_parent()
+	if parent_layer == null:
+		return
+	var ghost_tex: Texture2D = null
+	if anim_sprite != null and anim_sprite.visible and anim_sprite.sprite_frames != null:
+		var anim_name := anim_sprite.animation
+		if anim_sprite.sprite_frames.has_animation(anim_name) and anim_sprite.sprite_frames.get_frame_count(anim_name) > 0:
+			ghost_tex = anim_sprite.sprite_frames.get_frame_texture(anim_name, 0)
+	if ghost_tex == null and sprite != null:
+		ghost_tex = sprite.texture
+	if ghost_tex == null:
+		return
+
+	var facing_left := (anim_sprite.flip_h if anim_sprite else sprite.flip_h)
+	for i in range(3):
+		var t := 0.25 + 0.25 * float(i)
+		var ghost := Sprite2D.new()
+		ghost.texture = ghost_tex
+		ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ghost.offset = sprite.offset if sprite else Vector2(0.0, -16.0)
+		ghost.scale = scale
+		ghost.flip_h = facing_left
+		ghost.modulate = Color(0.55, 0.9, 1.35, 0.48 - 0.1 * float(i))
+		ghost.global_position = from_pos.lerp(to_pos, t)
+		ghost.z_index = -1
+		parent_layer.add_child(ghost)
+		var tw := ghost.create_tween()
+		tw.tween_property(ghost, "modulate:a", 0.0, 0.18 + 0.04 * float(i))
+		tw.tween_callback(ghost.queue_free)
+
+
+func _flash_attack_lunge(target_pos: Vector2, _tint: Color) -> void:
 	var dir := (target_pos - global_position).normalized()
+	var active_node: Node2D = anim_sprite if (anim_sprite != null and anim_sprite.visible) else sprite
+	if active_node == null:
+		return
 	var tween := create_tween()
-	tween.tween_property(sprite, "position", dir * 6.0, 0.06)
-	tween.tween_property(sprite, "position", Vector2.ZERO, 0.08)
+	tween.tween_property(active_node, "position", dir * 2.5, 0.06)
+	tween.tween_property(active_node, "position", Vector2.ZERO, 0.08)
 
 func _find_nearest_enemy() -> Node2D:
 	var nearest: Node2D = null

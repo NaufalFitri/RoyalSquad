@@ -53,10 +53,10 @@ const TABLE_SCREEN_W := 695.9
 const TABLE_SCREEN_BOTTOM := 540.0
 
 const TABLE_NATIVE := Vector2(1344.0, 756.0)
-const TABLE_CARD_QUAD := [Vector2(169, 570), Vector2(257, 569), Vector2(219, 635), Vector2(114, 636)]
+const TABLE_CARD_QUAD := [Vector2(167, 567), Vector2(252, 567), Vector2(214, 635), Vector2(120, 635)]
 const TABLE_MERGE_QUAD := [Vector2(949, 561), Vector2(1028, 561), Vector2(1069, 639), Vector2(976, 643)]
 const TABLE_SELL_QUAD := [Vector2(1076, 556), Vector2(1177, 557), Vector2(1234, 640), Vector2(1122, 642)]
-const DECK_SRC_QUAD := [Vector2(106, 4), Vector2(322, 9), Vector2(250, 225), Vector2(5, 218)]
+const DECK_SRC_QUAD := [Vector2(106, 64), Vector2(322, 69), Vector2(250, 290), Vector2(5, 283)]
 const SELL_IDLE_MOD := Color(1.0, 1.0, 1.0, 0.0)
 const SELL_HOVER_MOD := Color(1.7, 0.2, 0.15, 0.6)
 const MERGE_LIT_COLOR := Color(1.0, 0.82, 0.3, 0.32)
@@ -182,6 +182,11 @@ var deck_count_label: Label
 var _deck_anim_tween: Tween
 var _shuffling: bool = false
 var _deck_draw_count: int = 0
+var _pending_draws: int = 0
+var _shuffle_on_table_in: bool = false
+var _card_mat: ShaderMaterial
+var _card_box_size: Vector2 = Vector2.ZERO
+var _shuffle_cards: Array[TextureRect] = []
 
 var prep_gallery: Control
 var gallery_slots: Array[PanelContainer] = []
@@ -900,7 +905,7 @@ func _refresh_inspector() -> void:
 		inspector_image.texture = _get_card_texture(card)
 
 	var role: String = "Wildcard" if card.is_joker else str(SUIT_INFO[card.suit]["role"])
-	var skill: String = str(SUIT_INFO[card.suit]["skill"])
+	var skill: String = BaseUnit.get_card_skill_name(card)
 	var atk_spd := 1.0 / maxf(0.05, unit.attack_timer.wait_time)
 
 	inspector_stats.text = (
@@ -1720,11 +1725,10 @@ func _place_table_integrations() -> void:
 		_apply_h(tex_to_screen, Vector2(deck_size.x, deck_size.y)),
 		_apply_h(tex_to_screen, Vector2(0, deck_size.y)),
 	]
-	var deck_lift := Vector2(0.0, -7.0)
-	for i in range(card_pts.size()):
-		card_pts[i] = card_pts[i] + deck_lift
 	var card_box := _quad_bbox(card_pts)
 	var card_mat := _make_quad_material(card_pts, card_box.position, card_box.size)
+	_card_mat = card_mat
+	_card_box_size = card_box.size
 	_draw_home = card_box.position
 	draw_button.position = _draw_home
 	draw_button.size = card_box.size
@@ -1734,10 +1738,12 @@ func _place_table_integrations() -> void:
 		deck_count_label.position = Vector2(4.0, -18.0)
 		deck_count_label.size = Vector2(card_box.size.x - 8.0, 16.0)
 	draw_button.rotation = 0.0
+	draw_button.clip_contents = false
 	draw_stack.position = Vector2.ZERO
 	draw_stack.size = card_box.size
 	draw_stack.pivot_offset = card_box.size * 0.5
 	draw_stack.rotation = 0.0
+	draw_stack.clip_contents = false
 	for layer in draw_layers:
 		layer.position = Vector2.ZERO
 		layer.size = card_box.size
@@ -2277,12 +2283,15 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	_prep_timer_active = auto_start_enabled
 	prep_countdown = prep_timer_seconds
 	_update_prep_timer_label()
+	_pending_draws = 0
+	draws_remaining = MAX_DRAWS_PER_WAVE
+	board_manager.reset_units_to_pedestals()
+	board_manager._refresh_board_state()
 	if prep_gallery:
 		prep_gallery.visible = true
 		_refresh_prep_gallery()
+	_shuffle_on_table_in = true
 	_animate_table_in()
-	draws_remaining = MAX_DRAWS_PER_WAVE
-	board_manager.reset_units_to_pedestals()
 	start_wave_button.disabled = false
 	start_wave_button.text = ""
 	if _orb_dim:
@@ -2300,6 +2309,13 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	_prep_timer_active = false
 	AudioManager.set_music_mode("battle")
 	show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
+	_on_hand_evaluated(board_manager.current_hand_result)
+	_shuffle_on_table_in = false
+	_pending_draws = 0
+	if _deck_anim_tween and _deck_anim_tween.is_valid():
+		_deck_anim_tween.kill()
+	_clear_shuffle_cards()
+	_shuffling = false
 	if prep_gallery:
 		prep_gallery.visible = false
 	_animate_table_out()
@@ -2344,6 +2360,12 @@ func _set_table_shown(shown: bool, instant: bool = false) -> void:
 		return
 	table_tween = create_tween()
 	table_tween.tween_method(_apply_table_offset, _table_offset, target, 0.42 if shown else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if shown else Tween.EASE_IN)
+	if shown:
+		table_tween.tween_callback(func():
+			if _shuffle_on_table_in and is_prep_phase and (shop_panel == null or not shop_panel.visible):
+				_shuffle_on_table_in = false
+				_play_deck_shuffle(Callable(), false)
+		)
 
 func _animate_table_in() -> void:
 	_set_table_shown(true)
@@ -2372,6 +2394,7 @@ func _on_unit_recall_requested(slot_index: int) -> void:
 	var recalled := board_manager.recall_unit_from_slot(slot_index)
 	if recalled != null:
 		hand.append(recalled)
+		_update_draw_button_text()
 		_rebuild_hand_ui()
 
 func _build_starter_deck() -> void:
@@ -2420,21 +2443,24 @@ func _get_card_texture(card: CardData) -> Texture2D:
 	return load(CARD_TEX_DIR + "%s_%s.png" % [prefix, suffix]) as Texture2D
 
 func _draw_one_card(free_draw: bool = false) -> void:
-	if hand.size() >= MAX_HAND_SIZE:
+	if hand.size() + _pending_draws >= MAX_HAND_SIZE:
 		return
 	if not free_draw:
 		if not is_prep_phase or draws_remaining <= 0:
 			return
 		if not wave_spawner.spend_chips(CARD_COST):
+			hand_status_label.text = "NEED %dG TO DRAW!" % CARD_COST
 			return
 		draws_remaining -= 1
+		_pending_draws += 1
 		AudioManager.play("card_flip", 0.05, -2.0)
 
 	if deck.is_empty():
 		_update_draw_button_text()
-		_play_deck_shuffle(func(): _deal_one_card(free_draw))
+		_play_deck_shuffle(func(): _deal_one_card(free_draw), true)
 		return
 
+	_update_draw_button_text()
 	_deal_one_card(free_draw)
 	if free_draw:
 		_deck_draw_count = 0
@@ -2442,6 +2468,9 @@ func _draw_one_card(free_draw: bool = false) -> void:
 
 func _deal_one_card(instant: bool = false) -> void:
 	if hand.size() >= MAX_HAND_SIZE:
+		if not instant:
+			_pending_draws = maxi(0, _pending_draws - 1)
+			_update_draw_button_text()
 		return
 	if deck.is_empty():
 		_build_starter_deck()
@@ -2484,14 +2513,16 @@ func _deal_one_card(instant: bool = false) -> void:
 	)
 	tw.tween_property(fly_card, "scale:x", 1.0, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(func():
+		_pending_draws = maxi(0, _pending_draws - 1)
 		var final_local_pos := fly_card.global_position - hand_container.global_position if is_instance_valid(fly_card) else Vector2.ZERO
 		if is_instance_valid(fly_card):
 			fly_card.queue_free()
-		hand.append(card)
-		_append_single_card_node(card, final_local_pos)
+		if hand.size() < MAX_HAND_SIZE:
+			hand.append(card)
+			_append_single_card_node(card, final_local_pos)
 		_update_draw_button_text()
 		if deck.is_empty():
-			_play_deck_shuffle(Callable())
+			_play_deck_shuffle(Callable(), true)
 	)
 
 func _append_single_card_node(card: CardData, start_local_pos: Vector2) -> void:
@@ -2522,7 +2553,7 @@ func _append_single_card_node(card: CardData, start_local_pos: Vector2) -> void:
 	card_node.gui_input.connect(_on_card_gui_input.bind(card_node))
 
 func _update_draw_button_text() -> void:
-	var enabled := is_prep_phase and draws_remaining > 0 and hand.size() < MAX_HAND_SIZE and not _shuffling
+	var enabled := is_prep_phase and draws_remaining > 0 and (hand.size() + _pending_draws) < MAX_HAND_SIZE and not _shuffling
 	draw_button.disabled = not enabled
 	draw_button.modulate = Color.WHITE if enabled else Color(0.93, 0.93, 0.96, 1.0)
 	draw_button.tooltip_text = "Draw a card (%dG)  [%d/%d left]" % [CARD_COST, draws_remaining, MAX_DRAWS_PER_WAVE]
@@ -2836,34 +2867,89 @@ func _update_draw_stack() -> void:
 			layer.rotation_degrees = 0.0
 			layer.modulate = Color.WHITE
 
-func _play_deck_shuffle(on_done: Callable) -> void:
+func _clear_shuffle_cards() -> void:
+	for c in _shuffle_cards:
+		if is_instance_valid(c):
+			c.queue_free()
+	_shuffle_cards.clear()
+	if draw_stack and is_instance_valid(draw_stack):
+		draw_stack.scale = Vector2.ONE
+		draw_stack.rotation_degrees = 0.0
+
+func _play_deck_shuffle(on_done: Callable, rebuild_deck: bool = true) -> void:
 	if _shuffling:
 		return
 	_shuffling = true
-	_build_starter_deck()
+	_update_draw_button_text()
+	if rebuild_deck or deck.is_empty():
+		_build_starter_deck()
+	else:
+		deck.shuffle()
 	if _deck_anim_tween and _deck_anim_tween.is_valid():
 		_deck_anim_tween.kill()
-	draw_stack.rotation_degrees = 0.0
-	for i in range(draw_layers.size()):
-		var layer := draw_layers[i]
-		layer.visible = false
-		layer.rotation_degrees = 0.0
-		layer.modulate = Color.WHITE
-		layer.position = Vector2(i * 1.6, i * 1.6 - 28.0)
+	_clear_shuffle_cards()
+
+	var card_sz := _card_box_size if _card_box_size != Vector2.ZERO else draw_stack.size
+	for i in range(6):
+		var c := TextureRect.new()
+		c.texture = TEX_HUD_DECK
+		c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		c.stretch_mode = TextureRect.STRETCH_SCALE
+		c.size = card_sz
+		c.pivot_offset = card_sz * 0.5
+		c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _card_mat != null:
+			c.material = _card_mat
+		c.z_index = 2 + i
+		var side := -1.0 if (i % 2 == 0) else 1.0
+		c.position = Vector2(side * 4.0, -3.0)
+		c.rotation_degrees = side * 3.0
+		c.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		draw_stack.add_child(c)
+		_shuffle_cards.append(c)
+
 	_deck_anim_tween = create_tween()
-	for i in range(draw_layers.size() - 1, -1, -1):
-		var layer := draw_layers[i]
-		var home := Vector2(i * 1.6, i * 1.6)
-		_deck_anim_tween.tween_callback(func(): layer.visible = true)
-		layer.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		_deck_anim_tween.tween_property(layer, "modulate:a", 1.0, 0.08)
-		_deck_anim_tween.parallel().tween_property(layer, "position", home, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_deck_anim_tween.tween_interval(0.04)
+	# Split into two piles quickly, then drop pairs simultaneously in fast succession.
+	for i in range(_shuffle_cards.size()):
+		var c := _shuffle_cards[i]
+		var side := -1.0 if (i % 2 == 0) else 1.0
+		var tier := float(int(i / 2))
+		var split_pos := Vector2(side * (16.0 + tier * 2.5), -9.0 - tier * 2.5)
+		if i == 0:
+			_deck_anim_tween.tween_property(c, "modulate:a", 0.95, 0.05)
+		else:
+			_deck_anim_tween.parallel().tween_property(c, "modulate:a", 0.95, 0.05)
+		_deck_anim_tween.parallel().tween_property(c, "position", split_pos, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_deck_anim_tween.parallel().tween_property(c, "rotation_degrees", side * 6.0, 0.07)
+
+	_deck_anim_tween.tween_callback(func(): AudioManager.play("card_flip", 0.10, -5.0))
+	for pair_idx in range(3):
+		var left_c := _shuffle_cards[pair_idx * 2]
+		var right_c := _shuffle_cards[pair_idx * 2 + 1]
+		var drop_y := -float(pair_idx) * 0.8
+		var delay_s := 0.03 * float(pair_idx)
+		if pair_idx == 0:
+			_deck_anim_tween.tween_property(left_c, "position", Vector2(0.0, drop_y), 0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		else:
+			_deck_anim_tween.parallel().tween_property(left_c, "position", Vector2(0.0, drop_y), 0.065).set_delay(delay_s).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_deck_anim_tween.parallel().tween_property(left_c, "rotation_degrees", 0.0, 0.065).set_delay(delay_s)
+		_deck_anim_tween.parallel().tween_property(left_c, "modulate:a", 0.0, 0.04).set_delay(delay_s + 0.035)
+		_deck_anim_tween.parallel().tween_property(right_c, "position", Vector2(0.0, drop_y), 0.065).set_delay(delay_s + 0.015).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_deck_anim_tween.parallel().tween_property(right_c, "rotation_degrees", 0.0, 0.065).set_delay(delay_s + 0.015)
+		_deck_anim_tween.parallel().tween_property(right_c, "modulate:a", 0.0, 0.04).set_delay(delay_s + 0.05)
+
+	_deck_anim_tween.tween_callback(func(): AudioManager.play("card_flip", 0.12, -6.0))
+	_deck_anim_tween.tween_property(draw_stack, "scale", Vector2(1.05, 0.95), 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_deck_anim_tween.tween_property(draw_stack, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_deck_anim_tween.tween_callback(func():
+		_clear_shuffle_cards()
 		for layer in draw_layers:
-			layer.modulate = Color.WHITE
+			if is_instance_valid(layer):
+				layer.modulate = Color.WHITE
 		_shuffling = false
 		_update_draw_stack()
+		_update_draw_button_text()
 		if on_done.is_valid():
 			on_done.call()
 	)

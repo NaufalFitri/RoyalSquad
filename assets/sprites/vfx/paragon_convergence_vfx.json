@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "paragon-convergence-vfx 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 1.png",
+   "frame": {
+    "x": 138,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 2.png",
+   "frame": {
+    "x": 276,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 3.png",
+   "frame": {
+    "x": 414,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 4.png",
+   "frame": {
+    "x": 0,
+    "y": 58,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 5.png",
+   "frame": {
+    "x": 138,
+    "y": 58,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 6.png",
+   "frame": {
+    "x": 276,
+    "y": 58,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 7.png",
+   "frame": {
+    "x": 414,
+    "y": 58,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 8.png",
+   "frame": {
+    "x": 0,
+    "y": 116,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 9.png",
+   "frame": {
+    "x": 138,
+    "y": 116,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 10.png",
+   "frame": {
+    "x": 276,
+    "y": 116,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "paragon-convergence-vfx 11.png",
+   "frame": {
+    "x": 414,
+    "y": 116,
+    "w": 138,
+    "h": 58
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 138,
+    "h": 58
+   },
+   "sourceSize": {
+    "w": 138,
+    "h": 58
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "paragon-convergence-vfx.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 552,
+   "h": 174
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 69,
+   "y": 29
+  },
+  "frameTags": [
+   {
+    "name": "paragon-convergence-vfx",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

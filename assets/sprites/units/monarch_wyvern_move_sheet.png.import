@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dja40t5du18bq"
-path="res://.godot/imported/arena_map1.png-3d575a5dd083d786bd61c97026e863e9.ctex"
+uid="uid://cyausuh5484bs"
+path="res://.godot/imported/monarch_wyvern_move_sheet.png-6f723f8d852d2e583dbbaa1d302fd1ad.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/map/arena_map1.png"
-dest_files=["res://.godot/imported/arena_map1.png-3d575a5dd083d786bd61c97026e863e9.ctex"]
+source_file="res://assets/sprites/units/monarch_wyvern_move_sheet.png"
+dest_files=["res://.godot/imported/monarch_wyvern_move_sheet.png-6f723f8d852d2e583dbbaa1d302fd1ad.ctex"]
 
 [params]
 

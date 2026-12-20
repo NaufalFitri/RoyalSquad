@@ -10,7 +10,7 @@ const MAP_RECT := Rect2(-200.0, -112.5, 1200.0, 675.0)
 @export var max_zoom: float = 1.5
 @export var zoom_step: float = 0.1
 
-var _center: Vector2 = Vector2(400.0, 225.0)
+var _center: Vector2 = Vector2(480.0, 270.0)
 var _current_zoom: float = 1.0
 var _dragging: bool = false
 
@@ -67,8 +67,6 @@ func _set_zoom(value: float) -> void:
 
 func _apply_zoom() -> void:
 	zoom = Vector2(_current_zoom, _current_zoom)
-	position = _center * zoom + position - _center
-	position = _center * zoom + position - _center
 
 func _move_center(delta_pos: Vector2) -> void:
 	var view_size := get_viewport_rect().size

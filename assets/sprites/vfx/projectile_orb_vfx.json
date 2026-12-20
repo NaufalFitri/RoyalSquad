@@ -1,0 +1,235 @@
+{
+ "frames": [
+  {
+   "filename": "projectile-orb-vfx 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-orb-vfx 1.png",
+   "frame": {
+    "x": 44,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-orb-vfx 2.png",
+   "frame": {
+    "x": 88,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-orb-vfx 3.png",
+   "frame": {
+    "x": 0,
+    "y": 21,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-orb-vfx 4.png",
+   "frame": {
+    "x": 44,
+    "y": 21,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-orb-vfx 5.png",
+   "frame": {
+    "x": 88,
+    "y": 21,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-orb-vfx 6.png",
+   "frame": {
+    "x": 0,
+    "y": 42,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  },
+  {
+   "filename": "projectile-orb-vfx 7.png",
+   "frame": {
+    "x": 44,
+    "y": 42,
+    "w": 44,
+    "h": 21
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 44,
+    "h": 21
+   },
+   "sourceSize": {
+    "w": 44,
+    "h": 21
+   },
+   "pivot": {
+    "x": 0.75,
+    "y": 0.47619047619047616
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "projectile-orb-vfx.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 132,
+   "h": 63
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 33,
+   "y": 10
+  },
+  "frameTags": [
+   {
+    "name": "projectile-orb-vfx",
+    "from": 0,
+    "to": 7,
+    "direction": "forward"
+   }
+  ]
+ }
+}
