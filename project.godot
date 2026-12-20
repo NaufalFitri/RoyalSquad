@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="RoyalSquad"
-run/main_scene="uid://dmamy4t2oavu"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 
@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 PokerEvaluator="*uid://5sidvdw0kyg7"
 AudioManager="*uid://dujdbdbhy1mub"
+GameConfig="*res://scripts/autoload/GameConfig.gd"
 
 [display]
 

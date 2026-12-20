@@ -4,6 +4,8 @@ extends Control
 @export var slide_duration: float = 0.25
 
 const FONT_PIXEL: Font = preload("res://assets/fonts/medieval-pixel.ttf")
+const TEX_COMBO_BUTTON: Texture2D = preload("res://assets/sprites/HUD/combination_button.png")
+const TEX_COMBO_BG: Texture2D = preload("res://assets/sprites/ui/combination_bg.png")
 const TEX_FRAME: Texture2D = preload("res://assets/sprites/ui/cards/CardFrame.png")
 const SUIT_TEXTURES := {
 	"S": preload("res://assets/sprites/ui/cards/Spade.png"),
@@ -117,57 +119,75 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.065, 0.15, 0.95)
-	style.border_width_left = 3
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.border_color = Color(0.80, 0.62, 0.30, 0.95)
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
-	style.shadow_size = 8
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
+	var style := StyleBoxTexture.new()
+	style.texture = TEX_COMBO_BG
+	style.texture_margin_left = 54.0
+	style.texture_margin_right = 54.0
+	style.texture_margin_top = 56.0
+	style.texture_margin_bottom = 56.0
+	style.content_margin_left = 26.0
+	style.content_margin_right = 26.0
+	style.content_margin_top = 26.0
+	style.content_margin_bottom = 26.0
 	panel.add_theme_stylebox_override("panel", style)
 	_drawer.add_child(panel)
 
 	_toggle_btn = Button.new()
 	_toggle_btn.text = ""
+	_toggle_btn.tooltip_text = "Combinations"
 	_toggle_btn.focus_mode = Control.FOCUS_NONE
 	_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_toggle_btn.custom_minimum_size = Vector2(36, 132)
+	_toggle_btn.custom_minimum_size = Vector2(72, 72)
 	_toggle_btn.anchor_left = 0.0
 	_toggle_btn.anchor_right = 0.0
 	_toggle_btn.anchor_top = 0.5
 	_toggle_btn.anchor_bottom = 0.5
-	_toggle_btn.offset_left = -36
+	_toggle_btn.offset_left = -72
 	_toggle_btn.offset_right = 0
-	_toggle_btn.offset_top = -66
-	_toggle_btn.offset_bottom = 66
-	var sb_normal := StyleBoxFlat.new()
-	sb_normal.bg_color = Color(0.15, 0.085, 0.23, 0.95)
-	sb_normal.border_color = Color(0.78, 0.60, 0.28, 0.95)
-	sb_normal.set_border_width_all(2)
-	sb_normal.corner_radius_top_left = 7
-	sb_normal.corner_radius_bottom_left = 7
-	sb_normal.border_width_right = 0
-	sb_normal.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
-	sb_normal.shadow_size = 4
-	var sb_hover := sb_normal.duplicate() as StyleBoxFlat
-	sb_hover.bg_color = Color(0.23, 0.13, 0.34, 0.98)
-	sb_hover.border_color = Color(1.0, 0.84, 0.42, 1.0)
-	var sb_pressed := sb_normal.duplicate() as StyleBoxFlat
-	sb_pressed.bg_color = Color(0.11, 0.06, 0.17, 0.98)
-	_toggle_btn.add_theme_stylebox_override("normal", sb_normal)
-	_toggle_btn.add_theme_stylebox_override("hover", sb_hover)
-	_toggle_btn.add_theme_stylebox_override("pressed", sb_pressed)
+	_toggle_btn.offset_top = -36
+	_toggle_btn.offset_bottom = 36
+	_toggle_btn.pivot_offset = Vector2(36, 36)
+	_toggle_btn.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	_toggle_btn.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	_toggle_btn.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
 	_toggle_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_toggle_btn.pressed.connect(toggle_sidebar)
+	_toggle_btn.mouse_entered.connect(func():
+		var tw := create_tween()
+		tw.tween_property(_toggle_btn, "scale", Vector2(1.07, 1.07), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	)
+	_toggle_btn.mouse_exited.connect(func():
+		var tw := create_tween()
+		tw.tween_property(_toggle_btn, "scale", Vector2(1.0, 1.0), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	)
 	_drawer.add_child(_toggle_btn)
 
+	var toggle_icon := TextureRect.new()
+	toggle_icon.texture = TEX_COMBO_BUTTON
+	toggle_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	toggle_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	toggle_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	toggle_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toggle_icon.position = Vector2(6.0, 0.0)
+	toggle_icon.size = Vector2(60.0, 56.0)
+	_toggle_btn.add_child(toggle_icon)
+
+	var combo_lbl := Label.new()
+	combo_lbl.text = "COMBO"
+	combo_lbl.position = Vector2(0.0, 54.0)
+	combo_lbl.size = Vector2(72.0, 18.0)
+	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	combo_lbl.add_theme_font_override("font", FONT_PIXEL)
+	combo_lbl.add_theme_font_size_override("font_size", 10)
+	combo_lbl.add_theme_color_override("font_color", COLOR_TITLE)
+	combo_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	combo_lbl.add_theme_constant_override("outline_size", 3)
+	combo_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toggle_btn.add_child(combo_lbl)
+
 	_toggle_lbl = Label.new()
-	_toggle_lbl.text = "◀\nC\nO\nM\nB\nO"
+	_toggle_lbl.text = "◀"
 	_toggle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toggle_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toggle_lbl.add_theme_font_override("font", FONT_PIXEL)
@@ -176,8 +196,9 @@ func _build_ui() -> void:
 	_toggle_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	_toggle_lbl.add_theme_constant_override("outline_size", 3)
 	_toggle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toggle_lbl.position = Vector2(-14, 0)
+	_toggle_lbl.size = Vector2(16, 72)
 	_toggle_btn.add_child(_toggle_lbl)
-	_toggle_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 6)
@@ -205,6 +226,23 @@ func _build_ui() -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vbox.add_child(scroll)
 
+	var sbar := scroll.get_v_scroll_bar()
+	sbar.custom_minimum_size = Vector2(10, 0)
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = Color(0.45, 0.32, 0.16, 0.12)
+	ssb.set_corner_radius_all(4)
+	var sgrab := StyleBoxFlat.new()
+	sgrab.bg_color = Color(0.55, 0.36, 0.14, 0.85)
+	sgrab.border_color = Color(0.82, 0.64, 0.28, 0.9)
+	sgrab.set_border_width_all(1)
+	sgrab.set_corner_radius_all(4)
+	var sgrabhi := sgrab.duplicate() as StyleBoxFlat
+	sgrabhi.bg_color = Color(0.68, 0.47, 0.18, 0.95)
+	sbar.add_theme_stylebox_override("scroll", ssb)
+	sbar.add_theme_stylebox_override("grabber", sgrab)
+	sbar.add_theme_stylebox_override("grabber_highlight", sgrabhi)
+	sbar.add_theme_stylebox_override("grabber_pressed", sgrabhi)
+
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
@@ -215,10 +253,20 @@ func _build_ui() -> void:
 
 func _create_combo_row(combo: Dictionary) -> Control:
 	var row_panel := PanelContainer.new()
-	var s := _make_panel_sb(Color(0.19, 0.125, 0.27, 0.92), Color(0.55, 0.40, 0.20, 0.85), 5, 1, 6)
+	var s := _make_panel_sb(Color(0.11, 0.08, 0.13, 0.90), Color(0.76, 0.58, 0.28, 0.88), 5, 1, 6)
 	s.content_margin_left = 7
 	s.content_margin_right = 7
 	row_panel.add_theme_stylebox_override("panel", s)
+	row_panel.pivot_offset = Vector2(0, 0)
+	row_panel.mouse_entered.connect(func():
+		var sh := _make_panel_sb(Color(0.09, 0.20, 0.23, 0.94), Color(0.45, 0.88, 0.96, 1.0), 5, 1, 6)
+		sh.content_margin_left = 7
+		sh.content_margin_right = 7
+		row_panel.add_theme_stylebox_override("panel", sh)
+	)
+	row_panel.mouse_exited.connect(func():
+		row_panel.add_theme_stylebox_override("panel", s)
+	)
 
 	var row_hbox := HBoxContainer.new()
 	row_hbox.add_theme_constant_override("separation", 9)
@@ -312,6 +360,7 @@ func _create_mini_card(rank: String, suit: String, card_w: float, card_h: float)
 
 func toggle_sidebar() -> void:
 	_is_open = not _is_open
+	AudioManager.play("book_page" if _is_open else "ui_click", 0.05, -5.0)
 	if _tween and _tween.is_valid():
 		_tween.kill()
 
@@ -331,4 +380,5 @@ func toggle_sidebar() -> void:
 	_tween.tween_property(_drawer, "offset_left", target_left, slide_duration)
 	_tween.tween_property(_drawer, "offset_right", target_right, slide_duration)
 
-	_toggle_lbl.text = "▶\nC\nL\nO\nS\nE" if _is_open else "◀\nC\nO\nM\nB\nO"
+	_toggle_lbl.text = "▶" if _is_open else "◀"
+	_toggle_btn.tooltip_text = "Close Combinations" if _is_open else "Combinations"

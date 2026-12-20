@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://612ikpmg7jhl"
+path="res://.godot/imported/Punch 2-1.wav-6038e4fccccc9c846507543110cf272c.sample"
+
+[deps]
+
+source_file="res://assets/audio/Free Sounds Pack/Punch 2-1.wav"
+dest_files=["res://.godot/imported/Punch 2-1.wav-6038e4fccccc9c846507543110cf272c.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

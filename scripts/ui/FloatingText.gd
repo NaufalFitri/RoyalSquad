@@ -7,6 +7,10 @@ static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: C
 	var board := parent.get_tree().get_first_node_in_group("board_manager")
 	if board and board.get("training_mode") == true:
 		return
+	var cfg := ConfigFile.new()
+	if cfg.load("user://game_settings.cfg") == OK:
+		if not bool(cfg.get_value("gameplay", "damage_numbers", true)):
+			return
 	
 	var lbl := FloatingText.new()
 	lbl.text = text_value

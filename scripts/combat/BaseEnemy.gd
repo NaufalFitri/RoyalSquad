@@ -87,6 +87,10 @@ func setup(type: EnemyType, wave_scale: float = 1.0) -> void:
 			chip_reward = 16
 	_setup_animations(walk_sheet, attack_sheet, walk_fps)
 	hp = max_hp
+	if type == EnemyType.SKELETON_KNIGHT:
+		AudioManager.play("zombie_groan", 0.12, -11.0)
+	elif randf() < 0.45:
+		AudioManager.play("creature_cry", 0.12, -11.0)
 	if _hp_bar:
 		var top_y := -16.0
 		if sprite and sprite.texture:
@@ -199,8 +203,9 @@ func _physics_process(delta: float) -> void:
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
+	var eff_range := _effective_attack_range_for(target)
 
-	if dist > attack_range:
+	if dist > eff_range:
 		var dir := (to_target.normalized() + _get_separation_force("enemies", 18.0) * 0.7).normalized()
 		# 2:1 Isometric Y-axis scaling
 		velocity = Vector2(dir.x, dir.y * 0.5) * move_speed
@@ -246,13 +251,19 @@ func _physics_process(delta: float) -> void:
 				target.take_damage(damage)
 
 
+func _effective_attack_range_for(target: Node2D, grace: float = 0.0) -> float:
+	var r := attack_range + grace
+	if target != null and is_instance_valid(target) and target.has_method("get_edge_inset"):
+		r += float(target.get_edge_inset(global_position))
+	return r
+
 func _apply_synced_enemy_strike(target_id: int) -> void:
 	if hp <= 0.0:
 		return
 	var strike_target: Node2D = instance_from_id(target_id) as Node2D if is_instance_id_valid(target_id) else null
-	if strike_target == null or not is_instance_valid(strike_target) or strike_target.get("is_dead") == true or global_position.distance_to(strike_target.global_position) > attack_range + 26.0:
+	if strike_target == null or not is_instance_valid(strike_target) or strike_target.get("is_dead") == true or global_position.distance_to(strike_target.global_position) > _effective_attack_range_for(strike_target, 26.0):
 		strike_target = _find_nearest_unit()
-	if strike_target != null and is_instance_valid(strike_target) and global_position.distance_to(strike_target.global_position) <= attack_range + 26.0:
+	if strike_target != null and is_instance_valid(strike_target) and global_position.distance_to(strike_target.global_position) <= _effective_attack_range_for(strike_target, 26.0):
 		if strike_target.has_method("take_damage"):
 			strike_target.take_damage(damage)
 
@@ -265,14 +276,28 @@ func take_damage(amount: float) -> bool:
 	if hp <= 0.0:
 		if _attack_hit_tween and _attack_hit_tween.is_valid():
 			_attack_hit_tween.kill()
-		AudioManager.play("enemy_die", 0.14, -4.0)
+		if enemy_type == EnemyType.GOBLIN_GOLEM:
+			AudioManager.play("explosion_med", 0.10, -5.0)
+			AudioManager.play("creature_cry", 0.12, -8.0)
+		elif enemy_type == EnemyType.SKELETON_KNIGHT:
+			AudioManager.play("zombie_groan", 0.12, -6.0)
+			AudioManager.play("enemy_die", 0.14, -5.0)
+		else:
+			AudioManager.play("enemy_die", 0.14, -4.0)
 		if chip_reward > 0:
-			AudioManager.play("coin_pickup", 0.06, -6.0)
+			AudioManager.play("coins_clink" if chip_reward >= 10 else "coin_pickup", 0.06, -6.0)
+		FloatingText.spawn(get_parent(), global_position, "VANQUISHED", Color(1.0, 0.85, 0.4), true)
 		enemy_died.emit(global_position, chip_reward)
 		queue_free()
 		return true
 	
-	AudioManager.play("hit_normal", 0.16, -7.0)
+	match enemy_type:
+		EnemyType.SKELETON_KNIGHT:
+			AudioManager.play("shield_metal", 0.14, -7.0)
+		EnemyType.GOBLIN_GOLEM:
+			AudioManager.play("rock_impact", 0.14, -7.0)
+		_:
+			AudioManager.play("hit_melee", 0.16, -7.0)
 	sprite.modulate = Color(2.0, 2.0, 2.0)
 	if _anim_sprite:
 		_anim_sprite.modulate = Color(2.0, 2.0, 2.0)
@@ -286,8 +311,17 @@ func _find_nearest_unit() -> Node2D:
 	var nearest: Node2D = null
 	var best_dist := INF
 	for unit in get_tree().get_nodes_in_group("player_units"):
+		if unit.get("stationed_on_tower") == true:
+			continue
 		var d := global_position.distance_to(unit.global_position)
 		if d < best_dist:
 			best_dist = d
 			nearest = unit
+	for tower_node in get_tree().get_nodes_in_group("tower"):
+		var td := global_position.distance_to(tower_node.global_position)
+		if tower_node.has_method("get_edge_inset"):
+			td = maxf(0.0, td - float(tower_node.get_edge_inset(global_position)))
+		if td < best_dist:
+			best_dist = td
+			nearest = tower_node as Node2D
 	return nearest
