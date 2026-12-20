@@ -401,39 +401,77 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 		mat.set_shader_parameter("card_size", card_size)
 		mat.set_shader_parameter("border_width", 2.5 if card.evolution_tier < 4 else 3.2)
 		mat.set_shader_parameter("corner_radius", 4.0)
-
-		var b_col := Color(0.25, 0.85, 1.0, 1.0)
-		var s_col := Color(0.8, 0.98, 1.0, 1.0)
-		var speed := 2.0
-
-		if card.evolution_tier == 3:
-			b_col = Color(1.0, 0.82, 0.2, 1.0)
-			s_col = Color(1.0, 0.97, 0.75, 1.0)
-			speed = 2.4
-		elif card.evolution_tier == 4:
-			b_col = Color(0.95, 0.45, 0.2, 1.0)
-			s_col = Color(1.0, 0.9, 0.6, 1.0)
-			speed = 2.8
-		elif card.evolution_tier == 5:
-			b_col = Color(0.95, 0.28, 0.85, 1.0)
-			s_col = Color(1.0, 0.8, 1.0, 1.0)
-			speed = 3.2
-		elif card.evolution_tier >= 6 or card.is_fusion_locked:
-			b_col = Color(1.0, 0.22, 0.35, 1.0)
-			s_col = Color(1.0, 0.92, 0.4, 1.0)
-			speed = 4.0
-		elif card.is_joker:
-			b_col = Color(0.75, 0.35, 1.0, 1.0)
-			s_col = Color(1.0, 0.95, 0.6, 1.0)
-			speed = 2.6
-
-		mat.set_shader_parameter("border_color", b_col)
-		mat.set_shader_parameter("shimmer_color", s_col)
-		mat.set_shader_parameter("shimmer_speed", speed)
+		_apply_card_border_params(mat, card)
 		border_fx.material = mat
 		panel.add_child(border_fx)
 
 	return panel
+
+
+func _apply_card_border_params(mat: ShaderMaterial, card: CardData) -> void:
+	var b_col := Color(0.25, 0.85, 1.0, 1.0)
+	var b_col_b := Color(0.85, 0.25, 1.0, 1.0)
+	var s_col := Color(0.8, 0.98, 1.0, 1.0)
+	var speed := 2.0
+	var mode := 0
+
+	var hand_rank: int = card.highest_fusion_hand
+	if hand_rank == 0:
+		match card.ascended_form:
+			CardData.AscendedForm.ROYAL_MONARCH: hand_rank = PokerEvaluator.HandType.ROYAL_FLUSH
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: hand_rank = PokerEvaluator.HandType.STRAIGHT_FLUSH
+			CardData.AscendedForm.FULL_HOUSE_PARAGON: hand_rank = PokerEvaluator.HandType.FULL_HOUSE
+			CardData.AscendedForm.GREATER_FLUSH: hand_rank = PokerEvaluator.HandType.FLUSH
+			CardData.AscendedForm.STRAIGHT_AVATAR: hand_rank = PokerEvaluator.HandType.STRAIGHT
+			_:
+				if card.evolution_tier >= 7: hand_rank = PokerEvaluator.HandType.ROYAL_FLUSH
+				elif card.evolution_tier == 6: hand_rank = PokerEvaluator.HandType.STRAIGHT_FLUSH
+				elif card.evolution_tier == 5: hand_rank = PokerEvaluator.HandType.FOUR_OF_A_KIND
+				elif card.evolution_tier == 4: hand_rank = PokerEvaluator.HandType.THREE_OF_A_KIND
+				elif card.evolution_tier == 3: hand_rank = PokerEvaluator.HandType.TWO_PAIR
+				elif card.evolution_tier == 2: hand_rank = PokerEvaluator.HandType.PAIR
+
+	if hand_rank == PokerEvaluator.HandType.ROYAL_FLUSH or card.ascended_form == CardData.AscendedForm.ROYAL_MONARCH or card.evolution_tier >= 7:
+		b_col = Color(1.0, 0.3, 0.4, 1.0)
+		s_col = Color(1.0, 0.98, 0.85, 1.0)
+		speed = 4.0
+		mode = 2
+	elif hand_rank == PokerEvaluator.HandType.STRAIGHT_FLUSH or card.ascended_form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN or card.evolution_tier == 6:
+		b_col = Color(0.22, 0.92, 1.0, 1.0)
+		b_col_b = Color(0.88, 0.28, 1.0, 1.0)
+		s_col = Color(0.92, 0.96, 1.0, 1.0)
+		speed = 3.2
+		mode = 1
+	elif hand_rank == PokerEvaluator.HandType.FOUR_OF_A_KIND or card.evolution_tier == 5:
+		b_col = Color(1.0, 0.48, 0.14, 1.0)
+		s_col = Color(1.0, 0.92, 0.65, 1.0)
+		speed = 3.0
+	elif hand_rank == PokerEvaluator.HandType.FULL_HOUSE or card.ascended_form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		b_col = Color(1.0, 0.26, 0.56, 1.0)
+		s_col = Color(1.0, 0.84, 0.94, 1.0)
+		speed = 2.8
+	elif hand_rank == PokerEvaluator.HandType.FLUSH or card.ascended_form == CardData.AscendedForm.GREATER_FLUSH:
+		b_col = Color(0.76, 0.34, 1.0, 1.0)
+		s_col = Color(0.95, 0.82, 1.0, 1.0)
+		speed = 2.8
+	elif hand_rank == PokerEvaluator.HandType.STRAIGHT or card.ascended_form == CardData.AscendedForm.STRAIGHT_AVATAR or hand_rank == PokerEvaluator.HandType.TWO_PAIR or card.evolution_tier == 3:
+		b_col = Color(1.0, 0.82, 0.2, 1.0)
+		s_col = Color(1.0, 0.97, 0.75, 1.0)
+		speed = 2.4
+	elif hand_rank == PokerEvaluator.HandType.THREE_OF_A_KIND or card.evolution_tier == 4:
+		b_col = Color(0.28, 0.94, 0.56, 1.0)
+		s_col = Color(0.85, 1.0, 0.9, 1.0)
+		speed = 2.6
+	elif card.is_joker:
+		b_col = Color(0.75, 0.35, 1.0, 1.0)
+		s_col = Color(1.0, 0.95, 0.6, 1.0)
+		speed = 2.6
+
+	mat.set_shader_parameter("border_color", b_col)
+	mat.set_shader_parameter("border_color_b", b_col_b)
+	mat.set_shader_parameter("shimmer_color", s_col)
+	mat.set_shader_parameter("shimmer_speed", speed)
+	mat.set_shader_parameter("border_mode", mode)
 
 func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 	if board_manager.is_selecting_fusion_target:
@@ -526,35 +564,7 @@ func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: V
 	mat.set_shader_parameter("card_size", draw_size)
 	mat.set_shader_parameter("border_width", 2.0 if card.evolution_tier < 4 else 2.8)
 	mat.set_shader_parameter("corner_radius", 4.0)
-
-	var b_col := Color(0.25, 0.85, 1.0, 1.0)
-	var s_col := Color(0.8, 0.98, 1.0, 1.0)
-	var speed := 2.0
-
-	if card.evolution_tier == 3:
-		b_col = Color(1.0, 0.82, 0.2, 1.0)
-		s_col = Color(1.0, 0.97, 0.75, 1.0)
-		speed = 2.4
-	elif card.evolution_tier == 4:
-		b_col = Color(0.95, 0.45, 0.2, 1.0)
-		s_col = Color(1.0, 0.9, 0.6, 1.0)
-		speed = 2.8
-	elif card.evolution_tier == 5:
-		b_col = Color(0.95, 0.28, 0.85, 1.0)
-		s_col = Color(1.0, 0.8, 1.0, 1.0)
-		speed = 3.2
-	elif card.evolution_tier >= 6 or card.is_fusion_locked:
-		b_col = Color(1.0, 0.22, 0.35, 1.0)
-		s_col = Color(1.0, 0.92, 0.4, 1.0)
-		speed = 4.0
-	elif card.is_joker:
-		b_col = Color(0.75, 0.35, 1.0, 1.0)
-		s_col = Color(1.0, 0.95, 0.6, 1.0)
-		speed = 2.6
-
-	mat.set_shader_parameter("border_color", b_col)
-	mat.set_shader_parameter("shimmer_color", s_col)
-	mat.set_shader_parameter("shimmer_speed", speed)
+	_apply_card_border_params(mat, card)
 	border_fx.material = mat
 	card_node.add_child(border_fx)
 
@@ -1359,8 +1369,10 @@ func _set_all_unit_badges_visible(show: bool) -> void:
 	if board_manager == null:
 		return
 	for unit in board_manager.slot_units:
-		if unit != null and is_instance_valid(unit) and unit.has_method("set_badge_visible"):
-			unit.set_badge_visible(show)
+		if unit != null and is_instance_valid(unit):
+			if unit.has_method("set_badge_visible"):
+				unit.set_badge_visible(show)
+			unit.queue_redraw()
 
 func _apply_table_offset(offset: Vector2) -> void:
 	_table_offset = offset

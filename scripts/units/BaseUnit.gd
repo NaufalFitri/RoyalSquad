@@ -63,11 +63,36 @@ const SOVEREIGN_DECREE_VFX_SHEET := preload("res://assets/sprites/vfx/sovereign_
 const MONARCH_CATACLYSM_VFX_SHEET := preload("res://assets/sprites/vfx/monarch_cataclysm_vfx.png")
 
 const EVOLUTION_SKILL_NAMES := {
-	CardData.AscendedForm.STRAIGHT_AVATAR: "Astral Nova",
-	CardData.AscendedForm.GREATER_FLUSH: "Grand Tempest",
-	CardData.AscendedForm.FULL_HOUSE_PARAGON: "Triad Convergence",
-	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign Decree",
-	CardData.AscendedForm.ROYAL_MONARCH: "Crown Cataclysm",
+	CardData.AscendedForm.STRAIGHT_AVATAR: {
+		CardData.Suit.SPADE: "Nightblade Lunge",
+		CardData.Suit.HEART: "Sunburst Mending",
+		CardData.Suit.CLUB: "Tectonic Crag",
+		CardData.Suit.DIAMOND: "Gale Twinshot",
+	},
+	CardData.AscendedForm.GREATER_FLUSH: {
+		CardData.Suit.SPADE: "Abyssal Ambush",
+		CardData.Suit.HEART: "Verdant Renewal",
+		CardData.Suit.CLUB: "Ironclad Quake",
+		CardData.Suit.DIAMOND: "Starfall Barrage",
+	},
+	CardData.AscendedForm.FULL_HOUSE_PARAGON: {
+		CardData.Suit.SPADE: "Twinfang Eclipse",
+		CardData.Suit.HEART: "Harmonic Choir",
+		CardData.Suit.CLUB: "Bastion Vortex",
+		CardData.Suit.DIAMOND: "Prism Volley",
+	},
+	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: {
+		CardData.Suit.SPADE: "Phantom Guillotine",
+		CardData.Suit.HEART: "Celestial Halo",
+		CardData.Suit.CLUB: "Titan Rupture",
+		CardData.Suit.DIAMOND: "Skyline Railshot",
+	},
+	CardData.AscendedForm.ROYAL_MONARCH: {
+		CardData.Suit.SPADE: "Eclipse Execution",
+		CardData.Suit.HEART: "Eternal Sunrise",
+		CardData.Suit.CLUB: "Worldbreaker Slam",
+		CardData.Suit.DIAMOND: "Crown Meteor Volley",
+	},
 }
 
 const SUIT_VFX_TINT := {
@@ -81,7 +106,9 @@ static func get_card_skill_name(data: CardData) -> String:
 	if data == null:
 		return "Shadow Blink"
 	if data.ascended_form != CardData.AscendedForm.NONE:
-		return str(EVOLUTION_SKILL_NAMES.get(data.ascended_form, "Astral Nova"))
+		var form_map: Dictionary = EVOLUTION_SKILL_NAMES.get(data.ascended_form, {})
+		if form_map.has(data.suit):
+			return str(form_map[data.suit])
 	match data.suit:
 		CardData.Suit.SPADE: return "Shadow Blink"
 		CardData.Suit.HEART: return "Solar Pulse"
@@ -90,6 +117,8 @@ static func get_card_skill_name(data: CardData) -> String:
 	return "Shadow Blink"
 var _level_label: Label
 var _hp_bar: PixelHealthBar
+var _shadow_poly: Polygon2D
+var _wave_signals_bound: bool = false
 var _action_anim: String = ""
 var _action_anim_timer: float = 0.0
 var _attack_strike_delay: float = 0.24
@@ -156,7 +185,23 @@ func _ready() -> void:
 		is_hovered = false
 		_update_fusion_visuals()
 	)
+	_setup_ground_shadow()
 	_setup_health_bar()
+
+
+func _setup_ground_shadow() -> void:
+	if _shadow_poly != null and is_instance_valid(_shadow_poly):
+		return
+	_shadow_poly = Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(16):
+		var a := (TAU / 16.0) * i
+		pts.append(Vector2(cos(a) * 12.0, sin(a) * 5.2))
+	_shadow_poly.polygon = pts
+	_shadow_poly.position = Vector2(0.0, 2.0)
+	_shadow_poly.color = Color(0.03, 0.03, 0.06, 0.44)
+	_shadow_poly.z_index = -1
+	add_child(_shadow_poly)
 	
 func _build_sheet_frames(sheet: Texture2D, hframes: int, vframes: int, frame_count: int, fps: float = 12.0) -> SpriteFrames:
 	var sf := SpriteFrames.new()
@@ -343,33 +388,72 @@ func _get_separation_force(group_name: String, min_dist: float = 22.0) -> Vector
 			push += diff.normalized() * ((min_dist - d) / min_dist)
 	return push
 
+func _resolve_visual_hand_rank() -> int:
+	if card_data == null:
+		return 0
+	if card_data.highest_fusion_hand > 0:
+		return card_data.highest_fusion_hand
+	match card_data.ascended_form:
+		CardData.AscendedForm.ROYAL_MONARCH: return 9
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: return 8
+		CardData.AscendedForm.FULL_HOUSE_PARAGON: return 6
+		CardData.AscendedForm.GREATER_FLUSH: return 5
+		CardData.AscendedForm.STRAIGHT_AVATAR: return 4
+	if card_data.evolution_tier >= 7: return 9
+	if card_data.evolution_tier == 6: return 8
+	if card_data.evolution_tier == 5: return 7
+	if card_data.evolution_tier == 4: return 3
+	if card_data.evolution_tier == 3: return 2
+	if card_data.evolution_tier == 2: return 1
+	return 0
+
+
 func _update_fusion_visuals() -> void:
 	if card_data == null:
 		return
-	
-	# 2. Apply colored pixel outline shader when evolution_tier >= 2 (or Hive-Link active)
-	if sprite:
-		var tier := card_data.evolution_tier
-		var show_outline := is_hovered or (tier > 1 or hive_link_active)
-		var outline_col := Color.WHITE # Hover outline overrides to crisp white
-		if not is_hovered:
-			outline_col = Color(0.25, 0.85, 1.0, 1.0) # Tier 2: Cyan
-			if tier == 3:
-				outline_col = Color(1.0, 0.82, 0.2, 1.0) # Tier 3: Radiant Gold
-			elif tier >= 4 or hive_link_active:
-				outline_col = Color(0.9, 0.35, 1.0, 1.0) # Tier 4 / Squad Awakening: Arcane Magenta
 
-		for target_node in [sprite, anim_sprite]:
-			if target_node == null:
-				continue
-			var mat := target_node.material as ShaderMaterial
-			if mat == null:
-				mat = ShaderMaterial.new()
-				mat.shader = FUSION_OUTLINE_SHADER
-				target_node.material = mat
-			mat.set_shader_parameter("outline_width", 1.0 if show_outline else 0.0)
-			if show_outline:
-				mat.set_shader_parameter("outline_color", outline_col)
+	var hand_rank := _resolve_visual_hand_rank()
+	var show_outline := is_hovered or hand_rank > 0 or card_data.evolution_tier > 1
+	var outline_col := Color(0.25, 0.85, 1.0, 1.0)
+	var outline_col_b := Color(0.88, 0.28, 1.0, 1.0)
+	var outline_mode := 0
+
+	if is_hovered:
+		outline_col = Color.WHITE
+		outline_mode = 0
+	elif hand_rank >= 9 or card_data.ascended_form == CardData.AscendedForm.ROYAL_MONARCH:
+		outline_col = Color(1.0, 0.3, 0.4, 1.0)
+		outline_mode = 2 # Animated moving rainbow for Monarch
+	elif hand_rank == 8 or card_data.ascended_form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+		outline_col = Color(0.22, 0.92, 1.0, 1.0)
+		outline_col_b = Color(0.88, 0.28, 1.0, 1.0)
+		outline_mode = 1 # Two-color animated gradient for Sovereign
+	elif hand_rank == 7:
+		outline_col = Color(1.0, 0.48, 0.14, 1.0) # Four of a Kind: Flame Orange
+	elif hand_rank == 6:
+		outline_col = Color(1.0, 0.26, 0.56, 1.0) # Paragon: Crimson Rose
+	elif hand_rank == 5:
+		outline_col = Color(0.76, 0.34, 1.0, 1.0) # Greater: Vivid Violet
+	elif hand_rank == 4 or hand_rank == 2:
+		outline_col = Color(1.0, 0.82, 0.2, 1.0) # Straight / Two Pair: Radiant Gold
+	elif hand_rank == 3:
+		outline_col = Color(0.28, 0.94, 0.56, 1.0) # Three of a Kind: Emerald
+	elif hand_rank == 1 or card_data.evolution_tier == 2:
+		outline_col = Color(0.25, 0.85, 1.0, 1.0) # Pair: Cyan
+
+	for target_node in [sprite, anim_sprite]:
+		if target_node == null:
+			continue
+		var mat := target_node.material as ShaderMaterial
+		if mat == null:
+			mat = ShaderMaterial.new()
+			mat.shader = FUSION_OUTLINE_SHADER
+			target_node.material = mat
+		mat.set_shader_parameter("outline_width", 1.0 if show_outline else 0.0)
+		if show_outline:
+			mat.set_shader_parameter("outline_color", outline_col)
+			mat.set_shader_parameter("outline_color_b", outline_col_b)
+			mat.set_shader_parameter("outline_mode", outline_mode)
 		
 
 
@@ -504,6 +588,26 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 		_hp_bar.set_hp(hp, max_hp, true)
 	
 	scale = Vector2.ONE * ARENA_ACTOR_SCALE * (1.0 + clampf(float(data.evolution_tier - 1), 0.0, 6.0) * 0.04)
+	if _shadow_poly and is_instance_valid(_shadow_poly):
+		if data.suit == CardData.Suit.SPADE or data.suit == CardData.Suit.HEART:
+			_shadow_poly.scale = Vector2(0.88, 0.88)
+			_shadow_poly.color = Color(0.03, 0.03, 0.06, 0.36)
+		elif data.suit == CardData.Suit.CLUB:
+			_shadow_poly.scale = Vector2(1.18, 1.15)
+			_shadow_poly.color = Color(0.03, 0.03, 0.06, 0.48)
+		else:
+			_shadow_poly.scale = Vector2(0.95, 0.95)
+			_shadow_poly.color = Color(0.03, 0.03, 0.06, 0.42)
+	if not _wave_signals_bound:
+		var board_ref := get_tree().get_first_node_in_group("board_manager")
+		if board_ref and board_ref.get("wave_spawner") != null:
+			var ws: Node = board_ref.get("wave_spawner") as Node
+			if ws:
+				if ws.has_signal("combat_phase_started"):
+					ws.combat_phase_started.connect(func(_w): queue_redraw())
+				if ws.has_signal("prep_phase_started"):
+					ws.prep_phase_started.connect(func(_w): queue_redraw())
+				_wave_signals_bound = true
 	if ai_controller and ai_controller.has_method("set_suit"):
 		ai_controller.set_suit(data.suit)
 		var board := get_tree().get_first_node_in_group("board_manager")
@@ -676,6 +780,8 @@ func _get_sheet_frame(tex: Texture2D, hframes: int = 4, vframes: int = 4, index:
 	return atlas
 
 func _draw() -> void:
+	if _is_combat_active() and not is_training_unit:
+		return
 	var ring_col := Color(0.45, 0.42, 0.55, 0.45) # Default subtle ground ring
 	var width := 1.5
 	if ring_state == "hand":
@@ -1066,151 +1172,175 @@ func trigger_skill() -> void:
 func _trigger_ascended_skill(form: CardData.AscendedForm) -> int:
 	if not is_training_unit:
 		AudioManager.play("hand_synergy", 0.05, -2.0)
-	match form:
-		CardData.AscendedForm.STRAIGHT_AVATAR:
-			FloatingText.spawn(get_parent(), global_position, "ASTRAL NOVA!", Color(0.5, 0.95, 1.0), true)
-			return _skill_astral_nova()
-		CardData.AscendedForm.GREATER_FLUSH:
-			FloatingText.spawn(get_parent(), global_position, "GRAND TEMPEST!", Color(0.65, 0.9, 1.0), true)
-			return _skill_grand_tempest()
-		CardData.AscendedForm.FULL_HOUSE_PARAGON:
-			FloatingText.spawn(get_parent(), global_position, "TRIAD CONVERGENCE!", Color(0.85, 0.55, 1.0), true)
-			return _skill_triad_convergence()
-		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
-			FloatingText.spawn(get_parent(), global_position, "SOVEREIGN DECREE!", Color(0.95, 0.55, 1.0), true)
-			return _skill_sovereign_decree()
-		CardData.AscendedForm.ROYAL_MONARCH:
-			FloatingText.spawn(get_parent(), global_position, "CROWN CATACLYSM!", Color(1.0, 0.84, 0.35), true)
-			return _skill_crown_cataclysm()
+	var skill_title: String = get_card_skill_name(card_data)
+	var tier_idx: int = {
+		CardData.AscendedForm.STRAIGHT_AVATAR: 1,
+		CardData.AscendedForm.GREATER_FLUSH: 2,
+		CardData.AscendedForm.FULL_HOUSE_PARAGON: 3,
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: 4,
+		CardData.AscendedForm.ROYAL_MONARCH: 5,
+	}.get(form, 1)
+	var banner_col: Color = SUIT_VFX_TINT.get(card_data.suit, Color(0.8, 0.9, 1.0))
+	FloatingText.spawn(get_parent(), global_position, skill_title.to_upper() + "!", banner_col, true)
+	match card_data.suit:
+		CardData.Suit.SPADE:
+			return _skill_evo_wyvern(tier_idx, form)
+		CardData.Suit.HEART:
+			return _skill_evo_phoenix(tier_idx, form)
+		CardData.Suit.CLUB:
+			return _skill_evo_golem(tier_idx, form)
+		CardData.Suit.DIAMOND:
+			return _skill_evo_archer(tier_idx, form)
 	return 0
 
-func _skill_astral_nova() -> int:
-	var suit_tint: Color = SUIT_VFX_TINT.get(card_data.suit, Color(0.6, 0.95, 1.0))
-	_spawn_sheet_vfx(ASCENDED_NOVA_VFX_SHEET, global_position, 6, 6, 32, 20.0, Vector2(0.0, -14.0), Vector2.ONE * 0.9, false, Color.WHITE)
-	var affected := 0
-	var ranged_targets: Array[Node2D] = []
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node2D and is_instance_valid(node):
-			var d := global_position.distance_to(node.global_position)
-			if d <= 75.0:
-				affected += 1
-				if node.has_method("take_damage"):
-					var killed: bool = node.take_damage(attack_damage * 1.35)
-					if killed and ai_controller and ai_controller.has_method("reward_kill"):
-						ai_controller.reward_kill()
-			elif d <= 185.0:
-				ranged_targets.append(node as Node2D)
-	for i in range(mini(4, ranged_targets.size())):
-		var enemy := ranged_targets[i]
-		affected += 1
-		var nova_proj_tex: Texture2D = ARCHER_ARROW_TEX if card_data.suit == CardData.Suit.DIAMOND else PROJECTILE_BOLT_VFX_SHEET
-		var nova_scale: float = 0.72 if card_data.suit == CardData.Suit.DIAMOND else 0.9
-		var nova_grid: int = 1 if card_data.suit == CardData.Suit.DIAMOND else 2
-		var nova_cnt: int = 1 if card_data.suit == CardData.Suit.DIAMOND else 4
-		_spawn_projectile_vfx(nova_proj_tex, global_position + Vector2(0.0, -14.0), enemy.global_position + Vector2(0.0, -12.0), suit_tint, nova_scale, nova_grid, nova_grid, nova_cnt, 0.12)
-		if enemy.has_method("take_damage"):
-			var killed: bool = enemy.take_damage(attack_damage * 1.6)
-			if killed and ai_controller and ai_controller.has_method("reward_kill"):
-				ai_controller.reward_kill()
-	for node in get_tree().get_nodes_in_group("player_units"):
-		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 95.0:
-			node.heal(node.max_hp * 0.15)
-			affected += 1
-	return maxi(1, affected)
 
-func _skill_grand_tempest() -> int:
-	var suit_tint: Color = SUIT_VFX_TINT.get(card_data.suit, Color(0.65, 0.95, 1.0))
-	_spawn_sheet_vfx(GREATER_TEMPEST_VFX_SHEET, global_position, 4, 3, 11, 16.0, Vector2(0.0, -10.0), Vector2.ONE * 1.25, false, suit_tint)
-	var affected := 0
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node2D and is_instance_valid(node):
-			var to_enemy: Vector2 = node.global_position - global_position
-			var dist := to_enemy.length()
-			if dist <= 135.0:
-				affected += 1
-				var push_dir := to_enemy.normalized() if dist > 0.01 else Vector2.RIGHT
-				node.global_position = _clamp_to_arena(node.global_position + push_dir * 20.0)
-				_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, global_position + Vector2(0.0, -14.0), node.global_position + Vector2(0.0, -12.0), suit_tint, 0.75, 3, 3, 8, 0.11)
-				if node.has_method("take_damage"):
-					var killed: bool = node.take_damage(attack_damage * 1.9)
-					if killed and ai_controller and ai_controller.has_method("reward_kill"):
-						ai_controller.reward_kill()
-	for node in get_tree().get_nodes_in_group("player_units"):
-		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 110.0:
-			node.heal(attack_damage * 1.1)
-	return maxi(1, affected)
-
-func _skill_triad_convergence() -> int:
-	var focus_target := _find_nearest_enemy()
-	var focus_pos: Vector2 = focus_target.global_position if (focus_target and global_position.distance_to(focus_target.global_position) <= 175.0) else global_position
-	_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, focus_pos, 4, 3, 12, 12.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color(1.0, 1.0, 1.0, 0.92))
-	var primary_tint: Color = SUIT_VFX_TINT.get(card_data.suit, Color(0.85, 0.55, 1.0))
-	var secondary_suit: int = card_data.inherited_suits[0] if not card_data.inherited_suits.is_empty() else card_data.suit
-	var secondary_tint: Color = SUIT_VFX_TINT.get(secondary_suit, Color(0.45, 0.95, 1.0))
-	if focus_pos.distance_to(global_position) > 8.0:
-		_spawn_vfx_beam(global_position + Vector2(-4.0, -14.0), focus_pos + Vector2(-4.0, -8.0), primary_tint)
-		_spawn_vfx_beam(global_position + Vector2(4.0, -14.0), focus_pos + Vector2(4.0, -8.0), secondary_tint)
-	var affected := 0
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node2D and is_instance_valid(node) and focus_pos.distance_to(node.global_position) <= 90.0:
-			affected += 1
-			if node.has_method("take_damage"):
-				var killed: bool = node.take_damage(attack_damage * 2.25)
-				if killed and ai_controller and ai_controller.has_method("reward_kill"):
-					ai_controller.reward_kill()
-	for node in get_tree().get_nodes_in_group("player_units"):
-		if node is BaseUnit and not node.is_dead and focus_pos.distance_to(node.global_position) <= 105.0:
-			node.heal(attack_damage * 1.4)
-	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
-	if board:
-		board.add_squad_stamina(15.0)
-	return maxi(1, affected)
-
-func _skill_sovereign_decree() -> int:
+func _skill_evo_wyvern(tier_idx: int, form: CardData.AscendedForm) -> int:
 	var candidates: Array[Node2D] = []
 	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node2D and is_instance_valid(node) and global_position.distance_to(node.global_position) <= 200.0:
+		if node is Node2D and is_instance_valid(node) and global_position.distance_to(node.global_position) <= 165.0 + float(tier_idx) * 10.0:
 			candidates.append(node as Node2D)
+	if candidates.is_empty():
+		return 0
+	var primary: Node2D = candidates[candidates.size() - 1]
+	var to_target: Vector2 = primary.global_position - global_position
+	var dir: Vector2 = to_target.normalized() if to_target.length_squared() > 0.01 else Vector2.RIGHT
+	var start_pos := global_position
+	var blink_pos := _clamp_to_arena(primary.global_position + dir * 16.0)
+	_spawn_dash_afterimages(start_pos, blink_pos)
+	global_position = blink_pos
+	_set_visual_flip_h((primary.global_position.x - global_position.x) < 0.0)
+
+	var splash_r: float = 40.0 + float(tier_idx) * 12.0
+	var dmg_mult: float = 2.0 + float(tier_idx) * 0.3
+	_spawn_sheet_vfx(SHADOW_BLINK_VFX_SHEET, blink_pos, 3, 3, 7, 17.0, Vector2(0.0, -14.0), Vector2.ONE * (0.9 + float(tier_idx) * 0.1), false, Color(0.95, 0.75, 1.3))
+	if form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, blink_pos, 4, 3, 12, 14.0, Vector2.ZERO, Vector2.ONE, true, Color(0.9, 0.6, 1.2, 0.55))
+		var sec_suit: int = card_data.inherited_suits[0] if not card_data.inherited_suits.is_empty() else CardData.Suit.SPADE
+		_spawn_vfx_beam(start_pos + Vector2(0.0, -12.0), blink_pos + Vector2(0.0, -12.0), SUIT_VFX_TINT.get(sec_suit, Color(0.8, 0.5, 1.0)))
+	elif form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+		_spawn_sheet_vfx(SOVEREIGN_DECREE_VFX_SHEET, blink_pos, 4, 4, 14, 17.0, Vector2(0.0, -38.0), Vector2.ONE * 0.9, false, Color(0.9, 0.65, 1.3))
+	elif form == CardData.AscendedForm.ROYAL_MONARCH:
+		_spawn_sheet_vfx(MONARCH_CATACLYSM_VFX_SHEET, blink_pos, 6, 6, 32, 22.0, Vector2(0.0, -84.0), Vector2.ONE * 0.7, false, Color(0.9, 0.55, 1.35))
+
 	var affected := 0
-	var strike_count := mini(4, candidates.size())
-	if strike_count == 0:
-		_spawn_sheet_vfx(SOVEREIGN_DECREE_VFX_SHEET, global_position, 4, 4, 14, 16.0, Vector2(0.0, -38.0), Vector2.ONE, false, Color.WHITE)
-	else:
-		for i in range(strike_count):
-			var target_pos: Vector2 = candidates[i].global_position
-			_spawn_sheet_vfx(SOVEREIGN_DECREE_VFX_SHEET, target_pos, 4, 4, 14, 16.0, Vector2(0.0, -38.0), Vector2.ONE * 0.9, false, Color.WHITE)
-			for enemy in candidates:
-				if is_instance_valid(enemy) and target_pos.distance_to(enemy.global_position) <= 45.0:
-					affected += 1
-					if enemy.has_method("take_damage"):
-						var killed: bool = enemy.take_damage(attack_damage * 2.5)
-						if killed and ai_controller and ai_controller.has_method("reward_kill"):
-							ai_controller.reward_kill()
-	for node in get_tree().get_nodes_in_group("player_units"):
-		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 130.0:
-			node.heal(attack_damage * 1.7)
+	for enemy in candidates:
+		if is_instance_valid(enemy) and blink_pos.distance_to(enemy.global_position) <= splash_r:
+			affected += 1
+			if enemy.has_method("take_damage"):
+				var killed: bool = enemy.take_damage(attack_damage * dmg_mult)
+				if killed and ai_controller and ai_controller.has_method("reward_kill"):
+					ai_controller.reward_kill()
+	if form == CardData.AscendedForm.STRAIGHT_AVATAR or form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+		if board:
+			board.add_squad_stamina(12.0)
 	return maxi(1, affected)
 
-func _skill_crown_cataclysm() -> int:
-	_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, global_position, 4, 3, 12, 12.0, Vector2.ZERO, Vector2.ONE * 1.6, true, Color(1.3, 0.95, 0.45, 0.9))
-	_spawn_sheet_vfx(MONARCH_CATACLYSM_VFX_SHEET, global_position, 6, 6, 32, 20.0, Vector2(0.0, -84.0), Vector2.ONE * 0.85, false, Color.WHITE)
+
+func _skill_evo_phoenix(tier_idx: int, form: CardData.AscendedForm) -> int:
+	var radius: float = 95.0 + float(tier_idx) * 16.0
+	var heal_mult: float = 1.6 + float(tier_idx) * 0.28
+	var dmg_mult: float = 1.15 + float(tier_idx) * 0.22
+	# Keep Phoenix ground heal rings softly translucent so units and isometric floor remain readable
+	_spawn_phoenix_heal_vfx(global_position, radius)
+	if form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, global_position, 4, 3, 12, 12.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color(1.0, 0.92, 0.75, 0.42))
+	elif form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+		_spawn_sheet_vfx(ASCENDED_NOVA_VFX_SHEET, global_position, 6, 6, 32, 20.0, Vector2(0.0, -14.0), Vector2.ONE, false, Color(1.0, 0.92, 0.75, 0.6))
+	elif form == CardData.AscendedForm.ROYAL_MONARCH:
+		_spawn_sheet_vfx(MONARCH_CATACLYSM_VFX_SHEET, global_position, 6, 6, 32, 20.0, Vector2(0.0, -84.0), Vector2.ONE * 0.8, false, Color(1.0, 0.92, 0.75, 0.55))
+
 	var affected := 0
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= radius:
+			affected += 1
+			node.heal(attack_damage * heal_mult)
+			if form == CardData.AscendedForm.FULL_HOUSE_PARAGON and node != self:
+				var sec_suit: int = card_data.inherited_suits[0] if not card_data.inherited_suits.is_empty() else CardData.Suit.HEART
+				_spawn_vfx_beam(global_position + Vector2(0.0, -14.0), node.global_position + Vector2(0.0, -12.0), SUIT_VFX_TINT.get(sec_suit, Color(1.0, 0.9, 0.5)))
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and is_instance_valid(node) and global_position.distance_to(node.global_position) <= radius * 0.95:
+			affected += 1
+			_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, global_position + Vector2(0.0, -14.0), node.global_position + Vector2(0.0, -12.0), Color(1.15, 0.95, 0.5), 0.7, 3, 3, 8, 0.12)
+			if node.has_method("take_damage"):
+				var killed: bool = node.take_damage(attack_damage * dmg_mult)
+				if killed and ai_controller and ai_controller.has_method("reward_kill"):
+					ai_controller.reward_kill()
+	if form == CardData.AscendedForm.GREATER_FLUSH or form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+		if board:
+			board.add_squad_stamina(12.0)
+	return maxi(1, affected)
+
+
+func _skill_evo_golem(tier_idx: int, form: CardData.AscendedForm) -> int:
+	var radius: float = 65.0 + float(tier_idx) * 14.0
+	var dmg_mult: float = 1.65 + float(tier_idx) * 0.32
+	var push_dist: float = 22.0 + float(tier_idx) * 3.0
+	_spawn_sheet_vfx(SEISMIC_SLAM_VFX_SHEET, global_position, 3, 3, 8, 14.0, Vector2.ZERO, Vector2.ONE * (radius / 44.0), true, Color(1.0, 0.95, 0.8, 0.85))
+	if form == CardData.AscendedForm.GREATER_FLUSH:
+		_spawn_sheet_vfx(GREATER_TEMPEST_VFX_SHEET, global_position, 4, 3, 11, 16.0, Vector2(0.0, -10.0), Vector2.ONE * 1.15, false, SUIT_VFX_TINT[CardData.Suit.CLUB])
+	elif form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, global_position, 4, 3, 12, 12.0, Vector2.ZERO, Vector2.ONE * 1.1, true, Color(1.1, 0.85, 0.5, 0.65))
+	elif form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+		_spawn_sheet_vfx(SOVEREIGN_DECREE_VFX_SHEET, global_position, 4, 4, 14, 16.0, Vector2(0.0, -38.0), Vector2.ONE, false, Color(1.2, 0.85, 0.45))
+	elif form == CardData.AscendedForm.ROYAL_MONARCH:
+		_spawn_sheet_vfx(MONARCH_CATACLYSM_VFX_SHEET, global_position, 6, 6, 32, 20.0, Vector2(0.0, -84.0), Vector2.ONE * 0.9, false, Color(1.2, 0.85, 0.4))
+
+	heal(max_hp * (0.12 + float(tier_idx) * 0.03))
+	var affected := 1
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is Node2D and is_instance_valid(node):
 			var to_enemy: Vector2 = node.global_position - global_position
-			var dist := to_enemy.length()
-			if dist <= 210.0:
+			var d := to_enemy.length()
+			if d <= radius:
 				affected += 1
-				var push_dir := to_enemy.normalized() if dist > 0.01 else Vector2.RIGHT
-				node.global_position = _clamp_to_arena(node.global_position + push_dir * 24.0)
-				_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, global_position + Vector2(0.0, -14.0), node.global_position + Vector2(0.0, -12.0), Color(1.35, 1.05, 0.45), 0.9, 3, 3, 8, 0.12)
+				var push_dir := to_enemy.normalized() if d > 0.01 else Vector2.RIGHT
+				node.global_position = _clamp_to_arena(node.global_position + push_dir * push_dist)
 				if node.has_method("take_damage"):
-					var killed: bool = node.take_damage(attack_damage * 3.2)
+					var killed: bool = node.take_damage(attack_damage * dmg_mult)
 					if killed and ai_controller and ai_controller.has_method("reward_kill"):
 						ai_controller.reward_kill()
-	for node in get_tree().get_nodes_in_group("player_units"):
-		if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 160.0:
-			node.heal(attack_damage * 2.2)
+	if form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		for node in get_tree().get_nodes_in_group("player_units"):
+			if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= radius:
+				node.heal(attack_damage * 1.1)
+	return affected
+
+
+func _skill_evo_archer(tier_idx: int, form: CardData.AscendedForm) -> int:
+	var max_range: float = 175.0 + float(tier_idx) * 10.0
+	var max_targets: int = mini(6, 2 + tier_idx)
+	var dmg_mult: float = 1.35 + float(tier_idx) * 0.22
+	var arrow_tint: Color = Color(1.3, 1.05, 0.45) if tier_idx >= 5 else Color(0.65, 1.25, 1.35)
+	var targets: Array[Node2D] = []
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node2D and is_instance_valid(node) and global_position.distance_to(node.global_position) <= max_range:
+			targets.append(node as Node2D)
+	if targets.is_empty():
+		return 0
+
+	var affected := 0
+	for i in range(max_targets):
+		var enemy := targets[i % targets.size()]
+		if not is_instance_valid(enemy):
+			continue
+		affected += 1
+		var dest: Vector2 = enemy.global_position + Vector2(0.0, -12.0)
+		_spawn_projectile_vfx(ARCHER_ARROW_TEX, global_position + Vector2(0.0, -14.0), dest, arrow_tint, 0.72, 1, 1, 1, 0.10)
+		if form == CardData.AscendedForm.FULL_HOUSE_PARAGON and i == 0:
+			var sec_suit: int = card_data.inherited_suits[0] if not card_data.inherited_suits.is_empty() else CardData.Suit.DIAMOND
+			_spawn_vfx_beam(global_position + Vector2(0.0, -14.0), dest, SUIT_VFX_TINT.get(sec_suit, Color(0.5, 0.95, 1.0)))
+		elif form == CardData.AscendedForm.ROYAL_MONARCH and i == 0:
+			_spawn_sheet_vfx(ASCENDED_NOVA_VFX_SHEET, enemy.global_position, 6, 6, 32, 20.0, Vector2(0.0, -10.0), Vector2.ONE * 0.8, false, Color(1.0, 0.9, 0.5))
+		if enemy.has_method("take_damage"):
+			var killed: bool = enemy.take_damage(attack_damage * dmg_mult)
+			if killed and ai_controller and ai_controller.has_method("reward_kill"):
+				ai_controller.reward_kill()
+	if form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+		if board:
+			board.add_squad_stamina(12.0)
 	return maxi(1, affected)
 
 # --- 4 SUIT SIGNATURE SKILLS ---
@@ -1338,7 +1468,7 @@ func _skill_piercing_volley() -> int:
 	return 1
 
 func _spawn_phoenix_heal_vfx(center: Vector2, radius: float) -> void:
-	# Dedicated 2:1 isometric golden aura rendered on GroundVFX behind all units
+	# Dedicated 2:1 isometric golden aura rendered softly on GroundVFX behind all units
 	var aura_scale: float = radius / 54.0
 	_spawn_sheet_vfx(
 		PHOENIX_HEAL_AURA_SHEET,
@@ -1350,7 +1480,7 @@ func _spawn_phoenix_heal_vfx(center: Vector2, radius: float) -> void:
 		Vector2(0.0, -16.0),
 		Vector2.ONE * aura_scale,
 		true,
-		Color(1.0, 1.0, 1.0, 0.85)
+		Color(1.0, 0.95, 0.78, 0.36)
 	)
 
 

@@ -394,6 +394,37 @@ func _highlight_fusion_candidates(indices: Array) -> void:
 			else:
 				spr.modulate = Color(0.35, 0.35, 0.4)
 
+func _resolve_card_hand_rank(card: CardData) -> int:
+	if card == null:
+		return PokerEvaluator.HandType.NONE
+	if card.highest_fusion_hand > 0:
+		return card.highest_fusion_hand
+	match card.ascended_form:
+		CardData.AscendedForm.ROYAL_MONARCH:
+			return PokerEvaluator.HandType.ROYAL_FLUSH
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			return PokerEvaluator.HandType.STRAIGHT_FLUSH
+		CardData.AscendedForm.FULL_HOUSE_PARAGON:
+			return PokerEvaluator.HandType.FULL_HOUSE
+		CardData.AscendedForm.GREATER_FLUSH:
+			return PokerEvaluator.HandType.FLUSH
+		CardData.AscendedForm.STRAIGHT_AVATAR:
+			return PokerEvaluator.HandType.STRAIGHT
+	if card.evolution_tier >= 7:
+		return PokerEvaluator.HandType.ROYAL_FLUSH
+	if card.evolution_tier == 6:
+		return PokerEvaluator.HandType.STRAIGHT_FLUSH
+	if card.evolution_tier == 5:
+		return PokerEvaluator.HandType.FOUR_OF_A_KIND
+	if card.evolution_tier == 4:
+		return PokerEvaluator.HandType.THREE_OF_A_KIND
+	if card.evolution_tier == 3:
+		return PokerEvaluator.HandType.TWO_PAIR
+	if card.evolution_tier == 2:
+		return PokerEvaluator.HandType.PAIR
+	return PokerEvaluator.HandType.NONE
+
+
 # Triggered when the player clicks the golden "ROYAL FUSION" button
 func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	var hand_type: int = current_hand_result["hand_type"]
@@ -410,8 +441,10 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	var gained_atk := 0.0
 
 	var result_card: CardData = slot_cards[anchor_slot].duplicate()
+	var prev_hand := _resolve_card_hand_rank(result_card)
+	var is_higher_combo: bool = hand_type > prev_hand
 	var inherit_ratio := 0.15
-	if hand_type in [
+	if is_higher_combo and hand_type in [
 		PokerEvaluator.HandType.STRAIGHT,
 		PokerEvaluator.HandType.FLUSH,
 		PokerEvaluator.HandType.FULL_HOUSE,
@@ -433,52 +466,62 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 
 	var base_name := _get_base_unit_name(result_card.card_name)
 
-	# Apply star caps, ascended forms, and locks per hand type
+	# Determine inherit ratio per hand type; only upgrade outline rank & form when the new combination is strictly higher
 	match hand_type:
 		PokerEvaluator.HandType.PAIR:
-			result_card.evolution_tier = maxi(result_card.evolution_tier, 2) # Caps at ★2
 			inherit_ratio = 0.15
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 2)
 		PokerEvaluator.HandType.TWO_PAIR:
-			result_card.evolution_tier = maxi(result_card.evolution_tier, 3) # Caps at ★3
 			inherit_ratio = 0.12
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
 		PokerEvaluator.HandType.THREE_OF_A_KIND:
-			result_card.evolution_tier = maxi(result_card.evolution_tier, 4) # ★4
 			inherit_ratio = 0.15
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
 		PokerEvaluator.HandType.STRAIGHT:
-			result_card.evolution_tier = maxi(result_card.evolution_tier, 3) # ★3 Ascended
-			result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
-			result_card.card_name = "Ascended " + base_name
 			inherit_ratio = 0.15
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
+				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
+				result_card.card_name = "Ascended " + base_name
 		PokerEvaluator.HandType.FLUSH:
-			result_card.evolution_tier = maxi(result_card.evolution_tier, 4) # ★4 Greater
-			result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
-			result_card.card_name = "Greater " + base_name
 			inherit_ratio = 0.18
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
+				result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
+				result_card.card_name = "Greater " + base_name
 		PokerEvaluator.HandType.FULL_HOUSE:
-			# Preserve the unit suit the player clicked while absorbing the other suits cleanly
+			inherit_ratio = 0.20
 			for idx in indices:
 				var sc := slot_cards[idx]
 				if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
 					result_card.inherited_suits.append(sc.suit)
-			result_card.evolution_tier = maxi(result_card.evolution_tier, 4) # ★4 Paragon
-			result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
-			result_card.card_name = "Paragon " + base_name
-			inherit_ratio = 0.20
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
+				result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
+				result_card.card_name = "Paragon " + base_name
 		PokerEvaluator.HandType.FOUR_OF_A_KIND:
-			result_card.evolution_tier = maxi(result_card.evolution_tier, 5) # ★5
 			inherit_ratio = 0.22
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 5)
 		PokerEvaluator.HandType.STRAIGHT_FLUSH:
-			result_card.evolution_tier = 6 # ★6 Locked Sovereign
-			result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
-			result_card.is_fusion_locked = true
-			result_card.card_name = "Sovereign " + base_name
 			inherit_ratio = 0.28
+			if is_higher_combo:
+				result_card.evolution_tier = 6
+				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
+				result_card.is_fusion_locked = true
+				result_card.card_name = "Sovereign " + base_name
 		PokerEvaluator.HandType.ROYAL_FLUSH:
-			result_card.evolution_tier = 7 # ★7 Locked Monarch
-			result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
-			result_card.is_fusion_locked = true
-			result_card.card_name = "Monarch " + base_name
 			inherit_ratio = 0.35
+			if is_higher_combo:
+				result_card.evolution_tier = 7
+				result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
+				result_card.is_fusion_locked = true
+				result_card.card_name = "Monarch " + base_name
+
+	result_card.highest_fusion_hand = maxi(prev_hand, hand_type)
 
 	# Absorb a percentage of stats + secondary suit tags from all sacrificed units
 	for idx in indices:
@@ -496,16 +539,9 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 		if sac_card != null and not result_card.inherited_suits.has(sac_card.suit):
 			result_card.inherited_suits.append(sac_card.suit)
 
-	# Ensure the new star tier is strictly higher than the anchor's old tier when fusing
+	# Preserve inherited stats without lowering evolution_tier below old_tier
 	var old_tier: int = slot_cards[anchor_slot].evolution_tier
-	if hand_type == PokerEvaluator.HandType.PAIR:
-		result_card.evolution_tier = maxi(old_tier, 2)
-	elif hand_type == PokerEvaluator.HandType.TWO_PAIR:
-		result_card.evolution_tier = maxi(old_tier, 3)
-	elif hand_type == PokerEvaluator.HandType.THREE_OF_A_KIND:
-		result_card.evolution_tier = maxi(old_tier, 4)
-	elif hand_type == PokerEvaluator.HandType.FOUR_OF_A_KIND:
-		result_card.evolution_tier = maxi(old_tier, 5)
+	result_card.evolution_tier = maxi(result_card.evolution_tier, old_tier)
 
 	# Clear all participating slots and summon the single fused/ascended champion on anchor_slot
 	for idx in indices:

@@ -16,6 +16,7 @@ enum AscendedForm { NONE, STRAIGHT_AVATAR, GREATER_FLUSH, FULL_HOUSE_PARAGON, ST
 
 @export var ascended_form: AscendedForm = AscendedForm.NONE
 @export var is_fusion_locked: bool = false
+@export var highest_fusion_hand: int = 0
 
 # MUST be @export so CardData.duplicate() preserves them across multiple fusions!
 @export var bonus_hp: float = 0.0
