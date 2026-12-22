@@ -1077,7 +1077,7 @@ func _build_profile() -> void:
 		["PHASE", phase],
 		["GOLD", str(wave_spawner.chips if wave_spawner != null else 0)],
 		["STAMINA", "%d / %d" % [roundi(board_manager.squad_stamina), roundi(board_manager.max_squad_stamina)]],
-		["UNITS", "%d / 5" % _occupied_slots()],
+		["UNITS", "%d / %d" % [_occupied_slots(), board_manager.get_max_deployed_units() if board_manager != null and board_manager.has_method("get_max_deployed_units") else 6]],
 		["HAND", "%d / %d" % [hand_count, hand_max]],
 		["DECK", str(deck_count)],
 		["RELICS", "%d / %d" % [_owned_relics().size(), relics.size()]],
@@ -1372,7 +1372,7 @@ func _build_statistics() -> void:
 		["CARDS SOLD", str(int(s.get("cards_sold", 0)))],
 		["PEAK GOLD", str(int(s.get("gold_peak", 0)))],
 		["RELICS OWNED", "%d / %d" % [_owned_relics().size(), relics.size()]],
-		["UNITS IN PLAY", "%d / 5" % _occupied_slots()],
+		["UNITS IN PLAY", "%d / %d" % [_occupied_slots(), board_manager.get_max_deployed_units() if board_manager != null and board_manager.has_method("get_max_deployed_units") else 6]],
 	], 64.0, 22.0, 10, 104.0, [RES_SKULL, RES_SWORDS, RES_ANVIL, RES_CARDS, RES_COINS, RES_BAG, RES_POTION, RES_SHIELD])
 
 	_heading(_right_page, "RECORD")

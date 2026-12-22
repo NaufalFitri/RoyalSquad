@@ -3,12 +3,23 @@ extends Node
 
 signal hand_evaluated(hand_result: Dictionary)
 signal merge_executed(hand_name: String)
+signal board_reordered(slot_a: int, slot_b: int)
+signal board_changed
 
 # Arena fits directly inside the 960x540 HUD border at zoom 1.0.
 const ARENA_ACTOR_SCALE: float = 1.0
+const ARENA_TABLE_Y_LIMIT: float = 404.0
+const LIVE_SWAP_RADIUS: float = 26.0
+const DROP_SLOT_RADIUS: float = 36.0
+const DEPLOY_CENTER: Vector2 = Vector2(480.0, 248.0)
+# Slightly larger than the grey flagstone box (200px) while safely inside outer enemy spawners.
+const DEPLOY_ISO_RADIUS: float = 300.0
+const DEPLOY_MIN_BOUNDS: Vector2 = Vector2(180.0, 108.0)
+const DEPLOY_MAX_BOUNDS: Vector2 = Vector2(780.0, 388.0)
+const SPAWNER_EXCLUSION_DIST: float = 95.0
 
 @export var unit_scene: PackedScene # Assign res://scenes/units/BaseUnit.tscn
-@export var pedestals_container: Node2D # Assign PedestalSlots (with 5 Marker2D children)
+@export var pedestals_container: Node2D # Assign PedestalSlots (used for training anchors / overlay)
 @export var active_units_container: Node2D # Assign Entities/ActiveUnits
 # --- ADD THESE EXPORTS AT THE TOP OF ArenaBoardManager.gd ---
 @export_group("DRL Training Mode")
@@ -21,19 +32,79 @@ var _episode_timer: float = 0.0
 
 var slot_cards: Array[CardData] = [null, null, null, null, null]
 var slot_units: Array[Node2D] = [null, null, null, null, null]
+var slot_home_positions: Array[Vector2] = []
 var pedestal_markers: Array[Marker2D] = []
 var current_hand_result: Dictionary = { "hand_type": PokerEvaluator.HandType.NONE, "name": "No Hand", "slot_indices": [] }
 var _training_units_spawned: bool = false
 
-var _last_hand_type: int = PokerEvaluator.HandType.NONE
 signal unit_selected(slot_index: int)
 signal unit_deselected
 signal unit_drag_started(slot_index: int)
+signal unit_drag_moved(slot_index: int, screen_pos: Vector2, in_deploy_zone: bool)
 signal unit_drag_ended(slot_index: int, screen_pos: Vector2)
 
 var _dragging_slot: int = -1
 var _drag_origin_screen: Vector2 = Vector2.ZERO
 var _is_unit_dragging: bool = false
+var _drag_overlay: Node2D = null
+var _glide_tweens: Dictionary = {}
+
+class DeployZoneOverlay extends Node2D:
+	var zone_active: bool = false
+	var cursor_world: Vector2 = Vector2.ZERO
+	var cursor_valid: bool = false
+	var show_cursor: bool = false
+	var unit_positions: Array[Vector2] = []
+	var active_pos_idx: int = -1
+	var swap_pos_idx: int = -1
+
+	func update_zone(active: bool, world_pt: Vector2, valid: bool, show_pt: bool, positions: Array[Vector2], active_p: int, swap_p: int = -1) -> void:
+		zone_active = active
+		cursor_world = world_pt
+		cursor_valid = valid
+		show_cursor = show_pt
+		unit_positions = positions
+		active_pos_idx = active_p
+		swap_pos_idx = swap_p
+		visible = zone_active
+		queue_redraw()
+
+	func _draw() -> void:
+		if not zone_active:
+			return
+		var c := DEPLOY_CENTER
+		var rx := DEPLOY_ISO_RADIUS
+		var ry := DEPLOY_ISO_RADIUS * 0.5
+		var diamond := PackedVector2Array([
+			c + Vector2(0.0, -ry),
+			c + Vector2(rx, 0.0),
+			c + Vector2(0.0, ry),
+			c + Vector2(-rx, 0.0),
+			c + Vector2(0.0, -ry),
+		])
+		draw_colored_polygon(diamond.slice(0, 4), Color(0.25, 0.78, 0.95, 0.06))
+		draw_polyline(diamond, Color(0.45, 0.90, 1.0, 0.62), 2.0)
+
+		for i in range(unit_positions.size()):
+			var center := unit_positions[i]
+			var is_swap := (i == swap_pos_idx)
+			var is_active := (i == active_pos_idx)
+			var col := Color(1.0, 0.86, 0.35, 0.92) if is_swap else (Color(1.0, 0.86, 0.35, 0.80) if is_active else Color(0.75, 0.85, 1.0, 0.32))
+			var width := 2.6 if is_swap else (2.0 if is_active else 1.3)
+			var r := 22.0 if is_swap else 16.0
+			var pts := PackedVector2Array()
+			for step in range(25):
+				var ang := float(step) / 24.0 * TAU
+				pts.append(center + Vector2(cos(ang) * r, sin(ang) * (r * 0.5)))
+			draw_polyline(pts, col, width)
+
+		if show_cursor:
+			var ring_col := Color(0.35, 1.0, 0.65, 0.92) if cursor_valid else Color(1.0, 0.32, 0.32, 0.92)
+			var c_pts := PackedVector2Array()
+			for step in range(25):
+				var ang := float(step) / 24.0 * TAU
+				c_pts.append(cursor_world + Vector2(cos(ang) * 18.0, sin(ang) * 9.0))
+			draw_polyline(c_pts, ring_col, 2.2)
 
 var _pedestal_base_positions: Array[Vector2] = []
 var _pedestals_sunken: bool = false
@@ -45,6 +116,7 @@ signal stamina_changed(current_stamina: float, max_stamina: float)
 @export var max_squad_stamina: float = 100.0
 @export var stamina_regen_per_sec: float = 16.0
 var squad_stamina: float = 100.0
+var _last_emitted_stamina: float = -1.0
 
 signal fusion_selection_started(eligible_slots: Array, hand_name: String)
 signal fusion_selection_cancelled
@@ -66,10 +138,17 @@ func _ready() -> void:
 			target_training_suit = CardData.Suit.DIAMOND
 		elif "--suit=spade" in all_args:
 			target_training_suit = CardData.Suit.SPADE
+
+	var sync_node := get_node_or_null("../Sync")
+	if sync_node:
+		sync_node.set("control_mode", 1 if training_mode else 0) # 1 = TRAINING, 0 = HUMAN (JSON inference runs in UnitAIController2D)
+		if not training_mode:
+			sync_node.set("onnx_model_path", "")
 	
 	for child in pedestals_container.get_children():
 		if child is Marker2D:
 			pedestal_markers.append(child)
+			slot_home_positions.append(child.global_position)
 			child.scale = Vector2.ONE * ARENA_ACTOR_SCALE
 			var spr := child.get_node_or_null("Sprite2D") as Sprite2D
 			if spr:
@@ -81,6 +160,13 @@ func _ready() -> void:
 		pedestal_markers[1].position = Vector2(412.0, 220.0)
 		pedestal_markers[2].position = Vector2(480.0, 316.0)
 		pedestal_markers[3].position = Vector2(548.0, 220.0)
+		for i in range(pedestal_markers.size()):
+			slot_home_positions[i] = pedestal_markers[i].global_position
+
+	_drag_overlay = DeployZoneOverlay.new()
+	_drag_overlay.z_index = -1
+	_drag_overlay.visible = false
+	pedestals_container.add_child(_drag_overlay)
 
 	if wave_spawner:
 		wave_spawner.combat_phase_started.connect(func(_w): set_pedestals_sunken(true))
@@ -97,6 +183,14 @@ func _ready() -> void:
 # 3. Add set_pedestals_sunken() and update _refresh_board_state() so sunken pedestals stay dim:
 func set_pedestals_sunken(sunken: bool) -> void:
 	_pedestals_sunken = sunken
+	if sunken and _dragging_slot != -1:
+		var cancelled_unit := slot_units[_dragging_slot]
+		if cancelled_unit != null and is_instance_valid(cancelled_unit):
+			cancelled_unit.z_index = 20 if (cancelled_unit is BaseUnit and cancelled_unit.stationed_on_tower) else 0
+			cancelled_unit.global_position = _get_slot_home_position(_dragging_slot)
+		_dragging_slot = -1
+		_is_unit_dragging = false
+		set_deploy_preview(false)
 	for i in range(pedestal_markers.size()):
 		var spr := pedestal_markers[i].get_node_or_null("Sprite2D") as Sprite2D
 		if spr == null:
@@ -116,7 +210,19 @@ func set_pedestals_sunken(sunken: bool) -> void:
 
 # Add to ArenaBoardManager.gd so clicking any occupied pedestal recalls the unit reliably:
 # 3. Replace _unhandled_input() and add _input() in ArenaBoardManager.gd:
-func _find_best_slot_at(click_world: Vector2, candidate_indices: Array, max_dist: float = 30.0) -> int:
+func _unit_pointer_distance(world_pos: Vector2, unit: Node2D, fallback_pos: Vector2 = Vector2.ZERO) -> float:
+	var best_d := INF if fallback_pos == Vector2.ZERO else world_pos.distance_to(fallback_pos)
+	if unit != null and is_instance_valid(unit):
+		var u_pos := unit.global_position
+		best_d = minf(best_d, world_pos.distance_to(u_pos))
+		best_d = minf(best_d, world_pos.distance_to(u_pos + Vector2(0.0, -16.0)))
+		best_d = minf(best_d, world_pos.distance_to(u_pos + Vector2(0.0, -30.0)))
+		if unit.has_method("is_point_in_interaction") and unit.is_point_in_interaction(world_pos):
+			best_d = minf(best_d, world_pos.distance_to(u_pos + Vector2(0.0, -16.0)) * 0.5)
+	return best_d
+
+
+func _find_best_slot_at(click_world: Vector2, candidate_indices: Array, max_dist: float = 36.0) -> int:
 	var best_idx: int = -1
 	var has_stationed := false
 	for i in candidate_indices:
@@ -125,20 +231,13 @@ func _find_best_slot_at(click_world: Vector2, candidate_indices: Array, max_dist
 			has_stationed = true
 	var effective_max := max_dist
 	if has_stationed:
-		effective_max = maxf(effective_max, 40.0)
+		effective_max = maxf(effective_max, 44.0)
 	var best_dist: float = effective_max
 	for i in candidate_indices:
 		var slot_i: int = int(i)
-		if slot_i < 0 or slot_i >= pedestal_markers.size():
+		if slot_i < 0 or slot_i >= slot_cards.size():
 			continue
-		var d: float = click_world.distance_to(pedestal_markers[slot_i].global_position)
-		if slot_units[slot_i] != null and is_instance_valid(slot_units[slot_i]):
-			var u_pos: Vector2 = slot_units[slot_i].global_position
-			var click_radius: float = max_dist
-			if slot_units[slot_i].get("stationed_on_tower") == true:
-				click_radius = maxf(click_radius, 40.0)
-			d = minf(d, click_world.distance_to(u_pos))
-			d = minf(d, click_world.distance_to(u_pos + Vector2(0.0, -16.0)))
+		var d := _unit_pointer_distance(click_world, slot_units[slot_i], _get_slot_home_position(slot_i))
 		if d <= best_dist:
 			best_dist = d
 			best_idx = slot_i
@@ -151,31 +250,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().get_first_node_in_group("modal_open") != null:
 		return
 	var mb := event as InputEventMouseButton
-	if is_selecting_fusion_target:
-		if mb != null and mb.pressed:
-			if mb.button_index == MOUSE_BUTTON_RIGHT:
-				cancel_fusion_selection()
-				get_viewport().set_input_as_handled()
-				return
-			elif mb.button_index == MOUSE_BUTTON_LEFT:
-				var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
-				var eligible: Array = current_hand_result["slot_indices"]
-				var chosen: int = _find_best_slot_at(click_world, eligible, 30.0)
-				if chosen != -1:
-					is_selecting_fusion_target = false
-					execute_royal_fusion(chosen)
-					get_viewport().set_input_as_handled()
-					return
-				cancel_fusion_selection()
-				get_viewport().set_input_as_handled()
-		return
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
 		var occupied: Array[int] = []
-		for i in range(pedestal_markers.size()):
+		for i in range(slot_cards.size()):
 			if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
 				occupied.append(i)
-		var clicked_slot: int = _find_best_slot_at(click_world, occupied, 28.0)
+		var clicked_slot: int = _find_best_slot_at(click_world, occupied, 36.0)
 		if clicked_slot != -1:
 			# The unit scroll opens on a double click only; a single click just starts a drag.
 			if mb.double_click:
@@ -198,6 +279,7 @@ func _input(event: InputEvent) -> void:
 	if unit == null or not is_instance_valid(unit):
 		_dragging_slot = -1
 		_is_unit_dragging = false
+		set_deploy_preview(false)
 		return
 
 	if event is InputEventMouseMotion:
@@ -206,11 +288,18 @@ func _input(event: InputEvent) -> void:
 			_is_unit_dragging = true
 			if unit is BaseUnit and unit.stationed_on_tower:
 				unit.set_tower_stationed(false)
+			_kill_glide_tween(unit)
 			unit.z_index = 40
 			unit_drag_started.emit(_dragging_slot)
 		if _is_unit_dragging:
 			var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mm.position
 			unit.global_position = world_pos
+			var over_tower := GameConfig.mode == GameConfig.MODE_TOWER and Rect2(416.0, 128.0, 128.0, 165.0).has_point(world_pos)
+			var in_zone := is_in_deploy_zone(world_pos) or over_tower
+			var show_pt := (mm.position.y < ARENA_TABLE_Y_LIMIT) and not over_tower
+			unit.visible = in_zone
+			set_deploy_preview(true, world_pos, in_zone, show_pt, _dragging_slot)
+			unit_drag_moved.emit(_dragging_slot, mm.position, in_zone)
 
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -219,14 +308,21 @@ func _input(event: InputEvent) -> void:
 			var was_dragging := _is_unit_dragging
 			_dragging_slot = -1
 			_is_unit_dragging = false
+			set_deploy_preview(false)
+			unit.visible = true
 			if unit is BaseUnit and unit.stationed_on_tower:
 				unit.z_index = 20
 			else:
 				unit.z_index = 0
 
 			if was_dragging:
-				# Snap back to pedestal first; CombatHUD will recall/sell if dropped on deck or sell zone
-				unit.global_position = pedestal_markers[released_slot].global_position
+				var drop_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
+				if mb.position.y < ARENA_TABLE_Y_LIMIT and is_in_deploy_zone(drop_world):
+					var clamped := clamp_to_deploy_zone(drop_world)
+					_set_slot_home_position(released_slot, clamped)
+					unit.global_position = clamped
+				else:
+					unit.global_position = _get_slot_home_position(released_slot)
 				unit_drag_ended.emit(released_slot, mb.position)
 				get_viewport().set_input_as_handled()
 
@@ -234,7 +330,9 @@ func _process(delta: float) -> void:
 	if training_mode or (wave_spawner != null and wave_spawner.is_wave_active):
 		if squad_stamina < max_squad_stamina:
 			squad_stamina = minf(max_squad_stamina, squad_stamina + stamina_regen_per_sec * delta)
-			stamina_changed.emit(squad_stamina, max_squad_stamina)
+			if absf(squad_stamina - _last_emitted_stamina) >= 0.4 or squad_stamina >= max_squad_stamina:
+				_last_emitted_stamina = squad_stamina
+				stamina_changed.emit(squad_stamina, max_squad_stamina)
 
 	if not training_mode:
 		return
@@ -285,7 +383,7 @@ func reset_training_episode() -> void:
 		for i in range(squad_suits.size()):
 			var c := CardData.new()
 			c.suit = squad_suits[i]
-			c.rank = 6
+			c.rank = randi_range(4, 10)
 			c.card_name = "TrainUnit_%d" % i
 			summon_card_to_slot(c, i)
 			
@@ -309,33 +407,155 @@ func reset_training_episode() -> void:
 					ai.reset()
 				u.revive_at(pedestal_markers[i].global_position)
 
-# Summon a CardData onto the first open pedestal (or a specific slot_index)
-func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
-	
-	var target_slot := preferred_slot
-	if target_slot == -1 or slot_cards[target_slot] != null:
-		target_slot = slot_cards.find(null)
-	
-	if target_slot == -1:
-		print("All 5 arena pedestals are full! Trigger a Royal Fusion to free slots.")
+func get_max_deployed_units() -> int:
+	var paths := 2
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node and map_node.has_method("get_enemy_spawn_points"):
+		paths = maxi(1, map_node.get_enemy_spawn_points().size())
+	return paths * 3
+
+
+func get_deployed_unit_count() -> int:
+	var count := 0
+	for i in range(slot_cards.size()):
+		if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
+			count += 1
+	return count
+
+
+func is_in_deploy_zone(world_pos: Vector2) -> bool:
+	if world_pos.x < DEPLOY_MIN_BOUNDS.x or world_pos.x > DEPLOY_MAX_BOUNDS.x:
 		return false
-	
+	if world_pos.y < DEPLOY_MIN_BOUNDS.y or world_pos.y > DEPLOY_MAX_BOUNDS.y:
+		return false
+	var dx := absf(world_pos.x - DEPLOY_CENTER.x)
+	var dy := absf(world_pos.y - DEPLOY_CENTER.y)
+	if dx + dy * 2.0 > DEPLOY_ISO_RADIUS:
+		return false
+	if GameConfig.mode == GameConfig.MODE_TOWER and Rect2(424.0, 180.0, 112.0, 94.0).has_point(world_pos):
+		return false
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node and map_node.has_method("get_enemy_spawn_points"):
+		for sp in map_node.get_enemy_spawn_points():
+			if world_pos.distance_to(sp) < SPAWNER_EXCLUSION_DIST:
+				return false
+	return true
+
+
+func clamp_to_deploy_zone(world_pos: Vector2) -> Vector2:
+	var p := Vector2(
+		clampf(world_pos.x, DEPLOY_MIN_BOUNDS.x, DEPLOY_MAX_BOUNDS.x),
+		clampf(world_pos.y, DEPLOY_MIN_BOUNDS.y, DEPLOY_MAX_BOUNDS.y)
+	)
+	var rel := p - DEPLOY_CENTER
+	var iso_d := absf(rel.x) + absf(rel.y) * 2.0
+	if iso_d > DEPLOY_ISO_RADIUS and iso_d > 0.001:
+		p = DEPLOY_CENTER + rel * (DEPLOY_ISO_RADIUS / iso_d)
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node and map_node.has_method("get_enemy_spawn_points"):
+		for sp in map_node.get_enemy_spawn_points():
+			if p.distance_to(sp) < SPAWNER_EXCLUSION_DIST:
+				p = p.lerp(DEPLOY_CENTER, 0.35)
+	return p
+
+
+func set_deploy_preview(active: bool, world_pt: Vector2 = Vector2.ZERO, valid: bool = false, show_pt: bool = false, dragging_idx: int = -1, swap_idx: int = -1) -> void:
+	if _drag_overlay == null:
+		return
+	var positions: Array[Vector2] = []
+	var active_p := -1
+	var swap_p := -1
+	for i in range(slot_units.size()):
+		if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
+			if i == dragging_idx:
+				active_p = positions.size()
+			if i == swap_idx:
+				swap_p = positions.size()
+			positions.append(_get_slot_home_position(i))
+	_drag_overlay.call("update_zone", active, world_pt, valid, show_pt, positions, active_p, swap_p)
+
+
+func _get_slot_home_position(slot_index: int) -> Vector2:
+	if slot_index >= 0 and slot_index < slot_home_positions.size():
+		return slot_home_positions[slot_index]
+	if slot_index >= 0 and slot_index < pedestal_markers.size():
+		return pedestal_markers[slot_index].global_position
+	var row := int(slot_index / 4)
+	var col := slot_index % 4
+	return clamp_to_deploy_zone(DEPLOY_CENTER + Vector2(-90.0 + float(col) * 60.0, -30.0 + float(row) * 34.0))
+
+
+func _set_slot_home_position(slot_index: int, pos: Vector2) -> void:
+	while slot_home_positions.size() <= slot_index:
+		slot_home_positions.append(DEPLOY_CENTER)
+	slot_home_positions[slot_index] = pos
+
+
+func _ensure_slot_capacity(slot_index: int) -> void:
+	while slot_cards.size() <= slot_index:
+		slot_cards.append(null)
+	while slot_units.size() <= slot_index:
+		slot_units.append(null)
+	while slot_home_positions.size() <= slot_index:
+		slot_home_positions.append(_get_slot_home_position(slot_home_positions.size()))
+
+
+func summon_card_to_pos(card: CardData, world_pos: Vector2) -> bool:
+	if not training_mode and get_deployed_unit_count() >= get_max_deployed_units():
+		return false
+	var target_pos := clamp_to_deploy_zone(world_pos)
+	# Nudge gently if another deployed unit sits directly underneath.
+	for i in range(slot_units.size()):
+		if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
+			var existing := _get_slot_home_position(i)
+			if existing.distance_to(target_pos) < 14.0:
+				target_pos = clamp_to_deploy_zone(target_pos + Vector2(22.0, 10.0))
+
+	var target_slot := slot_cards.find(null)
+	if target_slot == -1:
+		target_slot = slot_cards.size()
+	_ensure_slot_capacity(target_slot)
+	_set_slot_home_position(target_slot, target_pos)
+	return _spawn_unit_at_slot(card, target_slot, target_pos)
+
+
+# Summon a CardData onto a specific slot or first open slot/position
+func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
+	if not training_mode and get_deployed_unit_count() >= get_max_deployed_units():
+		return false
+	var target_slot := preferred_slot
+	if target_slot == -1 or (target_slot < slot_cards.size() and slot_cards[target_slot] != null):
+		target_slot = slot_cards.find(null)
+	if target_slot == -1:
+		target_slot = slot_cards.size()
+	_ensure_slot_capacity(target_slot)
+	var target_pos := _get_slot_home_position(target_slot)
+	if target_slot >= pedestal_markers.size():
+		var col := target_slot % 4
+		var row := int(target_slot / 4)
+		target_pos = clamp_to_deploy_zone(DEPLOY_CENTER + Vector2(-90.0 + float(col) * 60.0, -34.0 + float(row) * 34.0))
+		_set_slot_home_position(target_slot, target_pos)
+	return _spawn_unit_at_slot(card, target_slot, target_pos)
+
+
+func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) -> bool:
+	_ensure_slot_capacity(target_slot)
 	slot_cards[target_slot] = card
-	
+	_set_slot_home_position(target_slot, target_pos)
+
 	var unit_instance: Node2D = unit_scene.instantiate()
-	unit_instance.global_position = pedestal_markers[target_slot].global_position
+	unit_instance.global_position = target_pos
 	active_units_container.add_child(unit_instance)
-	
+
 	if unit_instance.has_method("setup_from_card"):
 		unit_instance.setup_from_card(card, target_slot)
-	
-	# Connect unit death so dying frees up its pedestal slot
+
 	if unit_instance.has_signal("unit_died"):
-		unit_instance.unit_died.connect(_on_unit_died.bind(target_slot))
-		
+		unit_instance.unit_died.connect(_on_unit_node_died.bind(unit_instance))
+
 	if unit_instance.has_signal("unit_clicked"):
 		unit_instance.unit_clicked.connect(func(idx): unit_selected.emit(idx))
-	
+
 	slot_units[target_slot] = unit_instance
 	_play_summon_tween(unit_instance)
 	if not training_mode:
@@ -351,8 +571,9 @@ func swap_card_with_slot(card: CardData, slot_index: int) -> CardData:
 	if slot_cards[slot_index] == null:
 		return null
 	var old_card: CardData = slot_cards[slot_index]
+	var keep_pos := _get_slot_home_position(slot_index)
 	_clear_slot(slot_index)
-	summon_card_to_slot(card, slot_index)
+	_spawn_unit_at_slot(card, slot_index, keep_pos)
 	return old_card
 
 func recall_unit_from_slot(slot_index: int) -> CardData:
@@ -380,19 +601,21 @@ func sell_unit_from_slot(slot_index: int) -> int:
 func get_card_sell_value(card: CardData) -> int:
 	if card == null:
 		return 0
-	return 5 * maxi(1, card.evolution_tier)
+	return 60 * maxi(1, card.evolution_tier)
 	
-# Snap surviving units back onto their pedestals when combat ends
+# Snap surviving units back onto their home positions when combat ends
 func reset_units_to_pedestals() -> void:
 	for i in range(slot_units.size()):
 		if slot_cards[i] != null:
 			slot_cards[i].awakened_this_prep = false
 		var unit := slot_units[i]
 		if unit != null and is_instance_valid(unit) and not unit.is_dead:
+			_kill_glide_tween(unit)
 			if unit.get("stationed_on_tower") == true:
 				continue
+			var home := _get_slot_home_position(i)
 			if unit.has_method("snap_to_pedestal"):
-				unit.snap_to_pedestal(pedestal_markers[i].global_position)
+				unit.snap_to_pedestal(home)
 
 func begin_fusion_selection() -> void:
 	var hand_type: int = current_hand_result["hand_type"]
@@ -598,7 +821,7 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	merge_executed.emit(current_hand_result["name"])
 	_refresh_board_state()
 
-func swap_board_slots(slot_a: int, slot_b: int) -> void:
+func swap_board_slots(slot_a: int, slot_b: int, keep_b_dragging: bool = false) -> void:
 	if slot_a == slot_b or slot_a < 0 or slot_b < 0:
 		return
 	if slot_a >= slot_cards.size() or slot_b >= slot_cards.size():
@@ -612,15 +835,92 @@ func swap_board_slots(slot_a: int, slot_b: int) -> void:
 	slot_units[slot_a] = slot_units[slot_b]
 	slot_units[slot_b] = tmp_unit
 
-	# Update each unit's slot_index and snap them to their new spawn marker
+	# Swap home positions and update each unit's slot_index
+	var home_a := _get_slot_home_position(slot_a)
+	var home_b := _get_slot_home_position(slot_b)
+	_set_slot_home_position(slot_a, home_b)
+	_set_slot_home_position(slot_b, home_a)
 	for i in [slot_a, slot_b]:
 		var u := slot_units[i] as BaseUnit
 		if u != null and is_instance_valid(u):
 			u.slot_index = i
-			u.global_position = pedestal_markers[i].global_position
+			if keep_b_dragging and i == slot_b:
+				continue
+			if u.stationed_on_tower:
+				continue
+			if keep_b_dragging:
+				_glide_unit_to_pedestal(u, _get_slot_home_position(i))
+			else:
+				_kill_glide_tween(u)
+				u.global_position = _get_slot_home_position(i)
 
-	AudioManager.play("card_flip", 0.05, -3.0)
+	if keep_b_dragging:
+		AudioManager.play("card_flip", 0.04, -6.0)
+	else:
+		AudioManager.play("card_flip", 0.05, -3.0)
+	board_reordered.emit(slot_a, slot_b)
 	_refresh_board_state()
+
+func find_unit_near_world(world_pos: Vector2, max_dist: float = 36.0) -> int:
+	var best_idx: int = -1
+	var best_dist: float = max_dist
+	for i in range(slot_units.size()):
+		if slot_cards[i] == null or slot_units[i] == null or not is_instance_valid(slot_units[i]):
+			continue
+		var u := slot_units[i]
+		if u.get("stationed_on_tower") == true:
+			continue
+		var d: float = _unit_pointer_distance(world_pos, u)
+		if d <= best_dist:
+			best_dist = d
+			best_idx = i
+	return best_idx
+
+func _update_drag_overlay(active_slot: int, hover_slot: int) -> void:
+	if _drag_overlay == null:
+		return
+	var positions: Array[Vector2] = []
+	for m in pedestal_markers:
+		positions.append(m.global_position)
+	_drag_overlay.call("update_state", positions, active_slot, hover_slot)
+
+func _find_pedestal_near_world(world_pos: Vector2, max_dist: float, occupied_only: bool, exclude_slot: int) -> int:
+	var best_idx: int = -1
+	var best_dist: float = max_dist
+	for i in range(pedestal_markers.size()):
+		if i == exclude_slot:
+			continue
+		if occupied_only:
+			if slot_cards[i] == null or slot_units[i] == null or not is_instance_valid(slot_units[i]):
+				continue
+			if slot_units[i].get("stationed_on_tower") == true:
+				continue
+		var d: float = world_pos.distance_to(pedestal_markers[i].global_position)
+		if occupied_only and slot_units[i] != null and is_instance_valid(slot_units[i]):
+			d = minf(d, world_pos.distance_to(slot_units[i].global_position + Vector2(0.0, -10.0)))
+		if d <= best_dist:
+			best_dist = d
+			best_idx = i
+	return best_idx
+
+func _kill_glide_tween(u: Node2D) -> void:
+	if u == null:
+		return
+	var id := u.get_instance_id()
+	if _glide_tweens.has(id):
+		var old_tw := _glide_tweens[id] as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+		_glide_tweens.erase(id)
+
+func _glide_unit_to_pedestal(u: Node2D, target_pos: Vector2) -> void:
+	if u == null or not is_instance_valid(u):
+		return
+	_kill_glide_tween(u)
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(u, "global_position", target_pos, 0.12)
+	_glide_tweens[u.get_instance_id()] = tw
 
 func _get_suit_unit_name(suit: int) -> String:
 	match suit:
@@ -665,66 +965,30 @@ func unstation_unit_from_tower(slot_index: int) -> void:
 	if unit == null or not is_instance_valid(unit):
 		return
 	unit.set_tower_stationed(false)
-	if slot_index < pedestal_markers.size():
-		if unit.has_method("snap_to_pedestal"):
-			unit.snap_to_pedestal(pedestal_markers[slot_index].global_position)
-		else:
-			unit.global_position = pedestal_markers[slot_index].global_position
+	var home := _get_slot_home_position(slot_index)
+	if unit.has_method("snap_to_pedestal"):
+		unit.snap_to_pedestal(home)
+	else:
+		unit.global_position = home
 
 func _refresh_board_state() -> void:
-	var eval_cards: Array[CardData] = []
-	for c in slot_cards:
-		if c != null and not c.exclude_from_fusion:
-			eval_cards.append(c)
-		else:
-			eval_cards.append(null) # Keeps the exact slot index aligned!
-
-	current_hand_result = PokerEvaluator.evaluate_board(eval_cards)
-	
-	var ht: int = current_hand_result["hand_type"]
-	if ht in [
-		PokerEvaluator.HandType.STRAIGHT,
-		PokerEvaluator.HandType.FLUSH,
-		PokerEvaluator.HandType.FULL_HOUSE,
-		PokerEvaluator.HandType.STRAIGHT_FLUSH
-	]:
-		var all_already_awakened := true
-		for idx in current_hand_result["slot_indices"]:
-			if slot_cards[idx] != null and not slot_cards[idx].awakened_this_prep:
-				all_already_awakened = false
-				break
-		if all_already_awakened:
-			current_hand_result = {
-				"hand_type": PokerEvaluator.HandType.NONE,
-				"name": "AWAKENED (" + current_hand_result["name"] + ")",
-				"slot_indices": []
-			}
-		
-	var highlighted_slots: Array = current_hand_result["slot_indices"]
-	
-	# Highlight pedestals participating in a valid Poker Hand in gold!
-	if _pedestals_sunken: hand_evaluated.emit(current_hand_result); return
-	for i in range(pedestal_markers.size()):
-		var sprite := pedestal_markers[i].get_node_or_null("Sprite2D") as Sprite2D
-		if sprite:
-			if i in highlighted_slots:
-				sprite.modulate = Color(1.4, 1.2, 0.4) # Golden glow
-			elif slot_cards[i] != null:
-				sprite.modulate = Color(0.7, 0.9, 1.2) # Occupied blue tint
-			else:
-				sprite.modulate = Color.WHITE # Empty pedestal
-	
-	var new_hand_type: int = current_hand_result["hand_type"]
-	if not training_mode and new_hand_type != PokerEvaluator.HandType.NONE and new_hand_type != _last_hand_type:
-		AudioManager.play("hand_synergy", 0.0, -2.0)
-	_last_hand_type = new_hand_type
-	hand_evaluated.emit(current_hand_result)
+	board_changed.emit()
 
 func _clear_slot(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= slot_units.size():
+		return
 	if slot_units[slot_index] != null and is_instance_valid(slot_units[slot_index]) and not slot_units[slot_index].get("is_training_unit"):
+		_kill_glide_tween(slot_units[slot_index])
 		slot_units[slot_index].queue_free()
 	slot_units[slot_index] = null
 	slot_cards[slot_index] = null
+
+func _on_unit_node_died(unit: Node2D) -> void:
+	var idx: int = slot_units.find(unit)
+	if idx == -1 and unit != null and is_instance_valid(unit) and "slot_index" in unit:
+		idx = int(unit.slot_index)
+	if idx != -1:
+		_on_unit_died(idx)
 
 func _on_unit_died(slot_index: int) -> void:
 	if training_mode:

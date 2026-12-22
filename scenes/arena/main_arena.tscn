@@ -7,9 +7,9 @@
 [ext_resource type="PackedScene" uid="uid://d3tvfkj8m5qj0" path="res://scenes/units/base_unit.tscn" id="4_vxd50"]
 [ext_resource type="Script" uid="uid://c0heyplee0vlo" path="res://scripts/combat/WaveSpawner.gd" id="5_cbysq"]
 [ext_resource type="PackedScene" uid="uid://colxt5rtp3lkm" path="res://scenes/enemies/base_enemy.tscn" id="6_8dukd"]
-[ext_resource type="Script" uid="uid://c0siraka8vj15" path="res://scripts/combat/ArenaCamera.gd" id="8_cam"]
-[ext_resource type="Script" path="res://scripts/combat/ArenaMapGenerator.gd" id="7_mapgen"]
+[ext_resource type="Script" uid="uid://hxykv2nvbil2" path="res://scripts/combat/ArenaMapGenerator.gd" id="7_mapgen"]
 [ext_resource type="Script" uid="uid://dgkifsje27ite" path="res://scripts/ui/CombinationSidebar.gd" id="8_0soa3"]
+[ext_resource type="Script" uid="uid://c0siraka8vj15" path="res://scripts/combat/ArenaCamera.gd" id="8_cam"]
 
 [node name="MainArena" type="Node2D" unique_id=880813463]
 
@@ -41,7 +41,7 @@ collision_mask = 0
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="ArenaWalls" unique_id=487873424]
 build_mode = 1
-polygon = PackedVector2Array(170, 138, 790, 138, 790, 425, 170, 425)
+polygon = PackedVector2Array(20, 68, 940, 68, 940, 472, 20, 472)
 
 [node name="PedestalSlots" type="Node2D" parent="." unique_id=274732299]
 y_sort_enabled = true
@@ -76,13 +76,13 @@ position = Vector2(600, 265)
 [node name="Sprite2D" type="Sprite2D" parent="PedestalSlots/Pedestal_4" unique_id=2083709024]
 texture = ExtResource("2_whxg7")
 
-[node name="GroundVFX" type="Node2D" parent="."]
+[node name="GroundVFX" type="Node2D" parent="." unique_id=1951896626]
 z_index = -1
 
 [node name="Entities" type="Node2D" parent="." unique_id=866426528]
 y_sort_enabled = true
 
-[node name="MapProps" type="Node2D" parent="Entities"]
+[node name="MapProps" type="Node2D" parent="Entities" unique_id=73072966]
 y_sort_enabled = true
 
 [node name="ActiveUnits" type="Node2D" parent="Entities" unique_id=1717481738]

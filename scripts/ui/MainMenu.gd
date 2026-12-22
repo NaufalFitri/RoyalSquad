@@ -29,6 +29,11 @@ var _logo_rect: TextureRect
 var _logo_tween: Tween
 
 func _ready() -> void:
+	var all_args := " ".join(OS.get_cmdline_args()) + " " + " ".join(OS.get_cmdline_user_args())
+	if "--suit=" in all_args:
+		get_tree().change_scene_to_file.call_deferred("res://scenes/arena/main_arena.tscn")
+		return
+
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR

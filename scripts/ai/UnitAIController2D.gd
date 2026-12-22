@@ -17,7 +17,11 @@ const SUIT_MODELS := {
 	CardData.Suit.DIAMOND: "res://models/diamond.json",
 }
 
+static var _policy_cache: Dictionary = {}
 var _policy_data: Dictionary = {}
+var _smooth_move: Vector2 = Vector2.ZERO
+var _cached_move: Vector2 = Vector2.ZERO
+var _ai_tick_offset: int = 0
 
 func load_suit_policy(suit: int, variant: String = "") -> void:
 	var prefix: String = SUIT_PREFIXES.get(suit, "")
@@ -35,9 +39,15 @@ func load_suit_policy(suit: int, variant: String = "") -> void:
 		heuristic = "human"
 		return
 
+	if _policy_cache.has(path):
+		_policy_data = _policy_cache[path]
+		heuristic = "onnx"
+		return
+
 	var text := FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(text)
 	if parsed is Dictionary:
+		_policy_cache[path] = parsed
 		_policy_data = parsed
 		heuristic = "onnx"
 
@@ -46,6 +56,7 @@ var suit_id: int = 0
 func _ready() -> void:
 	super._ready()
 	add_to_group("AGENT")
+	_ai_tick_offset = absi(get_instance_id()) % 3
 
 # Add to UnitAIController2D.gd:
 @export var aggression_multiplier: float = 1.0 # Set to 1.6 for your 60k Aggressive Relic fine-tune!
@@ -68,7 +79,11 @@ func notify_stamina_attempt(action_type: String, success: bool, context_value: f
 			if context_value <= 0.0:
 				reward -= 0.30 # Whiffed skill & wasted shared stamina
 			else:
-				reward += 0.25 * context_value * aggression_multiplier
+				var mult := 1.2 if context_value >= 2.0 else 1.0
+				reward += 0.25 * context_value * mult * aggression_multiplier
+				var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+				if board and board.get_stamina_ratio() < 0.35 and context_value < 2.0 and suit_id != CardData.Suit.HEART:
+					reward -= 0.12 # Discourage draining low reserve stamina on single-target casts
 
 func set_suit(new_suit: int) -> void:
 	suit_id = new_suit
@@ -123,19 +138,25 @@ func get_obs() -> Dictionary:
 	# 5. Tactical trigger flags (3 floats — tells the AI WHEN dash/skill are valid!)
 	var enemy_in_danger := 0.0
 	var skill_target_valid := 0.0
+	var enemies_near_count := 0
+	for e_node in get_tree().get_nodes_in_group("enemies"):
+		if e_node is Node2D and is_instance_valid(e_node):
+			if unit.global_position.distance_to(e_node.global_position) <= 75.0:
+				enemies_near_count += 1
 	if enemy:
 		var dist_e := unit.global_position.distance_to(enemy.global_position)
 		enemy_in_danger = 1.0 if dist_e <= 42.0 else 0.0
+		var is_ascended := unit.card_data != null and unit.card_data.ascended_form != CardData.AscendedForm.NONE
 		match suit_id:
 			CardData.Suit.SPADE:
-				skill_target_valid = 1.0 if (dist_e > 45.0 and dist_e <= 145.0) else 0.0
+				skill_target_valid = 1.0 if (dist_e > (20.0 if is_ascended else 45.0) and dist_e <= 145.0) else 0.0
 			CardData.Suit.CLUB:
-				skill_target_valid = 1.0 if dist_e <= 48.0 else 0.0
+				skill_target_valid = 1.0 if dist_e <= (75.0 if is_ascended else 48.0) else 0.0
 			CardData.Suit.DIAMOND:
 				skill_target_valid = 1.0 if dist_e <= 165.0 else 0.0
 	if suit_id == CardData.Suit.HEART:
 		var injured := unit._find_lowest_hp_ally()
-		if injured and injured.hp < injured.max_hp * 0.8 and unit.global_position.distance_to(injured.global_position) <= 88.0:
+		if injured and injured.hp < injured.max_hp * 0.85 and unit.global_position.distance_to(injured.global_position) <= 90.0:
 			skill_target_valid = 1.0
 	
 	obs.append(enemy_in_danger)
@@ -151,6 +172,10 @@ func get_obs() -> Dictionary:
 	# 5. Optional RaycastSensor2D rays if attached
 	if ray_sensor:
 		obs.append_array(ray_sensor.get_observation())
+
+	# 6. Appended cluster & action-lock context (appended at tail to keep base indices aligned)
+	obs.append(clampf(float(enemies_near_count) / 4.0, 0.0, 1.0))
+	obs.append(1.0 if (unit.has_method("_is_action_locked") and unit._is_action_locked()) else 0.0)
 	
 	return {"obs": obs}
 
@@ -173,69 +198,94 @@ func set_action(action) -> void:
 
 # 4. SUIT-SPECIFIC REWARD SHAPING
 func _physics_process(delta: float) -> void:
-	# Live inference mode (when .json policy is loaded)
+	if unit == null or unit.is_dead or unit.stationed_on_tower or not unit._is_combat_active():
+		return
+
+	# Live inference mode (when .json policy is loaded); run NN + raycasts at staggered 20Hz to eliminate CPU lag
 	if not _policy_data.is_empty():
-		var obs: Array = get_obs()["obs"]
-		var action := _predict_action(obs)
-		set_action(action)
+		if (Engine.get_physics_frames() + _ai_tick_offset) % 3 == 0:
+			var obs: Array = get_obs()["obs"]
+			var action := _predict_action(obs)
+			_cached_move = Vector2(action["move"][0], action["move"][1]).limit_length(1.0)
+			set_action(action)
+		else:
+			unit.desired_move_dir = _cached_move
 		return
 	
-	if unit == null or unit.is_dead:
-		return
-	
-	# 1. Anti-wall-camping penalty: penalize sitting on the outer 12% border
+	# 1. Anti-wall-camping penalty: mild outer border nudge only near actual edges
 	var arena_center := (unit.arena_min + unit.arena_max) * 0.5
 	var half_size := (unit.arena_max - unit.arena_min) * 0.5
 	var nx := absf(unit.global_position.x - arena_center.x) / maxf(1.0, half_size.x)
 	var ny := absf(unit.global_position.y - arena_center.y) / maxf(1.0, half_size.y)
-	if nx > 0.88 or ny > 0.88:
-		reward -= 0.04
+	if nx > 0.94 or ny > 0.94:
+		reward -= 0.018
 	
-	# 2. Suit-specific positioning & tactical shaping
+	# 2. Suit-specific positioning & directional progress shaping
 	var enemy := unit._find_nearest_enemy()
 	match suit_id:
 		CardData.Suit.SPADE:
 			# Assassin: reward closing distance into melee/blink range!
 			if enemy:
-				var dist := unit.global_position.distance_to(enemy.global_position)
-				if dist <= 48.0:
-					reward += 0.04 # Slashing in melee
+				var to_e := enemy.global_position - unit.global_position
+				var dist := to_e.length()
+				var approach := unit.desired_move_dir.dot(to_e.normalized()) if dist > 1.0 else 0.0
+				if dist <= 38.0:
+					reward += 0.045
 				elif dist <= 145.0:
-					reward += 0.015 # Stalking in Shadow Blink range
+					reward += 0.015 + maxf(0.0, approach) * 0.03
 				else:
-					reward -= 0.02 # Stop idling far away!
+					reward += -0.02 + approach * 0.045
 		
 		CardData.Suit.CLUB:
-			# Bruiser: reward frontlining right in enemy faces
+			# Bruiser: reward frontlining right inside 38px attack range
 			if enemy:
-				var dist := unit.global_position.distance_to(enemy.global_position)
-				if dist <= 45.0:
-					reward += 0.04
+				var to_e := enemy.global_position - unit.global_position
+				var dist := to_e.length()
+				var approach := unit.desired_move_dir.dot(to_e.normalized()) if dist > 1.0 else 0.0
+				if dist <= 35.0:
+					reward += 0.045
 				else:
-					reward -= 0.015
+					reward += -0.015 + approach * 0.045
 		
 		CardData.Suit.DIAMOND:
-			# Marksman: sweet-spot kiting band (80px - 145px)
+			# Marksman: sweet-spot strictly inside attack_range (75..130px inside 140px)
 			if enemy:
-				var dist := unit.global_position.distance_to(enemy.global_position)
-				if dist >= 80.0 and dist <= 145.0:
-					reward += 0.04
-				elif dist < 50.0:
-					reward -= 0.04 # Punish letting melee enemies touch you
+				var to_e := enemy.global_position - unit.global_position
+				var dist := to_e.length()
+				var approach := unit.desired_move_dir.dot(to_e.normalized()) if dist > 1.0 else 0.0
+				if dist >= 75.0 and dist <= 130.0:
+					reward += 0.05
+					if unit.desired_move_dir.length() < 0.25:
+						reward += 0.015
+				elif dist < 75.0:
+					reward += -0.045 + (-approach) * 0.045 # Kite away from melee threats
 				else:
-					reward -= 0.01
+					reward += -0.02 + approach * 0.045 # Approach into 130px firing range
 		
 		CardData.Suit.HEART:
-			# Medic: stay close to injured teammates, away from enemies
+			# Medic: stay close to injured teammates; poke safely from 60..82px when allies are healthy
 			var ally := unit._find_lowest_hp_ally()
 			if ally and ally.hp < ally.max_hp * 0.9:
-				var dist_a := unit.global_position.distance_to(ally.global_position)
+				var to_a := ally.global_position - unit.global_position
+				var dist_a := to_a.length()
+				var approach_a := unit.desired_move_dir.dot(to_a.normalized()) if dist_a > 1.0 else 0.0
 				if dist_a <= 75.0:
 					reward += 0.045
 				else:
-					reward -= 0.02
-			if enemy and unit.global_position.distance_to(enemy.global_position) < 45.0:
-				reward -= 0.03
+					reward += -0.02 + approach_a * 0.04
+			elif enemy:
+				var to_e := enemy.global_position - unit.global_position
+				var dist_e := to_e.length()
+				var approach_e := unit.desired_move_dir.dot(to_e.normalized()) if dist_e > 1.0 else 0.0
+				if dist_e >= 60.0 and dist_e <= 82.0:
+					reward += 0.035
+				elif dist_e > 82.0:
+					reward += -0.01 + approach_e * 0.035
+			if enemy:
+				var to_e2 := enemy.global_position - unit.global_position
+				if to_e2.length() < 48.0:
+					var approach_e2 := unit.desired_move_dir.dot(to_e2.normalized()) if to_e2.length() > 1.0 else 0.0
+					reward += -0.035 + (-approach_e2) * 0.035
 
 func _predict_action(obs: Array) -> Dictionary:
 	var x: Array[float] = []
@@ -270,20 +320,22 @@ func _predict_action(obs: Array) -> Dictionary:
 		return {"move": [0.0, 0.0], "dash": 0, "use_skill": 0}
 		
 	if out.size() >= 6:
+		var raw6 := Vector2(clampf(out[0], -1.0, 1.0), clampf(out[1], -1.0, 1.0))
+		_smooth_move = _smooth_move.lerp(raw6, 0.28)
+		var out6 := Vector2.ZERO if _smooth_move.length() < 0.22 else _smooth_move
 		return {
-			"move": [clampf(out[0], -1.0, 1.0), clampf(out[1], -1.0, 1.0)],
+			"move": [out6.x, out6.y],
 			"dash": 1 if out[3] > out[2] else 0,
 			"use_skill": 1 if out[5] > out[4] else 0,
 		}
 	
-	# Print once every 2 seconds to see what raw logits your model actually outputs!
-	if Engine.get_physics_frames() % 120 == 0:
-		print("[%s] out=%s | skill_cd=%.1f" % [CardData.Suit.keys()[suit_id], out, unit.skill_cooldown])
-	
+	var raw4 := Vector2(clampf(out[0], -1.0, 1.0), clampf(out[1], -1.0, 1.0))
+	_smooth_move = _smooth_move.lerp(raw4, 0.28)
+	var out4 := Vector2.ZERO if _smooth_move.length() < 0.22 else _smooth_move
 	return {
-		"move": [clampf(out[0], -1.0, 1.0), clampf(out[1], -1.0, 1.0)],
+		"move": [out4.x, out4.y],
 		"dash": 1 if out[2] > 0.0 else 0,
-		"use_skill": 1 if out[3] > -0.2 else 0,
+		"use_skill": 1 if out[3] > 0.0 else 0,
 	}
 
 func reward_kill() -> void:

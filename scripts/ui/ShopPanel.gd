@@ -12,8 +12,8 @@ const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_1
 const RELIC_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 const FONT_SHOP := preload("res://assets/fonts/smallburg-Regular.ttf")
 
-const RELIC_PRICE := 5
-const REROLL_COST := 2
+const RELIC_PRICE := 160
+const REROLL_COST := 50
 const OFFER_COUNT := 3
 
 const SHOP_SCALE := 960.0 / 1344.0
