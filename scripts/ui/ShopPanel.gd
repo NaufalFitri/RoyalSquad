@@ -153,7 +153,7 @@ func _ready() -> void:
 	size = Vector2(960.0, 540.0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	z_index = 100
+	z_index = 114
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 	_dim = ColorRect.new()
@@ -161,6 +161,11 @@ func _ready() -> void:
 	_dim.position = Vector2.ZERO
 	_dim.size = Vector2(960.0, 540.0)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dim.gui_input.connect(func(ev: InputEvent):
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and visible:
+			close()
+	)
 	add_child(_dim)
 
 	_content = Control.new()
@@ -682,6 +687,7 @@ func _tween_card(card: Control, scale: float, _y_off: float) -> void:
 func open() -> void:
 	if visible:
 		return
+	move_to_front()
 	visible = true
 	selected_offer = -1
 	_update_cards()

@@ -6,6 +6,8 @@ const GRID_COLS: int = 32
 const GRID_ROWS: int = 74
 const MAP_ORIGIN: Vector2 = Vector2(-264.0, -156.0)
 const ARENA_CENTER: Vector2 = Vector2(480.0, 248.0)
+const DEFAULT_INITIAL_PATHS: int = 2
+const MAX_PROCEDURAL_PATHS: int = 6
 
 const TERRAIN_GRASS: int = 0
 const TERRAIN_COBBLE: int = 1
@@ -65,6 +67,7 @@ var _ground_layer: TileMapLayer = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var enemy_spawn_points: Array[Vector2] = []
 var _generated_paths: Array = []
+var _current_path_count: int = DEFAULT_INITIAL_PATHS
 
 
 func _ready() -> void:
@@ -77,6 +80,10 @@ func _ready() -> void:
 
 func get_enemy_spawn_points() -> Array[Vector2]:
 	return enemy_spawn_points
+
+
+func get_path_count() -> int:
+	return _current_path_count
 
 
 func _setup_tile_layer() -> void:
@@ -202,38 +209,52 @@ func _build_procedural_paths(path_count_override: int = 0) -> void:
 	enemy_spawn_points.clear()
 	_generated_paths.clear()
 
-	var dirs: Array[String] = ["west", "east", "north", "south"]
+	var dirs: Array[String] = ["west_upper", "east_lower", "north_west", "south_east", "west_lower", "east_upper"]
 	for i in range(dirs.size() - 1, 0, -1):
 		var j: int = _rng.randi() % (i + 1)
 		var tmp := dirs[i]
 		dirs[i] = dirs[j]
 		dirs[j] = tmp
 
-	var path_count: int = clampi(path_count_override, 2, 4) if path_count_override > 0 else _rng.randi_range(2, 4)
-	for idx in range(path_count):
+	if path_count_override > 0:
+		_current_path_count = clampi(maxi(_current_path_count, path_count_override), DEFAULT_INITIAL_PATHS, MAX_PROCEDURAL_PATHS)
+	else:
+		_current_path_count = clampi(_current_path_count, DEFAULT_INITIAL_PATHS, MAX_PROCEDURAL_PATHS)
+
+	for idx in range(_current_path_count):
 		var d: String = dirs[idx]
 		var pts: Array[Vector2] = []
 		var spawn_pt := Vector2.ZERO
 		match d:
-			"west":
-				var wy: float = _rng.randf_range(130.0, 395.0)
-				var wmid_y: float = clampf(wy + _rng.randf_range(-38.0, 38.0), 115.0, 415.0)
+			"west_upper":
+				var wy: float = _rng.randf_range(135.0, 215.0)
+				var wmid_y: float = clampf(wy + _rng.randf_range(-28.0, 28.0), 115.0, 240.0)
 				spawn_pt = Vector2(36.0, wy)
-				pts = [Vector2(-220.0, wy), spawn_pt, Vector2(180.0, wmid_y), Vector2(360.0, ARENA_CENTER.y + _rng.randf_range(-20.0, 20.0))]
-			"east":
-				var ey: float = _rng.randf_range(130.0, 395.0)
-				var emid_y: float = clampf(ey + _rng.randf_range(-38.0, 38.0), 115.0, 415.0)
+				pts = [Vector2(-220.0, wy), spawn_pt, Vector2(180.0, wmid_y), Vector2(360.0, ARENA_CENTER.y + _rng.randf_range(-25.0, 10.0))]
+			"west_lower":
+				var wly: float = _rng.randf_range(295.0, 390.0)
+				var wlmid_y: float = clampf(wly + _rng.randf_range(-28.0, 28.0), 265.0, 415.0)
+				spawn_pt = Vector2(36.0, wly)
+				pts = [Vector2(-220.0, wly), spawn_pt, Vector2(180.0, wlmid_y), Vector2(360.0, ARENA_CENTER.y + _rng.randf_range(-10.0, 30.0))]
+			"east_upper":
+				var euy: float = _rng.randf_range(135.0, 215.0)
+				var eumid_y: float = clampf(euy + _rng.randf_range(-28.0, 28.0), 115.0, 240.0)
+				spawn_pt = Vector2(924.0, euy)
+				pts = [Vector2(1180.0, euy), spawn_pt, Vector2(780.0, eumid_y), Vector2(600.0, ARENA_CENTER.y + _rng.randf_range(-25.0, 10.0))]
+			"east_lower":
+				var ey: float = _rng.randf_range(295.0, 390.0)
+				var emid_y: float = clampf(ey + _rng.randf_range(-28.0, 28.0), 265.0, 415.0)
 				spawn_pt = Vector2(924.0, ey)
-				pts = [Vector2(1180.0, ey), spawn_pt, Vector2(780.0, emid_y), Vector2(600.0, ARENA_CENTER.y + _rng.randf_range(-20.0, 20.0))]
-			"north":
+				pts = [Vector2(1180.0, ey), spawn_pt, Vector2(780.0, emid_y), Vector2(600.0, ARENA_CENTER.y + _rng.randf_range(-10.0, 30.0))]
+			"north_west":
 				# Avoid placing North gate directly behind the centered START WAVE orb
-				var nx: float = _rng.randf_range(185.0, 395.0) if _rng.randf() < 0.5 else _rng.randf_range(565.0, 775.0)
-				var nmid_x: float = clampf(nx + _rng.randf_range(-36.0, 36.0), 175.0, 785.0)
+				var nx: float = _rng.randf_range(185.0, 390.0) if _rng.randf() < 0.5 else _rng.randf_range(570.0, 775.0)
+				var nmid_x: float = clampf(nx + _rng.randf_range(-34.0, 34.0), 175.0, 785.0)
 				spawn_pt = Vector2(nx, 82.0)
 				pts = [Vector2(nx, -110.0), spawn_pt, Vector2(nmid_x, 152.0), Vector2(ARENA_CENTER.x + _rng.randf_range(-38.0, 38.0), 208.0)]
-			"south":
+			"south_east":
 				var sx: float = _rng.randf_range(185.0, 775.0)
-				var smid_x: float = clampf(sx + _rng.randf_range(-38.0, 38.0), 175.0, 785.0)
+				var smid_x: float = clampf(sx + _rng.randf_range(-34.0, 34.0), 175.0, 785.0)
 				spawn_pt = Vector2(sx, 456.0)
 				pts = [Vector2(sx, 630.0), spawn_pt, Vector2(smid_x, 360.0), Vector2(ARENA_CENTER.x + _rng.randf_range(-38.0, 38.0), 292.0)]
 

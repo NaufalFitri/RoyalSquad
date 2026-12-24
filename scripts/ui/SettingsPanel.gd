@@ -12,7 +12,7 @@ const TEX_MENU_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pres
 const TEX_SET_BTN_NORMAL := preload("res://assets/sprites/ui/settings_btn_normal.png")
 const TEX_SET_BTN_HOVER := preload("res://assets/sprites/ui/settings_btn_hover.png")
 const TEX_SET_BTN_PRESSED := preload("res://assets/sprites/ui/settings_btn_pressed.png")
-const FONT_PIXEL := preload("res://assets/fonts/medieval-pixel.ttf")
+const FONT_PIXEL := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
 
 const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.68)
 # Matches cropped settings_panel_bg.png (843x744 -> 1.133:1 aspect ratio).
@@ -35,19 +35,16 @@ var _sliders := {}
 var _value_labels := {}
 var _mute_buttons := {}
 var _mute_all_button: Button
-var auto_start_enabled: bool = true
-var prep_timer_seconds: float = 30.0
 var show_minimap: bool = true
 var show_damage_numbers: bool = true
 var show_vignette: bool = true
 var show_tooltips: bool = true
 signal gameplay_changed
 var _gameplay_toggles := {}
-var _prep_seconds_slider: HSlider
-var _prep_seconds_label: Label
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	position = Vector2.ZERO
 	size = Vector2(960.0, 540.0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
@@ -216,7 +213,6 @@ func _ready() -> void:
 
 	var gy := 272.0
 	var toggles := [
-		{"id": "auto_start", "label": "AUTO-START WAVES"},
 		{"id": "minimap", "label": "SHOW MINIMAP"},
 		{"id": "damage_numbers", "label": "DAMAGE NUMBERS"},
 		{"id": "vignette", "label": "LOW-HP WARNING"},
@@ -250,50 +246,11 @@ func _ready() -> void:
 		btn.pressed.connect(_on_toggle_pressed.bind(id))
 		_panel.add_child(btn)
 		_gameplay_toggles[id] = btn
-		gy += 24.0
-
-	# Prep timer row.
-	var ps_lbl := Label.new()
-	ps_lbl.text = "PREP TIMER (SEC)"
-	ps_lbl.position = Vector2(86.0, gy + 4.0)
-	ps_lbl.size = Vector2(146.0, 20.0)
-	ps_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ps_lbl.add_theme_font_override("font", FONT_PIXEL)
-	ps_lbl.add_theme_font_size_override("font_size", 10)
-	ps_lbl.add_theme_color_override("font_color", COLOR_LABEL)
-	ps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(ps_lbl)
-
-	_prep_seconds_slider = HSlider.new()
-	_prep_seconds_slider.position = Vector2(236.0, gy + 6.0)
-	_prep_seconds_slider.size = Vector2(200.0, 16.0)
-	_prep_seconds_slider.min_value = 10.0
-	_prep_seconds_slider.max_value = 90.0
-	_prep_seconds_slider.step = 5.0
-	_prep_seconds_slider.focus_mode = Control.FOCUS_NONE
-	_prep_seconds_slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_prep_seconds_slider.add_theme_stylebox_override("slider", _make_track_sb())
-	_prep_seconds_slider.add_theme_stylebox_override("grabber_area", _make_fill_sb(Color(0.55, 0.33, 0.78)))
-	_prep_seconds_slider.add_theme_stylebox_override("grabber_area_highlight", _make_fill_sb(Color(0.66, 0.42, 0.88)))
-	_prep_seconds_slider.add_theme_icon_override("grabber", grabber_tex)
-	_prep_seconds_slider.add_theme_icon_override("grabber_highlight", grabber_hi)
-	_prep_seconds_slider.add_theme_icon_override("grabber_disabled", grabber_tex)
-	_prep_seconds_slider.value_changed.connect(_on_prep_seconds_changed)
-	_panel.add_child(_prep_seconds_slider)
-
-	_prep_seconds_label = Label.new()
-	_prep_seconds_label.position = Vector2(442.0, gy + 4.0)
-	_prep_seconds_label.size = Vector2(52.0, 20.0)
-	_prep_seconds_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prep_seconds_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_prep_seconds_label.add_theme_font_override("font", FONT_PIXEL)
-	_prep_seconds_label.add_theme_font_size_override("font_size", 10)
-	_prep_seconds_label.add_theme_color_override("font_color", COLOR_VALUE)
-	_prep_seconds_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(_prep_seconds_label)
+		gy += 28.0
 
 	# Bottom bar: Reset button + auto-save note inside the lower gold frame.
 	var reset_btn := Button.new()
+	reset_btn.name = "ResetDefaultsButton"
 	reset_btn.text = "RESET DEFAULTS"
 	reset_btn.position = Vector2(86.0, 424.0)
 	reset_btn.size = Vector2(146.0, 24.0)
@@ -324,6 +281,7 @@ func _ready() -> void:
 
 	# Quit game (no save) button.
 	var quit_btn := Button.new()
+	quit_btn.name = "QuitGameButton"
 	quit_btn.text = "QUIT GAME"
 	quit_btn.position = Vector2(86.0, 454.0)
 	quit_btn.size = Vector2(398.0, 28.0)
@@ -541,8 +499,6 @@ func _refresh_controls() -> void:
 func _load_gameplay_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://game_settings.cfg") == OK:
-		auto_start_enabled = bool(cfg.get_value("gameplay", "auto_start", true))
-		prep_timer_seconds = float(cfg.get_value("gameplay", "prep_timer", 30.0))
 		show_minimap = bool(cfg.get_value("gameplay", "minimap", true))
 		show_damage_numbers = bool(cfg.get_value("gameplay", "damage_numbers", true))
 		show_vignette = bool(cfg.get_value("gameplay", "vignette", true))
@@ -550,8 +506,6 @@ func _load_gameplay_settings() -> void:
 
 func _save_gameplay_settings() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("gameplay", "auto_start", auto_start_enabled)
-	cfg.set_value("gameplay", "prep_timer", prep_timer_seconds)
 	cfg.set_value("gameplay", "minimap", show_minimap)
 	cfg.set_value("gameplay", "damage_numbers", show_damage_numbers)
 	cfg.set_value("gameplay", "vignette", show_vignette)
@@ -564,14 +518,9 @@ func _refresh_gameplay_controls() -> void:
 		var val := _gameplay_value(id)
 		btn.text = "ON" if val else "OFF"
 		_apply_compact_styles(btn, Color(0.72, 1.15, 0.78) if val else Color(1.20, 0.62, 0.58))
-	if _prep_seconds_slider != null:
-		_prep_seconds_slider.set_value_no_signal(prep_timer_seconds)
-	if _prep_seconds_label != null:
-		_prep_seconds_label.text = "%ds" % roundi(prep_timer_seconds)
 
 func _gameplay_value(id: String) -> bool:
 	match id:
-		"auto_start": return auto_start_enabled
 		"minimap": return show_minimap
 		"damage_numbers": return show_damage_numbers
 		"vignette": return show_vignette
@@ -580,7 +529,6 @@ func _gameplay_value(id: String) -> bool:
 
 func _set_gameplay_value(id: String, v: bool) -> void:
 	match id:
-		"auto_start": auto_start_enabled = v
 		"minimap": show_minimap = v
 		"damage_numbers": show_damage_numbers = v
 		"vignette": show_vignette = v
@@ -593,16 +541,7 @@ func _on_toggle_pressed(id: String) -> void:
 	gameplay_changed.emit()
 	AudioManager.play("ui_toggle", 0.04, -5.0)
 
-func _on_prep_seconds_changed(value: float) -> void:
-	prep_timer_seconds = value
-	if _prep_seconds_label != null:
-		_prep_seconds_label.text = "%ds" % roundi(value)
-	_save_gameplay_settings()
-	gameplay_changed.emit()
-
 func _reset_gameplay_defaults() -> void:
-	auto_start_enabled = true
-	prep_timer_seconds = 30.0
 	show_minimap = true
 	show_damage_numbers = true
 	show_vignette = true
@@ -625,8 +564,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open() -> void:
 	if visible:
+		move_to_front()
 		return
 	visible = true
+	move_to_front()
 	_refresh_controls()
 	_panel.scale = Vector2(0.92, 0.92)
 	_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)

@@ -8,7 +8,7 @@ const TEX_CLOSE := preload("res://assets/sprites/ui/medieval_close_btn.png")
 const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png")
 const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
 const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
-const FONT_PIXEL := preload("res://assets/fonts/medieval-pixel.ttf")
+const FONT_PIXEL := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
 const SettingsPanelScript := preload("res://scripts/ui/SettingsPanel.gd")
 
 const COLOR_GOLD := Color(1.0, 0.87, 0.46)

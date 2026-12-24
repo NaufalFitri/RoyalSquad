@@ -62,6 +62,8 @@ func _process(delta: float) -> void:
 	if _is_modal_open():
 		_dragging = false
 		return
+	if _dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_dragging = false
 	var dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		dir.x -= 1.0
@@ -73,6 +75,12 @@ func _process(delta: float) -> void:
 		dir.y += 1.0
 	if dir != Vector2.ZERO:
 		_move_center(dir.normalized() * move_speed * delta)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
+			_dragging = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_modal_open():

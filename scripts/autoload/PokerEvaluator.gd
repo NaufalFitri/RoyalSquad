@@ -21,7 +21,7 @@ func evaluate_board(slots: Array[CardData]) -> Dictionary:
 	
 	
 	for i in range(slots.size()):
-		if slots[i] != null and not slots[i].is_fusion_locked:
+		if slots[i] != null and not slots[i].is_fusion_locked and not slots[i].exclude_from_fusion:
 			active_indices.append(i)
 			active_cards.append(slots[i])
 			if slots[i].is_joker:

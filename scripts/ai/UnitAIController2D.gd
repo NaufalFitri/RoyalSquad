@@ -176,6 +176,22 @@ func get_obs() -> Dictionary:
 	# 6. Appended cluster & action-lock context (appended at tail to keep base indices aligned)
 	obs.append(clampf(float(enemies_near_count) / 4.0, 0.0, 1.0))
 	obs.append(1.0 if (unit.has_method("_is_action_locked") and unit._is_action_locked()) else 0.0)
+
+	# 7. Stance & post-kill Order context (4 floats -> total 34 obs features; backward-compatible tail append)
+	var is_def: float = 1.0 if unit.stance == BaseUnit.CombatStance.DEFENSE else 0.0
+	var ord_active: float = 1.0 if unit.is_post_kill_order_active() else 0.0
+	var ord_dx: float = 0.0
+	var ord_dy: float = 0.0
+	if ord_active > 0.5:
+		var to_ord: Vector2 = unit.order_target_pos - unit.global_position
+		if to_ord.length() > 1.0:
+			var nd := to_ord.normalized()
+			ord_dx = nd.x
+			ord_dy = nd.y
+	obs.append(is_def)
+	obs.append(ord_active)
+	obs.append(ord_dx)
+	obs.append(ord_dy)
 	
 	return {"obs": obs}
 
@@ -286,6 +302,31 @@ func _physics_process(delta: float) -> void:
 				if to_e2.length() < 48.0:
 					var approach_e2 := unit.desired_move_dir.dot(to_e2.normalized()) if to_e2.length() > 1.0 else 0.0
 					reward += -0.035 + (-approach_e2) * 0.035
+
+	# 3. Stance & post-kill Order reward shaping
+	if unit.is_post_kill_order_active():
+		var to_ord: Vector2 = unit.order_target_pos - unit.global_position
+		var dist_ord := to_ord.length()
+		if dist_ord <= 18.0:
+			reward += 0.15
+		else:
+			var approach_ord := unit.desired_move_dir.dot(to_ord.normalized())
+			reward += -0.015 + approach_ord * 0.06
+	elif unit.stance == BaseUnit.CombatStance.DEFENSE and enemy:
+		var atk_center := Vector2.ZERO
+		var atk_cnt := 0
+		for n in get_tree().get_nodes_in_group("player_units"):
+			if n is BaseUnit and n != unit and not n.is_dead and n.stance == BaseUnit.CombatStance.ATTACK:
+				atk_center += n.global_position
+				atk_cnt += 1
+		if atk_cnt > 0:
+			var frontline := atk_center / float(atk_cnt)
+			var self_d := unit.global_position.distance_to(enemy.global_position)
+			var front_d := frontline.distance_to(enemy.global_position)
+			if self_d >= front_d + 10.0 and self_d <= front_d + 60.0:
+				reward += 0.045
+			else:
+				reward -= 0.045
 
 func _predict_action(obs: Array) -> Dictionary:
 	var x: Array[float] = []

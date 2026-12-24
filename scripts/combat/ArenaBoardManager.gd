@@ -8,7 +8,7 @@ signal board_changed
 
 # Arena fits directly inside the 960x540 HUD border at zoom 1.0.
 const ARENA_ACTOR_SCALE: float = 1.0
-const ARENA_TABLE_Y_LIMIT: float = 404.0
+const ARENA_TABLE_Y_LIMIT: float = 388.0
 const LIVE_SWAP_RADIUS: float = 26.0
 const DROP_SLOT_RADIUS: float = 36.0
 const DEPLOY_CENTER: Vector2 = Vector2(480.0, 248.0)
@@ -42,12 +42,41 @@ signal unit_deselected
 signal unit_drag_started(slot_index: int)
 signal unit_drag_moved(slot_index: int, screen_pos: Vector2, in_deploy_zone: bool)
 signal unit_drag_ended(slot_index: int, screen_pos: Vector2)
+signal unit_tactical_clicked(slot_index: int)
+signal arena_point_clicked(world_pos: Vector2)
+signal tactical_selection_changed(selected_slots: Array[int])
+signal wave_leaderboard_changed
+
+var tactical_pick_mode: String = "" # "", "order"
+var tactical_brush: String = "select" # "select", "attack", "defense", "order"
+var select_mode_active: bool = false
+var selected_tactical_slots: Array[int] = []
+var _marquee_active: bool = false
+var _marquee_moved: bool = false
+var _marquee_start_world: Vector2 = Vector2.ZERO
+var _marquee_end_world: Vector2 = Vector2.ZERO
+var _select_overlay: Node2D = null
+var active_run_buffs: Dictionary = {
+	"hp_mult": 1.0,
+	"atk_mult": 1.0,
+	"atk_speed_mult": 1.0,
+	"move_speed_mult": 1.0,
+	"lifesteal_bonus": 0.0,
+	"stamina_bonus": 0.0,
+	"stamina_regen_mult": 1.0,
+	"extra_unit_cap": 0,
+	"draw_discount": 0.0,
+	"skill_dmg_mult": 1.0,
+	"chosen_buffs": [],
+}
 
 var _dragging_slot: int = -1
 var _drag_origin_screen: Vector2 = Vector2.ZERO
 var _is_unit_dragging: bool = false
 var _drag_overlay: Node2D = null
 var _glide_tweens: Dictionary = {}
+var _wave_leaderboard_by_slot: Dictionary = {}
+var has_wave_combat_data: bool = false
 
 class DeployZoneOverlay extends Node2D:
 	var zone_active: bool = false
@@ -105,6 +134,54 @@ class DeployZoneOverlay extends Node2D:
 				var ang := float(step) / 24.0 * TAU
 				c_pts.append(cursor_world + Vector2(cos(ang) * 18.0, sin(ang) * 9.0))
 			draw_polyline(c_pts, ring_col, 2.2)
+
+class SelectBoxOverlay extends Node2D:
+	var box_rect: Rect2 = Rect2()
+	var box_active: bool = false
+	var cursor_world: Vector2 = Vector2.ZERO
+	var hover_active: bool = false
+	var brush_mode: String = "select"
+
+	func get_brush_color(mode: String) -> Color:
+		match mode:
+			"attack":
+				return Color(1.0, 0.28, 0.26, 1.0)
+			"defense":
+				return Color(0.32, 0.72, 1.0, 1.0)
+			"order":
+				return Color(0.25, 0.98, 0.94, 1.0)
+		return Color(0.28, 0.94, 0.58, 1.0)
+
+	func update_box(active: bool, r: Rect2) -> void:
+		box_active = active
+		box_rect = r
+		visible = box_active or hover_active
+		queue_redraw()
+
+	func update_cursor(active: bool, world_pt: Vector2, mode: String) -> void:
+		hover_active = active
+		cursor_world = world_pt
+		brush_mode = mode
+		visible = box_active or hover_active
+		queue_redraw()
+
+	func _draw() -> void:
+		if not visible:
+			return
+		var base_col := get_brush_color(brush_mode)
+		if hover_active:
+			var ring_col := Color(base_col.r, base_col.g, base_col.b, 0.88)
+			var fill_col := Color(base_col.r, base_col.g, base_col.b, 0.14)
+			var pts := PackedVector2Array()
+			for step in range(25):
+				var ang := float(step) / 24.0 * TAU
+				pts.append(cursor_world + Vector2(cos(ang) * 16.0, sin(ang) * 8.0))
+			draw_colored_polygon(pts.slice(0, 24), fill_col)
+			draw_polyline(pts, ring_col, 1.8)
+			draw_circle(cursor_world, 2.2, ring_col)
+		if box_active and box_rect.size.x >= 2.0 and box_rect.size.y >= 2.0:
+			draw_rect(box_rect, Color(base_col.r, base_col.g, base_col.b, 0.18), true)
+			draw_rect(box_rect, Color(base_col.r, base_col.g, base_col.b, 0.95), false, 1.8)
 
 var _pedestal_base_positions: Array[Vector2] = []
 var _pedestals_sunken: bool = false
@@ -167,6 +244,11 @@ func _ready() -> void:
 	_drag_overlay.z_index = -1
 	_drag_overlay.visible = false
 	pedestals_container.add_child(_drag_overlay)
+
+	_select_overlay = SelectBoxOverlay.new()
+	_select_overlay.z_index = 95
+	_select_overlay.visible = false
+	pedestals_container.add_child(_select_overlay)
 
 	if wave_spawner:
 		wave_spawner.combat_phase_started.connect(func(_w): set_pedestals_sunken(true))
@@ -257,6 +339,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
 				occupied.append(i)
 		var clicked_slot: int = _find_best_slot_at(click_world, occupied, 36.0)
+		if select_mode_active and mb.position.y < ARENA_TABLE_Y_LIMIT:
+			_marquee_active = true
+			_marquee_moved = false
+			_marquee_start_world = click_world
+			_marquee_end_world = click_world
+			get_viewport().set_input_as_handled()
+			return
+		if tactical_pick_mode == "order" and mb.position.y < ARENA_TABLE_Y_LIMIT:
+			arena_point_clicked.emit(click_world)
+			get_viewport().set_input_as_handled()
+			return
 		if clicked_slot != -1:
 			# The unit scroll opens on a double click only; a single click just starts a drag.
 			if mb.double_click:
@@ -272,6 +365,67 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if select_mode_active and event is InputEventMouseMotion:
+		var m_hover := event as InputEventMouseMotion
+		if m_hover.position.y < ARENA_TABLE_Y_LIMIT and get_tree().get_first_node_in_group("modal_open") == null:
+			var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * m_hover.position
+			if _select_overlay != null:
+				_select_overlay.call("update_cursor", true, hover_w, tactical_brush)
+		elif _select_overlay != null:
+			_select_overlay.call("update_cursor", false, Vector2.ZERO, tactical_brush)
+
+	if _marquee_active:
+		if event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			var world_p: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mm.position
+			_marquee_end_world = world_p
+			if _marquee_start_world.distance_to(_marquee_end_world) > 6.0:
+				_marquee_moved = true
+			if _select_overlay != null:
+				var min_p := Vector2(minf(_marquee_start_world.x, _marquee_end_world.x), minf(_marquee_start_world.y, _marquee_end_world.y))
+				var max_p := Vector2(maxf(_marquee_start_world.x, _marquee_end_world.x), maxf(_marquee_start_world.y, _marquee_end_world.y))
+				_select_overlay.call("update_box", _marquee_moved, Rect2(min_p, max_p - min_p))
+			return
+		elif event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				var was_box := _marquee_moved
+				var release_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
+				_marquee_end_world = release_world
+				_marquee_active = false
+				_marquee_moved = false
+				if _select_overlay != null:
+					_select_overlay.call("update_box", false, Rect2())
+				if was_box:
+					var min_p := Vector2(minf(_marquee_start_world.x, _marquee_end_world.x), minf(_marquee_start_world.y, _marquee_end_world.y))
+					var max_p := Vector2(maxf(_marquee_start_world.x, _marquee_end_world.x), maxf(_marquee_start_world.y, _marquee_end_world.y))
+					var drag_rect := Rect2(min_p, max_p - min_p)
+					if tactical_brush == "attack":
+						apply_stance_in_rect(drag_rect, BaseUnit.CombatStance.ATTACK)
+					elif tactical_brush == "defense":
+						apply_stance_in_rect(drag_rect, BaseUnit.CombatStance.DEFENSE)
+					else:
+						select_units_in_rect(drag_rect)
+				else:
+					var occupied: Array[int] = []
+					for i in range(slot_cards.size()):
+						if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
+							occupied.append(i)
+					var hit_slot := _find_best_slot_at(release_world, occupied, 36.0)
+					if tactical_brush == "order" and not selected_tactical_slots.is_empty():
+						arena_point_clicked.emit(release_world)
+					elif hit_slot != -1:
+						if tactical_brush == "attack":
+							set_slot_stance(hit_slot, BaseUnit.CombatStance.ATTACK)
+						elif tactical_brush == "defense":
+							set_slot_stance(hit_slot, BaseUnit.CombatStance.DEFENSE)
+						else:
+							toggle_tactical_slot_selection(hit_slot)
+					else:
+						set_select_mode(false)
+				get_viewport().set_input_as_handled()
+				return
+
 	if _dragging_slot == -1:
 		return
 
@@ -385,6 +539,7 @@ func reset_training_episode() -> void:
 			c.suit = squad_suits[i]
 			c.rank = randi_range(4, 10)
 			c.card_name = "TrainUnit_%d" % i
+			c.combat_stance = int(BaseUnit.CombatStance.DEFENSE if (i >= 2 and randf() < 0.5) else BaseUnit.CombatStance.ATTACK)
 			summon_card_to_slot(c, i)
 			
 			var spawned := slot_units[i]
@@ -406,13 +561,230 @@ func reset_training_episode() -> void:
 					ai.done = true
 					ai.reset()
 				u.revive_at(pedestal_markers[i].global_position)
+				if u is BaseUnit:
+					var bu := u as BaseUnit
+					bu.set_combat_stance(BaseUnit.CombatStance.DEFENSE if randf() < 0.4 else BaseUnit.CombatStance.ATTACK)
+					if randf() < 0.45:
+						bu.set_order_target(Vector2(randf_range(340.0, 620.0), randf_range(170.0, 325.0)))
+					else:
+						bu.clear_order_target()
 
 func get_max_deployed_units() -> int:
 	var paths := 2
 	var map_node := get_tree().get_first_node_in_group("arena_map")
 	if map_node and map_node.has_method("get_enemy_spawn_points"):
 		paths = maxi(1, map_node.get_enemy_spawn_points().size())
-	return paths * 3
+	return paths * 3 + int(active_run_buffs.get("extra_unit_cap", 0))
+
+
+func clamp_to_arena_bounds(world_pos: Vector2) -> Vector2:
+	return Vector2(clampf(world_pos.x, 30.0, 930.0), clampf(world_pos.y, 75.0, 465.0))
+
+
+func set_select_mode(enabled: bool) -> void:
+	select_mode_active = enabled
+	_marquee_active = false
+	_marquee_moved = false
+	if enabled:
+		var mouse_screen := get_viewport().get_mouse_position()
+		if _select_overlay != null:
+			var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mouse_screen
+			_select_overlay.call("update_cursor", mouse_screen.y < ARENA_TABLE_Y_LIMIT, hover_w, tactical_brush)
+	else:
+		tactical_pick_mode = ""
+		tactical_brush = "select"
+		if _select_overlay != null:
+			_select_overlay.call("update_box", false, Rect2())
+			_select_overlay.call("update_cursor", false, Vector2.ZERO, "select")
+		clear_tactical_selection()
+
+
+func set_tactical_brush(brush: String) -> void:
+	tactical_brush = brush if brush in ["select", "attack", "defense", "order"] else "select"
+	tactical_pick_mode = "order" if tactical_brush == "order" else ""
+	if _select_overlay != null:
+		var mouse_screen := get_viewport().get_mouse_position()
+		var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mouse_screen
+		_select_overlay.call("update_cursor", select_mode_active and mouse_screen.y < ARENA_TABLE_Y_LIMIT, hover_w, tactical_brush)
+	board_changed.emit()
+
+
+func _sync_tactical_selection_visuals() -> void:
+	var valid_slots: Array[int] = []
+	for s in selected_tactical_slots:
+		if s >= 0 and s < slot_units.size() and slot_units[s] != null and is_instance_valid(slot_units[s]):
+			var u := slot_units[s] as BaseUnit
+			if u != null and not u.is_dead:
+				valid_slots.append(s)
+	selected_tactical_slots = valid_slots
+	for i in range(slot_units.size()):
+		var u := slot_units[i] as BaseUnit
+		if u != null and is_instance_valid(u):
+			u.set_tactical_selected(selected_tactical_slots.has(i))
+	tactical_selection_changed.emit(selected_tactical_slots.duplicate())
+
+
+func toggle_tactical_slot_selection(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx >= slot_units.size() or slot_units[slot_idx] == null or not is_instance_valid(slot_units[slot_idx]):
+		return
+	if selected_tactical_slots.has(slot_idx):
+		selected_tactical_slots.erase(slot_idx)
+	else:
+		selected_tactical_slots.append(slot_idx)
+	_sync_tactical_selection_visuals()
+
+
+func select_units_in_rect(world_rect: Rect2) -> void:
+	selected_tactical_slots.clear()
+	for i in get_units_in_rect(world_rect):
+		selected_tactical_slots.append(i)
+	_sync_tactical_selection_visuals()
+
+
+func get_units_in_rect(world_rect: Rect2) -> Array[int]:
+	var found: Array[int] = []
+	for i in range(slot_units.size()):
+		var u := slot_units[i] as BaseUnit
+		if u == null or not is_instance_valid(u) or u.is_dead:
+			continue
+		if world_rect.has_point(u.global_position) or world_rect.has_point(u.global_position + Vector2(0.0, -14.0)):
+			found.append(i)
+	return found
+
+
+func apply_stance_in_rect(world_rect: Rect2, new_stance: int) -> int:
+	var changed := 0
+	for i in get_units_in_rect(world_rect):
+		set_slot_stance(i, new_stance)
+		changed += 1
+	return changed
+
+
+func select_all_deployed() -> void:
+	selected_tactical_slots.clear()
+	for i in range(slot_units.size()):
+		var u := slot_units[i] as BaseUnit
+		if u != null and is_instance_valid(u) and not u.is_dead:
+			selected_tactical_slots.append(i)
+	_sync_tactical_selection_visuals()
+
+
+func clear_tactical_selection() -> void:
+	selected_tactical_slots.clear()
+	_sync_tactical_selection_visuals()
+
+
+func set_selected_stance(new_stance: int) -> int:
+	var changed := 0
+	for slot_idx in selected_tactical_slots:
+		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
+			set_slot_stance(slot_idx, new_stance)
+			changed += 1
+	return changed
+
+
+func set_selected_order(world_pos: Vector2) -> int:
+	var changed := 0
+	for slot_idx in selected_tactical_slots:
+		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
+			set_slot_order(slot_idx, world_pos)
+			changed += 1
+	return changed
+
+
+func set_slot_stance(slot_idx: int, new_stance: int) -> void:
+	if slot_idx < 0 or slot_idx >= slot_cards.size() or slot_cards[slot_idx] == null:
+		return
+	slot_cards[slot_idx].combat_stance = new_stance
+	var u := slot_units[slot_idx]
+	if u != null and is_instance_valid(u) and u.has_method("set_combat_stance"):
+		u.set_combat_stance(new_stance)
+	board_changed.emit()
+
+
+func set_slot_order(slot_idx: int, world_pos: Vector2) -> void:
+	if slot_idx < 0 or slot_idx >= slot_cards.size() or slot_cards[slot_idx] == null:
+		return
+	var clamped := clamp_to_arena_bounds(world_pos)
+	slot_cards[slot_idx].has_order_point = true
+	slot_cards[slot_idx].order_target_pos = clamped
+	var u := slot_units[slot_idx]
+	if u != null and is_instance_valid(u) and u.has_method("set_order_target"):
+		u.set_order_target(clamped)
+	board_changed.emit()
+
+
+func set_all_order(world_pos: Vector2) -> void:
+	var clamped := clamp_to_arena_bounds(world_pos)
+	for i in range(slot_cards.size()):
+		if slot_cards[i] != null:
+			slot_cards[i].has_order_point = true
+			slot_cards[i].order_target_pos = clamped
+			var u := slot_units[i]
+			if u != null and is_instance_valid(u) and u.has_method("set_order_target"):
+				u.set_order_target(clamped)
+	board_changed.emit()
+
+
+func clear_selected_orders() -> void:
+	if selected_tactical_slots.is_empty():
+		clear_all_orders()
+		return
+	for slot_idx in selected_tactical_slots:
+		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
+			slot_cards[slot_idx].has_order_point = false
+			slot_cards[slot_idx].order_target_pos = Vector2.ZERO
+			var u := slot_units[slot_idx]
+			if u != null and is_instance_valid(u) and u.has_method("clear_order_target"):
+				u.clear_order_target()
+	board_changed.emit()
+
+
+func clear_all_orders() -> void:
+	for i in range(slot_cards.size()):
+		if slot_cards[i] != null:
+			slot_cards[i].has_order_point = false
+			slot_cards[i].order_target_pos = Vector2.ZERO
+			var u := slot_units[i]
+			if u != null and is_instance_valid(u) and u.has_method("clear_order_target"):
+				u.clear_order_target()
+	board_changed.emit()
+
+
+func apply_run_buff(buff_id: String) -> void:
+	var chosen: Array = active_run_buffs.get("chosen_buffs", [])
+	chosen.append(buff_id)
+	active_run_buffs["chosen_buffs"] = chosen
+	match buff_id:
+		"titan_vitality":
+			active_run_buffs["hp_mult"] = float(active_run_buffs["hp_mult"]) * 1.30
+		"warlord_might":
+			active_run_buffs["atk_mult"] = float(active_run_buffs["atk_mult"]) * 1.25
+		"quicksilver_tempo":
+			active_run_buffs["atk_speed_mult"] = float(active_run_buffs["atk_speed_mult"]) * 1.20
+			active_run_buffs["move_speed_mult"] = float(active_run_buffs["move_speed_mult"]) * 1.18
+		"arcane_conduit":
+			active_run_buffs["stamina_bonus"] = float(active_run_buffs["stamina_bonus"]) + 40.0
+			active_run_buffs["stamina_regen_mult"] = float(active_run_buffs["stamina_regen_mult"]) * 1.50
+			max_squad_stamina = 100.0 + float(active_run_buffs["stamina_bonus"])
+			squad_stamina = max_squad_stamina
+			stamina_regen_per_sec = 16.0 * float(active_run_buffs["stamina_regen_mult"])
+			stamina_changed.emit(squad_stamina, max_squad_stamina)
+		"commanders_banner":
+			active_run_buffs["extra_unit_cap"] = int(active_run_buffs["extra_unit_cap"]) + 1
+		"vampiric_pact":
+			active_run_buffs["lifesteal_bonus"] = minf(0.50, float(active_run_buffs["lifesteal_bonus"]) + 0.14)
+		"royal_treasury":
+			active_run_buffs["draw_discount"] = minf(0.50, float(active_run_buffs["draw_discount"]) + 0.25)
+		"arcane_mastery":
+			active_run_buffs["skill_dmg_mult"] = float(active_run_buffs["skill_dmg_mult"]) * 1.35
+
+	for u in slot_units:
+		if u != null and is_instance_valid(u) and not u.get("is_dead") and u.has_method("apply_run_buffs"):
+			u.apply_run_buffs(active_run_buffs)
+			if buff_id == "titan_vitality":
+				u.heal(u.max_hp)
+	board_changed.emit()
 
 
 func get_deployed_unit_count() -> int:
@@ -433,6 +805,8 @@ func is_in_deploy_zone(world_pos: Vector2) -> bool:
 	if dx + dy * 2.0 > DEPLOY_ISO_RADIUS:
 		return false
 	if GameConfig.mode == GameConfig.MODE_TOWER and Rect2(424.0, 180.0, 112.0, 94.0).has_point(world_pos):
+		return false
+	if GameConfig.mode != GameConfig.MODE_TOWER and Rect2(458.0, 132.0, 44.0, 22.0).has_point(world_pos):
 		return false
 	var map_node := get_tree().get_first_node_in_group("arena_map")
 	if map_node and map_node.has_method("get_enemy_spawn_points"):
@@ -501,6 +875,8 @@ func _ensure_slot_capacity(slot_index: int) -> void:
 
 
 func summon_card_to_pos(card: CardData, world_pos: Vector2) -> bool:
+	if card == null or card.exclude_from_fusion:
+		return false
 	if not training_mode and get_deployed_unit_count() >= get_max_deployed_units():
 		return false
 	var target_pos := clamp_to_deploy_zone(world_pos)
@@ -521,6 +897,8 @@ func summon_card_to_pos(card: CardData, world_pos: Vector2) -> bool:
 
 # Summon a CardData onto a specific slot or first open slot/position
 func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
+	if card == null or card.exclude_from_fusion:
+		return false
 	if not training_mode and get_deployed_unit_count() >= get_max_deployed_units():
 		return false
 	var target_slot := preferred_slot
@@ -564,8 +942,10 @@ func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) 
 	_refresh_board_state()
 	return true
 
-# Swap a hand card with the unit already deployed on a slot. Returns the old card, or null if the slot is empty.
+# Swap a hand card with the unit already deployed on a slot. Returns the old card, or null if the slot is empty or card is locked.
 func swap_card_with_slot(card: CardData, slot_index: int) -> CardData:
+	if card == null or card.exclude_from_fusion:
+		return null
 	if slot_index < 0 or slot_index >= slot_cards.size():
 		return null
 	if slot_cards[slot_index] == null:
@@ -694,27 +1074,7 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	var prev_hand := _resolve_card_hand_rank(result_card)
 	var is_higher_combo: bool = hand_type > prev_hand
 	var inherit_ratio := 0.15
-	if is_higher_combo and hand_type in [
-		PokerEvaluator.HandType.STRAIGHT,
-		PokerEvaluator.HandType.FLUSH,
-		PokerEvaluator.HandType.FULL_HOUSE,
-		PokerEvaluator.HandType.STRAIGHT_FLUSH,
-		PokerEvaluator.HandType.ROYAL_FLUSH
-	] and result_card.is_joker:
-		# If a Joker wildcard is clicked as the anchor of an Ascended hand, adopt the primary suit of the hand
-		var fallback_suit: int = current_hand_result.get("three_suit", -1)
-		if fallback_suit == -1:
-			for idx in indices:
-				var c := slot_cards[idx]
-				if c != null and not c.is_joker:
-					fallback_suit = c.suit
-					break
-		if fallback_suit != -1:
-			result_card.suit = fallback_suit
-		result_card.is_joker = false
-		result_card.card_name = _get_suit_unit_name(result_card.suit)
-
-	var base_name := _get_base_unit_name(result_card.card_name)
+	var is_moon: bool = result_card.is_moon_joker()
 
 	# Determine inherit ratio per hand type; only upgrade outline rank & form when the new combination is strictly higher
 	match hand_type:
@@ -735,13 +1095,11 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 			if is_higher_combo:
 				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
 				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
-				result_card.card_name = "Ascended " + base_name
 		PokerEvaluator.HandType.FLUSH:
 			inherit_ratio = 0.18
 			if is_higher_combo:
 				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
 				result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
-				result_card.card_name = "Greater " + base_name
 		PokerEvaluator.HandType.FULL_HOUSE:
 			inherit_ratio = 0.20
 			for idx in indices:
@@ -751,7 +1109,6 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 			if is_higher_combo:
 				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
 				result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
-				result_card.card_name = "Paragon " + base_name
 		PokerEvaluator.HandType.FOUR_OF_A_KIND:
 			inherit_ratio = 0.22
 			if is_higher_combo:
@@ -759,17 +1116,17 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 		PokerEvaluator.HandType.STRAIGHT_FLUSH:
 			inherit_ratio = 0.28
 			if is_higher_combo:
-				result_card.evolution_tier = 6
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 6)
 				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
-				result_card.is_fusion_locked = true
-				result_card.card_name = "Sovereign " + base_name
 		PokerEvaluator.HandType.ROYAL_FLUSH:
 			inherit_ratio = 0.35
 			if is_higher_combo:
-				result_card.evolution_tier = 7
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 7)
 				result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
-				result_card.is_fusion_locked = true
-				result_card.card_name = "Monarch " + base_name
+
+	result_card.is_fusion_locked = false
+	if is_higher_combo and result_card.ascended_form != CardData.AscendedForm.NONE:
+		result_card.card_name = CardData.get_creature_name_for(result_card.suit, result_card.ascended_form, result_card.is_joker, is_moon)
 
 	result_card.highest_fusion_hand = maxi(prev_hand, hand_type)
 
@@ -982,6 +1339,9 @@ func _clear_slot(slot_index: int) -> void:
 		slot_units[slot_index].queue_free()
 	slot_units[slot_index] = null
 	slot_cards[slot_index] = null
+	if selected_tactical_slots.has(slot_index):
+		selected_tactical_slots.erase(slot_index)
+		tactical_selection_changed.emit(selected_tactical_slots.duplicate())
 
 func _on_unit_node_died(unit: Node2D) -> void:
 	var idx: int = slot_units.find(unit)
@@ -1004,10 +1364,107 @@ func _on_unit_died(slot_index: int) -> void:
 			reset_training_episode()
 		return
 
+	mark_unit_dead_in_leaderboard(slot_index)
 	slot_units[slot_index] = null
 	slot_cards[slot_index] = null
 	unit_deselected.emit()
 	_refresh_board_state()
+
+func _make_leaderboard_entry(slot_idx: int, card: CardData) -> Dictionary:
+	return {
+		"slot_index": slot_idx,
+		"card_name": card.card_name if card != null else "Unit",
+		"suit": int(card.suit) if card != null else int(CardData.Suit.SPADE),
+		"rank": int(card.rank) if card != null else 2,
+		"evolution_tier": int(card.evolution_tier) if card != null else 1,
+		"is_joker": bool(card.is_joker) if card != null else false,
+		"damage_dealt": 0.0,
+		"heal_done": 0.0,
+		"is_dead": false,
+	}
+
+func reset_wave_leaderboard() -> void:
+	has_wave_combat_data = true
+	_wave_leaderboard_by_slot.clear()
+	for i in range(slot_cards.size()):
+		var c := slot_cards[i]
+		if c != null:
+			_wave_leaderboard_by_slot[i] = _make_leaderboard_entry(i, c)
+	wave_leaderboard_changed.emit()
+
+func sync_prewave_leaderboard_entries() -> void:
+	if has_wave_combat_data:
+		return
+	_wave_leaderboard_by_slot.clear()
+	for i in range(slot_cards.size()):
+		var c := slot_cards[i]
+		if c != null:
+			_wave_leaderboard_by_slot[i] = _make_leaderboard_entry(i, c)
+	wave_leaderboard_changed.emit()
+
+func _ensure_leaderboard_entry(unit: BaseUnit) -> Dictionary:
+	if unit == null or not is_instance_valid(unit):
+		return {}
+	var sidx := unit.slot_index
+	if not _wave_leaderboard_by_slot.has(sidx):
+		var c: CardData = unit.card_data if unit.card_data != null else (slot_cards[sidx] if sidx >= 0 and sidx < slot_cards.size() else null)
+		if c == null:
+			return {}
+		_wave_leaderboard_by_slot[sidx] = _make_leaderboard_entry(sidx, c)
+	elif unit.card_data != null:
+		var entry: Dictionary = _wave_leaderboard_by_slot[sidx]
+		entry["card_name"] = unit.card_data.card_name
+		entry["evolution_tier"] = unit.card_data.evolution_tier
+		entry["suit"] = int(unit.card_data.suit)
+	return _wave_leaderboard_by_slot[sidx]
+
+func record_unit_damage(unit: BaseUnit, amount: float) -> void:
+	if training_mode or amount <= 0.0:
+		return
+	var entry := _ensure_leaderboard_entry(unit)
+	if entry.is_empty():
+		return
+	entry["damage_dealt"] = float(entry["damage_dealt"]) + amount
+	wave_leaderboard_changed.emit()
+
+func record_unit_heal(healer: BaseUnit, amount: float) -> void:
+	if training_mode or amount <= 0.0:
+		return
+	var entry := _ensure_leaderboard_entry(healer)
+	if entry.is_empty():
+		return
+	entry["heal_done"] = float(entry["heal_done"]) + amount
+	wave_leaderboard_changed.emit()
+
+func mark_unit_dead_in_leaderboard(slot_index: int) -> void:
+	if training_mode:
+		return
+	if not _wave_leaderboard_by_slot.has(slot_index) and slot_index >= 0 and slot_index < slot_cards.size() and slot_cards[slot_index] != null:
+		_wave_leaderboard_by_slot[slot_index] = _make_leaderboard_entry(slot_index, slot_cards[slot_index])
+	if _wave_leaderboard_by_slot.has(slot_index):
+		var entry: Dictionary = _wave_leaderboard_by_slot[slot_index]
+		entry["is_dead"] = true
+		wave_leaderboard_changed.emit()
+
+func get_wave_leaderboard_entries(sort_by: String = "damage") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for key in _wave_leaderboard_by_slot.keys():
+		var e: Dictionary = _wave_leaderboard_by_slot[key]
+		out.append(e.duplicate())
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if sort_by == "heal":
+			var ha := float(a.get("heal_done", 0.0))
+			var hb := float(b.get("heal_done", 0.0))
+			if not is_equal_approx(ha, hb):
+				return ha > hb
+			return float(a.get("damage_dealt", 0.0)) > float(b.get("damage_dealt", 0.0))
+		var da := float(a.get("damage_dealt", 0.0))
+		var db := float(b.get("damage_dealt", 0.0))
+		if not is_equal_approx(da, db):
+			return da > db
+		return float(a.get("heal_done", 0.0)) > float(b.get("heal_done", 0.0))
+	)
+	return out
 
 func _play_summon_tween(unit: Node2D) -> void:
 	# Keep the tier-based size from setup_from_card; only squash and pop around it.

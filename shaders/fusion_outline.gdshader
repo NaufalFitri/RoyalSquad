@@ -30,7 +30,7 @@ void fragment() {
 		neighbor_alpha = max(neighbor_alpha, texture(TEXTURE, UV + vec2(0.0, -px.y)).a);
 	}
 
-	float is_outline = step(0.1, neighbor_alpha) * (1.0 - step(0.1, tex.a));
+	float is_outline = step(0.15, neighbor_alpha) * (1.0 - step(0.04, tex.a));
 	vec4 active_outline = outline_color;
 	if (outline_mode == 1) {
 		float grad = sin((v_local_pos.x + v_local_pos.y) * 0.09 - TIME * pulse_speed) * 0.5 + 0.5;
@@ -40,7 +40,8 @@ void fragment() {
 		active_outline = vec4(hsv_to_rgb(vec3(hue, 0.92, 1.0)), outline_color.a);
 	}
 
-	vec4 final_color = mix(tex * COLOR, active_outline, is_outline * active_outline.a);
-	final_color.a = max(tex.a * COLOR.a, is_outline * active_outline.a);
+	// In Godot 4 canvas_item fragment(), COLOR is already tex * vertex_color.
+	vec4 final_color = mix(COLOR, active_outline, is_outline * active_outline.a);
+	final_color.a = max(COLOR.a, is_outline * active_outline.a);
 	COLOR = final_color;
 }
