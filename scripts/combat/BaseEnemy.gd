@@ -40,6 +40,18 @@ var move_speed: float = 55.0
 var damage: float = 10.0
 var attack_range: float = 26.0
 var chip_reward: int = 5
+var _slow_timer: float = 0.0
+var _slow_factor: float = 1.0
+var _vuln_timer: float = 0.0
+var _vuln_mult: float = 1.0
+var _taunt_timer: float = 0.0
+var _taunt_target: Node2D = null
+var _dot_timer: float = 0.0
+var _dot_dps: float = 0.0
+var _dot_tick_acc: float = 0.0
+var _dot_tint: Color = Color(0.85, 0.45, 1.0)
+var _slam_counter: int = 0
+var _is_telegraphing: bool = false
 
 func _ready() -> void:
 	add_to_group("enemies")
@@ -64,7 +76,7 @@ func setup(type: EnemyType, wave_scale: float = 1.0) -> void:
 			move_speed = 65.0
 			damage = 8.0 * wave_scale
 			attack_range = 26.0
-			chip_reward = 5
+			chip_reward = 45
 		EnemyType.SKELETON_KNIGHT:
 			sprite.texture = tex_skeleton
 			walk_sheet = SKELETON_WALK_SHEET
@@ -74,7 +86,7 @@ func setup(type: EnemyType, wave_scale: float = 1.0) -> void:
 			move_speed = 38.0
 			damage = 18.0 * wave_scale
 			attack_range = 26.0
-			chip_reward = 12
+			chip_reward = 95
 		EnemyType.GOBLIN_GOLEM:
 			sprite.texture = tex_goblin_golem
 			walk_sheet = GOBLIN_GOLEM_WALK_SHEET
@@ -84,7 +96,7 @@ func setup(type: EnemyType, wave_scale: float = 1.0) -> void:
 			move_speed = 32.0
 			damage = 22.0 * wave_scale
 			attack_range = 30.0
-			chip_reward = 16
+			chip_reward = 135
 	_setup_animations(walk_sheet, attack_sheet, walk_fps)
 	hp = max_hp
 	if type == EnemyType.SKELETON_KNIGHT:
@@ -186,9 +198,44 @@ func _get_separation_force(group_name: String, min_dist: float = 22.0) -> Vector
 	return push
 
 func _physics_process(delta: float) -> void:
-	if _is_attacking_anim:
+	if _slow_timer > 0.0:
+		_slow_timer -= delta
+		if _slow_timer <= 0.0:
+			_slow_factor = 1.0
+	if _vuln_timer > 0.0:
+		_vuln_timer -= delta
+		if _vuln_timer <= 0.0:
+			_vuln_mult = 1.0
+	if _taunt_timer > 0.0:
+		_taunt_timer -= delta
+		if _taunt_timer <= 0.0:
+			_taunt_target = null
+	if _dot_timer > 0.0:
+		_dot_timer -= delta
+		_dot_tick_acc += delta
+		if _dot_tick_acc >= 0.5:
+			_dot_tick_acc -= 0.5
+			var died_dot := take_damage(_dot_dps * 0.5)
+			if died_dot:
+				return
+			modulate = _dot_tint
+			var tw_dot := create_tween()
+			tw_dot.tween_property(self, "modulate", Color.WHITE, 0.12)
+		if _dot_timer <= 0.0:
+			_dot_dps = 0.0
+			_dot_tick_acc = 0.0
+	if _is_telegraphing:
+		velocity = Vector2.ZERO
+		return
+	var still_playing_attack: bool = (
+		_anim_sprite != null
+		and _anim_sprite.is_playing()
+		and _anim_sprite.animation == "attack"
+	)
+	if _is_attacking_anim or still_playing_attack:
+		_is_attacking_anim = true
 		_attack_anim_timer -= delta
-		if _attack_anim_timer <= 0.0:
+		if _attack_anim_timer <= 0.0 and not still_playing_attack:
 			_is_attacking_anim = false
 		else:
 			velocity = Vector2.ZERO
@@ -208,7 +255,7 @@ func _physics_process(delta: float) -> void:
 	if dist > eff_range:
 		var dir := (to_target.normalized() + _get_separation_force("enemies", 18.0) * 0.7).normalized()
 		# 2:1 Isometric Y-axis scaling
-		velocity = Vector2(dir.x, dir.y * 0.5) * move_speed
+		velocity = Vector2(dir.x, dir.y * 0.5) * (move_speed * _slow_factor)
 		move_and_slide()
 		if absf(dir.x) > 0.1:
 			var flipped := dir.x < 0.0
@@ -232,6 +279,11 @@ func _physics_process(delta: float) -> void:
 				_anim_sprite.frame = 0
 		if attack_cooldown.is_stopped():
 			attack_cooldown.start()
+			if enemy_type == EnemyType.GOBLIN_GOLEM:
+				_slam_counter += 1
+				if _slam_counter % 3 == 0:
+					_trigger_telegraphed_slam(to_target)
+					return
 			if absf(to_target.x) > 1.0:
 				var flipped_atk := to_target.x < 0.0
 				sprite.flip_h = flipped_atk
@@ -239,7 +291,8 @@ func _physics_process(delta: float) -> void:
 					_anim_sprite.flip_h = flipped_atk
 			if _anim_sprite and _anim_sprite.sprite_frames and _anim_sprite.sprite_frames.has_animation("attack"):
 				_is_attacking_anim = true
-				_attack_anim_timer = _attack_duration + 0.08
+				_attack_anim_timer = _attack_duration + 0.25
+				_anim_sprite.stop()
 				_anim_sprite.frame = 0
 				_anim_sprite.play("attack")
 				if _attack_hit_tween and _attack_hit_tween.is_valid():
@@ -249,6 +302,68 @@ func _physics_process(delta: float) -> void:
 				_attack_hit_tween.tween_callback(_apply_synced_enemy_strike.bind(target.get_instance_id()))
 			elif target.has_method("take_damage"):
 				target.take_damage(damage)
+
+
+func apply_slow(factor: float, duration: float) -> void:
+	_slow_factor = clampf(factor, 0.0, 1.0)
+	_slow_timer = maxf(_slow_timer, duration)
+
+
+func apply_vulnerable(mult: float, duration: float) -> void:
+	_vuln_mult = maxf(_vuln_mult, mult)
+	_vuln_timer = maxf(_vuln_timer, duration)
+
+
+func apply_taunt(target_node: Node2D, duration: float) -> void:
+	if target_node != null and is_instance_valid(target_node):
+		_taunt_target = target_node
+		_taunt_timer = maxf(_taunt_timer, duration)
+
+
+func apply_dot(dps: float, duration: float, tint: Color = Color(0.85, 0.45, 1.0)) -> void:
+	_dot_dps = maxf(_dot_dps, dps)
+	_dot_timer = maxf(_dot_timer, duration)
+	_dot_tint = tint
+
+
+func _trigger_telegraphed_slam(to_target: Vector2) -> void:
+	_is_telegraphing = true
+	_is_attacking_anim = true
+	_attack_anim_timer = _attack_duration + 0.65
+	if absf(to_target.x) > 1.0:
+		var flipped_atk := to_target.x < 0.0
+		sprite.flip_h = flipped_atk
+		if _anim_sprite:
+			_anim_sprite.flip_h = flipped_atk
+	var ring := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(18):
+		var a := (TAU / 18.0) * i
+		pts.append(Vector2(cos(a) * 40.0, sin(a) * 20.0))
+	ring.polygon = pts
+	ring.color = Color(1.0, 0.25, 0.2, 0.28)
+	ring.z_index = -1
+	add_child(ring)
+	var tw := create_tween()
+	tw.tween_property(ring, "color:a", 0.58, 0.36)
+	tw.tween_callback(func():
+		if is_instance_valid(ring):
+			ring.queue_free()
+		_is_telegraphing = false
+		if hp <= 0.0:
+			return
+		if _anim_sprite and _anim_sprite.sprite_frames and _anim_sprite.sprite_frames.has_animation("attack"):
+			_anim_sprite.stop()
+			_anim_sprite.frame = 0
+			_anim_sprite.play("attack")
+		else:
+			_is_attacking_anim = false
+		AudioManager.play("rock_impact", 0.08, -4.0)
+		for u in get_tree().get_nodes_in_group("player_units"):
+			if is_instance_valid(u) and not u.get("is_dead") and global_position.distance_to(u.global_position) <= 44.0:
+				if u.has_method("take_damage"):
+					u.take_damage(damage * 1.35)
+	)
 
 
 func _effective_attack_range_for(target: Node2D, grace: float = 0.0) -> float:
@@ -268,10 +383,11 @@ func _apply_synced_enemy_strike(target_id: int) -> void:
 			strike_target.take_damage(damage)
 
 func take_damage(amount: float) -> bool:
-	hp -= amount
+	var final_amount := amount * _vuln_mult
+	hp -= final_amount
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp)
-	FloatingText.spawn(get_parent(), global_position, "-%d" % roundi(amount), Color(1.0, 0.95, 0.75))
+	FloatingText.spawn(get_parent(), global_position, "-%d" % roundi(final_amount), Color(1.0, 0.95, 0.75))
 	
 	if hp <= 0.0:
 		if _attack_hit_tween and _attack_hit_tween.is_valid():
@@ -308,6 +424,8 @@ func take_damage(amount: float) -> bool:
 	return false
 
 func _find_nearest_unit() -> Node2D:
+	if _taunt_timer > 0.0 and _taunt_target != null and is_instance_valid(_taunt_target) and _taunt_target.get("is_dead") != true and _taunt_target.get("stationed_on_tower") != true:
+		return _taunt_target
 	var nearest: Node2D = null
 	var best_dist := INF
 	for unit in get_tree().get_nodes_in_group("player_units"):

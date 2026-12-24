@@ -1,8 +1,8 @@
 # res://scripts/ui/CombatHUD.gd
 extends CanvasLayer
 
-const CARD_COST := 10
-const MAX_DRAWS_PER_WAVE := 3
+const BASE_DRAW_COST := 120
+const DRAW_COST_GROWTH := 1.68
 const MAX_HAND_SIZE := 5
 const ARENA_DROP_Y_LIMIT := 404.0
 
@@ -117,9 +117,21 @@ var _fx_tex_cache: Dictionary = {}
 var _orb_pulse_t: float = 0.0
 var minimap: Control
 var minimap_bg: TextureRect
+var _minimap_dots: Control
+var _minimap_timer: float = 0.0
+var _last_prep_timer_key: String = ""
 const TEX_MINIMAP := preload("res://assets/sprites/map/arena_map_minimap.png")
-# World rect covered by the arena map sprite (scaled 0.75 around its center at 400, 225).
-const ARENA_WORLD := Rect2(-200.0, -112.5, 1200.0, 675.0)
+const ARENA_WORLD := Rect2(20.0, 68.0, 920.0, 404.0)
+
+class _MinimapDotsLayer extends Control:
+	var unit_pts: PackedVector2Array = PackedVector2Array()
+	var enemy_pts: PackedVector2Array = PackedVector2Array()
+
+	func _draw() -> void:
+		for p in unit_pts:
+			draw_rect(Rect2(p - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), Color(0.3, 0.7, 1.0))
+		for p in enemy_pts:
+			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(1.0, 0.3, 0.3))
 var _low_hp_vignette: ColorRect
 var discovered_cards: Array = []
 var auto_start_enabled: bool = true
@@ -169,9 +181,12 @@ var deck: Array[CardData] = []
 var hand: Array[CardData] = []
 var card_nodes: Array[Control] = []
 
-var draws_remaining: int = MAX_DRAWS_PER_WAVE
+var current_draw_cost: int = BASE_DRAW_COST
+var current_hand_result: Dictionary = {"hand_type": PokerEvaluator.HandType.NONE, "name": "No Hand", "slot_indices": [], "combo_suits": []}
+var is_selecting_hand_fusion: bool = false
 var is_prep_phase: bool = true
 
+var _drag_swap_slot: int = -1
 var _hovered_idx: int = -1
 var _dragging_idx: int = -1
 var _drag_offset: Vector2 = Vector2.ZERO
@@ -222,6 +237,10 @@ var _inspector_scroll_tween: Tween = null
 var _inspector_blank_tex: Texture2D = null
 var _inspector_closing: bool = false
 var _last_inspector_select_ms: int = -1000
+const PLACED_CARD_FX_SIZE := Vector2(30.0, 44.0)
+var _unit_recall_preview: TextureRect = null
+var _unit_recall_out_of_zone: bool = false
+var _unit_recall_flip_tw: Tween = null
 
 func _ready() -> void:
 	_setup_extra_ui()
@@ -236,11 +255,12 @@ func _ready() -> void:
 	draw_button.pressed.connect(_on_draw_pressed)
 	fusion_button.pressed.connect(_on_fusion_pressed)
 
-	board_manager.hand_evaluated.connect(_on_hand_evaluated)
-	board_manager.merge_executed.connect(_on_merge_executed)
+	board_manager.board_reordered.connect(_on_board_reordered)
+	board_manager.board_changed.connect(_on_board_changed)
 	board_manager.unit_selected.connect(_on_unit_selected)
 	board_manager.unit_deselected.connect(_close_inspector)
 	board_manager.unit_drag_started.connect(_on_unit_drag_started)
+	board_manager.unit_drag_moved.connect(_on_unit_drag_moved)
 	board_manager.unit_drag_ended.connect(_on_unit_drag_ended)
 	board_manager.stamina_changed.connect(func(cur: float, max_s: float):
 		if stamina_bar:
@@ -256,13 +276,7 @@ func _ready() -> void:
 				scol = Color(1.0, 0.75, 0.4)
 			stamina_label.add_theme_color_override("font_color", scol)
 	)
-	board_manager.fusion_selection_started.connect(func(_slots, hand_name):
-		hand_status_label.text = "CLICK UNIT TO FUSE %s (RMB CANCEL)" % hand_name
-		_update_unit_rings()
-	)
-	board_manager.fusion_selection_cancelled.connect(func():
-		_on_hand_evaluated(board_manager.current_hand_result)
-	)
+	_refresh_hand_poker_state()
 
 	wave_spawner.wave_changed.connect(func(w, m):
 		var mode_txt := ""
@@ -284,8 +298,11 @@ func _ready() -> void:
 	)
 	wave_spawner.wave_cleared.connect(func(w: int):
 		codex_stats["waves_cleared"] = maxi(int(codex_stats["waves_cleared"]), w)
-		show_wave_banner("WAVE %d CLEARED  +%d G" % [w, 10 + w * 3], Color(0.55, 1.0, 0.65), 2.2)
-		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 220.0), "+%d G" % (10 + w * 3), Color(1.0, 0.85, 0.3), true)
+		if GameConfig.mode == GameConfig.MODE_INFINITY and w > 0 and w % 10 == 0:
+			show_wave_banner("WAVE %d CLEARED — NEW REALM PATHS!" % w, Color(0.45, 0.95, 1.0), 2.4)
+		else:
+			show_wave_banner("WAVE %d CLEARED  +%d G" % [w, 120 + w * 40], Color(0.55, 1.0, 0.65), 2.2)
+		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 220.0), "+%d G" % (120 + w * 40), Color(1.0, 0.85, 0.3), true)
 		if wave_spawner != null and w >= wave_spawner.max_waves:
 			_show_victory.call_deferred(w)
 	)
@@ -362,6 +379,7 @@ func _setup_prep_gallery() -> void:
 	prep_gallery.position = Vector2(120.0, 84.0)
 	prep_gallery.size = Vector2(720.0, 258.0)
 	prep_gallery.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prep_gallery.visible = false
 	add_child(prep_gallery)
 
 	var hbox := HBoxContainer.new()
@@ -464,51 +482,118 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 	center_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center_lbl)
 
-	if card.evolution_tier >= 2 or card.is_joker:
-		var border_fx := ColorRect.new()
-		border_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
-		border_fx.size = card_size
-		border_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		border_fx.color = Color.WHITE
-
-		var mat := ShaderMaterial.new()
-		mat.shader = CARD_BORDER_SHADER
-		mat.set_shader_parameter("card_size", card_size)
-		mat.set_shader_parameter("border_width", 2.5 if card.evolution_tier < 4 else 3.2)
-		mat.set_shader_parameter("corner_radius", 4.0)
-
-		var b_col := Color(0.25, 0.85, 1.0, 1.0)
-		var s_col := Color(0.8, 0.98, 1.0, 1.0)
-		var speed := 2.0
-
-		if card.evolution_tier == 3:
-			b_col = Color(1.0, 0.82, 0.2, 1.0)
-			s_col = Color(1.0, 0.97, 0.75, 1.0)
-			speed = 2.4
-		elif card.evolution_tier == 4:
-			b_col = Color(0.95, 0.45, 0.2, 1.0)
-			s_col = Color(1.0, 0.9, 0.6, 1.0)
-			speed = 2.8
-		elif card.evolution_tier == 5:
-			b_col = Color(0.95, 0.28, 0.85, 1.0)
-			s_col = Color(1.0, 0.8, 1.0, 1.0)
-			speed = 3.2
-		elif card.evolution_tier >= 6 or card.is_fusion_locked:
-			b_col = Color(1.0, 0.22, 0.35, 1.0)
-			s_col = Color(1.0, 0.92, 0.4, 1.0)
-			speed = 4.0
-		elif card.is_joker:
-			b_col = Color(0.75, 0.35, 1.0, 1.0)
-			s_col = Color(1.0, 0.95, 0.6, 1.0)
-			speed = 2.6
-
-		mat.set_shader_parameter("border_color", b_col)
-		mat.set_shader_parameter("shimmer_color", s_col)
-		mat.set_shader_parameter("shimmer_speed", speed)
-		border_fx.material = mat
-		panel.add_child(border_fx)
+	if _is_card_outline_eligible(card):
+		panel.add_child(_build_card_border_fx_node(card, Vector2.ZERO, card_size, false))
 
 	return panel
+
+
+func _is_card_outline_eligible(card: CardData) -> bool:
+	if card == null:
+		return false
+	return card.evolution_tier >= 2 or card.ascended_form != CardData.AscendedForm.NONE or card.highest_fusion_hand > 0 or card.is_joker
+
+
+func _get_card_border_outset(card: CardData) -> float:
+	# Visible overhang past the card edge is ~(pad - 1.0)px; shader border_width
+	# reaches slightly underneath the card edge so there is never a gap/hole.
+	if card.ascended_form != CardData.AscendedForm.NONE or card.evolution_tier >= 4 or card.highest_fusion_hand >= PokerEvaluator.HandType.THREE_OF_A_KIND:
+		return 3.6
+	if card.evolution_tier >= 2 or card.highest_fusion_hand > 0:
+		return 3.0
+	return 2.4
+
+
+func _get_card_border_width(card: CardData, _is_compact: bool) -> float:
+	return _get_card_border_outset(card) + 1.0
+
+
+func _build_card_border_fx_node(card: CardData, base_pos: Vector2, base_size: Vector2, is_compact: bool) -> ColorRect:
+	var pad := _get_card_border_outset(card)
+	var fx_size := base_size + Vector2(pad * 2.0, pad * 2.0)
+
+	var border_fx := ColorRect.new()
+	border_fx.position = base_pos - Vector2(pad, pad)
+	border_fx.size = fx_size
+	border_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	border_fx.color = Color.WHITE
+	border_fx.show_behind_parent = true
+
+	var mat := ShaderMaterial.new()
+	mat.shader = CARD_BORDER_SHADER
+	mat.set_shader_parameter("card_size", fx_size)
+	mat.set_shader_parameter("border_width", _get_card_border_width(card, is_compact))
+	mat.set_shader_parameter("corner_radius", 4.0 + pad * 0.35)
+	_apply_card_border_params(mat, card)
+	border_fx.material = mat
+	return border_fx
+
+
+func _apply_card_border_params(mat: ShaderMaterial, card: CardData) -> void:
+	var b_col := Color(0.25, 0.85, 1.0, 1.0)
+	var b_col_b := Color(0.85, 0.25, 1.0, 1.0)
+	var s_col := Color(0.8, 0.98, 1.0, 1.0)
+	var speed := 2.0
+	var mode := 0
+
+	var hand_rank: int = card.highest_fusion_hand
+	if hand_rank == 0:
+		match card.ascended_form:
+			CardData.AscendedForm.ROYAL_MONARCH: hand_rank = PokerEvaluator.HandType.ROYAL_FLUSH
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: hand_rank = PokerEvaluator.HandType.STRAIGHT_FLUSH
+			CardData.AscendedForm.FULL_HOUSE_PARAGON: hand_rank = PokerEvaluator.HandType.FULL_HOUSE
+			CardData.AscendedForm.GREATER_FLUSH: hand_rank = PokerEvaluator.HandType.FLUSH
+			CardData.AscendedForm.STRAIGHT_AVATAR: hand_rank = PokerEvaluator.HandType.STRAIGHT
+			_:
+				if card.evolution_tier >= 7: hand_rank = PokerEvaluator.HandType.ROYAL_FLUSH
+				elif card.evolution_tier == 6: hand_rank = PokerEvaluator.HandType.STRAIGHT_FLUSH
+				elif card.evolution_tier == 5: hand_rank = PokerEvaluator.HandType.FOUR_OF_A_KIND
+				elif card.evolution_tier == 4: hand_rank = PokerEvaluator.HandType.THREE_OF_A_KIND
+				elif card.evolution_tier == 3: hand_rank = PokerEvaluator.HandType.TWO_PAIR
+				elif card.evolution_tier == 2: hand_rank = PokerEvaluator.HandType.PAIR
+
+	if hand_rank == PokerEvaluator.HandType.ROYAL_FLUSH or card.ascended_form == CardData.AscendedForm.ROYAL_MONARCH or card.evolution_tier >= 7:
+		b_col = Color(1.0, 0.3, 0.4, 1.0)
+		s_col = Color(1.0, 0.98, 0.85, 1.0)
+		speed = 4.0
+		mode = 2
+	elif hand_rank == PokerEvaluator.HandType.STRAIGHT_FLUSH or card.ascended_form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN or card.evolution_tier == 6:
+		b_col = Color(0.22, 0.92, 1.0, 1.0)
+		b_col_b = Color(0.88, 0.28, 1.0, 1.0)
+		s_col = Color(0.92, 0.96, 1.0, 1.0)
+		speed = 3.2
+		mode = 1
+	elif hand_rank == PokerEvaluator.HandType.FOUR_OF_A_KIND or card.evolution_tier == 5:
+		b_col = Color(1.0, 0.48, 0.14, 1.0)
+		s_col = Color(1.0, 0.92, 0.65, 1.0)
+		speed = 3.0
+	elif hand_rank == PokerEvaluator.HandType.FULL_HOUSE or card.ascended_form == CardData.AscendedForm.FULL_HOUSE_PARAGON:
+		b_col = Color(1.0, 0.26, 0.56, 1.0)
+		s_col = Color(1.0, 0.84, 0.94, 1.0)
+		speed = 2.8
+	elif hand_rank == PokerEvaluator.HandType.FLUSH or card.ascended_form == CardData.AscendedForm.GREATER_FLUSH:
+		b_col = Color(0.76, 0.34, 1.0, 1.0)
+		s_col = Color(0.95, 0.82, 1.0, 1.0)
+		speed = 2.8
+	elif hand_rank == PokerEvaluator.HandType.STRAIGHT or card.ascended_form == CardData.AscendedForm.STRAIGHT_AVATAR or hand_rank == PokerEvaluator.HandType.TWO_PAIR or card.evolution_tier == 3:
+		b_col = Color(1.0, 0.82, 0.2, 1.0)
+		s_col = Color(1.0, 0.97, 0.75, 1.0)
+		speed = 2.4
+	elif hand_rank == PokerEvaluator.HandType.THREE_OF_A_KIND or card.evolution_tier == 4:
+		b_col = Color(0.28, 0.94, 0.56, 1.0)
+		s_col = Color(0.85, 1.0, 0.9, 1.0)
+		speed = 2.6
+	elif card.is_joker:
+		b_col = Color(0.75, 0.35, 1.0, 1.0)
+		s_col = Color(1.0, 0.95, 0.6, 1.0)
+		speed = 2.6
+
+	mat.set_shader_parameter("border_color", b_col)
+	mat.set_shader_parameter("border_color_b", b_col_b)
+	mat.set_shader_parameter("shimmer_color", s_col)
+	mat.set_shader_parameter("shimmer_speed", speed)
+	mat.set_shader_parameter("border_mode", mode)
+	mat.set_shader_parameter("glow_intensity", 1.4 if (card.evolution_tier >= 2 or card.ascended_form != CardData.AscendedForm.NONE or card.highest_fusion_hand > 0) else 1.0)
 
 func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 	if board_manager.is_selecting_fusion_target:
@@ -577,7 +662,7 @@ func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 					gallery_slots[i].modulate = Color.WHITE
 
 func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: Vector2) -> void:
-	if card.evolution_tier < 2 and not card.is_joker:
+	if not _is_card_outline_eligible(card):
 		return
 
 	var draw_size := card_size
@@ -587,51 +672,7 @@ func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: V
 		draw_size = tex_size * scale_factor
 	var draw_pos := (card_size - draw_size) * 0.5
 
-	var border_fx := ColorRect.new()
-	border_fx.position = draw_pos
-	border_fx.size = draw_size
-	border_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	border_fx.color = Color.WHITE
-	border_fx.show_behind_parent = false
-	border_fx.z_index = 1
-	border_fx.z_as_relative = true
-
-	var mat := ShaderMaterial.new()
-	mat.shader = CARD_BORDER_SHADER
-	mat.set_shader_parameter("card_size", draw_size)
-	mat.set_shader_parameter("border_width", 2.0 if card.evolution_tier < 4 else 2.8)
-	mat.set_shader_parameter("corner_radius", 4.0)
-
-	var b_col := Color(0.25, 0.85, 1.0, 1.0)
-	var s_col := Color(0.8, 0.98, 1.0, 1.0)
-	var speed := 2.0
-
-	if card.evolution_tier == 3:
-		b_col = Color(1.0, 0.82, 0.2, 1.0)
-		s_col = Color(1.0, 0.97, 0.75, 1.0)
-		speed = 2.4
-	elif card.evolution_tier == 4:
-		b_col = Color(0.95, 0.45, 0.2, 1.0)
-		s_col = Color(1.0, 0.9, 0.6, 1.0)
-		speed = 2.8
-	elif card.evolution_tier == 5:
-		b_col = Color(0.95, 0.28, 0.85, 1.0)
-		s_col = Color(1.0, 0.8, 1.0, 1.0)
-		speed = 3.2
-	elif card.evolution_tier >= 6 or card.is_fusion_locked:
-		b_col = Color(1.0, 0.22, 0.35, 1.0)
-		s_col = Color(1.0, 0.92, 0.4, 1.0)
-		speed = 4.0
-	elif card.is_joker:
-		b_col = Color(0.75, 0.35, 1.0, 1.0)
-		s_col = Color(1.0, 0.95, 0.6, 1.0)
-		speed = 2.6
-
-	mat.set_shader_parameter("border_color", b_col)
-	mat.set_shader_parameter("shimmer_color", s_col)
-	mat.set_shader_parameter("shimmer_speed", speed)
-	border_fx.material = mat
-	card_node.add_child(border_fx)
+	card_node.add_child(_build_card_border_fx_node(card, draw_pos, draw_size, true))
 
 func _refresh_prep_gallery() -> void:
 	if prep_gallery == null or board_manager == null:
@@ -695,22 +736,84 @@ func _refresh_prep_gallery() -> void:
 func _on_unit_drag_started(slot_index: int) -> void:
 	if not is_prep_phase or slot_index < 0 or slot_index >= board_manager.slot_cards.size():
 		return
+	_unit_recall_out_of_zone = false
 	var card := board_manager.slot_cards[slot_index]
 	if card != null:
 		sell_zone_panel.modulate = SELL_HOVER_MOD
 
+
+func _hide_unit_recall_preview() -> void:
+	if _unit_recall_flip_tw and _unit_recall_flip_tw.is_valid():
+		_unit_recall_flip_tw.kill()
+	_unit_recall_out_of_zone = false
+	if _unit_recall_preview != null and is_instance_valid(_unit_recall_preview):
+		_unit_recall_preview.queue_free()
+	_unit_recall_preview = null
+
+
+func _on_unit_drag_moved(slot_index: int, screen_pos: Vector2, in_deploy_zone: bool) -> void:
+	if not is_prep_phase or slot_index < 0 or slot_index >= board_manager.slot_cards.size():
+		_hide_unit_recall_preview()
+		return
+	var card := board_manager.slot_cards[slot_index]
+	if card == null:
+		_hide_unit_recall_preview()
+		return
+
+	if in_deploy_zone:
+		if _unit_recall_out_of_zone:
+			_hide_unit_recall_preview()
+			_refresh_hand_poker_state()
+		return
+
+	if _unit_recall_preview == null or not is_instance_valid(_unit_recall_preview):
+		_unit_recall_preview = TextureRect.new()
+		_unit_recall_preview.texture = TEX_DRAW_CARD
+		_unit_recall_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_unit_recall_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_unit_recall_preview.size = PLACED_CARD_FX_SIZE
+		_unit_recall_preview.pivot_offset = PLACED_CARD_FX_SIZE * 0.5
+		_unit_recall_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_unit_recall_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_unit_recall_preview.z_index = 220
+		add_child(_unit_recall_preview)
+
+	_unit_recall_preview.position = screen_pos - PLACED_CARD_FX_SIZE * 0.5
+	if not _unit_recall_out_of_zone:
+		_unit_recall_out_of_zone = true
+		var front_tex := _get_card_texture(card)
+		_unit_recall_preview.scale = Vector2.ONE
+		if _unit_recall_flip_tw and _unit_recall_flip_tw.is_valid():
+			_unit_recall_flip_tw.kill()
+		_unit_recall_flip_tw = create_tween()
+		_unit_recall_flip_tw.tween_property(_unit_recall_preview, "scale:x", 0.05, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_unit_recall_flip_tw.tween_callback(func():
+			if is_instance_valid(_unit_recall_preview) and front_tex != null:
+				_unit_recall_preview.texture = front_tex
+		)
+		_unit_recall_flip_tw.tween_property(_unit_recall_preview, "scale:x", 1.0, 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+		if hand.size() >= MAX_HAND_SIZE:
+			hand_status_label.text = "HAND FULL (5/5)!"
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.38))
+		else:
+			hand_status_label.text = "RELEASE TO RETURN CARD TO HAND!"
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+
+
 func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 	sell_zone_panel.modulate = SELL_IDLE_MOD
+	_hide_unit_recall_preview()
 
 	if not is_prep_phase or slot_index < 0 or slot_index >= board_manager.slot_cards.size():
 		return
 
 	if sell_zone_panel.get_global_rect().has_point(screen_pos):
 		var _card := board_manager.slot_cards[slot_index] if slot_index >= 0 and slot_index < board_manager.slot_cards.size() else null
-		var fx_at := _slot_fx_at(slot_index, Vector2(60.0, 80.0))
+		var fx_at := _slot_fx_at(slot_index, PLACED_CARD_FX_SIZE)
 		var refund := board_manager.sell_unit_from_slot(slot_index)
 		if refund > 0:
-			_play_card_to_center_then_burn(fx_at + Vector2(30.0, 40.0), _card)
+			_play_card_to_center_then_burn(fx_at + PLACED_CARD_FX_SIZE * 0.5, _card)
 			wave_spawner.add_chips(refund)
 			AudioManager.play("coin_pickup", 0.05, -2.0)
 			FloatingText.spawn(get_tree().current_scene, sell_zone_panel.global_position + Vector2(0, -20), "+%d G" % refund, Color(1.0, 0.85, 0.3))
@@ -718,8 +821,8 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 				_close_inspector()
 		return
 
+	var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 	if GameConfig.mode == GameConfig.MODE_TOWER:
-		var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 		var tower_rect := Rect2(416.0, 128.0, 128.0, 165.0)
 		if tower_rect.has_point(world_pos):
 			board_manager.station_unit_on_tower(slot_index)
@@ -728,17 +831,30 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 				_close_inspector()
 			return
 
-	if screen_pos.y >= ARENA_DROP_Y_LIMIT:
+	if screen_pos.y >= ARENA_DROP_Y_LIMIT or not board_manager.is_in_deploy_zone(world_pos):
 		if hand.size() >= MAX_HAND_SIZE:
 			hand_status_label.text = "HAND FULL (5/5)!"
 			return
 		var recalled := board_manager.recall_unit_from_slot(slot_index)
 		if recalled != null:
+			_play_card_flip(screen_pos - PLACED_CARD_FX_SIZE * 0.5, PLACED_CARD_FX_SIZE, recalled)
 			hand.append(recalled)
 			_update_draw_button_text()
 			_rebuild_hand_ui()
 			if _selected_slot == slot_index:
 				_close_inspector()
+		return
+	_refresh_hand_poker_state()
+
+func _on_board_reordered(slot_a: int, slot_b: int) -> void:
+	if _selected_slot == slot_a:
+		_selected_slot = slot_b
+	elif _selected_slot == slot_b:
+		_selected_slot = slot_a
+
+
+func _on_board_changed() -> void:
+	_refresh_hand_poker_state()
 
 func _setup_inspector_sidebar() -> void:
 	_inspector_dim = ColorRect.new()
@@ -1079,8 +1195,9 @@ func _get_inspector_blank_scroll_tex() -> Texture2D:
 
 func _slot_fx_at(slot_index: int, card_size: Vector2) -> Vector2:
 	if board_manager != null and slot_index >= 0 and slot_index < board_manager.slot_cards.size():
-		if prep_gallery != null and prep_gallery.visible and slot_index < gallery_slots.size():
-			return gallery_slots[slot_index].get_global_rect().get_center() - card_size * 0.5
+		if slot_index < board_manager.slot_home_positions.size() and board_manager.slot_home_positions[slot_index] != Vector2.ZERO:
+			var screen_pos: Vector2 = get_viewport().get_canvas_transform() * board_manager.slot_home_positions[slot_index]
+			return screen_pos - card_size * 0.5
 		if slot_index < board_manager.pedestal_markers.size():
 			var world: Vector2 = board_manager.pedestal_markers[slot_index].global_position
 			var screen: Vector2 = get_viewport().get_canvas_transform() * world
@@ -1293,7 +1410,7 @@ func _ensure_cast_frames() -> void:
 		if t != null:
 			_cast_frames.append(t)
 
-func _play_card_cast(at: Vector2, card_size: Vector2, card: CardData = null) -> void:
+func _play_card_cast(at: Vector2, card_size: Vector2, card: CardData = null, step: float = 0.05) -> void:
 	_ensure_cast_frames()
 	var frames: Array = _cast_frames
 	if card != null:
@@ -1315,7 +1432,6 @@ func _play_card_cast(at: Vector2, card_size: Vector2, card: CardData = null) -> 
 	add_child(overlay)
 	AudioManager.play("shoot_magic", 0.05, -6.0)
 	var tw := create_tween()
-	var step := 0.05
 	for i in range(frames.size()):
 		tw.tween_callback(_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
 	tw.tween_callback(func():
@@ -1335,7 +1451,7 @@ func _ensure_card_flip_frames() -> void:
 		if t != null:
 			_card_flip_frames.append(t)
 
-func _play_card_flip(at: Vector2, card_size: Vector2, card: CardData = null) -> void:
+func _play_card_flip(at: Vector2, card_size: Vector2, card: CardData = null, step: float = 0.048) -> void:
 	_ensure_card_flip_frames()
 	var frames: Array = _card_flip_frames
 	if card != null:
@@ -1357,13 +1473,21 @@ func _play_card_flip(at: Vector2, card_size: Vector2, card: CardData = null) -> 
 	add_child(overlay)
 	AudioManager.play("card_flip_1", 0.05, -5.0)
 	var tw := create_tween()
-	var step := 0.048
 	for i in range(frames.size()):
 		tw.tween_callback(_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
 	tw.tween_callback(func():
 		if is_instance_valid(overlay):
 			overlay.queue_free()
 	)
+
+func _play_card_place_flip(placed_slot: int, card: CardData = null) -> void:
+	var card_sz := PLACED_CARD_FX_SIZE
+	var fx_at := _slot_fx_at(placed_slot, card_sz)
+	_play_card_flip(fx_at, card_sz, card, 0.025)
+	var tw := create_tween()
+	tw.tween_interval(0.28)
+	tw.tween_callback(_play_card_cast.bind(fx_at, card_sz, card, 0.026))
+
 
 func _card_flip_frame_at(overlay: TextureRect, i: int) -> void:
 	if is_instance_valid(overlay) and i < _card_flip_frames.size():
@@ -1442,11 +1566,11 @@ func _setup_extra_ui() -> void:
 		draw_layers.append(layer)
 
 	deck_count_label = Label.new()
-	deck_count_label.position = Vector2(4.0, 148.0)
-	deck_count_label.size = Vector2(100.0, 16.0)
+	deck_count_label.position = Vector2(-4.0, 148.0)
+	deck_count_label.size = Vector2(116.0, 16.0)
 	deck_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	deck_count_label.add_theme_font_override("font", FONT_HUD)
-	deck_count_label.add_theme_font_size_override("font_size", 10)
+	deck_count_label.add_theme_font_size_override("font_size", 9)
 	deck_count_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
 	deck_count_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
 	deck_count_label.add_theme_constant_override("outline_size", 2)
@@ -2233,45 +2357,35 @@ func _setup_minimap() -> void:
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	minimap.add_child(lbl)
 
-func _update_minimap() -> void:
-	if minimap == null or not is_instance_valid(minimap):
+	_minimap_dots = _MinimapDotsLayer.new()
+	_minimap_dots.position = Vector2.ZERO
+	_minimap_dots.size = minimap.size
+	_minimap_dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap_dots.z_index = 2
+	minimap.add_child(_minimap_dots)
+
+func _update_minimap(force: bool = false) -> void:
+	if _minimap_dots == null or not is_instance_valid(_minimap_dots) or (minimap != null and not minimap.visible):
 		return
-	# remove old dots (keep bg + border + label)
-	for child in minimap.get_children():
-		if child != minimap_bg and child.get_class() != "ColorRect" and child.get_class() != "Label":
-			# remove dots (ColorRects beyond bg)
-			pass
-	# simpler: remove all ColorRect except bg and border
-	for child in minimap.get_children().duplicate():
-		if child is ColorRect and child != minimap_bg:
-			if child.size.x > minimap.size.x:
-				continue
-			if child.size.x >= minimap.size.x - 1:
-				continue
-			child.queue_free()
-	# units
+	var dots_layer := _minimap_dots as _MinimapDotsLayer
+	if dots_layer == null:
+		return
+	var u_pts := PackedVector2Array()
 	if board_manager != null:
 		for u in board_manager.slot_units:
-			if u == null or not is_instance_valid(u):
-				continue
-			var dot := ColorRect.new()
-			dot.color = Color(0.3, 0.7, 1.0)
-			dot.size = Vector2(4, 4)
-			var p := u.global_position
-			dot.position = Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x - 2, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y - 2)
-			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			minimap.add_child(dot)
-	# enemies
+			if u != null and is_instance_valid(u):
+				var p: Vector2 = u.global_position
+				u_pts.append(Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y))
+	var e_pts := PackedVector2Array()
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(e):
-			continue
-		var dot := ColorRect.new()
-		dot.color = Color(1.0, 0.3, 0.3)
-		dot.size = Vector2(3, 3)
-		var p: Vector2 = e.global_position
-		dot.position = Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x - 1.5, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y - 1.5)
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		minimap.add_child(dot)
+		if is_instance_valid(e):
+			var p: Vector2 = e.global_position
+			e_pts.append(Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y))
+	if not force and u_pts == dots_layer.unit_pts and e_pts == dots_layer.enemy_pts:
+		return
+	dots_layer.unit_pts = u_pts
+	dots_layer.enemy_pts = e_pts
+	dots_layer.queue_redraw()
 
 func _setup_low_hp_vignette() -> void:
 	_low_hp_vignette = ColorRect.new()
@@ -2291,6 +2405,9 @@ func _update_low_hp_vignette() -> void:
 				low = true
 				break
 	var target := 0.22 if low else 0.0
+	if absf(_low_hp_vignette.color.a - target) < 0.004:
+		_low_hp_vignette.color.a = target
+		return
 	_low_hp_vignette.color.a = lerpf(_low_hp_vignette.color.a, target, 0.15)
 
 func _apply_gameplay_settings() -> void:
@@ -2311,16 +2428,23 @@ func _update_auto_start_toggle() -> void:
 func _update_prep_timer_label() -> void:
 	if prep_timer_label == null or not is_instance_valid(prep_timer_label):
 		return
+	var next_text: String
+	var next_color: Color
 	if not is_prep_phase:
-		prep_timer_label.text = "COMBAT"
-		prep_timer_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4))
-		return
-	if auto_start_enabled and _prep_timer_active:
-		prep_timer_label.text = "AUTO %ds" % maxi(0, int(ceil(prep_countdown)))
-		prep_timer_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5) if prep_countdown > 5.0 else Color(1.0, 0.45, 0.35))
+		next_text = "COMBAT"
+		next_color = Color(1.0, 0.5, 0.4)
+	elif auto_start_enabled and _prep_timer_active:
+		next_text = "AUTO %ds" % maxi(0, int(ceil(prep_countdown)))
+		next_color = Color(1.0, 0.9, 0.5) if prep_countdown > 5.0 else Color(1.0, 0.45, 0.35)
 	else:
-		prep_timer_label.text = "MANUAL"
-		prep_timer_label.add_theme_color_override("font_color", Color(0.7, 0.7, 0.8))
+		next_text = "MANUAL"
+		next_color = Color(0.7, 0.7, 0.8)
+	var cache_key := "%s_%s" % [next_text, next_color.to_html()]
+	if cache_key == _last_prep_timer_key:
+		return
+	_last_prep_timer_key = cache_key
+	prep_timer_label.text = next_text
+	prep_timer_label.add_theme_color_override("font_color", next_color)
 
 func _on_settings_button_pressed() -> void:
 	if settings_panel == null:
@@ -2372,12 +2496,11 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	prep_countdown = prep_timer_seconds
 	_update_prep_timer_label()
 	_pending_draws = 0
-	draws_remaining = MAX_DRAWS_PER_WAVE
+	current_draw_cost = BASE_DRAW_COST
+	is_selecting_hand_fusion = false
 	board_manager.reset_units_to_pedestals()
-	board_manager._refresh_board_state()
 	if prep_gallery:
-		prep_gallery.visible = true
-		_refresh_prep_gallery()
+		prep_gallery.visible = false
 	_shuffle_on_table_in = true
 	_animate_table_in()
 	start_wave_button.disabled = false
@@ -2394,11 +2517,13 @@ func _on_prep_phase_started(next_wave: int) -> void:
 
 func _on_combat_phase_started(active_wave: int) -> void:
 	is_prep_phase = false
+	is_selecting_hand_fusion = false
+	board_manager.set_deploy_preview(false)
 	_prep_timer_active = false
 	AudioManager.set_music_mode("battle")
 	AudioManager.set_ambient_mode("storm" if active_wave >= 5 else "battle")
 	show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
-	_on_hand_evaluated(board_manager.current_hand_result)
+	_refresh_hand_poker_state()
 	_shuffle_on_table_in = false
 	_pending_draws = 0
 	if _deck_anim_tween and _deck_anim_tween.is_valid():
@@ -2424,8 +2549,10 @@ func _set_all_unit_badges_visible(show: bool) -> void:
 	if board_manager == null:
 		return
 	for unit in board_manager.slot_units:
-		if unit != null and is_instance_valid(unit) and unit.has_method("set_badge_visible"):
-			unit.set_badge_visible(show)
+		if unit != null and is_instance_valid(unit):
+			if unit.has_method("set_badge_visible"):
+				unit.set_badge_visible(show)
+			unit.queue_redraw()
 
 func _apply_table_offset(offset: Vector2) -> void:
 	_table_offset = offset
@@ -2531,16 +2658,20 @@ func _get_card_texture(card: CardData) -> Texture2D:
 	var suffix: String = CARD_RANK_SUFFIX.get(card.rank, str(card.rank))
 	return load(CARD_TEX_DIR + "%s_%s.png" % [prefix, suffix]) as Texture2D
 
+func _get_next_draw_cost(cost: int) -> int:
+	return maxi(cost + 10, int(round(float(cost) * DRAW_COST_GROWTH / 10.0)) * 10)
+
+
 func _draw_one_card(free_draw: bool = false) -> void:
 	if hand.size() + _pending_draws >= MAX_HAND_SIZE:
 		return
 	if not free_draw:
-		if not is_prep_phase or draws_remaining <= 0:
+		if not is_prep_phase:
 			return
-		if not wave_spawner.spend_chips(CARD_COST):
-			hand_status_label.text = "NEED %dG TO DRAW!" % CARD_COST
+		if not wave_spawner.spend_chips(current_draw_cost):
+			hand_status_label.text = "NEED %dG TO DRAW!" % current_draw_cost
 			return
-		draws_remaining -= 1
+		current_draw_cost = _get_next_draw_cost(current_draw_cost)
 		_pending_draws += 1
 		AudioManager.play("bag_handle", 0.06, -5.0)
 		AudioManager.play("card_flip", 0.05, -2.0)
@@ -2627,7 +2758,7 @@ func _append_single_card_node(card: CardData, start_local_pos: Vector2) -> void:
 	card_node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
 	card_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	card_node.mouse_filter = Control.MOUSE_FILTER_STOP
-	if card.evolution_tier >= 2 or card.is_joker:
+	if _is_card_outline_eligible(card):
 		_attach_card_border_fx(card_node, card, card_size)
 	hand_container.add_child(card_node)
 	card_nodes.append(card_node)
@@ -2641,32 +2772,23 @@ func _append_single_card_node(card: CardData, start_local_pos: Vector2) -> void:
 			_hovered_idx = -1
 	)
 	card_node.gui_input.connect(_on_card_gui_input.bind(card_node))
+	_refresh_hand_poker_state()
 
 func _update_draw_button_text() -> void:
-	var enabled := is_prep_phase and draws_remaining > 0 and (hand.size() + _pending_draws) < MAX_HAND_SIZE and not _shuffling
+	var enabled := is_prep_phase and (hand.size() + _pending_draws) < MAX_HAND_SIZE and not _shuffling
 	draw_button.disabled = not enabled
 	draw_button.modulate = Color.WHITE if enabled else Color(0.93, 0.93, 0.96, 1.0)
-	draw_button.tooltip_text = "Draw a card (%dG)  [%d/%d left]" % [CARD_COST, draws_remaining, MAX_DRAWS_PER_WAVE]
+	draw_button.tooltip_text = "Draw a card (%dG)  [Resets next wave]" % current_draw_cost
 	if deck_count_label != null and is_instance_valid(deck_count_label):
-		deck_count_label.text = "DECK  %d" % deck.size()
+		deck_count_label.text = "%dG  DECK %d" % [current_draw_cost, deck.size()]
 	_update_draw_stack()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_prep_phase:
+	if not is_prep_phase or not is_selecting_hand_fusion:
 		return
 	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_RIGHT:
-		return
-	if board_manager.is_selecting_fusion_target:
-		return
-
-	var slot_idx := _find_pedestal_under(get_viewport().get_mouse_position())
-	if slot_idx != -1 and board_manager.slot_cards[slot_idx] != null:
-		var card := board_manager.slot_cards[slot_idx]
-		card.exclude_from_fusion = not card.exclude_from_fusion
-		AudioManager.play("ui_click", 0.05, -4.0)
-		board_manager._refresh_board_state()
-		_update_unit_rings()
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+		_cancel_hand_fusion_selection()
 		get_viewport().set_input_as_handled()
 
 func _rebuild_hand_ui() -> void:
@@ -2712,38 +2834,56 @@ func _rebuild_hand_ui() -> void:
 				_hovered_idx = -1
 		)
 		card_node.gui_input.connect(_on_card_gui_input.bind(card_node))
+	_refresh_hand_poker_state()
 
 func _process(delta: float) -> void:
 	var count := card_nodes.size()
-	if count == 0:
-		return
+	if count > 0:
+		var card_size := Vector2(66, 99)
+		var center_x := hand_container.size.x * 0.5
+		var base_y := -44.0
+		var max_fan_deg := 0.0
+		var spacing_x := 54.0
+		var combo_indices: Array = current_hand_result.get("slot_indices", [])
+		var has_combo := is_prep_phase and int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE
 
-	var card_size := Vector2(66, 99)
-	var center_x := hand_container.size.x * 0.5
-	var base_y := -44.0
-	var max_fan_deg := 0.0
-	var spacing_x := 54.0
+		for i in range(count):
+			var node := card_nodes[i]
+			if not is_instance_valid(node):
+				continue
 
-	for i in range(count):
-		var node := card_nodes[i]
-		if not is_instance_valid(node):
-			continue
+			var in_combo := has_combo and (i in combo_indices)
+			if is_selecting_hand_fusion:
+				node.modulate = Color(1.22, 1.18, 0.85, 1.0) if in_combo else Color(0.68, 0.68, 0.72, 1.0)
+			else:
+				node.modulate = Color(1.06, 1.04, 0.96, 1.0) if in_combo else Color.WHITE
 
-		if i == _dragging_idx:
-			node.rotation_degrees = lerpf(node.rotation_degrees, 0.0, delta * 20.0)
-			node.z_index = 50
-			continue
+			if i == _dragging_idx:
+				var mouse_pos := get_viewport().get_mouse_position()
+				var over_arena := mouse_pos.y < ARENA_DROP_Y_LIMIT
+				var target_scale := Vector2(0.45, 0.45) if (over_arena and _did_drag_move) else Vector2.ONE
+				node.scale = node.scale.lerp(target_scale, delta * 22.0)
+				node.rotation_degrees = lerpf(node.rotation_degrees, 0.0, delta * 20.0)
+				node.z_index = 100
+				continue
 
-		var t := 0.0 if count == 1 else (float(i) / float(count - 1)) * 2.0 - 1.0
-		var is_hovered := (i == _hovered_idx and _dragging_idx == -1)
+			var t := 0.0 if count == 1 else (float(i) / float(count - 1)) * 2.0 - 1.0
+			var is_hovered := (i == _hovered_idx and _dragging_idx == -1)
 
-		var target_x := center_x + (t * spacing_x * (count - 1) * 0.5) - (card_size.x * 0.5)
-		var target_y := base_y - (14.0 if is_hovered else 0.0)
-		var target_rot := 0.0 if is_hovered else (t * max_fan_deg)
+			var target_x := center_x + (t * spacing_x * (count - 1) * 0.5) - (card_size.x * 0.5)
+			var lift_y := 0.0
+			if is_hovered:
+				lift_y = 24.0
+			elif in_combo:
+				lift_y = 10.0
+			var target_y := base_y - lift_y
+			var target_rot := 0.0 if is_hovered else (t * max_fan_deg)
 
-		node.position = node.position.lerp(Vector2(target_x, target_y), delta * 18.0)
-		node.rotation_degrees = lerpf(node.rotation_degrees, target_rot, delta * 18.0)
-		node.z_index = 25 if is_hovered else i
+			node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
+			node.scale = node.scale.lerp(Vector2.ONE, delta * 22.0)
+			node.position = node.position.lerp(Vector2(target_x, target_y), delta * 18.0)
+			node.rotation_degrees = lerpf(node.rotation_degrees, target_rot, delta * 18.0)
+			node.z_index = 25 if is_hovered else (12 + i if in_combo else i)
 
 	if is_prep_phase and start_wave_button != null and is_instance_valid(start_wave_button):
 		_orb_pulse_t += delta
@@ -2762,30 +2902,21 @@ func _process(delta: float) -> void:
 		_update_prep_timer_label()
 	elif is_prep_phase:
 		_update_prep_timer_label()
-	_update_minimap()
+	_minimap_timer += delta
+	if _minimap_timer >= 0.10:
+		_minimap_timer = 0.0
+		_update_minimap()
 	_update_low_hp_vignette()
 
 func _update_unit_rings() -> void:
 	if board_manager == null:
 		return
-	var highlighted: Array = board_manager.current_hand_result.get("slot_indices", [])
-	var is_fusing: bool = board_manager.is_selecting_fusion_target
-
 	for i in range(board_manager.slot_units.size()):
 		var unit := board_manager.slot_units[i] as BaseUnit
 		var card := board_manager.slot_cards[i]
 		if unit == null or not is_instance_valid(unit) or card == null:
 			continue
-
-		if card.exclude_from_fusion:
-			unit.ring_state = "off"
-		elif is_fusing and i in highlighted:
-			unit.ring_state = "fusion"
-		elif i in highlighted:
-			unit.ring_state = "hand"
-		else:
-			unit.ring_state = "normal"
-
+		unit.ring_state = "normal"
 		unit.queue_redraw()
 		unit._setup_rank_badge()
 
@@ -2794,12 +2925,27 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 	if idx == -1:
 		return
 
+	if is_selecting_hand_fusion:
+		var mb := event as InputEventMouseButton
+		if mb != null and mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				_cancel_hand_fusion_selection()
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				var combo_indices: Array = current_hand_result.get("slot_indices", [])
+				if idx in combo_indices:
+					_execute_hand_fusion(idx)
+				else:
+					_cancel_hand_fusion_selection()
+		return
+
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_dragging_idx = idx
 			_hovered_idx = idx
 			_did_drag_move = false
+			_drag_swap_slot = -1
 			_drag_start_pos = panel.global_position
+			panel.pivot_offset = panel.size * 0.5
 			_drag_offset = get_viewport().get_mouse_position() - panel.global_position
 			panel.z_index = 100
 			AudioManager.play("ui_click", 0.04, -5.0)
@@ -2809,19 +2955,31 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 
 	elif event is InputEventMouseMotion and _dragging_idx == idx:
 		var mouse_pos := get_viewport().get_mouse_position()
-		panel.global_position = mouse_pos - _drag_offset
-		if panel.global_position.distance_to(_drag_start_pos) > 6.0:
+		if _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+			panel.pivot_offset = panel.size * 0.5
+			panel.global_position = mouse_pos - panel.size * 0.5
+		else:
+			panel.global_position = mouse_pos - _drag_offset
+		if not _did_drag_move and (mouse_pos - (_drag_start_pos + _drag_offset)).length() > 6.0:
 			_did_drag_move = true
 
 		if mouse_pos.y >= ARENA_DROP_Y_LIMIT:
+			board_manager.set_deploy_preview(false)
+			if _drag_swap_slot != -1:
+				_drag_swap_slot = -1
+				_refresh_hand_poker_state()
 			_check_live_hand_reorder(idx, panel.global_position.x + panel.size.x * 0.5)
-
-		for i in range(gallery_slots.size()):
-			var slot := gallery_slots[i]
-			if slot.get_global_rect().has_point(mouse_pos):
-				slot.modulate = Color(1.3, 1.3, 1.1)
-			else:
-				slot.modulate = Color.WHITE
+		elif is_prep_phase:
+			var hover_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
+			var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0)
+			if swap_slot != _drag_swap_slot:
+				_drag_swap_slot = swap_slot
+				if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
+					hand_status_label.text = "DROP TO SWAP WITH %s!" % board_manager.slot_cards[swap_slot].card_name.to_upper()
+					hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+				else:
+					_refresh_hand_poker_state()
+			board_manager.set_deploy_preview(true, hover_world, board_manager.is_in_deploy_zone(hover_world) or swap_slot != -1, swap_slot == -1, -1, swap_slot)
 
 		sell_zone_panel.modulate = SELL_HOVER_MOD if (is_prep_phase and _did_drag_move) else SELL_IDLE_MOD
 
@@ -2842,15 +3000,22 @@ func _check_live_hand_reorder(drag_idx: int, drag_center_x: float) -> void:
 
 			_dragging_idx = i
 			AudioManager.play("card_flip", 0.04, -6.0)
+			_refresh_hand_poker_state()
 			break
 
 func _finish_card_drag(idx: int) -> void:
 	for slot in gallery_slots:
 		slot.modulate = Color.WHITE
+	board_manager.set_deploy_preview(false)
 	var mouse_pos := get_viewport().get_mouse_position()
 	_dragging_idx = -1
 	_hovered_idx = -1
+	_drag_swap_slot = -1
 	sell_zone_panel.modulate = SELL_IDLE_MOD
+	if idx >= 0 and idx < card_nodes.size() and is_instance_valid(card_nodes[idx]):
+		var node := card_nodes[idx]
+		node.scale = Vector2.ONE
+		node.pivot_offset = Vector2(node.size.x * 0.5, node.size.y)
 
 	if idx < 0 or idx >= hand.size():
 		return
@@ -2870,24 +3035,42 @@ func _finish_card_drag(idx: int) -> void:
 		return
 
 	if is_prep_phase and _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
-		var drop_slot := _find_pedestal_under(mouse_pos)
-		if drop_slot != -1 and board_manager.slot_cards[drop_slot] != null:
-			var old_card := board_manager.swap_card_with_slot(card, drop_slot)
+		var swap_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
+		var swap_slot := board_manager.find_unit_near_world(swap_world, 38.0)
+		if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
+			var old_card := board_manager.swap_card_with_slot(card, swap_slot)
 			if old_card != null:
-				_play_card_flip(_slot_fx_at(drop_slot, Vector2(60.0, 80.0)), Vector2(60.0, 80.0), card)
+				_play_card_place_flip(swap_slot, card)
 				hand[idx] = old_card
 				AudioManager.play("card_flip", 0.04, -2.0)
 				_update_draw_button_text()
 				_rebuild_hand_ui()
 				return
 
-	if mouse_pos.y < ARENA_DROP_Y_LIMIT or not _did_drag_move:
-		var preferred_slot := _find_nearest_open_pedestal(mouse_pos)
-		if board_manager.summon_card_to_slot(card, preferred_slot):
+	if not _did_drag_move or mouse_pos.y < ARENA_DROP_Y_LIMIT:
+		var deployed := board_manager.get_deployed_unit_count()
+		var max_units := board_manager.get_max_deployed_units()
+		if deployed >= max_units:
+			hand_status_label.text = "SQUAD LIMIT REACHED (%d/%d)!" % [deployed, max_units]
+			AudioManager.play("ui_click", 0.0, -6.0)
+			return
+
+		var drop_world: Vector2
+		if _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+			drop_world = get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
+			if not board_manager.is_in_deploy_zone(drop_world):
+				hand_status_label.text = "PLACE INSIDE COURTYARD!"
+				AudioManager.play("ui_click", 0.0, -6.0)
+				return
+		else:
+			var angle := float(deployed) * 2.39996
+			var rad := 16.0 + float(deployed) * 9.0
+			drop_world = board_manager.clamp_to_deploy_zone(ArenaBoardManager.DEPLOY_CENTER + Vector2(cos(angle) * rad, sin(angle) * rad * 0.55))
+
+		if board_manager.summon_card_to_pos(card, drop_world):
 			var placed_slot: int = board_manager.slot_cards.find(card)
-			_play_card_cast(_slot_fx_at(placed_slot, Vector2(60.0, 80.0)), Vector2(60.0, 80.0), card)
+			_play_card_place_flip(placed_slot, card)
 			if GameConfig.mode == GameConfig.MODE_TOWER and _did_drag_move:
-				var drop_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
 				if Rect2(416.0, 128.0, 128.0, 165.0).has_point(drop_world):
 					board_manager.station_unit_on_tower(placed_slot)
 					FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 132.0), "ON TOWER", Color(0.6, 1.0, 0.7))
@@ -2898,7 +3081,7 @@ func _finish_card_drag(idx: int) -> void:
 			_rebuild_hand_ui()
 			return
 
-func _find_pedestal_under(screen_pos: Vector2) -> int:
+func _find_pedestal_under(screen_pos: Vector2, max_dist: float = 30.0) -> int:
 	if prep_gallery != null and prep_gallery.visible:
 		for i in range(gallery_slots.size()):
 			if gallery_slots[i].get_global_rect().has_point(screen_pos):
@@ -2907,7 +3090,7 @@ func _find_pedestal_under(screen_pos: Vector2) -> int:
 
 	var world_pos := get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 	var best_slot := -1
-	var best_dist := 30.0
+	var best_dist := max_dist
 	for i in range(board_manager.pedestal_markers.size()):
 		var d := world_pos.distance_to(board_manager.pedestal_markers[i].global_position)
 		if d < best_dist:
@@ -3054,17 +3237,202 @@ func _on_fusion_pressed() -> void:
 	if not is_prep_phase:
 		hand_status_label.text = "FUSE BETWEEN WAVES!"
 		return
-	board_manager.begin_fusion_selection()
+	if is_selecting_hand_fusion:
+		_cancel_hand_fusion_selection()
+		return
+	_refresh_hand_poker_state()
+	if int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) == PokerEvaluator.HandType.NONE:
+		return
+	is_selecting_hand_fusion = true
+	hand_status_label.text = "CLICK A CARD TO FUSE %s (RMB CANCEL)" % current_hand_result["name"]
+	hand_status_label.add_theme_color_override("font_color", Color(0.45, 0.98, 1.0))
+	AudioManager.play("ui_click", 0.0, -3.0)
+
+
+func _cancel_hand_fusion_selection() -> void:
+	if not is_selecting_hand_fusion:
+		return
+	is_selecting_hand_fusion = false
+	_refresh_hand_poker_state()
+
+
+func _refresh_hand_poker_state() -> void:
+	current_hand_result = PokerEvaluator.evaluate_board(hand)
+	if not is_prep_phase or int(current_hand_result["hand_type"]) == PokerEvaluator.HandType.NONE:
+		is_selecting_hand_fusion = false
+	_on_hand_evaluated(current_hand_result)
+
+
+func _estimate_card_base_stats(card: CardData) -> Vector2:
+	if card == null:
+		return Vector2.ZERO
+	var rank_mult := 1.0 + float(card.rank - 2) * 0.06
+	var tier_mult := 1.0 + float(card.evolution_tier - 1) * 0.45
+	var base_hp := 95.0
+	var base_atk := 16.0
+	match card.suit:
+		CardData.Suit.SPADE:
+			base_hp = 85.0
+			base_atk = 24.0
+		CardData.Suit.HEART:
+			base_hp = 90.0
+			base_atk = 14.0
+		CardData.Suit.CLUB:
+			base_hp = 165.0
+			base_atk = 22.0
+		CardData.Suit.DIAMOND:
+			base_hp = 78.0
+			base_atk = 21.0
+	return Vector2(base_hp * rank_mult * tier_mult + card.bonus_hp, base_atk * rank_mult * tier_mult + card.bonus_atk)
+
+
+func _execute_hand_fusion(anchor_idx: int) -> void:
+	var hand_type: int = int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE))
+	var indices: Array = current_hand_result.get("slot_indices", [])
+	if hand_type == PokerEvaluator.HandType.NONE or indices.is_empty() or not (anchor_idx in indices):
+		_cancel_hand_fusion_selection()
+		return
+	if anchor_idx < 0 or anchor_idx >= hand.size():
+		_cancel_hand_fusion_selection()
+		return
+
+	is_selecting_hand_fusion = false
+	var hand_name: String = current_hand_result["name"]
+	var result_card: CardData = hand[anchor_idx].duplicate()
+	var prev_hand := board_manager._resolve_card_hand_rank(result_card) if board_manager != null else 0
+	var is_higher_combo := hand_type > prev_hand
+	var inherit_ratio := 0.15
+
+	if is_higher_combo and hand_type in [
+		PokerEvaluator.HandType.STRAIGHT,
+		PokerEvaluator.HandType.FLUSH,
+		PokerEvaluator.HandType.FULL_HOUSE,
+		PokerEvaluator.HandType.STRAIGHT_FLUSH,
+		PokerEvaluator.HandType.ROYAL_FLUSH
+	] and result_card.is_joker:
+		var fallback_suit: int = current_hand_result.get("three_suit", -1)
+		if fallback_suit == -1:
+			for idx in indices:
+				var c := hand[idx]
+				if c != null and not c.is_joker:
+					fallback_suit = c.suit
+					break
+		if fallback_suit != -1:
+			result_card.suit = fallback_suit
+		result_card.is_joker = false
+		result_card.card_name = board_manager._get_suit_unit_name(result_card.suit) if board_manager != null else result_card.card_name
+
+	var base_name := board_manager._get_base_unit_name(result_card.card_name) if board_manager != null else result_card.card_name
+	match hand_type:
+		PokerEvaluator.HandType.PAIR:
+			inherit_ratio = 0.15
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 2)
+		PokerEvaluator.HandType.TWO_PAIR:
+			inherit_ratio = 0.12
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
+		PokerEvaluator.HandType.THREE_OF_A_KIND:
+			inherit_ratio = 0.15
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
+		PokerEvaluator.HandType.STRAIGHT:
+			inherit_ratio = 0.15
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
+				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
+				result_card.card_name = "Ascended " + base_name
+		PokerEvaluator.HandType.FLUSH:
+			inherit_ratio = 0.18
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
+				result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
+				result_card.card_name = "Greater " + base_name
+		PokerEvaluator.HandType.FULL_HOUSE:
+			inherit_ratio = 0.20
+			for idx in indices:
+				var sc := hand[idx]
+				if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
+					result_card.inherited_suits.append(sc.suit)
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
+				result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
+				result_card.card_name = "Paragon " + base_name
+		PokerEvaluator.HandType.FOUR_OF_A_KIND:
+			inherit_ratio = 0.22
+			if is_higher_combo:
+				result_card.evolution_tier = maxi(result_card.evolution_tier, 5)
+		PokerEvaluator.HandType.STRAIGHT_FLUSH:
+			inherit_ratio = 0.28
+			if is_higher_combo:
+				result_card.evolution_tier = 6
+				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
+				result_card.is_fusion_locked = true
+				result_card.card_name = "Sovereign " + base_name
+		PokerEvaluator.HandType.ROYAL_FLUSH:
+			inherit_ratio = 0.35
+			if is_higher_combo:
+				result_card.evolution_tier = 7
+				result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
+				result_card.is_fusion_locked = true
+				result_card.card_name = "Monarch " + base_name
+
+	result_card.highest_fusion_hand = maxi(prev_hand, hand_type)
+	var old_tier: int = hand[anchor_idx].evolution_tier
+	result_card.evolution_tier = maxi(result_card.evolution_tier, old_tier)
+
+	for idx in indices:
+		if idx == anchor_idx:
+			continue
+		var sac_card := hand[idx]
+		if sac_card != null:
+			var sac_stats := _estimate_card_base_stats(sac_card)
+			result_card.bonus_hp += maxf(10.0, sac_stats.x * inherit_ratio)
+			result_card.bonus_atk += maxf(3.0, sac_stats.y * inherit_ratio)
+			if not result_card.inherited_suits.has(sac_card.suit):
+				result_card.inherited_suits.append(sac_card.suit)
+
+	var fx_pos := Vector2(450.0, 400.0)
+	if anchor_idx < card_nodes.size() and is_instance_valid(card_nodes[anchor_idx]):
+		fx_pos = card_nodes[anchor_idx].global_position
+
+	hand[anchor_idx] = result_card
+	var to_remove: Array[int] = []
+	for idx in indices:
+		if idx != anchor_idx:
+			to_remove.append(int(idx))
+	to_remove.sort()
+	to_remove.reverse()
+	for r_idx in to_remove:
+		hand.remove_at(r_idx)
+
+	_play_card_cast(fx_pos, Vector2(66.0, 99.0), result_card)
+	AudioManager.play("magic_ui_2", 0.04, -3.0)
+	if result_card.ascended_form != CardData.AscendedForm.NONE:
+		AudioManager.play("hand_synergy", 0.0, -2.0)
+	else:
+		AudioManager.play("wave_clear", 0.0, -2.0)
+	_on_merge_executed(hand_name)
+	_update_draw_button_text()
+	_rebuild_hand_ui()
+
 
 func _on_hand_evaluated(result: Dictionary) -> void:
 	var hand_name: String = result["name"]
 	if int(result["hand_type"]) > int(codex_stats["best_hand_type"]):
 		codex_stats["best_hand_type"] = int(result["hand_type"])
 		codex_stats["best_hand"] = hand_name
-	hand_status_label.text = "BOARD: " + hand_name
+	var deployed := board_manager.get_deployed_unit_count() if board_manager != null else 0
+	var max_units := board_manager.get_max_deployed_units() if board_manager != null else 6
+	if is_selecting_hand_fusion:
+		hand_status_label.text = "CLICK A CARD TO FUSE %s (RMB CANCEL)" % hand_name
+	else:
+		hand_status_label.text = "HAND: %s  |  UNITS %d/%d" % [hand_name, deployed, max_units]
 	var ht := int(result["hand_type"])
 	var hcol := Color(0.78, 0.78, 0.86)
-	if ht >= int(PokerEvaluator.HandType.STRAIGHT_FLUSH):
+	if is_selecting_hand_fusion:
+		hcol = Color(0.45, 0.98, 1.0)
+	elif ht >= int(PokerEvaluator.HandType.STRAIGHT_FLUSH):
 		hcol = Color(1.0, 0.86, 0.40)
 	elif ht >= int(PokerEvaluator.HandType.STRAIGHT):
 		hcol = Color(0.72, 0.92, 0.72)
@@ -3083,4 +3451,5 @@ func _on_merge_executed(hand_name: String) -> void:
 	var counts: Dictionary = codex_stats["hand_counts"]
 	counts[hand_name] = int(counts.get(hand_name, 0)) + 1
 	hand_status_label.text = "FUSED: " + hand_name + "!"
+	FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 360.0), "FUSED: %s!" % hand_name, Color(1.0, 0.88, 0.35), true)
 	_update_unit_rings()

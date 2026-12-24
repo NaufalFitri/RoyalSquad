@@ -109,6 +109,11 @@ var _mode_cards: Array[Control] = []
 var _diff_buttons := {}
 
 func _ready() -> void:
+	var all_args := " ".join(OS.get_cmdline_args()) + " " + " ".join(OS.get_cmdline_user_args())
+	if "--suit=" in all_args:
+		get_tree().change_scene_to_file.call_deferred("res://scenes/arena/main_arena.tscn")
+		return
+
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

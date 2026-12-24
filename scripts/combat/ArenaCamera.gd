@@ -3,26 +3,57 @@ extends Camera2D
 # Lets the player look around the arena with WASD / arrow keys or right-mouse drag,
 # and zoom with the mouse wheel. Input is blocked while a modal panel (shop) is open.
 
-const MAP_RECT := Rect2(-200.0, -112.5, 1200.0, 675.0)
+const MAP_RECT := Rect2(-264.0, -156.0, 1488.0, 852.0)
+const PREP_ZOOM: float = 1.0
+const COMBAT_ZOOM: float = 0.68
+const HOME_CENTER: Vector2 = Vector2(480.0, 270.0)
 @export var move_speed: float = 260.0
-# Zoom 1.0 fits 960x540 of the 1200x675 arena into the 960x540 view; pan to see the rest.
-@export var min_zoom: float = 1.0
-@export var max_zoom: float = 1.5
+@export var min_zoom: float = 0.68
+@export var max_zoom: float = 2.0
 @export var zoom_step: float = 0.1
 
-var _center: Vector2 = Vector2(480.0, 270.0)
+var _center: Vector2 = HOME_CENTER
 var _current_zoom: float = 1.0
 var _dragging: bool = false
+var _zoom_tween: Tween = null
 
 func _ready() -> void:
 	offset = Vector2.ZERO
-	_current_zoom = min_zoom
+	_current_zoom = PREP_ZOOM
 	_apply_zoom()
 	limit_left = int(MAP_RECT.position.x)
 	limit_top = int(MAP_RECT.position.y)
 	limit_right = int(MAP_RECT.end.x)
 	limit_bottom = int(MAP_RECT.end.y)
 	position = _center
+	var ws := get_node_or_null("../WaveSpawner")
+	if ws:
+		if ws.has_signal("combat_phase_started"):
+			ws.combat_phase_started.connect(func(_w): transition_to_view(COMBAT_ZOOM, HOME_CENTER, 0.45))
+		if ws.has_signal("prep_phase_started"):
+			ws.prep_phase_started.connect(func(_w): transition_to_view(PREP_ZOOM, HOME_CENTER, 0.45))
+	var bm := get_node_or_null("../BoardManager")
+	if bm and bm.get("training_mode") == true:
+		_current_zoom = COMBAT_ZOOM
+		_apply_zoom()
+		_move_center(Vector2.ZERO)
+
+
+func transition_to_view(target_zoom: float, target_center: Vector2 = HOME_CENTER, duration: float = 0.45) -> void:
+	if _zoom_tween and _zoom_tween.is_valid():
+		_zoom_tween.kill()
+	var clamped_zoom := clampf(target_zoom, min_zoom, max_zoom)
+	_zoom_tween = create_tween().set_parallel(true)
+	_zoom_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_zoom_tween.tween_method(_set_zoom_animated, _current_zoom, clamped_zoom, duration)
+	_zoom_tween.tween_property(self, "_center", target_center, duration)
+	_zoom_tween.finished.connect(func(): _move_center(Vector2.ZERO))
+
+
+func _set_zoom_animated(val: float) -> void:
+	_current_zoom = clampf(val, min_zoom, max_zoom)
+	_apply_zoom()
+	_move_center(Vector2.ZERO)
 
 func _is_modal_open() -> bool:
 	return get_tree().get_first_node_in_group("modal_open") != null
@@ -60,6 +91,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _set_zoom(value: float) -> void:
+	if _zoom_tween and _zoom_tween.is_valid():
+		_zoom_tween.kill()
 	_current_zoom = clampf(value, min_zoom, max_zoom)
 	_apply_zoom()
 	# Re-clamp the center after the visible area changes.

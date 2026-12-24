@@ -13,7 +13,7 @@ signal tower_destroyed
 @export var enemies_container: Node2D
 @export var board_manager: ArenaBoardManager
 @export var max_waves: int = 10
-@export var starting_chips: int = 30
+@export var starting_chips: int = 360
 
 var current_wave: int = 0
 var chips: int = 30
@@ -95,12 +95,17 @@ func start_next_wave() -> bool:
 
 func _finish_current_wave() -> void:
 	is_wave_active = false
-	var clear_bonus := 10 + current_wave * 3
+	var clear_bonus := 120 + current_wave * 40
 	add_chips(clear_bonus)
 	wave_cleared.emit(current_wave)
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	AudioManager.play("coin_bag", 0.06, -4.0)
 	if current_wave < max_waves:
+		if GameConfig.mode == GameConfig.MODE_INFINITY and current_wave > 0 and current_wave % 10 == 0:
+			var map_node := get_tree().get_first_node_in_group("arena_map")
+			if map_node and map_node.has_method("generate_map"):
+				var next_paths: int = clampi(2 + int(current_wave / 10), 3, 4)
+				map_node.generate_map(0, next_paths)
 		wave_changed.emit(current_wave + 1, max_waves)
 		prep_phase_started.emit(current_wave + 1)
 
@@ -120,17 +125,31 @@ func _spawn_one_enemy() -> void:
 		return
 	var enemy := enemy_scene.instantiate() as BaseEnemy
 
-	# Pick a random edge around the HUD-framed arena perimeter (0=Right, 1=Left, 2=Top, 3=Bottom)
-	var edge := randi() % 4
-	match edge:
-		0: # Right
-			enemy.global_position = Vector2(878.125, randf_range(28.125, 459.375))
-		1: # Left
-			enemy.global_position = Vector2(-78.125, randf_range(28.125, 459.375))
-		2: # Top
-			enemy.global_position = Vector2(randf_range(-59.375, 859.375), 22.5)
-		3: # Bottom
-			enemy.global_position = Vector2(randf_range(-59.375, 859.375), 465.0)
+	# Spawn only from the procedurally generated cobblestone paths when available
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	var path_spawns: Array[Vector2] = []
+	if map_node != null and map_node.has_method("get_enemy_spawn_points"):
+		path_spawns = map_node.get_enemy_spawn_points()
+
+	if not path_spawns.is_empty():
+		var base_pt: Vector2 = path_spawns[randi() % path_spawns.size()]
+		var jitter := Vector2(randf_range(-12.0, 12.0), randf_range(-8.0, 8.0))
+		enemy.global_position = Vector2(
+			clampf(base_pt.x + jitter.x, 30.0, 930.0),
+			clampf(base_pt.y + jitter.y, 75.0, 465.0)
+		)
+	else:
+		# Fallback if no procedural map exists
+		var edge := randi() % 4
+		match edge:
+			0: # Right
+				enemy.global_position = Vector2(924.0, randf_range(90.0, 450.0))
+			1: # Left
+				enemy.global_position = Vector2(36.0, randf_range(90.0, 450.0))
+			2: # Top
+				enemy.global_position = Vector2(randf_range(50.0, 910.0), 82.0)
+			3: # Bottom
+				enemy.global_position = Vector2(randf_range(50.0, 910.0), 456.0)
 
 	enemies_container.add_child(enemy)
 	var wave_scale := (1.0 + (current_wave - 1) * 0.22) * GameConfig.enemy_scale()
@@ -145,11 +164,12 @@ func _spawn_one_enemy() -> void:
 
 func _process_training_spawns(delta: float) -> void:
 	_spawn_timer -= delta
-	if _spawn_timer <= 0.0 and get_tree().get_nodes_in_group("enemies").size() < 4:
-		_spawn_timer = 1.5
+	if _spawn_timer <= 0.0 and get_tree().get_nodes_in_group("enemies").size() < 5:
+		_spawn_timer = 1.1
 		_spawn_one_enemy()
 
 func reset_for_training() -> void:
-	current_wave = 1
+	current_wave = randi_range(1, 4)
+	_spawn_timer = 0.25
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.queue_free()
