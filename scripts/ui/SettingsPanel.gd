@@ -3,25 +3,23 @@ extends Control
 
 signal settings_closed
 signal quit_game_requested
+signal gameplay_changed
 
-const PATH_PANEL_BG := "res://assets/sprites/ui/settings_panel_bg.png"
-const TEX_CLOSE := preload("res://assets/sprites/ui/medieval_close_btn.png")
-const TEX_MENU_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png")
-const TEX_MENU_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
-const TEX_MENU_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
-const TEX_SET_BTN_NORMAL := preload("res://assets/sprites/ui/settings_btn_normal.png")
-const TEX_SET_BTN_HOVER := preload("res://assets/sprites/ui/settings_btn_hover.png")
-const TEX_SET_BTN_PRESSED := preload("res://assets/sprites/ui/settings_btn_pressed.png")
-const FONT_PIXEL := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
+const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const TEX_DIVIDER := UITheme.TEX_DIVIDER
+const TEX_CLOSE := UITheme.TEX_CLOSE_BTN
+const FONT_PIXEL := UITheme.FONT_DISPLAY
+const FONT_SMALL := UITheme.FONT_BODY
 
-const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.68)
-# Matches cropped settings_panel_bg.png (843x744 -> 1.133:1 aspect ratio).
-const PANEL_SIZE := Vector2(580.0, 512.0)
-const COLOR_GOLD := Color(1.0, 0.87, 0.46)
-const COLOR_LABEL := Color(0.98, 0.93, 0.82)
-const COLOR_VALUE := Color(0.98, 0.80, 0.40)
-const COLOR_MUTED := Color(0.92, 0.48, 0.42)
-const COLOR_SUBTLE := Color(0.76, 0.68, 0.56)
+const DIM_COLOR := UITheme.DIM_COLOR
+const PANEL_SIZE := Vector2(560.0, 492.0)
+
+const COLOR_GOLD := UITheme.GOLD_TEXT
+const COLOR_LABEL := UITheme.CREAM_TEXT
+const COLOR_VALUE := Color(1.0, 0.82, 0.42)
+const COLOR_MUTED := UITheme.BURGUNDY_TEXT
+const COLOR_SUBTLE := UITheme.SUBTLE_TEXT
+
 const CHANNELS := [
 	{"id": "master", "label": "MASTER"},
 	{"id": "music", "label": "MUSIC"},
@@ -35,12 +33,29 @@ var _sliders := {}
 var _value_labels := {}
 var _mute_buttons := {}
 var _mute_all_button: Button
+var _quit_btn: Button
+var _quit_note: Label
+var _in_game_mode: bool = false
 var show_minimap: bool = true
 var show_damage_numbers: bool = true
 var show_vignette: bool = true
 var show_tooltips: bool = true
-signal gameplay_changed
+
 var _gameplay_toggles := {}
+
+func set_in_game_mode(in_game: bool) -> void:
+	_in_game_mode = in_game
+	_refresh_quit_copy()
+
+func _refresh_quit_copy() -> void:
+	if _quit_btn != null and is_instance_valid(_quit_btn):
+		_quit_btn.text = "RETURN TO MAIN MENU" if _in_game_mode else "EXIT GAME"
+	if _quit_note != null and is_instance_valid(_quit_note):
+		_quit_note.text = (
+			"Returns to main menu. Current run progress is not saved."
+			if _in_game_mode
+			else "Closes Royal Squad and returns to desktop."
+		)
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -67,151 +82,123 @@ func _ready() -> void:
 	_panel.position = Vector2((960.0 - PANEL_SIZE.x) * 0.5, (540.0 - PANEL_SIZE.y) * 0.5)
 	_panel.pivot_offset = PANEL_SIZE * 0.5
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
 	add_child(_panel)
 
-	var bg := TextureRect.new()
-	bg.name = "PanelBG"
-	bg.texture = _load_panel_bg_texture()
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	bg.position = Vector2.ZERO
-	bg.size = PANEL_SIZE
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(bg)
+	# Antique gold ribbon header banner (avoids making purple dominant on utility screens)
+	var ribbon := TextureRect.new()
+	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
+	ribbon.position = Vector2((PANEL_SIZE.x - 246.0) * 0.5, 16.0)
+	ribbon.size = Vector2(246.0, 44.0)
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(ribbon)
 
-	# Title centered on the purple top ribbon banner.
 	var title := Label.new()
 	title.text = "SETTINGS"
-	title.position = Vector2(140.0, 62.0)
-	title.size = Vector2(300.0, 32.0)
+	title.position = Vector2(0.0, 2.0)
+	title.size = Vector2(246.0, 34.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_PIXEL)
 	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", COLOR_GOLD)
-	title.add_theme_color_override("font_outline_color", Color(0.14, 0.04, 0.22))
+	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	title.add_theme_constant_override("outline_size", 4)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(title)
+	ribbon.add_child(title)
 
-	var grabber_tex := _make_grabber_texture(16, false)
-	var grabber_hi := _make_grabber_texture(16, true)
+	var div_top := TextureRect.new()
+	div_top.texture = TEX_DIVIDER
+	div_top.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	div_top.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	div_top.position = Vector2((PANEL_SIZE.x - 220.0) * 0.5, 62.0)
+	div_top.size = Vector2(220.0, 10.0)
+	div_top.modulate = Color(1.0, 0.92, 0.72, 0.85)
+	div_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(div_top)
 
-	# --- Audio section (upper recessed chamber: y = 140..236) ---
-	var a_title := Label.new()
-	a_title.text = "AUDIO"
-	a_title.position = Vector2(86.0, 146.0)
-	a_title.size = Vector2(140.0, 20.0)
-	a_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	a_title.add_theme_font_override("font", FONT_PIXEL)
-	a_title.add_theme_font_size_override("font_size", 11)
-	a_title.add_theme_color_override("font_color", COLOR_GOLD)
-	a_title.add_theme_color_override("font_outline_color", Color(0.10, 0.04, 0.16))
-	a_title.add_theme_constant_override("outline_size", 2)
-	a_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(a_title)
+	var grabber_tex := _make_grabber_texture(18, false)
+	var grabber_hi := _make_grabber_texture(18, true)
 
-	_mute_all_button = Button.new()
-	_mute_all_button.text = "MUTE ALL"
-	_mute_all_button.position = Vector2(376.0, 146.0)
-	_mute_all_button.size = Vector2(118.0, 22.0)
-	_mute_all_button.focus_mode = Control.FOCUS_NONE
-	_mute_all_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_mute_all_button.add_theme_font_override("font", FONT_PIXEL)
-	_mute_all_button.add_theme_font_size_override("font_size", 8)
-	_mute_all_button.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
-	_mute_all_button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
-	_apply_compact_styles(_mute_all_button, Color.WHITE)
-	_mute_all_button.pivot_offset = _mute_all_button.size * 0.5
-	_bind_button_anim(_mute_all_button, 1.04, 0.96)
+	# --- Audio recessed chamber ---
+	var audio_box := _make_chamber_panel(Vector2(34.0, 76.0), Vector2(PANEL_SIZE.x - 68.0, 114.0))
+	_panel.add_child(audio_box)
+
+	var a_title := _make_section_label("AUDIO", Vector2(16.0, 8.0), Vector2(140.0, 20.0))
+	audio_box.add_child(a_title)
+
+	_mute_all_button = _make_seal_button("MUTE ALL", Vector2(audio_box.size.x - 120.0, 7.0), Vector2(104.0, 22.0), 9, FONT_PIXEL)
 	_mute_all_button.pressed.connect(_on_mute_all_pressed)
-	_panel.add_child(_mute_all_button)
+	audio_box.add_child(_mute_all_button)
+	_mute_all_button.set_deferred("size", Vector2(104.0, 22.0))
 
-	var row_y := 170.0
+	var row_y := 34.0
 	for ch in CHANNELS:
 		var id: String = ch["id"]
 		var lbl := Label.new()
 		lbl.name = "Lbl_" + id
 		lbl.text = ch["label"]
-		lbl.position = Vector2(86.0, row_y)
+		lbl.position = Vector2(16.0, row_y)
 		lbl.size = Vector2(100.0, 20.0)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", FONT_PIXEL)
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_font_size_override("font_size", 10)
 		lbl.add_theme_color_override("font_color", COLOR_LABEL)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_panel.add_child(lbl)
+		audio_box.add_child(lbl)
 
 		var slider := HSlider.new()
 		slider.name = "Slider_" + id
-		slider.position = Vector2(190.0, row_y + 2.0)
-		slider.size = Vector2(198.0, 16.0)
+		slider.position = Vector2(124.0, row_y + 1.0)
+		slider.size = Vector2(216.0, 18.0)
 		slider.min_value = 0.0
 		slider.max_value = 100.0
 		slider.step = 1.0
 		slider.focus_mode = Control.FOCUS_NONE
 		slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		slider.add_theme_stylebox_override("slider", _make_track_sb())
-		slider.add_theme_stylebox_override("grabber_area", _make_fill_sb(Color(0.55, 0.33, 0.78)))
-		slider.add_theme_stylebox_override("grabber_area_highlight", _make_fill_sb(Color(0.66, 0.42, 0.88)))
-		slider.add_theme_icon_override("grabber", grabber_tex)
-		slider.add_theme_icon_override("grabber_highlight", grabber_hi)
-		slider.add_theme_icon_override("grabber_disabled", grabber_tex)
+		_style_slider(slider, grabber_tex, grabber_hi)
 		slider.value_changed.connect(_on_slider_changed.bind(id))
-		_panel.add_child(slider)
+		audio_box.add_child(slider)
 		_sliders[id] = slider
 
 		var val := Label.new()
 		val.name = "Val_" + id
-		val.position = Vector2(394.0, row_y)
-		val.size = Vector2(44.0, 20.0)
+		val.add_theme_font_override("font", FONT_SMALL)
+		val.add_theme_font_size_override("font_size", 11)
+		val.add_theme_color_override("font_color", COLOR_VALUE)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		val.add_theme_font_override("font", FONT_PIXEL)
-		val.add_theme_font_size_override("font_size", 10)
-		val.add_theme_color_override("font_color", COLOR_VALUE)
 		val.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_panel.add_child(val)
+		audio_box.add_child(val)
+		val.position = Vector2(346.0, row_y)
+		val.size = Vector2(54.0, 20.0)
 		_value_labels[id] = val
 
-		var mute := Button.new()
+		var mute := _make_seal_button("ON", Vector2(audio_box.size.x - 84.0, row_y - 1.0), Vector2(68.0, 22.0), 9, FONT_PIXEL)
 		mute.name = "Mute_" + id
-		mute.text = "ON"
-		mute.position = Vector2(442.0, row_y)
-		mute.size = Vector2(52.0, 22.0)
-		mute.focus_mode = Control.FOCUS_NONE
-		mute.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		mute.add_theme_font_override("font", FONT_PIXEL)
-		mute.add_theme_font_size_override("font_size", 8)
-		mute.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
-		mute.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
-		mute.add_theme_color_override("font_pressed_color", Color(1.0, 0.90, 0.60))
-		_apply_compact_styles(mute, Color(0.72, 1.15, 0.78))
-		mute.pivot_offset = mute.size * 0.5
-		_bind_button_anim(mute, 1.04, 0.95)
 		mute.pressed.connect(_on_mute_pressed.bind(id))
-		_panel.add_child(mute)
+		audio_box.add_child(mute)
 		_mute_buttons[id] = mute
 
-		row_y += 23.0
+		row_y += 25.0
 
-	# --- Gameplay section (lower recessed chamber: y = 250..452) ---
-	var g_title := Label.new()
-	g_title.text = "GAMEPLAY"
-	g_title.position = Vector2(86.0, 250.0)
-	g_title.size = Vector2(200.0, 18.0)
-	g_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	g_title.add_theme_font_override("font", FONT_PIXEL)
-	g_title.add_theme_font_size_override("font_size", 11)
-	g_title.add_theme_color_override("font_color", COLOR_GOLD)
-	g_title.add_theme_color_override("font_outline_color", Color(0.10, 0.04, 0.16))
-	g_title.add_theme_constant_override("outline_size", 2)
-	g_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(g_title)
+	# --- Gameplay recessed chamber ---
+	var game_box := _make_chamber_panel(Vector2(34.0, 198.0), Vector2(PANEL_SIZE.x - 68.0, 200.0))
+	_panel.add_child(game_box)
 
-	var gy := 272.0
+	var g_title := _make_section_label("GAMEPLAY", Vector2(16.0, 8.0), Vector2(160.0, 20.0))
+	game_box.add_child(g_title)
+
+	var reset_btn := _make_seal_button("RESET DEFAULTS", Vector2(game_box.size.x - 152.0, 7.0), Vector2(136.0, 22.0), 8, FONT_PIXEL)
+	_apply_seal_style(reset_btn, UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE)
+	reset_btn.pressed.connect(_reset_gameplay_defaults)
+	game_box.add_child(reset_btn)
+	reset_btn.set_deferred("size", Vector2(136.0, 22.0))
+
+	var gy := 42.0
 	var toggles := [
 		{"id": "minimap", "label": "SHOW MINIMAP"},
 		{"id": "damage_numbers", "label": "DAMAGE NUMBERS"},
@@ -222,106 +209,65 @@ func _ready() -> void:
 		var id: String = t["id"]
 		var lbl := Label.new()
 		lbl.text = t["label"]
-		lbl.position = Vector2(86.0, gy)
-		lbl.size = Vector2(290.0, 20.0)
+		lbl.position = Vector2(16.0, gy)
+		lbl.size = Vector2(280.0, 20.0)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", FONT_PIXEL)
 		lbl.add_theme_font_size_override("font_size", 10)
 		lbl.add_theme_color_override("font_color", COLOR_LABEL)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_panel.add_child(lbl)
+		game_box.add_child(lbl)
 
-		var btn := Button.new()
+		var btn := _make_seal_button("ON", Vector2(game_box.size.x - 102.0, gy - 1.0), Vector2(86.0, 22.0), 9, FONT_PIXEL)
 		btn.name = "Toggle_" + id
-		btn.position = Vector2(398.0, gy)
-		btn.size = Vector2(96.0, 22.0)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.add_theme_font_override("font", FONT_PIXEL)
-		btn.add_theme_font_size_override("font_size", 10)
-		btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
-		btn.pivot_offset = btn.size * 0.5
-		_bind_button_anim(btn, 1.04, 0.96)
 		btn.pressed.connect(_on_toggle_pressed.bind(id))
-		_panel.add_child(btn)
+		game_box.add_child(btn)
 		_gameplay_toggles[id] = btn
-		gy += 28.0
+		gy += 36.0
 
-	# Bottom bar: Reset button + auto-save note inside the lower gold frame.
-	var reset_btn := Button.new()
-	reset_btn.name = "ResetDefaultsButton"
-	reset_btn.text = "RESET DEFAULTS"
-	reset_btn.position = Vector2(86.0, 424.0)
-	reset_btn.size = Vector2(146.0, 24.0)
-	reset_btn.focus_mode = Control.FOCUS_NONE
-	reset_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	reset_btn.add_theme_font_override("font", FONT_PIXEL)
-	reset_btn.add_theme_font_size_override("font_size", 9)
-	reset_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
-	reset_btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
-	_apply_compact_styles(reset_btn, Color.WHITE)
-	reset_btn.pivot_offset = reset_btn.size * 0.5
-	_bind_button_anim(reset_btn, 1.04, 0.96)
-	reset_btn.pressed.connect(_reset_gameplay_defaults)
-	_panel.add_child(reset_btn)
-
+	# --- Footer: Auto-save note & Quit/Return button ---
 	var note := Label.new()
-	note.text = "Saves automatically."
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	note.text = "Audio & gameplay preferences save automatically."
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Set the font before the size so the label is not clamped to the larger default-font width.
-	note.add_theme_font_override("font", FONT_PIXEL)
-	note.add_theme_font_size_override("font_size", 8)
+	note.add_theme_font_override("font", FONT_SMALL)
+	note.add_theme_font_size_override("font_size", 10)
 	note.add_theme_color_override("font_color", COLOR_SUBTLE)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note.position = Vector2(34.0, 402.0)
+	note.size = Vector2(PANEL_SIZE.x - 68.0, 16.0)
 	_panel.add_child(note)
-	note.position = Vector2(218.0, 424.0)
-	note.size = Vector2(214.0, 20.0)
 
-	# Quit game (no save) button.
-	var quit_btn := Button.new()
-	quit_btn.name = "QuitGameButton"
-	quit_btn.text = "QUIT GAME"
-	quit_btn.position = Vector2(86.0, 454.0)
-	quit_btn.size = Vector2(398.0, 28.0)
-	quit_btn.focus_mode = Control.FOCUS_NONE
-	quit_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	quit_btn.add_theme_font_override("font", FONT_PIXEL)
-	quit_btn.add_theme_font_size_override("font_size", 10)
-	quit_btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
-	quit_btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.95))
-	quit_btn.add_theme_stylebox_override("normal", _make_menu_btn_sb(TEX_MENU_BTN_NORMAL))
-	quit_btn.add_theme_stylebox_override("hover", _make_menu_btn_sb(TEX_MENU_BTN_HOVER))
-	quit_btn.add_theme_stylebox_override("pressed", _make_menu_btn_sb(TEX_MENU_BTN_PRESSED))
-	quit_btn.add_theme_stylebox_override("disabled", _make_menu_btn_sb(TEX_MENU_BTN_PRESSED))
-	quit_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	quit_btn.pivot_offset = quit_btn.size * 0.5
-	_bind_button_anim(quit_btn, 1.04, 0.96)
-	quit_btn.pressed.connect(_on_quit_game_pressed)
-	_panel.add_child(quit_btn)
+	_quit_btn = Button.new()
+	_quit_btn.name = "QuitGameButton"
+	_quit_btn.text = "EXIT GAME"
+	_quit_btn.position = Vector2((PANEL_SIZE.x - 320.0) * 0.5, 422.0)
+	_quit_btn.size = Vector2(320.0, 34.0)
+	UITheme.style_medieval_button(_quit_btn, 11)
+	_quit_btn.pivot_offset = _quit_btn.size * 0.5
+	_bind_button_anim(_quit_btn, 1.03, 0.96)
+	_quit_btn.pressed.connect(_on_quit_game_pressed)
+	_panel.add_child(_quit_btn)
 
-	var quit_note := Label.new()
-	quit_note.text = "Returns to main menu. Game progress is not saved."
-	quit_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	quit_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	quit_note.add_theme_font_override("font", FONT_PIXEL)
-	quit_note.add_theme_font_size_override("font_size", 7)
-	quit_note.add_theme_color_override("font_color", COLOR_SUBTLE)
-	quit_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	quit_note.position = Vector2(86.0, 486.0)
-	quit_note.size = Vector2(398.0, 16.0)
-	_panel.add_child(quit_note)
+	_quit_note = Label.new()
+	_quit_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quit_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_quit_note.add_theme_font_override("font", FONT_SMALL)
+	_quit_note.add_theme_font_size_override("font_size", 9)
+	_quit_note.add_theme_color_override("font_color", COLOR_SUBTLE)
+	_quit_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quit_note.position = Vector2(34.0, 458.0)
+	_quit_note.size = Vector2(PANEL_SIZE.x - 68.0, 16.0)
+	_panel.add_child(_quit_note)
 
-	# Close medal seated in the top-right octagonal gold socket.
 	var close_btn := Button.new()
 	close_btn.text = ""
 	close_btn.icon = TEX_CLOSE
 	close_btn.expand_icon = true
 	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.position = Vector2(527.0, 81.0)
-	close_btn.size = Vector2(42.0, 42.0)
-	close_btn.pivot_offset = Vector2(21.0, 21.0)
+	close_btn.position = Vector2(PANEL_SIZE.x - 48.0, 6.0)
+	close_btn.size = Vector2(40.0, 40.0)
+	close_btn.pivot_offset = Vector2(20.0, 20.0)
 	close_btn.tooltip_text = "Close settings (Esc)"
 	close_btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -331,27 +277,81 @@ func _ready() -> void:
 	close_btn.pressed.connect(close)
 	_panel.add_child(close_btn)
 
+	_refresh_quit_copy()
 	_load_gameplay_settings()
 	_refresh_gameplay_controls()
 	AudioManager.settings_changed.connect(_refresh_controls)
 	_refresh_controls()
 
-func _load_panel_bg_texture() -> Texture2D:
-	if ResourceLoader.exists(PATH_PANEL_BG):
-		var tex := load(PATH_PANEL_BG) as Texture2D
-		if tex != null:
-			return tex
-	var abs_path := ProjectSettings.globalize_path(PATH_PANEL_BG)
-	if FileAccess.file_exists(abs_path):
-		var img := Image.load_from_file(abs_path)
-		if img != null and not img.is_empty():
-			return ImageTexture.create_from_image(img)
-	return null
+func _make_chamber_panel(pos: Vector2, rect_size: Vector2) -> Panel:
+	var box := Panel.new()
+	box.position = pos
+	box.size = rect_size
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.065, 0.042, 0.036, 0.88), UITheme.GOLD_BORDER_SUBTLE, 1, 8))
+	return box
+
+func _make_section_label(text: String, pos: Vector2, rect_size: Vector2) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.position = pos
+	lbl.size = rect_size
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", FONT_PIXEL)
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", COLOR_GOLD)
+	lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	lbl.add_theme_constant_override("outline_size", 2)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return lbl
+
+func _make_seal_button(text: String, pos: Vector2, btn_size: Vector2, font_size: int, font_res: Font = FONT_PIXEL) -> Button:
+	var btn := Button.new()
+	btn.add_theme_font_override("font", font_res)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.text = text
+	btn.clip_text = true
+	btn.position = pos
+	btn.custom_minimum_size = btn_size
+	btn.size = btn_size
+	btn.pivot_offset = btn_size * 0.5
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.80))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.92))
+	btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.88, 0.54))
+	btn.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	btn.add_theme_constant_override("outline_size", 2)
+	_apply_seal_style(btn, Color(0.16, 0.11, 0.09, 0.96), Color(0.70, 0.54, 0.24, 0.92))
+	_bind_button_anim(btn, 1.04, 0.95)
+	return btn
+
+func _apply_seal_style(btn: Button, bg: Color, border: Color) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = bg.lightened(0.10) if state == "hover" else (bg.darkened(0.14) if state == "pressed" else bg)
+		sb.border_color = border.lightened(0.16) if state == "hover" else border
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(5)
+		sb.content_margin_left = 6.0
+		sb.content_margin_right = 6.0
+		sb.content_margin_top = 1.0
+		sb.content_margin_bottom = 2.0
+		btn.add_theme_stylebox_override(state, sb)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+func _style_slider(slider: HSlider, grabber_tex: Texture2D, grabber_hi: Texture2D) -> void:
+	slider.add_theme_stylebox_override("slider", _make_track_sb())
+	slider.add_theme_stylebox_override("grabber_area", _make_fill_sb(Color(0.78, 0.55, 0.18)))
+	slider.add_theme_stylebox_override("grabber_area_highlight", _make_fill_sb(Color(0.92, 0.68, 0.24)))
+	slider.add_theme_icon_override("grabber", grabber_tex)
+	slider.add_theme_icon_override("grabber_highlight", grabber_hi)
+	slider.add_theme_icon_override("grabber_disabled", grabber_tex)
 
 func _make_track_sb() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.035, 0.10, 0.95)
-	sb.border_color = Color(0.55, 0.42, 0.22, 0.9)
+	sb.bg_color = Color(0.045, 0.028, 0.022, 0.96)
+	sb.border_color = Color(0.56, 0.42, 0.20, 0.92)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(5)
 	sb.content_margin_top = 5.0
@@ -361,78 +361,45 @@ func _make_track_sb() -> StyleBoxFlat:
 func _make_fill_sb(col: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col
-	sb.border_color = Color(0.95, 0.80, 0.42, 0.9)
+	sb.border_color = Color(0.98, 0.84, 0.44, 0.95)
 	sb.border_width_right = 1
 	sb.set_corner_radius_all(5)
 	sb.content_margin_top = 5.0
 	sb.content_margin_bottom = 5.0
 	return sb
 
-# Small round gold knob for the volume sliders.
-func _make_grabber_texture(size: int, highlight: bool) -> ImageTexture:
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var c := (size - 1) * 0.5
-	for y in range(size):
-		for x in range(size):
+func _make_grabber_texture(tex_size: int, highlight: bool) -> ImageTexture:
+	var img := Image.create(tex_size, tex_size, false, Image.FORMAT_RGBA8)
+	var c := (tex_size - 1) * 0.5
+	for y in range(tex_size):
+		for x in range(tex_size):
 			var d := Vector2(x - c, y - c).length()
-			if d > c + 0.4:
+			if d > c + 0.3:
 				continue
-			var col := Color(0.26, 0.15, 0.05)
-			if d <= c - 2.4:
-				var t := clampf(d / (c - 2.4), 0.0, 1.0)
-				col = Color(1.0, 0.92, 0.58).lerp(Color(0.82, 0.55, 0.15), t)
+			var col := Color(0.18, 0.10, 0.04)
+			if d <= c - 4.0:
+				var t := clampf(d / maxf(1.0, c - 4.0), 0.0, 1.0)
+				col = Color(0.96, 0.72, 0.26).lerp(Color(0.56, 0.18, 0.10), t)
 				if highlight:
-					col = col.lightened(0.14)
-			elif d <= c - 1.0:
-				col = Color(0.48, 0.30, 0.10)
+					col = col.lightened(0.16)
+			elif d <= c - 1.4:
+				var g_t := clampf((d - (c - 4.0)) / 2.6, 0.0, 1.0)
+				col = Color(1.0, 0.90, 0.54).lerp(Color(0.76, 0.52, 0.16), g_t)
+				if highlight:
+					col = col.lightened(0.12)
 			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
-
-func _make_menu_btn_sb(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = tex
-	sb.texture_margin_left = 32
-	sb.texture_margin_right = 32
-	sb.texture_margin_top = 10
-	sb.texture_margin_bottom = 10
-	sb.modulate_color = tint
-	sb.content_margin_left = 10.0
-	sb.content_margin_right = 10.0
-	sb.content_margin_top = 2.0
-	sb.content_margin_bottom = 2.0
-	return sb
-
-func _make_compact_btn_sb(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = tex
-	sb.texture_margin_left = 14
-	sb.texture_margin_right = 14
-	sb.texture_margin_top = 9
-	sb.texture_margin_bottom = 9
-	sb.modulate_color = tint
-	sb.content_margin_left = 6.0
-	sb.content_margin_right = 6.0
-	sb.content_margin_top = 1.0
-	sb.content_margin_bottom = 2.0
-	return sb
-
-func _apply_compact_styles(btn: Button, tint: Color = Color.WHITE) -> void:
-	btn.add_theme_stylebox_override("normal", _make_compact_btn_sb(TEX_SET_BTN_NORMAL, tint))
-	btn.add_theme_stylebox_override("hover", _make_compact_btn_sb(TEX_SET_BTN_HOVER, tint))
-	btn.add_theme_stylebox_override("pressed", _make_compact_btn_sb(TEX_SET_BTN_PRESSED, tint))
-	btn.add_theme_stylebox_override("disabled", _make_compact_btn_sb(TEX_SET_BTN_PRESSED, tint))
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func _bind_button_anim(btn: Button, hover_scale: float = 1.04, press_scale: float = 0.96) -> void:
 	btn.set_meta("_hovered", false)
 	btn.mouse_entered.connect(func():
 		btn.set_meta("_hovered", true)
 		AudioManager.play("ui_hover", 0.05, -13.0)
-		_animate_button(btn, hover_scale, Color(1.07, 1.04, 1.0), 0.13)
+		_animate_button(btn, hover_scale, Color(1.06, 1.04, 1.0), 0.12)
 	)
 	btn.mouse_exited.connect(func():
 		btn.set_meta("_hovered", false)
-		_animate_button(btn, 1.0, Color.WHITE, 0.15)
+		_animate_button(btn, 1.0, Color.WHITE, 0.14)
 	)
 	btn.button_down.connect(func():
 		_animate_button(btn, press_scale, Color(0.92, 0.89, 0.86), 0.06)
@@ -442,7 +409,7 @@ func _bind_button_anim(btn: Button, hover_scale: float = 1.04, press_scale: floa
 		_animate_button(
 			btn,
 			hover_scale if hovered else 1.0,
-			Color(1.07, 1.04, 1.0) if hovered else Color.WHITE,
+			Color(1.06, 1.04, 1.0) if hovered else Color.WHITE,
 			0.11
 		)
 	)
@@ -485,16 +452,22 @@ func _refresh_controls() -> void:
 		var val: Label = _value_labels.get(id)
 		if val != null:
 			val.text = "MUTE" if muted else "%d%%" % roundi(vol * 100.0)
-			val.add_theme_font_size_override("font_size", 8 if muted else 10)
+			val.add_theme_font_size_override("font_size", 9 if muted else 11)
 			val.add_theme_color_override("font_color", COLOR_MUTED if muted else COLOR_VALUE)
 		var mb: Button = _mute_buttons.get(id)
 		if mb != null:
 			mb.text = "MUTED" if muted else "ON"
-			_apply_compact_styles(mb, Color(1.20, 0.62, 0.58) if muted else Color(0.72, 1.15, 0.78))
+			if muted:
+				_apply_seal_style(mb, UITheme.BURGUNDY_BG, UITheme.BURGUNDY_BORDER)
+			else:
+				_apply_seal_style(mb, UITheme.GREEN_BG, UITheme.GREEN_BORDER)
 	if _mute_all_button != null:
 		var all_muted := AudioManager.is_all_muted()
 		_mute_all_button.text = "UNMUTE ALL" if all_muted else "MUTE ALL"
-		_apply_compact_styles(_mute_all_button, Color(1.20, 0.62, 0.58) if all_muted else Color.WHITE)
+		if all_muted:
+			_apply_seal_style(_mute_all_button, UITheme.BURGUNDY_BG, UITheme.BURGUNDY_BORDER)
+		else:
+			_apply_seal_style(_mute_all_button, UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE)
 
 func _load_gameplay_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -517,7 +490,10 @@ func _refresh_gameplay_controls() -> void:
 		var btn: Button = _gameplay_toggles[id]
 		var val := _gameplay_value(id)
 		btn.text = "ON" if val else "OFF"
-		_apply_compact_styles(btn, Color(0.72, 1.15, 0.78) if val else Color(1.20, 0.62, 0.58))
+		if val:
+			_apply_seal_style(btn, UITheme.GREEN_BG, UITheme.GREEN_BORDER)
+		else:
+			_apply_seal_style(btn, UITheme.BURGUNDY_BG, UITheme.BURGUNDY_BORDER)
 
 func _gameplay_value(id: String) -> bool:
 	match id:

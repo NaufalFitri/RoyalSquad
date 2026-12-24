@@ -1,32 +1,276 @@
 # res://scripts/ui/MainMenu.gd
 extends Control
 
-const TEX_BG := preload("res://assets/sprites/ui/main_menu_medieval_bg.png")
 const TEX_LOGO: Texture2D = preload("res://assets/sprites/HUD/royalsquadlogo_clean.png")
-const TEX_PANEL_BG := preload("res://assets/sprites/ui/settings_panel_bg.png")
 const TEX_CLOSE := preload("res://assets/sprites/ui/medieval_close_btn.png")
-const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png")
-const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
-const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
-const FONT_PIXEL := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
-const SettingsPanelScript := preload("res://scripts/ui/SettingsPanel.gd")
+const TEX_BOOKMARK_TAB := preload("res://assets/sprites/ui/codex_sheet/bookmark_tab.png")
+const TEX_DIVIDER := preload("res://assets/sprites/ui/codex_sheet/divider.png")
+const TEX_MODE_NORMAL_BG := preload("res://assets/sprites/ui/menu/mode_normal_bg.jpg")
+const TEX_MODE_INFINITY_BG := preload("res://assets/sprites/ui/menu/mode_infinity_bg.jpg")
+const TEX_MODE_TOWER_BG := preload("res://assets/sprites/ui/menu/mode_tower_bg.jpg")
+const TEX_PARCHMENT_MED := preload("res://assets/sprites/ui/codex_sheet/parchment_medium.png")
+const TEX_RIBBON_GOLD := preload("res://assets/sprites/ui/codex_sheet/ribbon_gold.png")
+const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
+const TEX_BANNER_SMALL := preload("res://assets/sprites/ui/codex_sheet/banner_small.png")
+const TEX_SWORDS := preload("res://assets/sprites/ui/codex_sheet/res_swords.png")
+const TEX_GUIDE_SCREENSHOT := preload("res://assets/sprites/ui/menu/game_screen_guide.jpg")
+const TEX_EXTERIOR_BG := preload("res://assets/sprites/ui/tavern/tavern_exterior_bg.png")
 
-const COLOR_GOLD := Color(1.0, 0.87, 0.46)
-const COLOR_TEXT := Color(1.0, 0.94, 0.80)
-const PANEL_SIZE := Vector2(580.0, 512.0)
+const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const FONT_PIXEL := UITheme.FONT_DISPLAY
+const FONT_CODEX := UITheme.FONT_BODY
+const SettingsPanelScript := preload("res://scripts/ui/SettingsPanel.gd")
+const TavernHubScript := preload("res://scripts/ui/TavernHub.gd")
+const TavernOverlaysScript := preload("res://scripts/ui/TavernOverlays.gd")
+const ShopPanelScript := preload("res://scripts/ui/ShopPanel.gd")
+
+const COLOR_GOLD := UITheme.GOLD_TEXT
+const COLOR_TEXT := UITheme.CREAM_TEXT
+const COLOR_BOOK_HEAD := UITheme.PARCHMENT_INK_HEAD
+const COLOR_BOOK_ARCANE := UITheme.PURPLE_INK
+const COLOR_BOOK_INK := UITheme.PARCHMENT_INK
+const COLOR_BOOK_SUB := UITheme.PARCHMENT_INK_DIM
+
 const DIFFICULTIES := [
-	{"id": "easy", "label": "EASY"},
-	{"id": "normal", "label": "NORMAL"},
-	{"id": "hard", "label": "HARD"},
+	{"id": "easy", "label": "EASY", "scale": "0.80x"},
+	{"id": "normal", "label": "NORMAL", "scale": "1.00x"},
+	{"id": "hard", "label": "HARD", "scale": "1.35x"},
 ]
 
-var _mode_overlay: Control
-var _guide_overlay: Control
+# Guide book uses the same open-book frame and layout as the Royal Codex.
+const BOOK_FRAME_PATH_FMT := "res://assets/sprites/HUD/book/open/frames/open_%02d.png"
+const BOOK_FRAME_COUNT := 16
+const GUIDE_BOOK_SCALE := 1.25
+const GUIDE_BOOK_POS := Vector2(172.0, 86.0)
+const GUIDE_BOOK_SIZE := Vector2(492.0, 336.0) * GUIDE_BOOK_SCALE
+const GUIDE_SLIDE_DISTANCE := 700.0
+const GUIDE_TAB_W := 108.0
+const GUIDE_TAB_H := 36.0
+const GUIDE_TAB_GAP := 8.0
+const GUIDE_TAB_Y := 18.0
+const GUIDE_TAB_HIDDEN_OFFSET := 38.0
+const GUIDE_TAB_LABELS := ["HOW TO PLAY", "CARDS", "GAME SCREEN"]
+
+const LOADING_BAR_W := 432.0
+const LOADING_MIN_SHOW := 0.9
+const LOADING_TIPS := [
+	"Matching suits and ranks trigger Royal Fusion.",
+	"Drag cards onto the 5 arena pedestals to summon units.",
+	"Press the START WAVE orb when your squad is ready.",
+	"Spend gold on cards (10 G) and Merchant Relics (160 G) between waves.",
+	"Only one troop can stand on a pedestal at a time.",
+	"In Protect Tower, guard the Royal Tower for 10 waves.",
+]
+
+const EMPORIUM_CHAMPIONS := [
+	{
+		"name": "Wyvern (Spade)",
+		"tag": "ASSASSIN · 85 HP",
+		"price": "10 G",
+		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/wyvern_ace.png",
+		"desc": "24 ATK · Shadow Blink assassin that dives weakened enemies (25 Stamina, 6s CD).",
+	},
+	{
+		"name": "Phoenix (Heart)",
+		"tag": "MEDIC · 90 HP",
+		"price": "10 G",
+		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/phoenix_ace.png",
+		"desc": "14 ATK · Heals lowest-HP ally and pulses Solar AoE (30 Stamina, 7s CD).",
+	},
+	{
+		"name": "Golem (Club)",
+		"tag": "BRUISER · 165 HP",
+		"price": "10 G",
+		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/golem_ace.png",
+		"desc": "22 ATK · Heavy frontline tank with Seismic Slam AoE (25 Stamina, 6s CD).",
+	},
+	{
+		"name": "Archer (Diamond)",
+		"tag": "MARKSMAN · 80 HP",
+		"price": "10 G",
+		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/archer_ace.png",
+		"desc": "26 ATK · Long-range 140px marksman with Piercing Volley (25 Stamina, 5s CD).",
+	},
+	{
+		"name": "Sun Joker",
+		"tag": "WILDCARD · SOLAR",
+		"price": "WILD",
+		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_sun.png",
+		"desc": "Counts as any suit or rank in Poker Fusion and adopts the hand's champion suit.",
+	},
+	{
+		"name": "Moon Joker",
+		"tag": "WILDCARD · LUNAR",
+		"price": "WILD",
+		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_moon.png",
+		"desc": "Arcane wildcard that bends suit synergies on any pedestal.",
+	},
+]
+
+const EMPORIUM_ASCENDED := [
+	{
+		"name": "Ascended Form",
+		"tag": "STRAIGHT · ★3",
+		"price": "+15%",
+		"icon": "res://assets/sprites/units/Wyvern.png",
+		"desc": "Form a 5-card Straight to awaken an Ascended champion (+15% inherited stats from 4 allies).",
+	},
+	{
+		"name": "Greater Form",
+		"tag": "FLUSH · ★4",
+		"price": "+18%",
+		"icon": "res://assets/sprites/units/Phoenix.png",
+		"desc": "Form a 5-card Flush to summon a Greater champion (+18% inherited stats from 4 allies).",
+	},
+	{
+		"name": "Paragon Hybrid",
+		"tag": "FULL HOUSE · ★4",
+		"price": "+20%",
+		"icon": "res://assets/sprites/units/BaseGolem.png",
+		"desc": "Form a Full House to fuse a dual-suit Paragon (+20% inherited stats + inherited suit passive).",
+	},
+	{
+		"name": "Apex Sovereign",
+		"tag": "STR. FLUSH · ★6",
+		"price": "+28%",
+		"icon": "res://assets/sprites/units/BaseElf.png",
+		"desc": "Form a Straight Flush to crown a fusion-locked Sovereign (+28% inherited stats from 4 allies).",
+	},
+	{
+		"name": "Royal Monarch",
+		"tag": "ROYAL FLUSH · ★7",
+		"price": "+35%",
+		"icon": "res://assets/sprites/units/MonarchWyvern.png",
+		"desc": "Form 10-J-Q-K-A of one suit for the ultimate fusion-locked Monarch (+35% inherited stats!).",
+	},
+]
+
+const EMPORIUM_CATEGORIES := [
+	{
+		"id": "relics",
+		"label": "RELICS (12)",
+		"greeting": "Browse all 12 Merchant Relics! During battle, buy relics between waves for 160 Gold each.",
+	},
+	{
+		"id": "champions",
+		"label": "CHAMPIONS (6)",
+		"greeting": "Every deck holds 4 Faction Champions plus 2 Wildcard Jokers. Click any hero to inspect!",
+	},
+	{
+		"id": "ascended",
+		"label": "ASCENDED (5)",
+		"greeting": "Combine 5-card Poker hands on the arena pedestals to forge mighty Ascended forms!",
+	},
+]
+
+const MOON_JOKER_DENIALS := [
+	"Moon Joker? Arcane wildcard, very handsome... Never heard of him.",
+	"That card is my cousin, Lunar Jester. We are estranged.",
+	"Me, in a blue hat? Preposterous. This hat is midnight velvet. Probably.",
+	"I was nowhere near that card. I was... buying milk. All month.",
+	"That art is 64 pixels tall. I am clearly at least six feet.",
+	"If I were the Moon Joker, would I showcase his card? ...Do not answer that.",
+]
+const MOON_JOKER_POPS := ["NOT ME!", "WHO, ME?", "NEVER MET HIM!"]
+
+const STATION_VIEWS := {
+	"entrance": TowerView.CARDS,
+	"merchant": TowerView.SHOP,
+	"blacksmith": TowerView.BLACKSMITH,
+	"card_table": TowerView.CARD_TABLE,
+	"guide_book": TowerView.BOOK,
+	"notice_board": TowerView.NOTICE_BOARD,
+	"fireplace": TowerView.HEARTH,
+}
+
+enum TowerView {
+	HUB,
+	BOOK,
+	CARDS,
+	SHOP,
+	BLACKSMITH,
+	CARD_TABLE,
+	NOTICE_BOARD,
+	HEARTH,
+}
+
+var _view: TowerView = TowerView.HUB
+var _is_transitioning: bool = false
+
 var _settings_panel: Control
-var _menu_root: Control
+var _tavern_hub: TavernHub
+var _blacksmith_panel: Control
+var _card_table_panel: Control
+var _notice_board_panel: Control
+var _hearth_panel: Control
+var _tower_hub_root: Control
+var _book_overlay: Control
+var _cards_overlay: Control
+var _shop_overlay: Control
+var _shop_panel: Control
+var _shop_dialogue_panel: PanelContainer
+var _shop_dialogue_lbl: Label
+var _shop_dialogue_tw: Tween
+var _shop_cat_idx: int = 0
+var _shop_selected_idx: int = -1
+var _shop_tab_buttons: Array[Button] = []
+var _shop_grid: GridContainer
+var _shop_cards: Array[Panel] = []
+var _shop_deny_idx: int = 0
+
+# Book state
+var _book_frame_textures: Array[Texture2D] = []
+var _book_wrap: Control
+var _book_sprite: TextureRect
+var _book_content_root: Control
+var _book_tab_buttons: Array[Button] = []
+var _book_pages: Array[Control] = []
+var _book_page_idx: int = 0
+var _book_anim_tween: Tween
+var _book_slide_tween: Tween
+var _book_tabs_tween: Tween
+var _book_tabs_progress: float = 0.0
+var _book_close_frames: Array[Texture2D] = []
+var _guide_flip_frames: Array[Texture2D] = []
+var _book_flip_overlay: TextureRect
+var _book_flip_tween: Tween
+var _book_flip_active: bool = false
+var _book_closing: bool = false
+var _guide_pending_page: int = -1
+var _guide_swap_done: bool = false
+var _guide_dragging: bool = false
+var _guide_drag_dir: int = 0
+var _guide_drag_start_x: float = 0.0
+var _guide_drag_progress: float = 0.0
+var _guide_cards_scroll: ScrollContainer
+
+# Mode cards state
+var _mode_cards: Array[Control] = []
 var _diff_buttons := {}
-var _logo_rect: TextureRect
-var _logo_tween: Tween
+var _diff_scale_lbl: Label
+var _mode_zoom_veil: ColorRect
+var _loading_root: Control
+var _loading_bg: TextureRect
+var _loading_mode_lbl: Label
+var _loading_status_lbl: Label
+var _loading_tip_lbl: Label
+var _loading_bar_fill: ColorRect
+var _loading_bar_shine: ColorRect
+var _loading_bar_edge: ColorRect
+var _loading_pct_lbl: Label
+var _loading_shown: float = 0.0
+var _loading_bg_tween: Tween
+
+# Press-to-Start tavern exterior title state
+static var _entered_tavern_once: bool = false
+var _title_overlay: Control
+var _title_scene_wrap: Control
+var _title_logo: TextureRect
+var _title_prompt_panel: PanelContainer
+var _title_door_glow: TextureRect
+var _title_veil: ColorRect
+var _title_active: bool = false
+var _title_entering: bool = false
 
 func _ready() -> void:
 	var all_args := " ".join(OS.get_cmdline_args()) + " " + " ".join(OS.get_cmdline_user_args())
@@ -36,126 +280,350 @@ func _ready() -> void:
 
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	AudioManager.set_music_mode("prep")
 	AudioManager.set_ambient_mode("menu")
-	_build_background()
-	_build_ambient_motes()
-	_build_menu()
-	_build_mode_overlay()
-	_build_guide_overlay()
+
 	_settings_panel = SettingsPanelScript.new()
+	_settings_panel.visible = false
+	_settings_panel.z_index = 125
+	_settings_panel.quit_game_requested.connect(_on_exit_pressed)
+	_settings_panel.settings_closed.connect(_on_settings_closed)
 	add_child(_settings_panel)
-	_settings_panel.settings_closed.connect(func(): _set_menu_visible(true))
-	_settings_panel.quit_game_requested.connect(func(): get_tree().quit())
-	_play_entrance_anim()
 
-func _build_background() -> void:
-	var bg := TextureRect.new()
-	bg.texture = TEX_BG
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
-	bg.position = Vector2.ZERO
-	bg.size = Vector2(960.0, 540.0)
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	_build_tower_hub()
+	_build_book_overlay()
+	_build_cards_overlay()
+	_build_shop_overlay()
 
-	# Subtle radial edge vignette so the glowing card, tower, and characters pop.
+	_blacksmith_panel = TavernOverlaysScript.BlacksmithPanel.new()
+	_blacksmith_panel.closed.connect(_on_tavern_subpanel_closed)
+	add_child(_blacksmith_panel)
+
+	_card_table_panel = TavernOverlaysScript.CardTablePanel.new()
+	_card_table_panel.closed.connect(_on_tavern_subpanel_closed)
+	add_child(_card_table_panel)
+
+	_notice_board_panel = TavernOverlaysScript.NoticeBoardPanel.new()
+	_notice_board_panel.closed.connect(_on_tavern_subpanel_closed)
+	add_child(_notice_board_panel)
+
+	_hearth_panel = TavernOverlaysScript.HearthPanel.new()
+	_hearth_panel.closed.connect(_on_tavern_subpanel_closed)
+	_hearth_panel.quote_requested.connect(_tavern_hub.play_character_quote)
+	add_child(_hearth_panel)
+
+	_view = TowerView.HUB
+	_tower_hub_root.visible = true
+	if not _entered_tavern_once:
+		_tower_hub_root.modulate.a = 1.0
+		_build_title_overlay()
+	else:
+		_tower_hub_root.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(_tower_hub_root, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _make_soft_glow_tex() -> Texture2D:
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.02, 0.02, 0.05, 0.0))
-	grad.set_color(1, Color(0.01, 0.01, 0.04, 0.28))
-	var grad_tex := GradientTexture2D.new()
-	grad_tex.gradient = grad
-	grad_tex.fill = GradientTexture2D.FILL_RADIAL
-	grad_tex.fill_from = Vector2(0.5, 0.48)
-	grad_tex.fill_to = Vector2(1.0, 1.0)
-	grad_tex.width = 64
-	grad_tex.height = 36
-	var shade := TextureRect.new()
-	shade.texture = grad_tex
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.stretch_mode = TextureRect.STRETCH_SCALE
-	shade.position = Vector2.ZERO
-	shade.size = Vector2(960.0, 540.0)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(shade)
+	grad.offsets = PackedFloat32Array([0.0, 0.38, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 0.90, 0.72, 0.35),
+		Color(1.0, 0.75, 0.45, 0.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 64
+	tex.height = 64
+	return tex
 
-func _build_ambient_motes() -> void:
-	var card_sparks := CPUParticles2D.new()
-	card_sparks.position = Vector2(372.0, 226.0)
-	card_sparks.amount = 14
-	card_sparks.lifetime = 2.4
-	card_sparks.preprocess = 1.2
-	card_sparks.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	card_sparks.emission_sphere_radius = 22.0
-	card_sparks.direction = Vector2(0.15, -1.0)
-	card_sparks.spread = 40.0
-	card_sparks.gravity = Vector2(0.0, -4.0)
-	card_sparks.initial_velocity_min = 8.0
-	card_sparks.initial_velocity_max = 18.0
-	card_sparks.scale_amount_min = 1.6
-	card_sparks.scale_amount_max = 3.2
-	card_sparks.color = Color(1.0, 0.86, 0.42, 0.72)
-	add_child(card_sparks)
+func _build_title_overlay() -> void:
+	_title_active = true
+	_title_entering = false
+	_title_overlay = Control.new()
+	_title_overlay.name = "PressToStartOverlay"
+	_title_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_title_overlay.z_index = 135
+	_title_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_title_overlay.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_title_overlay.gui_input.connect(func(ev: InputEvent):
+		if not _title_active or _title_entering:
+			return
+		var clicked: bool = (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed)
+		if clicked:
+			_enter_tavern_from_title()
+	)
+	add_child(_title_overlay)
 
-	var sky_motes := CPUParticles2D.new()
-	sky_motes.position = Vector2(620.0, 320.0)
-	sky_motes.amount = 18
-	sky_motes.lifetime = 5.0
-	sky_motes.preprocess = 2.0
-	sky_motes.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	sky_motes.emission_rect_extents = Vector2(280.0, 190.0)
-	sky_motes.direction = Vector2(-0.2, -1.0)
-	sky_motes.spread = 35.0
-	sky_motes.gravity = Vector2(0.0, -1.5)
-	sky_motes.initial_velocity_min = 4.0
-	sky_motes.initial_velocity_max = 10.0
-	sky_motes.scale_amount_min = 1.2
-	sky_motes.scale_amount_max = 2.4
-	sky_motes.color = Color(0.85, 0.92, 1.0, 0.35)
-	add_child(sky_motes)
+	_title_scene_wrap = Control.new()
+	_title_scene_wrap.position = Vector2.ZERO
+	_title_scene_wrap.size = Vector2(960.0, 540.0)
+	_title_scene_wrap.pivot_offset = Vector2(480.0, 355.0)
+	_title_scene_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_overlay.add_child(_title_scene_wrap)
 
-func _make_medieval_sb(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = tex
-	sb.texture_margin_left = 32
-	sb.texture_margin_right = 32
-	sb.texture_margin_top = 11
-	sb.texture_margin_bottom = 11
-	sb.modulate_color = tint
-	sb.content_margin_left = 12.0
-	sb.content_margin_right = 12.0
-	sb.content_margin_top = 2.0
-	sb.content_margin_bottom = 2.0
-	return sb
+	var ext_bg := TextureRect.new()
+	ext_bg.texture = TEX_EXTERIOR_BG
+	ext_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ext_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	ext_bg.position = Vector2.ZERO
+	ext_bg.size = Vector2(960.0, 540.0)
+	ext_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ext_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_scene_wrap.add_child(ext_bg)
 
-func _apply_medieval_styles(btn: Button, tint: Color = Color.WHITE) -> void:
-	btn.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL, tint))
-	btn.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER, tint))
-	btn.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED, tint))
-	btn.add_theme_stylebox_override("disabled", _make_medieval_sb(TEX_BTN_PRESSED, tint))
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var glow_tex := _make_soft_glow_tex()
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 
-func _make_button(text: String, pos: Vector2, btn_size: Vector2, font_size: int) -> Button:
-	var btn := Button.new()
-	btn.text = text
-	btn.position = pos
-	btn.size = btn_size
-	btn.pivot_offset = btn_size * 0.5
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	btn.add_theme_font_override("font", FONT_PIXEL)
-	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", COLOR_TEXT)
-	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.92))
-	btn.add_theme_color_override("font_pressed_color", Color(0.95, 0.85, 0.62))
-	btn.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.02))
-	btn.add_theme_constant_override("outline_size", 3)
-	_apply_medieval_styles(btn)
-	_bind_button_anim(btn, 1.035, 0.97)
-	return btn
+	# Warm lantern & leaded-glass window glow pools over the cozy exterior.
+	var pools := [
+		{"pos": Vector2(314.0, 312.0), "r": 90.0, "col": Color(1.0, 0.72, 0.30, 0.24), "dur": 1.8},
+		{"pos": Vector2(646.0, 312.0), "r": 90.0, "col": Color(1.0, 0.72, 0.30, 0.24), "dur": 2.1},
+		{"pos": Vector2(384.0, 294.0), "r": 58.0, "col": Color(1.0, 0.80, 0.36, 0.34), "dur": 1.25},
+		{"pos": Vector2(576.0, 294.0), "r": 58.0, "col": Color(1.0, 0.80, 0.36, 0.34), "dur": 1.35},
+	]
+	for pl in pools:
+		var g := TextureRect.new()
+		g.texture = glow_tex
+		g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		g.stretch_mode = TextureRect.STRETCH_SCALE
+		var r: float = float(pl["r"])
+		var p: Vector2 = pl["pos"]
+		var c: Color = pl["col"]
+		g.position = p - Vector2(r, r)
+		g.size = Vector2(r * 2.0, r * 2.0)
+		g.modulate = c
+		g.material = add_mat
+		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_title_scene_wrap.add_child(g)
+		var ptw := g.create_tween().set_loops()
+		ptw.tween_property(g, "modulate:a", c.a * 1.28, float(pl["dur"])).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		ptw.tween_property(g, "modulate:a", c.a * 0.76, float(pl["dur"])).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	_title_door_glow = TextureRect.new()
+	_title_door_glow.texture = glow_tex
+	_title_door_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_title_door_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	_title_door_glow.position = Vector2(480.0 - 115.0, 355.0 - 115.0)
+	_title_door_glow.size = Vector2(230.0, 230.0)
+	_title_door_glow.modulate = Color(1.0, 0.78, 0.38, 0.14)
+	_title_door_glow.material = add_mat
+	_title_door_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_scene_wrap.add_child(_title_door_glow)
+
+	# Drifting golden fireflies in the evening courtyard.
+	var fireflies := CPUParticles2D.new()
+	fireflies.texture = glow_tex
+	fireflies.position = Vector2(480.0, 350.0)
+	fireflies.amount = 20
+	fireflies.lifetime = 3.8
+	fireflies.preprocess = 2.4
+	fireflies.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	fireflies.emission_rect_extents = Vector2(420.0, 150.0)
+	fireflies.direction = Vector2(0.0, -1.0)
+	fireflies.spread = 85.0
+	fireflies.gravity = Vector2(0.0, -4.0)
+	fireflies.initial_velocity_min = 4.0
+	fireflies.initial_velocity_max = 12.0
+	fireflies.scale_amount_min = 0.05
+	fireflies.scale_amount_max = 0.13
+	var ff_ramp := Gradient.new()
+	ff_ramp.set_color(0, Color(1.0, 0.86, 0.45, 0.0))
+	ff_ramp.add_point(0.28, Color(1.0, 0.88, 0.48, 0.65))
+	ff_ramp.add_point(0.74, Color(1.0, 0.78, 0.38, 0.48))
+	ff_ramp.set_color(ff_ramp.get_point_count() - 1, Color(1.0, 0.75, 0.35, 0.0))
+	fireflies.color_ramp = ff_ramp
+	_title_scene_wrap.add_child(fireflies)
+
+	# Warm bottom gradient so the Press-to-Start plaque stands out against the cobblestones.
+	var bottom_scrim := _make_vertical_gradient_rect([
+		[0.0, Color(0.05, 0.03, 0.02, 0.0)],
+		[0.55, Color(0.05, 0.03, 0.02, 0.45)],
+		[1.0, Color(0.04, 0.025, 0.015, 0.84)],
+	], Vector2(0.0, 390.0), Vector2(960.0, 150.0))
+	_title_overlay.add_child(bottom_scrim)
+
+	# Soft twilight halo behind the RoyalSquad logo on top.
+	var logo_aura := TextureRect.new()
+	logo_aura.texture = glow_tex
+	logo_aura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo_aura.stretch_mode = TextureRect.STRETCH_SCALE
+	logo_aura.position = Vector2(480.0 - 200.0, 84.0 - 90.0)
+	logo_aura.size = Vector2(400.0, 180.0)
+	logo_aura.modulate = Color(1.0, 0.82, 0.44, 0.22)
+	logo_aura.material = add_mat
+	logo_aura.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_overlay.add_child(logo_aura)
+
+	_title_logo = TextureRect.new()
+	_title_logo.texture = TEX_LOGO
+	_title_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_title_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_title_logo.position = Vector2(335.0, 10.0)
+	_title_logo.size = Vector2(290.0, 152.0)
+	_title_logo.pivot_offset = Vector2(145.0, 76.0)
+	_title_logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_title_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_overlay.add_child(_title_logo)
+
+	var logo_float := _title_logo.create_tween().set_loops()
+	logo_float.tween_property(_title_logo, "position:y", 15.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	logo_float.tween_property(_title_logo, "position:y", 10.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	# Cozy medieval Press-to-Start plaque centered at bottom.
+	_title_prompt_panel = PanelContainer.new()
+	_title_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p_sb := UITheme.make_box_sb(Color(0.11, 0.055, 0.04, 0.92), UITheme.GOLD_BORDER_BRIGHT, 2, 8, 12)
+	p_sb.content_margin_left = 24.0
+	p_sb.content_margin_right = 24.0
+	p_sb.content_margin_top = 8.0
+	p_sb.content_margin_bottom = 8.0
+	_title_prompt_panel.add_theme_stylebox_override("panel", p_sb)
+	_title_overlay.add_child(_title_prompt_panel)
+
+	var p_vbox := VBoxContainer.new()
+	p_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	p_vbox.add_theme_constant_override("separation", 3)
+	p_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_prompt_panel.add_child(p_vbox)
+
+	var p_row := HBoxContainer.new()
+	p_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	p_row.add_theme_constant_override("separation", 10)
+	p_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_vbox.add_child(p_row)
+
+	for side in range(2):
+		if side == 1:
+			var p_lbl := Label.new()
+			p_lbl.text = "PRESS TO START"
+			p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			p_lbl.add_theme_font_override("font", FONT_PIXEL)
+			p_lbl.add_theme_font_size_override("font_size", 15)
+			p_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+			p_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+			p_lbl.add_theme_constant_override("outline_size", 4)
+			p_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			p_row.add_child(p_lbl)
+		var sw := TextureRect.new()
+		sw.texture = TEX_SWORDS
+		sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sw.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sw.custom_minimum_size = Vector2(16.0, 16.0)
+		sw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p_row.add_child(sw)
+
+	var p_sub := Label.new()
+	p_sub.text = "CLICK OR PRESS ANY KEY TO ENTER THE TAVERN"
+	p_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p_sub.add_theme_font_override("font", FONT_CODEX)
+	p_sub.add_theme_font_size_override("font_size", 9)
+	p_sub.add_theme_color_override("font_color", COLOR_TEXT)
+	p_sub.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	p_sub.add_theme_constant_override("outline_size", 2)
+	p_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_vbox.add_child(p_sub)
+
+	_title_prompt_panel.reset_size()
+	_title_prompt_panel.position = Vector2((960.0 - _title_prompt_panel.size.x) * 0.5, 452.0)
+	_title_prompt_panel.pivot_offset = _title_prompt_panel.size * 0.5
+
+	var pulse := _title_prompt_panel.create_tween().set_loops()
+	pulse.tween_property(_title_prompt_panel, "scale", Vector2(1.03, 1.03), 1.05).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pulse.parallel().tween_property(_title_prompt_panel, "modulate:a", 1.0, 1.05)
+	pulse.tween_property(_title_prompt_panel, "scale", Vector2.ONE, 1.05).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	pulse.parallel().tween_property(_title_prompt_panel, "modulate:a", 0.84, 1.05)
+
+	_title_veil = ColorRect.new()
+	_title_veil.color = Color(0.10, 0.055, 0.025, 0.0)
+	_title_veil.position = Vector2.ZERO
+	_title_veil.size = Vector2(960.0, 540.0)
+	_title_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_overlay.add_child(_title_veil)
+
+func _enter_tavern_from_title() -> void:
+	if not _title_active or _title_entering or _title_overlay == null:
+		return
+	_title_active = false
+	_title_entering = true
+	_entered_tavern_once = true
+	_title_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	AudioManager.play("shop_bell", 0.04, -5.0)
+	AudioManager.play("whoosh_2", 0.04, -10.0)
+
+	var tw := create_tween().set_parallel(true)
+	if _title_logo != null:
+		tw.tween_property(_title_logo, "modulate:a", 0.0, 0.26)
+		tw.tween_property(_title_logo, "position:y", _title_logo.position.y - 20.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _title_prompt_panel != null:
+		tw.tween_property(_title_prompt_panel, "modulate:a", 0.0, 0.22)
+		tw.tween_property(_title_prompt_panel, "scale", Vector2(1.08, 1.08), 0.24)
+	if _title_door_glow != null:
+		tw.tween_property(_title_door_glow, "modulate", Color(1.0, 0.84, 0.44, 0.72), 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(_title_scene_wrap, "scale", Vector2(2.75, 2.75), 0.76).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_title_veil, "color", Color(0.10, 0.055, 0.025, 0.92), 0.36).set_delay(0.36)
+	tw.chain().tween_callback(func():
+		if _tavern_hub != null:
+			_tavern_hub.play_enter_from_outside()
+		var fade_out := create_tween()
+		fade_out.tween_property(_title_overlay, "modulate:a", 0.0, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		fade_out.tween_callback(func():
+			_title_entering = false
+			if is_instance_valid(_title_overlay):
+				_title_overlay.visible = false
+		)
+	)
+
+func _make_close_button(parent: Control, pos: Vector2, tooltip: String, on_press: Callable) -> Button:
+	var close_btn := Button.new()
+	close_btn.text = ""
+	close_btn.icon = TEX_CLOSE
+	close_btn.expand_icon = true
+	close_btn.position = pos
+	close_btn.size = Vector2(40.0, 40.0)
+	close_btn.pivot_offset = Vector2(20.0, 20.0)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	close_btn.tooltip_text = tooltip
+	close_btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		close_btn.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	_bind_button_anim(close_btn, 1.10, 0.94)
+	close_btn.pressed.connect(on_press)
+	parent.add_child(close_btn)
+	return close_btn
+
+func _make_vertical_gradient_rect(stops: Array, pos: Vector2, rect_size: Vector2) -> TextureRect:
+	var grad := Gradient.new()
+	var offs := PackedFloat32Array()
+	var cols := PackedColorArray()
+	for s in stops:
+		offs.append(float(s[0]))
+		cols.append(s[1])
+	grad.offsets = offs
+	grad.colors = cols
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_LINEAR
+	tex.fill_from = Vector2(0.0, 0.0)
+	tex.fill_to = Vector2(0.0, 1.0)
+	tex.width = 8
+	tex.height = 64
+	var rect := TextureRect.new()
+	rect.texture = tex
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.position = pos
+	rect.size = rect_size
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rect
 
 func _bind_button_anim(btn: Button, hover_scale: float = 1.035, press_scale: float = 0.97) -> void:
 	btn.set_meta("_hovered", false)
@@ -193,341 +661,2041 @@ func _animate_button(btn: Control, target_scale: float, target_mod: Color, durat
 	tw.tween_property(btn, "modulate", target_mod, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	btn.set_meta("_anim_tween", tw)
 
-func _set_menu_visible(v: bool) -> void:
-	if _menu_root != null:
-		_menu_root.visible = v
-		if v:
-			for child in _menu_root.get_children():
-				if child is Button:
-					child.scale = Vector2.ONE
-					child.modulate = Color.WHITE
-					child.set_meta("_hovered", false)
-
-func _build_menu() -> void:
-	_menu_root = Control.new()
-	_menu_root.position = Vector2.ZERO
-	_menu_root.size = Vector2(960.0, 540.0)
-	_menu_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_menu_root)
-
-	# Positioned in the upper-center valley sky so the tower commander (left) and units (right) stay unobstructed.
-	_logo_rect = TextureRect.new()
-	_logo_rect.texture = TEX_LOGO
-	_logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_logo_rect.position = Vector2(385.0, 14.0)
-	_logo_rect.size = Vector2(300.0, 169.0)
-	_logo_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_menu_root.add_child(_logo_rect)
-
-	var subtitle := Label.new()
-	subtitle.text = "A MEDIEVAL CARD DEFENSE"
-	subtitle.position = Vector2(385.0, 186.0)
-	subtitle.size = Vector2(300.0, 22.0)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_override("font", FONT_PIXEL)
-	subtitle.add_theme_font_size_override("font_size", 13)
-	subtitle.add_theme_color_override("font_color", Color(0.96, 0.88, 0.68))
-	subtitle.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.09))
-	subtitle.add_theme_constant_override("outline_size", 4)
-	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_menu_root.add_child(subtitle)
-
-	var menu_frame := Panel.new()
-	menu_frame.position = Vector2(420.0, 218.0)
-	menu_frame.size = Vector2(230.0, 256.0)
-	menu_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame_sb := StyleBoxFlat.new()
-	frame_sb.bg_color = Color(0.05, 0.04, 0.10, 0.56)
-	frame_sb.border_color = Color(0.78, 0.62, 0.30, 0.72)
-	frame_sb.set_border_width_all(2)
-	frame_sb.set_corner_radius_all(10)
-	frame_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
-	frame_sb.shadow_size = 8
-	frame_sb.shadow_offset = Vector2(0.0, 4.0)
-	menu_frame.add_theme_stylebox_override("panel", frame_sb)
-	_menu_root.add_child(menu_frame)
-
-	var btn_size := Vector2(200.0, 48.0)
-	var bx := menu_frame.position.x + (menu_frame.size.x - btn_size.x) * 0.5
-	var start_btn := _make_button("START", Vector2(bx, 234.0), btn_size, 19)
-	start_btn.pressed.connect(_on_start_pressed)
-	_menu_root.add_child(start_btn)
-
-	var settings_btn := _make_button("SETTINGS", Vector2(bx, 292.0), btn_size, 19)
-	settings_btn.pressed.connect(_on_settings_pressed)
-	_menu_root.add_child(settings_btn)
-
-	var guide_btn := _make_button("GUIDE", Vector2(bx, 350.0), btn_size, 19)
-	guide_btn.pressed.connect(_on_guide_pressed)
-	_menu_root.add_child(guide_btn)
-
-	var exit_btn := _make_button("EXIT", Vector2(bx, 408.0), btn_size, 19)
-	exit_btn.pressed.connect(_on_exit_pressed)
-	_menu_root.add_child(exit_btn)
-
-func _play_entrance_anim() -> void:
-	if _menu_root == null:
+func _reset_buttons_recursive(node: Node) -> void:
+	if node == null:
 		return
-	_menu_root.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(_menu_root, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	if _logo_rect != null:
-		var base_y := _logo_rect.position.y
-		if _logo_tween != null and _logo_tween.is_valid():
-			_logo_tween.kill()
-		_logo_tween = create_tween().set_loops()
-		_logo_tween.tween_property(_logo_rect, "position:y", base_y - 3.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		_logo_tween.tween_property(_logo_rect, "position:y", base_y + 2.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	for child in node.get_children():
+		if child is Button:
+			child.scale = Vector2.ONE
+			child.modulate = Color.WHITE
+			child.set_meta("_hovered", false)
+		else:
+			_reset_buttons_recursive(child)
 
-func _make_overlay(title_text: String) -> Control:
-	var overlay := Control.new()
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.visible = false
-	overlay.z_index = 110
-	add_child(overlay)
+func _build_tower_hub() -> void:
+	_tower_hub_root = Control.new()
+	_tower_hub_root.position = Vector2.ZERO
+	_tower_hub_root.size = Vector2(960.0, 540.0)
+	_tower_hub_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tower_hub_root.visible = true
+	_tower_hub_root.modulate.a = 1.0
+	add_child(_tower_hub_root)
+
+	_tavern_hub = TavernHubScript.new()
+	_tavern_hub.station_activated.connect(_on_tavern_station_activated)
+	_tavern_hub.back_requested.connect(_on_down_back_pressed)
+	_tower_hub_root.add_child(_tavern_hub)
+
+func _on_tavern_station_activated(station_id: String) -> void:
+	if _view != TowerView.HUB or _is_transitioning:
+		return
+	if _settings_panel != null and _settings_panel.visible:
+		return
+	match station_id:
+		"settings":
+			_open_settings_panel()
+		"entrance":
+			_enter_station("entrance", _open_mode_cards)
+		"merchant":
+			_enter_station("merchant", _open_shop)
+		"blacksmith":
+			_enter_station("blacksmith", _open_blacksmith)
+		"card_table":
+			_enter_station("card_table", _open_card_table)
+		"guide_book":
+			_enter_station("guide_book", _open_guide_book)
+		"notice_board":
+			_enter_station("notice_board", _open_notice_board)
+		"fireplace":
+			_enter_station("fireplace", _open_hearth)
+
+func _enter_station(station_id: String, on_arrived: Callable = Callable()) -> void:
+	if _view != TowerView.HUB or _is_transitioning or _tavern_hub == null:
+		return
+	if not STATION_VIEWS.has(station_id):
+		return
+	_is_transitioning = true
+	_view = STATION_VIEWS[station_id]
+	_tavern_hub.focus_station(station_id, func():
+		_is_transitioning = false
+		if station_id == "fireplace":
+			_tavern_hub.trigger_hearth_burst()
+		if on_arrived.is_valid():
+			on_arrived.call()
+	)
+
+func _begin_return_to_hub() -> void:
+	if _is_transitioning or _tavern_hub == null:
+		return
+	_is_transitioning = true
+	_tavern_hub.return_to_hub(func():
+		_is_transitioning = false
+		_view = TowerView.HUB
+		_tower_hub_root.visible = true
+		_reset_buttons_recursive(_tower_hub_root)
+		if _tavern_hub != null:
+			_tavern_hub.reset_interactions()
+	)
+
+func _open_blacksmith() -> void:
+	if _view != TowerView.BLACKSMITH or _blacksmith_panel == null:
+		return
+	_tavern_hub.set_back_button_visible(false)
+	_tavern_hub.trigger_forge_burst()
+	_blacksmith_panel.open()
+
+func _open_card_table() -> void:
+	if _view != TowerView.CARD_TABLE or _card_table_panel == null:
+		return
+	_tavern_hub.set_back_button_visible(false)
+	_card_table_panel.open()
+
+func _open_notice_board() -> void:
+	if _view != TowerView.NOTICE_BOARD or _notice_board_panel == null:
+		return
+	_tavern_hub.set_back_button_visible(false)
+	_notice_board_panel.open()
+
+func _open_hearth() -> void:
+	if _view != TowerView.HEARTH or _hearth_panel == null:
+		return
+	_tavern_hub.set_back_button_visible(false)
+	_hearth_panel.open()
+
+func _on_tavern_subpanel_closed() -> void:
+	if _view in [TowerView.BLACKSMITH, TowerView.CARD_TABLE, TowerView.NOTICE_BOARD, TowerView.HEARTH]:
+		_begin_return_to_hub()
+
+func _load_png_sequence(dir_path: String, prefix: String) -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return out
+	var names: Array[String] = []
+	for f in d.get_files():
+		if f.begins_with(prefix) and f.ends_with(".png") and not f.ends_with(".import"):
+			names.append(f)
+	names.sort()
+	for f in names:
+		var tex := load(dir_path + "/" + f) as Texture2D
+		if tex != null:
+			out.append(tex)
+	return out
+
+# ---------------------------------------------------------------------------
+# GUIDE BOOK OVERLAY
+# ---------------------------------------------------------------------------
+
+func _build_book_overlay() -> void:
+	_book_frame_textures.clear()
+	for i in range(BOOK_FRAME_COUNT):
+		var path := BOOK_FRAME_PATH_FMT % i
+		_book_frame_textures.append(load(path) as Texture2D)
+	_book_close_frames = _load_png_sequence("res://assets/sprites/HUD/book/close/frames", "close_")
+	_guide_flip_frames = _load_png_sequence("res://assets/sprites/HUD/book/flip_forward/frames", "flip_forward_")
+
+	_book_overlay = Control.new()
+	_book_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_book_overlay.visible = false
+	_book_overlay.z_index = 110
+	add_child(_book_overlay)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.005, 0.02, 0.7)
+	dim.color = Color(0.01, 0.005, 0.02, 0.72)
 	dim.position = Vector2.ZERO
 	dim.size = Vector2(960.0, 540.0)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.add_child(dim)
-
-	var panel := Control.new()
-	panel.size = PANEL_SIZE
-	panel.position = Vector2((960.0 - PANEL_SIZE.x) * 0.5, (540.0 - PANEL_SIZE.y) * 0.5)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.add_child(panel)
-
-	var bg := TextureRect.new()
-	bg.texture = TEX_PANEL_BG
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	bg.position = Vector2.ZERO
-	bg.size = PANEL_SIZE
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(bg)
-
-	var title := Label.new()
-	title.text = title_text
-	title.position = Vector2(140.0, 62.0)
-	title.size = Vector2(300.0, 32.0)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", FONT_PIXEL)
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", COLOR_GOLD)
-	title.add_theme_color_override("font_outline_color", Color(0.14, 0.04, 0.22))
-	title.add_theme_constant_override("outline_size", 4)
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(title)
-
-	var close_btn := Button.new()
-	close_btn.text = ""
-	close_btn.icon = TEX_CLOSE
-	close_btn.expand_icon = true
-	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.position = Vector2(527.0, 81.0)
-	close_btn.size = Vector2(42.0, 42.0)
-	close_btn.pivot_offset = Vector2(21.0, 21.0)
-	close_btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-		close_btn.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	_bind_button_anim(close_btn, 1.10, 0.94)
-	close_btn.pressed.connect(func():
-		AudioManager.play("ui_click", 0.04, -4.0)
-		_close_overlay(overlay)
+	dim.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_book()
 	)
-	panel.add_child(close_btn)
-	return overlay
+	_book_overlay.add_child(dim)
 
-func _open_overlay(overlay: Control) -> void:
-	if overlay == null or overlay.visible:
+	_book_wrap = Control.new()
+	_book_wrap.position = GUIDE_BOOK_POS
+	_book_wrap.size = GUIDE_BOOK_SIZE
+	_book_wrap.pivot_offset = GUIDE_BOOK_SIZE * 0.5
+	_book_wrap.mouse_filter = Control.MOUSE_FILTER_STOP
+	_book_overlay.add_child(_book_wrap)
+
+	_build_guide_tabs()
+
+	_book_sprite = TextureRect.new()
+	_book_sprite.texture = _book_frame_textures[BOOK_FRAME_COUNT - 1]
+	_book_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_book_sprite.stretch_mode = TextureRect.STRETCH_SCALE
+	_book_sprite.position = Vector2.ZERO
+	_book_sprite.size = GUIDE_BOOK_SIZE
+	_book_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_book_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_book_wrap.add_child(_book_sprite)
+
+	_book_content_root = Control.new()
+	_book_content_root.position = Vector2.ZERO
+	_book_content_root.size = GUIDE_BOOK_SIZE
+	_book_content_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_book_wrap.add_child(_book_content_root)
+
+	var close_btn := _make_close_button(_book_content_root, Vector2(GUIDE_BOOK_SIZE.x - 46.0, 0.0), "Close book (Esc)", _close_book)
+	close_btn.z_index = 5
+
+	_build_book_spread_howto()
+	_build_book_spread_cards()
+	_build_book_spread_screen()
+	_set_guide_page_visible(0)
+
+	_book_flip_overlay = TextureRect.new()
+	_book_flip_overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_book_flip_overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	_book_flip_overlay.position = Vector2.ZERO
+	_book_flip_overlay.size = GUIDE_BOOK_SIZE
+	_book_flip_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_book_flip_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_book_flip_overlay.visible = false
+	_book_wrap.add_child(_book_flip_overlay)
+
+	_update_guide_tabs_visibility(0.0)
+	_refresh_guide_tabs()
+
+func _build_guide_tabs() -> void:
+	var total := GUIDE_TAB_W * float(GUIDE_TAB_LABELS.size()) + GUIDE_TAB_GAP * float(GUIDE_TAB_LABELS.size() - 1)
+	var start_x := (GUIDE_BOOK_SIZE.x - total) * 0.5
+	for i in range(GUIDE_TAB_LABELS.size()):
+		var btn := Button.new()
+		btn.position = Vector2(start_x + (GUIDE_TAB_W + GUIDE_TAB_GAP) * i, GUIDE_TAB_Y)
+		btn.size = Vector2(GUIDE_TAB_W, GUIDE_TAB_H)
+		btn.text = ""
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+			btn.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		var idx := i
+		btn.pressed.connect(func():
+			if _view != TowerView.BOOK or _book_closing:
+				return
+			AudioManager.play("book_page", 0.04, -6.0)
+			_set_book_page(idx)
+		)
+		btn.mouse_entered.connect(func():
+			if _view != TowerView.BOOK or _book_tabs_progress < 0.99:
+				return
+			AudioManager.play("ui_hover", 0.05, -13.0)
+			_animate_guide_tab_hover(btn, idx, true)
+		)
+		btn.mouse_exited.connect(func():
+			_animate_guide_tab_hover(btn, idx, false)
+		)
+		_book_wrap.add_child(btn)
+
+		var tab_bg := TextureRect.new()
+		tab_bg.name = "Ribbon"
+		tab_bg.texture = TEX_BOOKMARK_TAB
+		tab_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tab_bg.stretch_mode = TextureRect.STRETCH_SCALE
+		tab_bg.size = btn.size
+		tab_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tab_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(tab_bg)
+
+		var lbl := Label.new()
+		lbl.name = "Lbl"
+		lbl.text = GUIDE_TAB_LABELS[i]
+		var fs := 9
+		while fs > 6 and FONT_CODEX.get_string_size(GUIDE_TAB_LABELS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > GUIDE_TAB_W - 14.0:
+			fs -= 1
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_override("font", FONT_CODEX)
+		lbl.add_theme_font_size_override("font_size", fs)
+		lbl.add_theme_color_override("font_color", Color(0.95, 0.87, 0.70))
+		lbl.add_theme_color_override("font_shadow_color", Color(0.18, 0.05, 0.04, 0.95))
+		lbl.add_theme_constant_override("shadow_offset_x", 0)
+		lbl.add_theme_constant_override("shadow_offset_y", 1)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(lbl)
+		lbl.position = Vector2(6.0, 9.0)
+		lbl.size = Vector2(GUIDE_TAB_W - 12.0, GUIDE_TAB_H - 16.0)
+
+		_book_tab_buttons.append(btn)
+
+func _update_guide_tabs_visibility(progress: float) -> void:
+	_book_tabs_progress = clampf(progress, 0.0, 1.0)
+	var show_any := _book_tabs_progress > 0.01
+	for i in range(_book_tab_buttons.size()):
+		var btn := _book_tab_buttons[i]
+		var stagger := float(_book_tab_buttons.size() - 1 - i) * 0.08
+		var local_p := clampf((_book_tabs_progress - stagger) / maxf(0.001, 1.0 - 0.32), 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - local_p, 3.0)
+		var target_y := GUIDE_TAB_Y - (6.0 if i == _book_page_idx else 0.0)
+		btn.position.y = lerpf(GUIDE_TAB_Y + GUIDE_TAB_HIDDEN_OFFSET, target_y, eased)
+		btn.modulate.a = clampf(local_p * 1.4, 0.0, 1.0)
+		btn.visible = show_any and local_p > 0.02
+		btn.mouse_filter = Control.MOUSE_FILTER_STOP if local_p > 0.85 else Control.MOUSE_FILTER_IGNORE
+
+func _animate_guide_tabs_to(target: float, dur: float, delay: float = 0.0) -> void:
+	if _book_tabs_tween != null and _book_tabs_tween.is_valid():
+		_book_tabs_tween.kill()
+	_book_tabs_tween = create_tween()
+	if delay > 0.0:
+		_book_tabs_tween.tween_interval(delay)
+	_book_tabs_tween.tween_method(_update_guide_tabs_visibility, _book_tabs_progress, target, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if target > 0.5 else Tween.EASE_IN)
+
+func _refresh_guide_tabs() -> void:
+	for i in range(_book_tab_buttons.size()):
+		var btn := _book_tab_buttons[i]
+		var sel := i == _book_page_idx
+		var lbl: Label = btn.get_node_or_null("Lbl")
+		var bg: TextureRect = btn.get_node_or_null("Ribbon")
+		if bg != null:
+			bg.modulate = Color(1.12, 1.06, 1.02) if sel else Color(0.76, 0.72, 0.70)
+		if lbl != null:
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.52) if sel else Color(0.95, 0.87, 0.70))
+		if _book_tabs_progress >= 0.99 and not bool(btn.get_meta("_hovered", false)):
+			btn.position.y = GUIDE_TAB_Y - (6.0 if sel else 0.0)
+
+func _animate_guide_tab_hover(btn: Button, idx: int, entered: bool) -> void:
+	if btn == null or not is_instance_valid(btn):
 		return
-	overlay.visible = true
-	var dim := overlay.get_child(0) as ColorRect
-	var panel := _panel_of(overlay)
-	if dim != null:
-		dim.color = Color(0.01, 0.005, 0.02, 0.0)
-	if panel != null:
-		panel.pivot_offset = PANEL_SIZE * 0.5
-		panel.scale = Vector2(0.93, 0.93)
-		panel.modulate.a = 0.0
-	var tw := create_tween().set_parallel(true)
-	if dim != null:
-		tw.tween_property(dim, "color", Color(0.01, 0.005, 0.02, 0.7), 0.18)
-	if panel != null:
-		tw.tween_property(panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(panel, "modulate:a", 1.0, 0.16)
-
-func _close_overlay(overlay: Control) -> void:
-	if overlay == null or not overlay.visible:
+	btn.set_meta("_hovered", entered)
+	if _book_tabs_progress < 0.99:
 		return
-	overlay.visible = false
-	_set_menu_visible(true)
+	var lbl: Label = btn.get_node_or_null("Lbl")
+	if idx != _book_page_idx:
+		var tw := btn.create_tween()
+		var target_y := GUIDE_TAB_Y - (3.0 if entered else 0.0)
+		tw.tween_property(btn, "position:y", target_y, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		if lbl != null:
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.65) if entered else Color(0.95, 0.87, 0.70))
+	elif lbl != null:
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.52))
 
-func _panel_of(overlay: Control) -> Control:
-	return overlay.get_child(1) as Control
+func _play_guide_frames(frames: Array, fps: float, on_done: Callable = Callable(), start_delay: float = 0.0) -> void:
+	if frames.is_empty():
+		if on_done.is_valid():
+			on_done.call()
+		return
+	if _book_anim_tween != null and _book_anim_tween.is_valid():
+		_book_anim_tween.kill()
+	_book_anim_tween = create_tween()
+	var tw := _book_anim_tween
+	var step := 1.0 / fps
+	for i in range(frames.size()):
+		tw.tween_callback(_set_guide_frame.bind(frames, i)).set_delay((step if i > 0 else 0.0) + (start_delay if i == 0 else 0.0))
+	if on_done.is_valid():
+		tw.tween_callback(on_done)
 
-func _add_panel_label(panel: Control, text: String, pos: Vector2, lbl_size: Vector2, font_size: int, color: Color = COLOR_TEXT) -> Label:
+func _set_guide_frame(frames: Array, i: int) -> void:
+	if _book_sprite != null and i >= 0 and i < frames.size():
+		_book_sprite.texture = frames[i]
+
+func _set_guide_page_visible(idx: int) -> void:
+	for i in range(_book_pages.size()):
+		_book_pages[i].visible = (i == idx)
+
+func _show_guide_pages(v: bool) -> void:
+	for i in range(_book_pages.size()):
+		_book_pages[i].visible = v and i == _book_page_idx
+
+func _fade_guide_pages_in() -> void:
+	for page in _book_pages:
+		if page != null and page.visible:
+			page.modulate.a = 0.0
+			var tw := create_tween()
+			tw.tween_property(page, "modulate:a", 1.0, 0.16)
+
+func _swap_guide_page(idx: int) -> void:
+	_book_page_idx = clampi(idx, 0, _book_pages.size() - 1)
+	_set_guide_page_visible(_book_page_idx)
+	_refresh_guide_tabs()
+
+func _apply_guide_flip_frame(p: float) -> void:
+	if _book_flip_overlay == null or _guide_flip_frames.is_empty():
+		return
+	var idx := clampi(int(p * float(_guide_flip_frames.size() - 1)), 0, _guide_flip_frames.size() - 1)
+	_book_flip_overlay.visible = p > 0.001 and p < 0.999
+	_book_flip_overlay.texture = _guide_flip_frames[idx]
+
+func _finish_guide_flip() -> void:
+	_book_flip_active = false
+	_guide_pending_page = -1
+	_guide_swap_done = false
+	_guide_drag_dir = 0
+	if _book_flip_tween != null and _book_flip_tween.is_valid():
+		_book_flip_tween.kill()
+	if _book_flip_overlay != null:
+		_book_flip_overlay.visible = false
+
+func _start_guide_flip(from_p: float, to_p: float, dur: float, dir: int = 1) -> void:
+	if _book_flip_tween != null and _book_flip_tween.is_valid():
+		_book_flip_tween.kill()
+	_book_flip_active = true
+	_guide_swap_done = from_p >= 0.5
+	_apply_guide_flip_frame(from_p)
+	_book_flip_tween = create_tween()
+	_book_flip_tween.tween_method(func(p: float):
+		_apply_guide_flip_frame(p)
+		var crossed := (dir == 1 and p >= 0.5) or (dir == -1 and p <= 0.5)
+		if crossed and not _guide_swap_done:
+			_guide_swap_done = true
+			if _guide_pending_page >= 0:
+				var target := _guide_pending_page
+				_guide_pending_page = -1
+				_swap_guide_page(target)
+				_fade_guide_pages_in()
+	, from_p, to_p, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_book_flip_tween.tween_callback(_finish_guide_flip)
+
+func _set_book_page(idx: int, animate: bool = true) -> void:
+	idx = clampi(idx, 0, _book_pages.size() - 1)
+	if _book_flip_active:
+		_finish_guide_flip()
+	if idx == _book_page_idx:
+		return
+	if animate and not _guide_flip_frames.is_empty() and _view == TowerView.BOOK:
+		_guide_pending_page = idx
+		_guide_swap_done = false
+		_start_guide_flip(0.0, 1.0, 0.44, 1)
+	else:
+		_swap_guide_page(idx)
+
+func _input(event: InputEvent) -> void:
+	if _view == TowerView.BOOK and not _book_closing and _book_page_idx == 1 and _guide_cards_scroll != null:
+		if event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_DOWN or event.button_index == MOUSE_BUTTON_WHEEL_UP):
+			if _guide_cards_scroll.get_global_rect().has_point(event.position):
+				var step := 72
+				if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+					_guide_cards_scroll.scroll_vertical += step
+				else:
+					_guide_cards_scroll.scroll_vertical -= step
+				get_viewport().set_input_as_handled()
+				return
+	if _view == TowerView.BOOK and not _book_closing and not _book_flip_active and _book_tabs_progress >= 0.99:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not _guide_dragging:
+			var hovered := get_viewport().gui_get_hovered_control()
+			if hovered is Button or hovered is ScrollBar:
+				return
+			var mb := event as InputEventMouseButton
+			var local_x: float = mb.position.x - _book_wrap.global_position.x
+			if local_x > GUIDE_BOOK_SIZE.x * 0.5 and _book_page_idx < _book_pages.size() - 1:
+				_guide_dragging = true
+				_guide_drag_dir = 1
+				_guide_drag_start_x = mb.position.x
+				_guide_drag_progress = 0.0
+				_guide_pending_page = _book_page_idx + 1
+				_guide_swap_done = false
+				_apply_guide_flip_frame(0.0)
+				get_viewport().set_input_as_handled()
+				return
+			elif local_x < GUIDE_BOOK_SIZE.x * 0.5 and _book_page_idx > 0:
+				_guide_dragging = true
+				_guide_drag_dir = -1
+				_guide_drag_start_x = mb.position.x
+				_guide_drag_progress = 0.0
+				_guide_pending_page = _book_page_idx - 1
+				_guide_swap_done = false
+				_apply_guide_flip_frame(1.0)
+				get_viewport().set_input_as_handled()
+				return
+	if not _guide_dragging:
+		return
+	if event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		var dx: float = mm.position.x - _guide_drag_start_x
+		var span: float = maxf(140.0, GUIDE_BOOK_SIZE.x * 0.24)
+		if _guide_drag_dir == 1:
+			_guide_drag_progress = clampf(-dx / span, 0.0, 1.0)
+			_apply_guide_flip_frame(_guide_drag_progress)
+		elif _guide_drag_dir == -1:
+			_guide_drag_progress = clampf(dx / span, 0.0, 1.0)
+			_apply_guide_flip_frame(1.0 - _guide_drag_progress)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		_release_guide_drag()
+		get_viewport().set_input_as_handled()
+
+func _release_guide_drag() -> void:
+	var dir := _guide_drag_dir
+	var prog := _guide_drag_progress
+	_guide_dragging = false
+	if prog >= 0.30 and dir != 0:
+		AudioManager.play("book_page", 0.04, -5.0)
+		_book_flip_active = true
+		_guide_swap_done = false
+		var from_p := prog if dir == 1 else (1.0 - prog)
+		var to_p := 1.0 if dir == 1 else 0.0
+		if _book_flip_tween != null and _book_flip_tween.is_valid():
+			_book_flip_tween.kill()
+		_book_flip_tween = create_tween()
+		_book_flip_tween.tween_method(func(p: float):
+			_apply_guide_flip_frame(p)
+			var crossed := (dir == 1 and p >= 0.5) or (dir == -1 and p <= 0.5)
+			if crossed and not _guide_swap_done:
+				_guide_swap_done = true
+				if _guide_pending_page >= 0:
+					var target := _guide_pending_page
+					_guide_pending_page = -1
+					_swap_guide_page(target)
+					_fade_guide_pages_in()
+		, from_p, to_p, maxf(0.14, 0.30 * (1.0 - prog))).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_book_flip_tween.tween_callback(_finish_guide_flip)
+	else:
+		_finish_guide_flip()
+
+func _open_guide_book() -> void:
+	if _view != TowerView.BOOK or _is_transitioning:
+		return
+	AudioManager.play("ui_click", 0.04, -3.0)
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_visible(false)
+	_book_closing = false
+	_guide_dragging = false
+	_finish_guide_flip()
+	_book_page_idx = 0
+	_swap_guide_page(0)
+	_book_overlay.visible = true
+
+	var dim := _book_overlay.get_child(0) as ColorRect
+	dim.color = Color(0.01, 0.005, 0.02, 0.0)
+	_book_wrap.position = GUIDE_BOOK_POS + Vector2(GUIDE_SLIDE_DISTANCE, 0.0)
+	_book_wrap.modulate.a = 1.0
+	_book_content_root.modulate.a = 1.0
+	_show_guide_pages(false)
+	_set_guide_frame(_book_frame_textures, 0)
+
+	if _book_slide_tween != null and _book_slide_tween.is_valid():
+		_book_slide_tween.kill()
+	_book_slide_tween = create_tween().set_parallel(true)
+	_book_slide_tween.tween_property(dim, "color", Color(0.01, 0.005, 0.02, 0.72), 0.26)
+	_book_slide_tween.tween_property(_book_wrap, "position", GUIDE_BOOK_POS, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	_update_guide_tabs_visibility(0.0)
+	_refresh_guide_tabs()
+	var open_anim_dur := float(maxi(_book_frame_textures.size(), 1)) / 18.0
+	_animate_guide_tabs_to(1.0, maxf(0.28, open_anim_dur * 0.52), 0.22 + open_anim_dur * 0.36)
+	_play_guide_frames(_book_frame_textures, 18.0, func():
+		_set_guide_frame(_book_frame_textures, _book_frame_textures.size() - 1)
+		_show_guide_pages(true)
+		_fade_guide_pages_in()
+		_update_guide_tabs_visibility(1.0)
+		_refresh_guide_tabs()
+	, 0.22)
+	AudioManager.play("book_handle", 0.05, -3.0)
+
+func _close_book() -> void:
+	if _view != TowerView.BOOK or _is_transitioning or _book_closing:
+		return
+	AudioManager.play("ui_click", 0.04, -4.0)
+	_book_closing = true
+	_guide_dragging = false
+	_finish_guide_flip()
+	_show_guide_pages(false)
+	_animate_guide_tabs_to(0.0, 0.20, 0.0)
+	_set_guide_frame(_book_close_frames, 0)
+	_play_guide_frames(_book_close_frames, 18.0, func():
+		if _book_slide_tween != null and _book_slide_tween.is_valid():
+			_book_slide_tween.kill()
+		var dim := _book_overlay.get_child(0) as ColorRect
+		_book_slide_tween = create_tween().set_parallel(true)
+		_book_slide_tween.tween_property(_book_wrap, "position", GUIDE_BOOK_POS + Vector2(GUIDE_SLIDE_DISTANCE, 0.0), 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_book_slide_tween.tween_property(dim, "color", Color(0.01, 0.005, 0.02, 0.0), 0.20)
+		_book_slide_tween.chain().tween_callback(func():
+			_book_closing = false
+			_book_overlay.visible = false
+			AudioManager.play("book_handle", 0.04, -4.0)
+			_begin_return_to_hub()
+		)
+	)
+
+func _add_book_heading(parent: Control, text: String, x: float, y: float, w: float) -> void:
 	var lbl := Label.new()
 	lbl.text = text
-	lbl.position = pos
-	lbl.size = lbl_size
+	lbl.position = Vector2(x, y)
+	lbl.size = Vector2(w, 22.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", font_size)
-	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(lbl)
+
+	var div := TextureRect.new()
+	div.texture = TEX_DIVIDER
+	div.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	div.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	div.position = Vector2(x + 26.0, y + 22.0)
+	div.size = Vector2(w - 52.0, 10.0)
+	div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(div)
+
+func _add_book_body(parent: Control, text: String, x: float, y: float, w: float, h: float, font_size: int = 10) -> void:
+	var body := Label.new()
+	body.text = text
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_override("font", FONT_CODEX)
+	body.add_theme_font_size_override("font_size", font_size)
+	body.add_theme_color_override("font_color", COLOR_BOOK_INK)
+	body.add_theme_constant_override("line_spacing", 4)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.position = Vector2(x, y)
+	body.size = Vector2(w, h)
+	parent.add_child(body)
+
+func _add_book_panel(parent: Control, x: float, y: float, w: float, h: float) -> Panel:
+	var panel := Panel.new()
+	panel.position = Vector2(x, y)
+	panel.size = Vector2(w, h)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.34, 0.20, 0.08, 0.07)
+	sb.border_color = Color(0.44, 0.29, 0.14, 0.34)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	panel.add_theme_stylebox_override("panel", sb)
+	parent.add_child(panel)
+	return panel
+
+func _add_book_note_box(parent: Control, text: String, x: float, y: float, w: float, h: float, bg: Color, border: Color, font_size: int = 9, text_color: Color = COLOR_BOOK_INK) -> Panel:
+	var panel := Panel.new()
+	panel.position = Vector2(x, y)
+	panel.size = Vector2(w, h)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(5)
+	panel.add_theme_stylebox_override("panel", sb)
+	parent.add_child(panel)
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_override("font", FONT_CODEX)
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", text_color)
+	lbl.add_theme_constant_override("line_spacing", 3)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.position = Vector2(8.0, 5.0)
+	lbl.size = Vector2(w - 16.0, h - 8.0)
 	panel.add_child(lbl)
-	return lbl
+	return panel
 
-func _add_separator(panel: Control, y: float) -> void:
-	var line := ColorRect.new()
-	line.color = Color(0.62, 0.46, 0.24, 0.55)
-	line.position = Vector2(72.0, y)
-	line.size = Vector2(436.0, 1.0)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(line)
+func _add_book_subheading(parent: Control, text: String, x: float, y: float, w: float) -> void:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.position = Vector2(x, y)
+	lbl.size = Vector2(w, 18.0)
+	lbl.add_theme_font_override("font", FONT_PIXEL)
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(lbl)
 
-	var gem := ColorRect.new()
-	gem.color = Color(0.86, 0.70, 0.30, 0.95)
-	gem.size = Vector2(8.0, 8.0)
-	gem.position = Vector2((PANEL_SIZE.x - 8.0) * 0.5, y - 3.5)
-	gem.rotation = 0.785398
-	gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(gem)
+func _build_book_spread_howto() -> void:
+	var page := Control.new()
+	page.size = GUIDE_BOOK_SIZE
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.visible = false
+	_book_content_root.add_child(page)
+	_book_pages.append(page)
 
-func _build_mode_overlay() -> void:
-	_mode_overlay = _make_overlay("CHOOSE MODE")
-	var panel := _panel_of(_mode_overlay)
-
-	_add_panel_label(panel, "NORMAL MODE  -  10 WAVES", Vector2(60.0, 138.0), Vector2(460.0, 22.0), 12, COLOR_GOLD)
-
-	var diff_x := 118.0
-	for d in DIFFICULTIES:
-		var id: String = d["id"]
-		var label: String = d["label"]
-		var btn := _make_button(label, Vector2(diff_x, 164.0), Vector2(108.0, 32.0), 11)
-		btn.pressed.connect(_on_difficulty_pressed.bind(id))
-		panel.add_child(btn)
-		_diff_buttons[id] = btn
-		diff_x += 118.0
-
-	var play_normal := _make_button("PLAY NORMAL", Vector2(190.0, 202.0), Vector2(200.0, 40.0), 14)
-	play_normal.pressed.connect(_start_mode.bind(GameConfig.MODE_NORMAL))
-	panel.add_child(play_normal)
-
-	_add_separator(panel, 250.0)
-
-	_add_panel_label(panel, "INFINITY MODE  -  ENDLESS WAVES", Vector2(60.0, 256.0), Vector2(460.0, 22.0), 12, COLOR_GOLD)
-	var play_inf := _make_button("PLAY INFINITY", Vector2(190.0, 284.0), Vector2(200.0, 40.0), 14)
-	play_inf.pressed.connect(_start_mode.bind(GameConfig.MODE_INFINITY))
-	panel.add_child(play_inf)
-
-	_add_separator(panel, 334.0)
-
-	_add_panel_label(panel, "PROTECT THE TOWER  -  KEEP IT ALIVE", Vector2(60.0, 340.0), Vector2(460.0, 22.0), 12, COLOR_GOLD)
-	var play_tower := _make_button("PLAY TOWER", Vector2(190.0, 368.0), Vector2(200.0, 40.0), 14)
-	play_tower.pressed.connect(_start_mode.bind(GameConfig.MODE_TOWER))
-	panel.add_child(play_tower)
-
-	var back := _make_button("BACK", Vector2(215.0, 428.0), Vector2(150.0, 36.0), 13)
-	back.pressed.connect(func():
-		AudioManager.play("ui_click", 0.04, -4.0)
-		_close_overlay(_mode_overlay)
+	_add_book_heading(page, "HOW TO PLAY", 70.0, 66.0, 226.0)
+	_add_book_note_box(page, "GOAL\nDefend the royal line and survive every wave.", 74.0, 100.0, 218.0, 44.0, Color(0.58, 0.38, 0.12, 0.12), Color(0.58, 0.38, 0.14, 0.48), 10)
+	_add_book_panel(page, 74.0, 150.0, 218.0, 196.0)
+	_add_book_subheading(page, "BATTLE LOOP", 82.0, 156.0, 202.0)
+	_add_book_body(page,
+		"1. Start with 360 Gold; draw cards (10 G, max 3/wave).\n"
+		+ "2. Drag cards onto the arena pedestals to summon.\n"
+		+ "3. Form Poker hands to fuse & empower units.\n"
+		+ "4. Press the START WAVE orb to launch combat.\n"
+		+ "5. Buy Merchant Relics (160 G) between waves.",
+		82.0, 178.0, 202.0, 120.0, 9
 	)
-	panel.add_child(back)
+	_add_book_body(page, "TIP: Matching suits & ranks trigger Royal Fusion.", 82.0, 304.0, 202.0, 36.0, 9)
+
+	_add_book_heading(page, "MODES & CONTROLS", 332.0, 66.0, 212.0)
+	_add_book_panel(page, 334.0, 100.0, 210.0, 112.0)
+	_add_book_subheading(page, "GAME MODES", 342.0, 106.0, 194.0)
+	_add_book_body(page,
+		"- NORMAL: 10 waves (Easy, Normal, Hard).\n"
+		+ "- INFINITY: Endless scaling waves.\n"
+		+ "- TOWER: Guard the Royal Tower for 10 waves.",
+		342.0, 128.0, 194.0, 60.0, 9
+	)
+	_add_book_body(page, "Enter the tavern door to pick your battle.", 342.0, 186.0, 194.0, 20.0, 9)
+	_add_book_panel(page, 334.0, 220.0, 210.0, 126.0)
+	_add_book_subheading(page, "CONTROLS", 342.0, 226.0, 194.0)
+	_add_book_body(page,
+		"- Drag & drop cards to summon or swap.\n"
+		+ "- Click a glowing unit to trigger Fusion.\n"
+		+ "- WASD / Arrows pan camera.\n"
+		+ "- Mouse wheel zooms. Esc closes panels.\n"
+		+ "- Open the GAME SCREEN page for HUD help.",
+		342.0, 248.0, 194.0, 92.0, 9
+	)
+
+func _make_guide_card_cell(tex: Texture2D, label_text: String, name_color: Color = COLOR_BOOK_INK) -> Control:
+	var cell := VBoxContainer.new()
+	cell.custom_minimum_size = Vector2(46.0, 82.0)
+	cell.add_theme_constant_override("separation", 2)
+	var img := TextureRect.new()
+	img.texture = tex
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.custom_minimum_size = Vector2(46.0, 68.0)
+	img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(img)
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.clip_text = true
+	lbl.add_theme_font_override("font", FONT_CODEX)
+	lbl.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_color_override("font_color", name_color)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(lbl)
+	return cell
+
+func _build_book_spread_cards() -> void:
+	var page := Control.new()
+	page.size = GUIDE_BOOK_SIZE
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.visible = false
+	_book_content_root.add_child(page)
+	_book_pages.append(page)
+
+	var card_dir := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
+
+	# Left Page: Overview of all 6 card kinds (4 Suits + 2 Joker Wildcards).
+	_add_book_heading(page, "CARD KINDS", 68.0, 64.0, 224.0)
+	var sub_l := Label.new()
+	sub_l.add_theme_font_override("font", FONT_CODEX)
+	sub_l.add_theme_font_size_override("font_size", 8)
+	sub_l.add_theme_color_override("font_color", COLOR_BOOK_SUB)
+	sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sub_l.clip_text = true
+	sub_l.position = Vector2(68.0, 94.0)
+	sub_l.size = Vector2(224.0, 14.0)
+	sub_l.text = "4 SUITS + 2 JOKER WILDCARDS"
+	sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(sub_l)
+
+	var kind_rows := [
+		["wyvern_ace.png", "WYVERN (SPADE)", "Assassin · Shadow Blink", COLOR_BOOK_HEAD],
+		["phoenix_ace.png", "PHOENIX (HEART)", "Medic · Solar Pulse", COLOR_BOOK_HEAD],
+		["golem_ace.png", "GOLEM (CLUB)", "Bruiser · Seismic Slam", COLOR_BOOK_HEAD],
+		["archer_ace.png", "ARCHER (DIAMOND)", "Marksman · Piercing Volley", COLOR_BOOK_HEAD],
+		["joker_sun.png", "SUN JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
+		["joker_moon.png", "MOON JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
+	]
+	var ky := 112.0
+	for kr in kind_rows:
+		var card_box := _add_book_panel(page, 72.0, ky, 216.0, 38.0)
+		var ctex := load(card_dir + str(kr[0])) as Texture2D
+		if ctex != null:
+			var thumb := TextureRect.new()
+			thumb.texture = ctex
+			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			thumb.position = Vector2(6.0, 3.0)
+			thumb.size = Vector2(22.0, 32.0)
+			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card_box.add_child(thumb)
+		var t_lbl := Label.new()
+		t_lbl.text = str(kr[1])
+		t_lbl.position = Vector2(34.0, 4.0)
+		t_lbl.size = Vector2(176.0, 15.0)
+		t_lbl.add_theme_font_override("font", FONT_PIXEL)
+		t_lbl.add_theme_font_size_override("font_size", 9)
+		t_lbl.add_theme_color_override("font_color", kr[3])
+		t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_box.add_child(t_lbl)
+		var d_lbl := Label.new()
+		d_lbl.text = str(kr[2])
+		d_lbl.position = Vector2(34.0, 20.0)
+		d_lbl.size = Vector2(176.0, 14.0)
+		d_lbl.add_theme_font_override("font", FONT_CODEX)
+		d_lbl.add_theme_font_size_override("font_size", 8)
+		d_lbl.add_theme_color_override("font_color", COLOR_BOOK_INK)
+		d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_box.add_child(d_lbl)
+		ky += 40.0
+
+	# Right Page: Full 54-card showcase sorted cleanly so all 6 kinds appear at the top.
+	_add_book_heading(page, "FULL 54 CARDS", 322.0, 64.0, 224.0)
+	var sub := Label.new()
+	sub.add_theme_font_override("font", FONT_CODEX)
+	sub.add_theme_font_size_override("font_size", 8)
+	sub.add_theme_color_override("font_color", COLOR_BOOK_SUB)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sub.clip_text = true
+	sub.position = Vector2(322.0, 94.0)
+	sub.size = Vector2(224.0, 14.0)
+	sub.text = "ALL 54 CARDS · SCROLL TO BROWSE"
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(sub)
+
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(322.0, 112.0)
+	sc.size = Vector2(226.0, 238.0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page.add_child(sc)
+	UITheme.style_scrollbar(sc)
+	_guide_cards_scroll = sc
+
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 6)
+	margin.add_theme_constant_override("margin_right", 4)
+	margin.add_theme_constant_override("margin_top", 2)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	sc.add_child(margin)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	margin.add_child(grid)
+
+	var tiers := [
+		{"prefix": "wyvern", "tag": "W"},
+		{"prefix": "phoenix", "tag": "P"},
+		{"prefix": "golem", "tag": "G"},
+		{"prefix": "archer", "tag": "A"},
+	]
+	var ranks := [
+		["ace", "A"], ["king", "K"], ["queen", "Q"], ["jack", "J"],
+		["10", "10"], ["9", "9"], ["8", "8"], ["7", "7"],
+		["6", "6"], ["5", "5"], ["4", "4"], ["3", "3"], ["2", "2"],
+	]
+	for r in ranks:
+		for tier in tiers:
+			var tex := load(card_dir + "%s_%s.png" % [tier["prefix"], r[0]]) as Texture2D
+			if tex != null:
+				grid.add_child(_make_guide_card_cell(tex, "%s %s" % [r[1], tier["tag"]]))
+		if r[0] == "ace":
+			for joker in [["joker_sun.png", "SUN"], ["joker_moon.png", "MOON"]]:
+				var jtex := load(card_dir + joker[0]) as Texture2D
+				if jtex != null:
+					grid.add_child(_make_guide_card_cell(jtex, joker[1], COLOR_BOOK_ARCANE))
+
+func _build_book_spread_screen() -> void:
+	var page := Control.new()
+	page.size = GUIDE_BOOK_SIZE
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.visible = false
+	_book_content_root.add_child(page)
+	_book_pages.append(page)
+
+	_add_book_heading(page, "GAME SCREEN", 70.0, 64.0, 470.0)
+
+	var shot_x := 72.0
+	var shot_y := 108.0
+	var shot_w := 300.0
+	var shot_h := 168.75
+
+	var frame := Panel.new()
+	frame.position = Vector2(shot_x - 3.0, shot_y - 3.0)
+	frame.size = Vector2(shot_w + 6.0, shot_h + 6.0)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0.10, 0.06, 0.03, 0.9)
+	fsb.border_color = Color(0.55, 0.40, 0.18, 0.9)
+	fsb.set_border_width_all(1)
+	fsb.set_corner_radius_all(3)
+	frame.add_theme_stylebox_override("panel", fsb)
+	page.add_child(frame)
+
+	var shot := TextureRect.new()
+	shot.texture = TEX_GUIDE_SCREENSHOT
+	shot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shot.stretch_mode = TextureRect.STRETCH_SCALE
+	shot.position = Vector2(shot_x, shot_y)
+	shot.size = Vector2(shot_w, shot_h)
+	shot.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	shot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(shot)
+
+	var callouts := [
+		[1, 924.0, 164.0], [2, 938.0, 270.0], [3, 36.0, 164.0], [4, 929.0, 27.0],
+		[5, 480.0, 52.0], [6, 190.0, 14.0], [7, 640.0, 52.0], [8, 480.0, 478.0],
+		[9, 672.0, 490.0], [10, 912.0, 520.0],
+	]
+	for c in callouts:
+		var bx := shot_x + float(c[1]) / 960.0 * shot_w
+		var by := shot_y + float(c[2]) / 540.0 * shot_h
+		var dot := Panel.new()
+		dot.position = Vector2(clampf(bx, shot_x + 8.0, shot_x + shot_w - 8.0) - 8.0, clampf(by, shot_y + 8.0, shot_y + shot_h - 8.0) - 8.0)
+		dot.size = Vector2(16.0, 16.0)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dsb := StyleBoxFlat.new()
+		dsb.bg_color = Color(1.0, 0.86, 0.42, 1.0)
+		dsb.border_color = Color(0.22, 0.10, 0.03, 1.0)
+		dsb.set_border_width_all(1)
+		dsb.set_corner_radius_all(8)
+		dot.add_theme_stylebox_override("panel", dsb)
+		page.add_child(dot)
+		var dl := Label.new()
+		dl.text = str(c[0])
+		dl.position = Vector2.ZERO
+		dl.size = Vector2(16.0, 16.0)
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		dl.add_theme_font_override("font", FONT_CODEX)
+		dl.add_theme_font_size_override("font_size", 10)
+		dl.add_theme_color_override("font_color", Color(0.14, 0.06, 0.02))
+		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.add_child(dl)
+
+	var legend := [
+		["1", "CODEX", "profile, cards & relics"],
+		["2", "COMBO", "poker hands & rewards"],
+		["3", "SHOP", "buy merchant relics"],
+		["4", "SETTINGS", "sound and display"],
+		["5", "START WAVE", "begin the battle"],
+		["6", "GOLD", "coins for cards & relics"],
+		["7", "STAMINA", "squad energy meter"],
+		["8", "CARDS", "drag to the pedestals"],
+		["9", "MERGE / SELL", "fuse or burn cards"],
+		["10", "MAP", "arena overview"],
+	]
+	var ly := 110.0
+	for entry in legend:
+		var n := Label.new()
+		n.text = str(entry[0])
+		n.position = Vector2(380.0, ly)
+		n.size = Vector2(20.0, 16.0)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		n.add_theme_font_override("font", FONT_CODEX)
+		n.add_theme_font_size_override("font_size", 11)
+		n.add_theme_color_override("font_color", Color(0.52, 0.18, 0.10))
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		page.add_child(n)
+
+		var row := Label.new()
+		row.text = "%s - %s" % [str(entry[1]), str(entry[2])]
+		row.position = Vector2(402.0, ly)
+		row.size = Vector2(146.0, 16.0)
+		row.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.clip_text = true
+		row.add_theme_font_override("font", FONT_CODEX)
+		row.add_theme_font_size_override("font_size", 10)
+		row.add_theme_color_override("font_color", COLOR_BOOK_INK)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		page.add_child(row)
+		ly += 23.0
+
+# ---------------------------------------------------------------------------
+# BATTLE MODE SELECT OVERLAY (PLAY)
+# ---------------------------------------------------------------------------
+
+func _build_cards_overlay() -> void:
+	_cards_overlay = Control.new()
+	_cards_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cards_overlay.visible = false
+	_cards_overlay.z_index = 110
+	add_child(_cards_overlay)
+
+	var dim := ColorRect.new()
+	dim.color = UITheme.DIM_COLOR
+	dim.position = Vector2.ZERO
+	dim.size = Vector2(960.0, 540.0)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_mode_cards()
+	)
+	_cards_overlay.add_child(dim)
+
+	# Ornate Top Header Banner
+	var ribbon := TextureRect.new()
+	ribbon.texture = TEX_RIBBON_GOLD
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
+	ribbon.position = Vector2(310.0, 14.0)
+	ribbon.size = Vector2(340.0, 48.0)
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cards_overlay.add_child(ribbon)
+
+	var header := Label.new()
+	header.text = "CHOOSE YOUR BATTLE"
+	header.position = Vector2(0.0, 2.0)
+	header.size = Vector2(340.0, 38.0)
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_theme_font_override("font", FONT_PIXEL)
+	header.add_theme_font_size_override("font_size", 18)
+	header.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	header.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
+	header.add_theme_constant_override("outline_size", 4)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ribbon.add_child(header)
+
+	var sub_hdr := Label.new()
+	sub_hdr.text = "SELECT GAME MODE & DIFFICULTY TO ENTER THE ARENA"
+	sub_hdr.position = Vector2(180.0, 66.0)
+	sub_hdr.set_meta("_wsize", Vector2(600.0, 18.0))
+	sub_hdr.size = Vector2(600.0, 18.0)
+	sub_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_hdr.add_theme_font_override("font", FONT_PIXEL)
+	sub_hdr.add_theme_font_size_override("font_size", 10)
+	sub_hdr.add_theme_color_override("font_color", COLOR_GOLD)
+	sub_hdr.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	sub_hdr.add_theme_constant_override("outline_size", 3)
+	sub_hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cards_overlay.add_child(sub_hdr)
+
+	_make_close_button(_cards_overlay, Vector2(902.0, 14.0), "Back to tavern (Esc)", _close_mode_cards)
+
+	var card_specs := [
+		{
+			"mode": GameConfig.MODE_NORMAL,
+			"title": "NORMAL MODE",
+			"tag": "10 WAVES · CAMPAIGN",
+			"desc": "Survive 10 escalating waves and defeat the final assault.",
+			"info": "360 Start Gold · Adjustable Difficulty",
+			"bg_tex": TEX_MODE_NORMAL_BG,
+			"border": UITheme.GOLD_BORDER_BRIGHT,
+			"tag_color": UITheme.GOLD_TEXT,
+			"has_diff": true,
+		},
+		{
+			"mode": GameConfig.MODE_INFINITY,
+			"title": "INFINITY MODE",
+			"tag": "ENDLESS · SCALING",
+			"desc": "Face endless scaling waves. Arena paths expand every 10 waves.",
+			"info": "360 Start Gold · Endless Leaderboard Run",
+			"bg_tex": TEX_MODE_INFINITY_BG,
+			"border": Color(0.92, 0.52, 0.26),
+			"tag_color": Color(1.0, 0.74, 0.44),
+			"has_diff": false,
+		},
+		{
+			"mode": GameConfig.MODE_TOWER,
+			"title": "PROTECT TOWER",
+			"tag": "10 WAVES · DEFENSE",
+			"desc": "Guard the Royal Tower at the arena center. If it falls, you lose.",
+			"info": "360 Start Gold · Central Tower Defense",
+			"bg_tex": TEX_MODE_TOWER_BG,
+			"border": UITheme.GREEN_BORDER,
+			"tag_color": UITheme.GREEN_TEXT,
+			"has_diff": false,
+		},
+	]
+
+	var card_w := 254.0
+	var card_h := 406.0
+	var gap := 24.0
+	var start_x := (960.0 - (card_w * 3.0 + gap * 2.0)) * 0.5
+	var base_y := 96.0
+
+	for i in range(card_specs.size()):
+		var spec: Dictionary = card_specs[i]
+		var border_col: Color = spec["border"]
+		var card := Panel.new()
+		card.size = Vector2(card_w, card_h)
+		card.position = Vector2(start_x + (card_w + gap) * i, base_y)
+		card.pivot_offset = Vector2(card_w * 0.5, card_h * 0.5)
+		card.set_meta("_home_y", base_y)
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = UITheme.OAK_DARK
+		sb.border_color = border_col
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
+		sb.shadow_size = 12
+		sb.shadow_offset = Vector2(0.0, 6.0)
+		card.add_theme_stylebox_override("panel", sb)
+		_cards_overlay.add_child(card)
+		_mode_cards.append(card)
+
+		# Top Framed Artwork Window (unobscured so the painted battle scene shines)
+		var art_frame := Panel.new()
+		art_frame.position = Vector2(10.0, 10.0)
+		art_frame.size = Vector2(card_w - 20.0, 152.0)
+		art_frame.clip_contents = true
+		art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color.BLACK, Color(border_col.r, border_col.g, border_col.b, 0.75), 1, 6))
+		card.add_child(art_frame)
+
+		var bg_tex := TextureRect.new()
+		bg_tex.texture = spec["bg_tex"]
+		bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg_tex.position = Vector2.ZERO
+		bg_tex.size = art_frame.size
+		bg_tex.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_frame.add_child(bg_tex)
+
+		art_frame.add_child(_make_vertical_gradient_rect([
+			[0.0, Color(0.02, 0.02, 0.04, 0.45)],
+			[0.45, Color(0.02, 0.02, 0.04, 0.0)],
+			[1.0, Color(0.02, 0.02, 0.04, 0.65)],
+		], Vector2.ZERO, art_frame.size))
+
+		# Tag Pill tucked cleanly at top of artwork
+		var tag_pill := Panel.new()
+		tag_pill.position = Vector2(12.0, 8.0)
+		tag_pill.size = Vector2(art_frame.size.x - 24.0, 22.0)
+		tag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.03, 0.03, 0.90), border_col, 1, 5))
+		art_frame.add_child(tag_pill)
+
+		var tag_lbl := Label.new()
+		tag_lbl.text = spec["tag"]
+		tag_lbl.position = Vector2(4.0, 0.0)
+		tag_lbl.set_meta("_wsize", Vector2(tag_pill.size.x - 8.0, tag_pill.size.y))
+		tag_lbl.size = Vector2(tag_pill.size.x - 8.0, tag_pill.size.y)
+		tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tag_lbl.add_theme_font_override("font", FONT_PIXEL)
+		tag_lbl.add_theme_font_size_override("font_size", 9)
+		tag_lbl.add_theme_color_override("font_color", spec["tag_color"])
+		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_pill.add_child(tag_lbl)
+
+		# Title + Divider
+		var title_lbl := Label.new()
+		title_lbl.text = spec["title"]
+		title_lbl.position = Vector2(12.0, 170.0)
+		title_lbl.set_meta("_wsize", Vector2(card_w - 24.0, 26.0))
+		title_lbl.size = Vector2(card_w - 24.0, 26.0)
+		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title_lbl.add_theme_font_override("font", FONT_PIXEL)
+		title_lbl.add_theme_font_size_override("font_size", 15)
+		title_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+		title_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+		title_lbl.add_theme_constant_override("outline_size", 4)
+		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(title_lbl)
+
+		UITheme.add_panel_divider(card, Vector2(card_w * 0.5 - 64.0, 198.0), 128.0)
+
+		var desc := Label.new()
+		desc.text = spec["desc"]
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		desc.add_theme_font_override("font", FONT_CODEX)
+		desc.add_theme_font_size_override("font_size", 11)
+		desc.add_theme_color_override("font_color", COLOR_TEXT)
+		desc.add_theme_constant_override("line_spacing", 3)
+		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		desc.position = Vector2(14.0, 214.0)
+		desc.set_meta("_wsize", Vector2(card_w - 28.0, 56.0))
+		desc.size = Vector2(card_w - 28.0, 56.0)
+		card.add_child(desc)
+
+		var on_card_leave := func():
+			if card.get_global_rect().has_point(get_global_mouse_position()):
+				return
+			_animate_card_hover(card, base_y, Vector2.ONE)
+		card.mouse_entered.connect(func():
+			AudioManager.play("ui_hover", 0.05, -13.0)
+			_animate_card_hover(card, base_y - 8.0, Vector2(1.03, 1.03))
+		)
+		card.mouse_exited.connect(on_card_leave)
+
+		# Mode-Specific Chamber (Difficulty buttons or Rule Summary)
+		var chamber := Panel.new()
+		chamber.position = Vector2(12.0, 274.0)
+		chamber.size = Vector2(card_w - 24.0, 66.0)
+		chamber.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chamber.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
+		card.add_child(chamber)
+
+		if bool(spec["has_diff"]):
+			var diff_row := HBoxContainer.new()
+			diff_row.position = Vector2(6.0, 8.0)
+			diff_row.size = Vector2(chamber.size.x - 12.0, 28.0)
+			diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			diff_row.add_theme_constant_override("separation", 6)
+			diff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chamber.add_child(diff_row)
+			for d in DIFFICULTIES:
+				var did: String = d["id"]
+				var dbtn := _make_word_button(d["label"], Vector2.ZERO, Vector2(70.0, 26.0), 9)
+				dbtn.custom_minimum_size = Vector2(70.0, 26.0)
+				dbtn.pressed.connect(_on_difficulty_pressed.bind(did))
+				dbtn.mouse_exited.connect(on_card_leave)
+				diff_row.add_child(dbtn)
+				_diff_buttons[did] = dbtn
+
+			_diff_scale_lbl = Label.new()
+			_diff_scale_lbl.position = Vector2(6.0, 40.0)
+			_diff_scale_lbl.set_meta("_wsize", Vector2(chamber.size.x - 12.0, 20.0))
+			_diff_scale_lbl.size = Vector2(chamber.size.x - 12.0, 20.0)
+			_diff_scale_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_diff_scale_lbl.add_theme_font_override("font", FONT_CODEX)
+			_diff_scale_lbl.add_theme_font_size_override("font_size", 10)
+			_diff_scale_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+			_diff_scale_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chamber.add_child(_diff_scale_lbl)
+		else:
+			var info_lbl := Label.new()
+			info_lbl.text = spec["info"]
+			info_lbl.position = Vector2(8.0, 8.0)
+			info_lbl.set_meta("_wsize", Vector2(chamber.size.x - 16.0, 50.0))
+			info_lbl.size = Vector2(chamber.size.x - 16.0, 50.0)
+			info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			info_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			info_lbl.add_theme_font_override("font", FONT_CODEX)
+			info_lbl.add_theme_font_size_override("font_size", 10)
+			info_lbl.add_theme_color_override("font_color", spec["tag_color"])
+			info_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			chamber.add_child(info_lbl)
+
+		var mode_id: String = spec["mode"]
+		var play_btn := Button.new()
+		play_btn.text = "ENTER BATTLE"
+		play_btn.position = Vector2(22.0, 350.0)
+		play_btn.size = Vector2(card_w - 44.0, 40.0)
+		play_btn.pivot_offset = play_btn.size * 0.5
+		UITheme.style_medieval_button(play_btn, 12)
+		_bind_button_anim(play_btn, 1.04, 0.96)
+		play_btn.pressed.connect(func():
+			if _view != TowerView.CARDS or _is_transitioning:
+				return
+			AudioManager.play("ui_click", 0.04, -4.0)
+			_start_mode(mode_id, card)
+		)
+		play_btn.mouse_exited.connect(on_card_leave)
+		card.add_child(play_btn)
+		card.set_meta("_play_btn", play_btn)
+
+		card.gui_input.connect(func(ev: InputEvent):
+			if _view != TowerView.CARDS or _is_transitioning:
+				return
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				accept_event()
+				AudioManager.play("ui_click", 0.04, -4.0)
+				_start_mode(mode_id, card)
+		)
 
 	_refresh_difficulty_buttons()
+	TavernOverlaysScript._normalize_label_sizes.call_deferred(_cards_overlay)
 
-func _build_guide_overlay() -> void:
-	_guide_overlay = _make_overlay("GUIDE")
-	var panel := _panel_of(_guide_overlay)
+	_mode_zoom_veil = ColorRect.new()
+	_mode_zoom_veil.color = Color(0.01, 0.005, 0.02, 0.0)
+	_mode_zoom_veil.position = Vector2.ZERO
+	_mode_zoom_veil.size = Vector2(960.0, 540.0)
+	_mode_zoom_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mode_zoom_veil.z_index = 20
+	_cards_overlay.add_child(_mode_zoom_veil)
 
-	var body := Label.new()
-	body.position = Vector2(72.0, 130.0)
-	body.size = Vector2(436.0, 294.0)
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	body.add_theme_font_override("font", FONT_PIXEL)
-	body.add_theme_font_size_override("font_size", 10)
-	body.add_theme_color_override("font_color", COLOR_TEXT)
-	body.add_theme_constant_override("line_spacing", 5)
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.text = (
-		"GOAL\n"
-		+ "Defend the royal line. Survive every wave to win.\n"
-		+ "\nHOW TO PLAY\n"
-		+ "1. Draw cards and drag them onto the five board slots.\n"
-		+ "2. Click a glowing unit to fuse it when a poker hand is ready.\n"
-		+ "3. Press the wave banner to start combat. Units fight on their own.\n"
-		+ "4. Earn gold each wave. Spend it on cards, shop rerolls and relics.\n"
-		+ "\nMODES\n"
-		+ "NORMAL: 10 waves. Pick EASY, NORMAL or HARD.\n"
-		+ "INFINITY: Endless waves. Survive as long as you can.\n"
-		+ "TOWER: Keep the Royal Tower alive for 10 waves.\n"
-		+ "\nCAMERA\n"
-		+ "WASD or arrow keys pan. Mouse wheel zooms. ESC closes panels."
-	)
-	panel.add_child(body)
+	_build_loading_screen()
 
-	var back := _make_button("BACK", Vector2(215.0, 428.0), Vector2(150.0, 36.0), 13)
-	back.pressed.connect(func():
-		AudioManager.play("ui_click", 0.04, -4.0)
-		_close_overlay(_guide_overlay)
-	)
-	panel.add_child(back)
+func _build_loading_screen() -> void:
+	_loading_root = Control.new()
+	_loading_root.position = Vector2.ZERO
+	_loading_root.size = Vector2(960.0, 540.0)
+	_loading_root.pivot_offset = Vector2(480.0, 270.0)
+	_loading_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_loading_root.visible = false
+	_loading_root.z_index = 21
+	_cards_overlay.add_child(_loading_root)
+
+	_loading_bg = TextureRect.new()
+	_loading_bg.texture = TEX_MODE_NORMAL_BG
+	_loading_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_loading_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_loading_bg.position = Vector2.ZERO
+	_loading_bg.size = Vector2(960.0, 540.0)
+	_loading_bg.pivot_offset = Vector2(480.0, 270.0)
+	_loading_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_loading_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_root.add_child(_loading_bg)
+
+	var shade := _make_vertical_gradient_rect([
+		[0.0, Color(0.03, 0.02, 0.02, 0.84)],
+		[0.30, Color(0.03, 0.02, 0.02, 0.32)],
+		[0.58, Color(0.03, 0.02, 0.02, 0.28)],
+		[0.80, Color(0.03, 0.02, 0.02, 0.62)],
+		[1.0, Color(0.02, 0.015, 0.015, 0.92)],
+	], Vector2.ZERO, Vector2(960.0, 540.0))
+	_loading_root.add_child(shade)
+
+	var logo := TextureRect.new()
+	logo.texture = TEX_LOGO
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.position = Vector2(350.0, 22.0)
+	logo.size = Vector2(260.0, 146.0)
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_root.add_child(logo)
+
+	var ribbon := TextureRect.new()
+	ribbon.texture = TEX_BANNER_SMALL
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ribbon.position = Vector2(355.0, 166.0)
+	ribbon.size = Vector2(250.0, 46.0)
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_root.add_child(ribbon)
+
+	_loading_mode_lbl = Label.new()
+	_loading_mode_lbl.text = "NORMAL"
+	_loading_mode_lbl.position = Vector2(355.0, 166.0)
+	_loading_mode_lbl.size = Vector2(250.0, 44.0)
+	_loading_mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_mode_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_loading_mode_lbl.add_theme_font_override("font", FONT_PIXEL)
+	_loading_mode_lbl.add_theme_font_size_override("font_size", 13)
+	_loading_mode_lbl.add_theme_color_override("font_color", Color(0.26, 0.15, 0.08))
+	_loading_mode_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_root.add_child(_loading_mode_lbl)
+
+	for sx in [212.0, 712.0]:
+		var swords := TextureRect.new()
+		swords.texture = TEX_SWORDS
+		swords.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		swords.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		swords.position = Vector2(sx, 228.0)
+		swords.size = Vector2(36.0, 36.0)
+		swords.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		swords.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_loading_root.add_child(swords)
+
+	var bar := Panel.new()
+	bar.position = Vector2(260.0, 232.0)
+	bar.size = Vector2(440.0, 26.0)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar_sb := StyleBoxFlat.new()
+	bar_sb.bg_color = Color(0.07, 0.05, 0.06, 0.96)
+	bar_sb.border_color = Color(0.82, 0.64, 0.32, 0.95)
+	bar_sb.set_border_width_all(2)
+	bar_sb.set_corner_radius_all(6)
+	bar_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	bar_sb.shadow_size = 6
+	bar_sb.shadow_offset = Vector2(0.0, 2.0)
+	bar.add_theme_stylebox_override("panel", bar_sb)
+	_loading_root.add_child(bar)
+
+	var bar_clip := Control.new()
+	bar_clip.position = Vector2(4.0, 4.0)
+	bar_clip.size = Vector2(LOADING_BAR_W, 18.0)
+	bar_clip.clip_contents = true
+	bar_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(bar_clip)
+
+	_loading_bar_fill = ColorRect.new()
+	_loading_bar_fill.position = Vector2.ZERO
+	_loading_bar_fill.size = Vector2(0.0, 18.0)
+	_loading_bar_fill.color = Color(0.92, 0.70, 0.28, 1.0)
+	_loading_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_clip.add_child(_loading_bar_fill)
+
+	_loading_bar_shine = ColorRect.new()
+	_loading_bar_shine.position = Vector2(0.0, 1.5)
+	_loading_bar_shine.size = Vector2(0.0, 5.0)
+	_loading_bar_shine.color = Color(1.0, 0.94, 0.72, 0.5)
+	_loading_bar_shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_clip.add_child(_loading_bar_shine)
+
+	_loading_bar_edge = ColorRect.new()
+	_loading_bar_edge.position = Vector2(0.0, 2.0)
+	_loading_bar_edge.size = Vector2(4.0, 14.0)
+	_loading_bar_edge.color = Color(1.0, 0.97, 0.86, 0.95)
+	_loading_bar_edge.visible = false
+	_loading_bar_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_clip.add_child(_loading_bar_edge)
+
+	_loading_pct_lbl = Label.new()
+	_loading_pct_lbl.text = "0%"
+	_loading_pct_lbl.position = Vector2.ZERO
+	_loading_pct_lbl.size = Vector2(440.0, 26.0)
+	_loading_pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_pct_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_loading_pct_lbl.add_theme_font_override("font", FONT_PIXEL)
+	_loading_pct_lbl.add_theme_font_size_override("font_size", 12)
+	_loading_pct_lbl.add_theme_color_override("font_color", COLOR_TEXT)
+	_loading_pct_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.03))
+	_loading_pct_lbl.add_theme_constant_override("outline_size", 4)
+	_loading_pct_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(_loading_pct_lbl)
+
+	_loading_status_lbl = Label.new()
+	_loading_status_lbl.text = "SUMMONING THE ARENA"
+	_loading_status_lbl.position = Vector2(280.0, 266.0)
+	_loading_status_lbl.size = Vector2(400.0, 22.0)
+	_loading_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_loading_status_lbl.add_theme_font_override("font", FONT_CODEX)
+	_loading_status_lbl.add_theme_font_size_override("font_size", 16)
+	_loading_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
+	_loading_status_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.05))
+	_loading_status_lbl.add_theme_constant_override("outline_size", 3)
+	_loading_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_root.add_child(_loading_status_lbl)
+
+	UITheme.add_panel_divider(_loading_root, Vector2(375.0, 298.0), 210.0)
+
+	var tip_panel := TextureRect.new()
+	tip_panel.texture = TEX_PARCHMENT_MED
+	tip_panel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tip_panel.stretch_mode = TextureRect.STRETCH_SCALE
+	tip_panel.position = Vector2(150.0, 418.0)
+	tip_panel.size = Vector2(660.0, 82.0)
+	tip_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_root.add_child(tip_panel)
+
+	_loading_tip_lbl = Label.new()
+	_loading_tip_lbl.text = "TIP: " + str(LOADING_TIPS[0])
+	_loading_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_loading_tip_lbl.position = Vector2(44.0, 12.0)
+	_loading_tip_lbl.size = Vector2(572.0, 58.0)
+	_loading_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_loading_tip_lbl.add_theme_font_override("font", FONT_CODEX)
+	_loading_tip_lbl.add_theme_font_size_override("font_size", 15)
+	_loading_tip_lbl.add_theme_color_override("font_color", COLOR_BOOK_INK)
+	_loading_tip_lbl.add_theme_constant_override("line_spacing", 3)
+	_loading_tip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_panel.add_child(_loading_tip_lbl)
+
+func _mode_bg_texture(mode: String) -> Texture2D:
+	match mode:
+		GameConfig.MODE_INFINITY:
+			return TEX_MODE_INFINITY_BG
+		GameConfig.MODE_TOWER:
+			return TEX_MODE_TOWER_BG
+	return TEX_MODE_NORMAL_BG
+
+func _set_loading_progress(v: float) -> void:
+	v = clampf(v, 0.0, 1.0)
+	_loading_shown = v
+	if _loading_bar_fill == null:
+		return
+	var w: float = LOADING_BAR_W * v
+	_loading_bar_fill.size = Vector2(w, 18.0)
+	_loading_bar_shine.size = Vector2(maxf(w - 5.0, 0.0), 5.0)
+	_loading_bar_edge.position = Vector2(clampf(w - 4.0, 0.0, LOADING_BAR_W - 4.0), 2.0)
+	_loading_bar_edge.visible = v > 0.005 and v < 0.999
+	_loading_pct_lbl.text = "%d%%" % roundi(v * 100.0)
+
+func _animate_card_hover(card: Control, target_y: float, target_scale: Vector2) -> void:
+	if card.has_meta("_card_tw"):
+		var old_tw := card.get_meta("_card_tw") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	var hovered: bool = target_scale.x > 1.0
+	var tw := card.create_tween().set_parallel(true)
+	tw.tween_property(card, "position:y", target_y, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "scale", target_scale, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "modulate", Color(1.06, 1.04, 1.0, 1.0) if hovered else Color.WHITE, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	card.set_meta("_card_tw", tw)
+
+func _open_mode_cards() -> void:
+	if _view != TowerView.CARDS:
+		return
+	_refresh_difficulty_buttons()
+	TavernOverlaysScript._normalize_label_sizes.call_deferred(_cards_overlay)
+	AudioManager.play("ui_click", 0.04, -3.0)
+	_cards_overlay.visible = true
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_visible(false)
+
+	var dim := _cards_overlay.get_child(0) as ColorRect
+	dim.color = Color(UITheme.DIM_COLOR.r, UITheme.DIM_COLOR.g, UITheme.DIM_COLOR.b, 0.0)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(dim, "color", UITheme.DIM_COLOR, 0.22)
+	for i in range(_mode_cards.size()):
+		var card := _mode_cards[i]
+		var home_y: float = float(card.get_meta("_home_y", 96.0))
+		card.position.y = home_y + 100.0
+		card.scale = Vector2(0.80, 0.80)
+		card.modulate.a = 0.0
+		var delay := i * 0.06
+		tw.tween_property(card, "position:y", home_y, 0.34).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card, "scale", Vector2.ONE, 0.32).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card, "modulate:a", 1.0, 0.22).set_delay(delay)
+
+func _close_mode_cards() -> void:
+	if _view != TowerView.CARDS or _is_transitioning:
+		return
+	AudioManager.play("ui_click", 0.04, -4.0)
+	_cards_overlay.visible = false
+	_begin_return_to_hub()
+
+func _make_word_button(text: String, pos: Vector2, btn_size: Vector2, font_size: int) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.position = pos
+	btn.size = btn_size
+	btn.pivot_offset = btn_size * 0.5
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn.add_theme_font_override("font", FONT_PIXEL)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	btn.add_theme_constant_override("outline_size", 3)
+	btn.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.7))
+	btn.add_theme_constant_override("shadow_offset_y", 2)
+	_apply_diff_pill_style(btn, UITheme.OAK_DARK, UITheme.BRONZE_MUTED)
+	_bind_button_anim(btn, 1.06, 0.95)
+	return btn
+
+func _apply_diff_pill_style(btn: Button, bg: Color, border: Color) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = bg.lightened(0.10) if state == "hover" else (bg.darkened(0.12) if state == "pressed" else bg)
+		sb.border_color = border.lightened(0.16) if state == "hover" else border
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(5)
+		sb.content_margin_left = 4.0
+		sb.content_margin_right = 4.0
+		sb.content_margin_top = 1.0
+		sb.content_margin_bottom = 2.0
+		btn.add_theme_stylebox_override(state, sb)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func _refresh_difficulty_buttons() -> void:
 	for id in _diff_buttons.keys():
 		var btn: Button = _diff_buttons[id]
 		var selected: bool = id == GameConfig.difficulty
-		btn.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_HOVER if selected else TEX_BTN_NORMAL, Color(0.80, 1.0, 0.82) if selected else Color.WHITE))
-		btn.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER, Color(0.90, 1.0, 0.90) if selected else Color.WHITE))
-		btn.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED, Color.WHITE))
+		if selected:
+			match id:
+				"easy":
+					_apply_diff_pill_style(btn, UITheme.GREEN_BG, UITheme.GREEN_BORDER)
+					btn.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+				"hard":
+					_apply_diff_pill_style(btn, UITheme.BURGUNDY_BG, UITheme.BURGUNDY_BORDER)
+					btn.add_theme_color_override("font_color", Color(1.0, 0.80, 0.72))
+				_:
+					_apply_diff_pill_style(btn, Color(0.24, 0.16, 0.06, 0.96), UITheme.GOLD_BORDER_BRIGHT)
+					btn.add_theme_color_override("font_color", COLOR_GOLD)
+			btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.90))
+		else:
+			_apply_diff_pill_style(btn, UITheme.OAK_DARK, UITheme.BRONZE_MUTED)
+			btn.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+			btn.add_theme_color_override("font_hover_color", COLOR_TEXT)
+		btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.92, 0.60))
+	if _diff_scale_lbl != null:
+		_diff_scale_lbl.text = "Enemy HP & DMG Scale: %.2fx" % GameConfig.enemy_scale()
 
 func _on_difficulty_pressed(id: String) -> void:
 	GameConfig.difficulty = id
 	AudioManager.play("ui_toggle", 0.04, -5.0)
 	_refresh_difficulty_buttons()
+	TavernOverlaysScript._normalize_label_sizes.call_deferred(_cards_overlay)
 
-func _on_start_pressed() -> void:
-	AudioManager.play("ui_click", 0.04, -3.0)
-	_refresh_difficulty_buttons()
-	_set_menu_visible(false)
-	_open_overlay(_mode_overlay)
+# ---------------------------------------------------------------------------
+# JOKER'S ARCANE EMPORIUM (MERCHANT COMPENDIUM & SHOWCASE)
+# ---------------------------------------------------------------------------
 
-func _on_settings_pressed() -> void:
-	AudioManager.play("ui_click", 0.04, -3.0)
-	if _settings_panel != null:
-		_set_menu_visible(false)
-		_settings_panel.open()
+func _set_shop_dialogue(text: String) -> void:
+	if _shop_dialogue_lbl == null or not is_instance_valid(_shop_dialogue_lbl):
+		return
+	if _shop_dialogue_tw != null and _shop_dialogue_tw.is_valid():
+		_shop_dialogue_tw.kill()
+	var dlg_font: Font = _shop_dialogue_lbl.get_theme_font("font")
+	var dlg_fs: int = _shop_dialogue_lbl.get_theme_font_size("font_size")
+	var dlg_h: float = dlg_font.get_height(dlg_fs)
+	var wrapped: Vector2 = dlg_font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, 376.0, dlg_fs, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+	var lines_n: int = maxi(int(ceil(wrapped.y / maxf(dlg_h, 1.0))), 1)
+	_shop_dialogue_lbl.text = ""
+	_shop_dialogue_lbl.custom_minimum_size = Vector2(376.0, float(lines_n) * (dlg_h + 3.0) + 4.0)
+	if _shop_dialogue_panel != null and is_instance_valid(_shop_dialogue_panel):
+		_shop_dialogue_panel.reset_size()
+	_shop_dialogue_tw = create_tween()
+	var step: int = 2
+	for i in range(0, text.length(), step):
+		var next_len: int = mini(i + step, text.length())
+		_shop_dialogue_tw.tween_callback(func():
+			if _shop_dialogue_lbl != null and is_instance_valid(_shop_dialogue_lbl):
+				_shop_dialogue_lbl.text = text.substr(0, next_len)
+		)
+		_shop_dialogue_tw.tween_interval(0.01)
 
-func _on_guide_pressed() -> void:
-	AudioManager.play("ui_click", 0.04, -3.0)
-	_set_menu_visible(false)
-	_open_overlay(_guide_overlay)
+func _play_shop_joker_cast() -> void:
+	if _tavern_hub != null:
+		_tavern_hub.play_merchant_cast()
+
+func _play_shop_joker_deny() -> void:
+	if _tavern_hub != null:
+		_tavern_hub.play_merchant_deny(str(MOON_JOKER_POPS[_shop_deny_idx % MOON_JOKER_POPS.size()]))
+
+func _build_shop_overlay() -> void:
+	_shop_overlay = Control.new()
+	_shop_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shop_overlay.visible = false
+	_shop_overlay.z_index = 115
+	_shop_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shop_overlay)
+
+	var panel_w := 518.0
+	var panel_h := 472.0
+	_shop_panel = Panel.new()
+	_shop_panel.position = Vector2(428.0, 34.0)
+	_shop_panel.pivot_offset = Vector2(panel_w * 0.5, panel_h * 0.5)
+	_shop_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shop_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
+	_shop_panel.size = Vector2(panel_w, panel_h)
+	_shop_overlay.add_child(_shop_panel)
+
+	# Merchant dialogue box anchored neatly below the counter close-up.
+	_shop_dialogue_panel = PanelContainer.new()
+	_shop_dialogue_panel.position = Vector2(18.0, 412.0)
+	_shop_dialogue_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bubble_sb := UITheme.make_box_sb(Color(0.055, 0.035, 0.026, 0.94), UITheme.GOLD_BORDER, 2, 8, 10)
+	bubble_sb.content_margin_left = 12.0
+	bubble_sb.content_margin_right = 12.0
+	bubble_sb.content_margin_top = 8.0
+	bubble_sb.content_margin_bottom = 10.0
+	_shop_dialogue_panel.add_theme_stylebox_override("panel", bubble_sb)
+	_shop_overlay.add_child(_shop_dialogue_panel)
+
+	var bubble_box := VBoxContainer.new()
+	bubble_box.add_theme_constant_override("separation", 3)
+	bubble_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shop_dialogue_panel.add_child(bubble_box)
+
+	var bubble_head := Label.new()
+	bubble_head.text = "ARCANE JOKER · EMPORIUM KEEPER"
+	bubble_head.add_theme_font_override("font", FONT_PIXEL)
+	bubble_head.add_theme_font_size_override("font_size", 9)
+	bubble_head.add_theme_color_override("font_color", COLOR_GOLD)
+	bubble_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubble_box.add_child(bubble_head)
+
+	_shop_dialogue_lbl = Label.new()
+	_shop_dialogue_lbl.text = ""
+	_shop_dialogue_lbl.custom_minimum_size = Vector2(376.0, 40.0)
+	_shop_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shop_dialogue_lbl.add_theme_font_override("font", FONT_CODEX)
+	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 11)
+	_shop_dialogue_lbl.add_theme_color_override("font_color", COLOR_TEXT)
+	_shop_dialogue_lbl.add_theme_constant_override("line_spacing", 3)
+	_shop_dialogue_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubble_box.add_child(_shop_dialogue_lbl)
+
+	TavernOverlaysScript._add_ribbon_header(_shop_panel, panel_w, "ARCANE EMPORIUM", 300.0)
+
+	# 3 Category Tabs
+	_shop_tab_buttons.clear()
+	var tab_w := 152.0
+	var tab_gap := 8.0
+	var tab_x0 := (panel_w - (tab_w * 3.0 + tab_gap * 2.0)) * 0.5
+	for i in range(EMPORIUM_CATEGORIES.size()):
+		var cat: Dictionary = EMPORIUM_CATEGORIES[i]
+		var tbtn := Button.new()
+		tbtn.text = str(cat["label"])
+		tbtn.position = Vector2(tab_x0 + (tab_w + tab_gap) * i, 68.0)
+		tbtn.size = Vector2(tab_w, 28.0)
+		tbtn.custom_minimum_size = Vector2(tab_w, 28.0)
+		tbtn.set_meta("_bsize", Vector2(tab_w, 28.0))
+		UITheme.style_tab_button(tbtn, i == 0, 9)
+		var idx := i
+		tbtn.pressed.connect(func(): _select_shop_category(idx, true))
+		_shop_panel.add_child(tbtn)
+		_shop_tab_buttons.append(tbtn)
+
+	# Scrollable Catalog Grid inside recessed oak chamber
+	var catalog_box := Panel.new()
+	catalog_box.position = Vector2(18.0, 104.0)
+	catalog_box.size = Vector2(panel_w - 36.0, 326.0)
+	catalog_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
+	_shop_panel.add_child(catalog_box)
+
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(10.0, 10.0)
+	sc.size = Vector2(catalog_box.size.x - 20.0, catalog_box.size.y - 20.0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	catalog_box.add_child(sc)
+	UITheme.style_scrollbar(sc)
+
+	_shop_grid = GridContainer.new()
+	_shop_grid.columns = 3
+	_shop_grid.add_theme_constant_override("h_separation", 10)
+	_shop_grid.add_theme_constant_override("v_separation", 10)
+	sc.add_child(_shop_grid)
+
+	var foot_lbl := Label.new()
+	foot_lbl.text = "Click any entry to inspect its combat effect. Wave Shop opens between waves."
+	foot_lbl.position = Vector2(18.0, 436.0)
+	foot_lbl.set_meta("_wsize", Vector2(panel_w - 36.0, 20.0))
+	foot_lbl.size = Vector2(panel_w - 36.0, 20.0)
+	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot_lbl.add_theme_font_override("font", FONT_CODEX)
+	foot_lbl.add_theme_font_size_override("font_size", 10)
+	foot_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	_shop_panel.add_child(foot_lbl)
+
+	_make_close_button(_shop_panel, Vector2(panel_w - 46.0, 8.0), "Back to tavern (Esc)", _close_shop)
+	_populate_shop_items(false)
+	TavernOverlaysScript._normalize_label_sizes.call_deferred(_shop_panel)
+
+func _current_shop_items() -> Array:
+	match _shop_cat_idx:
+		0:
+			var out: Array = []
+			for rel in ShopPanelScript.RELICS:
+				out.append({
+					"name": str(rel["name"]),
+					"tag": "WAVE RELIC",
+					"price": "%d G" % ShopPanelScript.RELIC_PRICE,
+					"icon": ShopPanelScript.RELIC_DIR + str(rel["file"]),
+					"desc": str(rel["desc"]),
+				})
+			return out
+		1:
+			return EMPORIUM_CHAMPIONS
+		2:
+			return EMPORIUM_ASCENDED
+	return []
+
+func _style_shop_ware_card(card: Panel, selected: bool) -> void:
+	var sb := UITheme.make_card_sb(selected, UITheme.GOLD_BORDER_BRIGHT, 7)
+	if selected:
+		sb.bg_color = UITheme.PURPLE_ARCANE_BG
+	card.add_theme_stylebox_override("panel", sb)
+
+func _select_shop_category(cat_idx: int, animate_cast: bool = true) -> void:
+	_shop_cat_idx = clampi(cat_idx, 0, EMPORIUM_CATEGORIES.size() - 1)
+	_shop_selected_idx = -1
+	for i in range(_shop_tab_buttons.size()):
+		UITheme.style_tab_button(_shop_tab_buttons[i], i == _shop_cat_idx, 9)
+	if animate_cast:
+		AudioManager.play("magic_ui_1", 0.05, -5.0)
+		_play_shop_joker_cast()
+	var cat: Dictionary = EMPORIUM_CATEGORIES[_shop_cat_idx]
+	_set_shop_dialogue(str(cat.get("greeting", "")))
+	_populate_shop_items(animate_cast)
+
+func _populate_shop_items(conjure_anim: bool) -> void:
+	for ch in _shop_grid.get_children():
+		_shop_grid.remove_child(ch)
+		ch.queue_free()
+	_shop_cards.clear()
+
+	var items: Array = _current_shop_items()
+	var card_w := 144.0
+	var card_h := 148.0
+	for i in range(items.size()):
+		var item: Dictionary = items[i]
+		var card := Panel.new()
+		card.custom_minimum_size = Vector2(card_w, card_h)
+		card.pivot_offset = Vector2(card_w * 0.5, card_h * 0.5)
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_style_shop_ware_card(card, i == _shop_selected_idx)
+		_shop_grid.add_child(card)
+		_shop_cards.append(card)
+
+		var tag := Label.new()
+		tag.text = str(item.get("tag", ""))
+		tag.position = Vector2(6.0, 6.0)
+		tag.set_meta("_wsize", Vector2(card_w - 12.0, 14.0))
+		tag.size = Vector2(card_w - 12.0, 14.0)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.add_theme_font_override("font", FONT_PIXEL)
+		tag.add_theme_font_size_override("font_size", 8)
+		tag.add_theme_color_override("font_color", Color(0.76, 0.68, 0.96))
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(tag)
+
+		var icon_frame := Panel.new()
+		icon_frame.position = Vector2(40.0, 24.0)
+		icon_frame.size = Vector2(64.0, 64.0)
+		icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
+		card.add_child(icon_frame)
+
+		var icon := TextureRect.new()
+		icon.texture = load(str(item.get("icon", ""))) as Texture2D
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.position = Vector2(6.0, 6.0)
+		icon.size = Vector2(52.0, 52.0)
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_frame.add_child(icon)
+
+		var title := Label.new()
+		title.text = str(item.get("name", ""))
+		title.position = Vector2(6.0, 92.0)
+		title.set_meta("_wsize", Vector2(card_w - 12.0, 28.0))
+		title.size = Vector2(card_w - 12.0, 28.0)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.add_theme_font_override("font", FONT_CODEX)
+		title.add_theme_font_size_override("font_size", 10)
+		title.add_theme_color_override("font_color", COLOR_TEXT)
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(title)
+
+		var pill := Panel.new()
+		pill.position = Vector2(30.0, 122.0)
+		pill.size = Vector2(card_w - 60.0, 20.0)
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.94), UITheme.GOLD_BORDER_SUBTLE, 1, 5))
+		card.add_child(pill)
+
+		var price_lbl := Label.new()
+		price_lbl.text = str(item.get("price", ""))
+		price_lbl.position = Vector2.ZERO
+		price_lbl.set_meta("_wsize", pill.size)
+		price_lbl.size = pill.size
+		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		price_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		price_lbl.add_theme_font_override("font", FONT_PIXEL)
+		price_lbl.add_theme_font_size_override("font_size", 9)
+		price_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_child(price_lbl)
+
+		var idx := i
+		card.gui_input.connect(func(ev: InputEvent):
+			var tapped: bool = (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed)
+			if tapped:
+				_select_shop_ware(idx)
+		)
+		card.mouse_entered.connect(func():
+			AudioManager.play("ui_hover", 0.05, -14.0)
+			var tw := card.create_tween()
+			tw.tween_property(card, "scale", Vector2(1.04, 1.04), 0.12)
+		)
+		card.mouse_exited.connect(func():
+			var tw := card.create_tween()
+			tw.tween_property(card, "scale", Vector2.ONE, 0.12)
+		)
+
+		if conjure_anim:
+			card.modulate.a = 0.0
+			var delay := minf(float(i) * 0.03, 0.25)
+			var tw := card.create_tween()
+			tw.tween_property(card, "modulate:a", 1.0, 0.20).set_delay(delay)
+	TavernOverlaysScript._normalize_label_sizes.call_deferred(_shop_grid)
+
+func _select_shop_ware(idx: int) -> void:
+	var items: Array = _current_shop_items()
+	if idx < 0 or idx >= items.size():
+		return
+	_shop_selected_idx = idx
+	AudioManager.play("magic_ui_2", 0.05, -6.0)
+	for i in range(_shop_cards.size()):
+		_style_shop_ware_card(_shop_cards[i], i == _shop_selected_idx)
+	var item: Dictionary = items[idx]
+	var item_name := str(item.get("name", ""))
+	if item_name == "Moon Joker":
+		var line := str(MOON_JOKER_DENIALS[_shop_deny_idx % MOON_JOKER_DENIALS.size()])
+		_play_shop_joker_deny()
+		_shop_deny_idx += 1
+		_set_shop_dialogue(line)
+		return
+	_set_shop_dialogue("%s — %s" % [item_name, str(item.get("desc", ""))])
+
+func _open_shop() -> void:
+	if _view != TowerView.SHOP:
+		return
+	AudioManager.play("shop_bell", 0.03, -4.0)
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_visible(false)
+	_shop_overlay.visible = true
+	_shop_panel.position.x = 428.0 + 70.0
+	_shop_panel.modulate.a = 0.0
+	_shop_dialogue_panel.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_shop_panel, "position:x", 428.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_shop_panel, "modulate:a", 1.0, 0.22)
+	tw.tween_property(_shop_dialogue_panel, "modulate:a", 1.0, 0.24).set_delay(0.10)
+	_select_shop_category(_shop_cat_idx, true)
+
+func _close_shop() -> void:
+	if _view != TowerView.SHOP or _is_transitioning:
+		return
+	AudioManager.play("ui_click", 0.04, -4.0)
+	_shop_overlay.visible = false
+	_begin_return_to_hub()
+
+# ---------------------------------------------------------------------------
+# SETTINGS, BACK & MODE LAUNCH
+# ---------------------------------------------------------------------------
+
+func _open_settings_panel() -> void:
+	if _view != TowerView.HUB or _is_transitioning:
+		return
+	_settings_panel.open()
+
+func _on_settings_closed() -> void:
+	_reset_buttons_recursive(_tower_hub_root)
+	if _tavern_hub != null:
+		_tavern_hub.reset_interactions()
+
+func _on_down_back_pressed() -> void:
+	if _is_transitioning:
+		return
+	match _view:
+		TowerView.BOOK:
+			_close_book()
+		TowerView.CARDS:
+			_close_mode_cards()
+		TowerView.SHOP:
+			_close_shop()
+		TowerView.BLACKSMITH:
+			if _blacksmith_panel != null:
+				_blacksmith_panel.close()
+		TowerView.CARD_TABLE:
+			if _card_table_panel != null:
+				_card_table_panel.close()
+		TowerView.NOTICE_BOARD:
+			if _notice_board_panel != null:
+				_notice_board_panel.close()
+		TowerView.HEARTH:
+			if _hearth_panel != null:
+				_hearth_panel.close()
+		TowerView.HUB:
+			AudioManager.play("ui_click", 0.04, -4.0)
+			_open_settings_panel()
 
 func _on_exit_pressed() -> void:
 	AudioManager.play("ui_click", 0.04, -3.0)
 	get_tree().quit()
 
-func _start_mode(mode: String) -> void:
+func _start_mode(mode: String, card: Control = null) -> void:
+	if _is_transitioning:
+		return
+	_is_transitioning = true
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_on_top(false)
+		_tavern_hub.set_back_button_visible(false)
 	GameConfig.mode = mode
 	AudioManager.play("draw_weapon", 0.04, -4.0)
-	get_tree().change_scene_to_file("res://scenes/arena/main_arena.tscn")
+	var arena_path := "res://scenes/arena/main_arena.tscn"
+	var load_err := ResourceLoader.load_threaded_request(arena_path)
+	if load_err != OK:
+		get_tree().change_scene_to_file(arena_path)
+		return
+
+	if _loading_root != null:
+		_set_loading_progress(0.0)
+		_loading_mode_lbl.text = GameConfig.mode_label()
+		_loading_status_lbl.text = "SUMMONING THE ARENA"
+		_loading_tip_lbl.text = "TIP: " + str(LOADING_TIPS[randi() % LOADING_TIPS.size()])
+		_loading_root.modulate.a = 0.0
+		_loading_root.scale = Vector2(0.96, 0.96)
+		_loading_root.visible = true
+		if _loading_bg != null:
+			_loading_bg.texture = _mode_bg_texture(mode)
+			_loading_bg.scale = Vector2(1.08, 1.08)
+		if _loading_bg_tween != null and _loading_bg_tween.is_valid():
+			_loading_bg_tween.kill()
+		_loading_bg_tween = create_tween()
+		_loading_bg_tween.tween_property(_loading_bg, "scale", Vector2.ONE, 1.30).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		var lt := create_tween().set_parallel(true)
+		lt.tween_property(_loading_root, "modulate:a", 1.0, 0.22).set_delay(0.50).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		lt.tween_property(_loading_root, "scale", Vector2.ONE, 0.24).set_delay(0.50).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if card != null:
+		card.z_index = 10
+		card.pivot_offset = card.size * 0.5
+		for other in _mode_cards:
+			if other != card and is_instance_valid(other):
+				var ot := create_tween()
+				ot.tween_property(other, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		var tw := create_tween().set_parallel(true)
+		var center_pos := Vector2((960.0 - card.size.x) * 0.5, (540.0 - card.size.y) * 0.5 - 6.0)
+		tw.tween_property(card, "position", center_pos, 0.62).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(card, "scale", Vector2(4.2, 4.2), 0.62).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(card, "modulate", Color(1.10, 1.06, 1.0, 1.0), 0.62)
+		if _mode_zoom_veil != null:
+			_mode_zoom_veil.mouse_filter = Control.MOUSE_FILTER_STOP
+			var vt := create_tween()
+			vt.tween_interval(0.32)
+			vt.tween_property(_mode_zoom_veil, "color:a", 1.0, 0.30).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		await tw.finished
+	else:
+		await get_tree().create_timer(0.25).timeout
+
+	var progress_arr: Array = []
+	var t0 := Time.get_ticks_msec()
+	var last_ms := t0
+	while true:
+		var status := ResourceLoader.load_threaded_get_status(arena_path, progress_arr)
+		var now_ms := Time.get_ticks_msec()
+		var dt: float = float(now_ms - last_ms) / 1000.0
+		last_ms = now_ms
+		var elapsed: float = float(now_ms - t0) / 1000.0
+		if status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			break
+		var target: float = 0.0
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			target = 1.0
+		elif status == ResourceLoader.THREAD_LOAD_IN_PROGRESS and not progress_arr.is_empty():
+			target = clampf(float(progress_arr[0]), 0.0, 0.99)
+		var time_cap: float = 1.0 if elapsed >= LOADING_MIN_SHOW else 0.12 + 0.82 * (elapsed / LOADING_MIN_SHOW)
+		var want: float = minf(target, time_cap)
+		var displayed: float = move_toward(_loading_shown, want, dt * 1.5)
+		if displayed != _loading_shown:
+			_set_loading_progress(displayed)
+		if status == ResourceLoader.THREAD_LOAD_LOADED and elapsed >= LOADING_MIN_SHOW and _loading_shown >= 0.999:
+			break
+		await get_tree().process_frame
+
+	if _loading_root != null:
+		_loading_root.modulate.a = 1.0
+		_loading_root.scale = Vector2.ONE
+		_set_loading_progress(1.0)
+		_loading_status_lbl.text = "ENTER THE ARENA"
+	await get_tree().create_timer(0.16).timeout
+	var packed := ResourceLoader.load_threaded_get(arena_path) as PackedScene
+	if packed != null:
+		get_tree().change_scene_to_packed(packed)
+	else:
+		get_tree().change_scene_to_file(arena_path)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		if _mode_overlay != null and _mode_overlay.visible:
-			_close_overlay(_mode_overlay)
-		elif _guide_overlay != null and _guide_overlay.visible:
-			_close_overlay(_guide_overlay)
+	if _title_active:
+		if not _title_entering and event is InputEventKey and event.pressed and not event.echo:
+			var kc: int = (event as InputEventKey).keycode
+			if kc != KEY_ESCAPE and kc != KEY_SHIFT and kc != KEY_CTRL and kc != KEY_ALT and kc != KEY_META:
+				get_viewport().set_input_as_handled()
+				_enter_tavern_from_title()
+		return
+	if _title_entering:
+		get_viewport().set_input_as_handled()
+		return
+	if _settings_panel != null and _settings_panel.visible:
+		return
+	if _view == TowerView.BOOK and not _book_closing and _book_tabs_progress >= 0.99 and not _book_flip_active:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_RIGHT or event.keycode == KEY_PAGEDOWN:
+				if _book_page_idx < _book_pages.size() - 1:
+					AudioManager.play("book_page", 0.04, -5.0)
+					_set_book_page(_book_page_idx + 1)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.keycode == KEY_LEFT or event.keycode == KEY_PAGEUP:
+				if _book_page_idx > 0:
+					AudioManager.play("book_page", 0.04, -5.0)
+					_set_book_page(_book_page_idx - 1)
+				get_viewport().set_input_as_handled()
+				return
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and _book_page_idx < _book_pages.size() - 1:
+				_set_book_page(_book_page_idx + 1)
+				get_viewport().set_input_as_handled()
+				return
+			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and _book_page_idx > 0:
+				_set_book_page(_book_page_idx - 1)
+				get_viewport().set_input_as_handled()
+				return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and not _is_transitioning:
+			get_viewport().set_input_as_handled()
+			_on_down_back_pressed()
