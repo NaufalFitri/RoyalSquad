@@ -5,7 +5,7 @@ extends Node2D
 signal tower_destroyed
 
 const TEX_TOWER := preload("res://assets/sprites/props/royal_tower.png")
-const FONT_PIXEL := preload("res://assets/fonts/medieval-pixel.ttf")
+const FONT_PIXEL := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
 const MAX_HP := 400.0
 const BAR_W := 108.0
 const BAR_H := 10.0

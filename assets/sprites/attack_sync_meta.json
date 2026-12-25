@@ -56,7 +56,7 @@
     "count": 9
   },
   "moon_joker": {
-    "strike": 7,
+    "strike": 5,
     "count": 9
   },
   "paragon_elf": {
@@ -96,7 +96,7 @@
     "count": 9
   },
   "sun_joker": {
-    "strike": 3,
+    "strike": 6,
     "count": 9
   },
   "wyvern": {
@@ -114,5 +114,53 @@
   "skeleton_knight": {
     "strike": 6,
     "count": 8
+  },
+  "ascend_sun_joker": {
+    "strike": 6,
+    "count": 9
+  },
+  "greater_sun_joker": {
+    "strike": 6,
+    "count": 9
+  },
+  "paragon_sun_joker": {
+    "strike": 5,
+    "count": 9
+  },
+  "sovereign_sun_joker": {
+    "strike": 7,
+    "count": 9
+  },
+  "monarch_sun_joker": {
+    "strike": 7,
+    "count": 9
+  },
+  "ascend_moon_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "greater_moon_joker": {
+    "strike": 7,
+    "count": 9
+  },
+  "paragon_moon_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "sovereign_moon_joker": {
+    "strike": 5,
+    "count": 9
+  },
+  "monarch_moon_joker": {
+    "strike": 6,
+    "count": 9
+  },
+  "elite_knight": {
+    "strike": 5,
+    "count": 9
+  },
+  "boss_overlord": {
+    "strike": 6,
+    "count": 9
   }
 }

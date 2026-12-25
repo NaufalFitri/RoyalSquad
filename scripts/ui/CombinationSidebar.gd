@@ -9,6 +9,8 @@ const FONT_BODY: Font = UITheme.FONT_BODY
 const TEX_COMBO_BUTTON: Texture2D = preload("res://assets/sprites/HUD/combo_button_hd.png")
 const TEX_COMBO_BG: Texture2D = UITheme.TEX_FRAME_BG
 const TEX_FRAME: Texture2D = preload("res://assets/sprites/ui/cards/CardFrame.png")
+const BookmarkFlagBgScript := preload("res://scripts/ui/BookmarkFlagBg.gd")
+const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.68)
 const SUIT_TEXTURES := {
 	"S": preload("res://assets/sprites/ui/cards/Spade.png"),
 	"H": preload("res://assets/sprites/ui/cards/Heart.png"),
@@ -34,13 +36,13 @@ const COMBINATIONS := [
 	{
 		"name": "Royal Flush",
 		"chance": "+35% Stats (4 Units)",
-		"reward": "→ Mythic Monarch ★7 (Locked)",
+		"reward": "→ Mythic Monarch ★7",
 		"cards": ["10:S", "J:S", "Q:S", "K:S", "A:S"],
 	},
 	{
 		"name": "Straight Flush",
 		"chance": "+28% Stats (4 Units)",
-		"reward": "→ Apex Sovereign ★6 (Locked)",
+		"reward": "→ Apex Sovereign ★6",
 		"cards": ["5:H", "6:H", "7:H", "8:H", "9:H"],
 	},
 	{
@@ -87,11 +89,15 @@ const COMBINATIONS := [
 	},
 ]
 
+var _dim: ColorRect
+var _dim_tween: Tween
 var _drawer: Control
 var _toggle_btn: Button
 var _toggle_lbl: Label
 var _is_open: bool = false
 var _tween: Tween
+
+signal sidebar_opened
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,6 +113,21 @@ func _make_panel_sb(bg: Color, border: Color, radius: int, border_w: int, margin
 	return sb
 
 func _build_ui() -> void:
+	_dim = ColorRect.new()
+	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
+	_dim.position = Vector2.ZERO
+	_dim.size = Vector2(960.0, 540.0)
+	_dim.visible = false
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.z_index = 107
+	_dim.z_as_relative = false
+	_dim.gui_input.connect(func(ev: InputEvent):
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _is_open:
+			toggle_sidebar()
+	)
+	add_child(_dim)
+
 	_drawer = Control.new()
 	_drawer.anchor_left = 1.0
 	_drawer.anchor_right = 1.0
@@ -139,16 +160,16 @@ func _build_ui() -> void:
 	_toggle_btn.tooltip_text = "Combinations"
 	_toggle_btn.focus_mode = Control.FOCUS_NONE
 	_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_toggle_btn.custom_minimum_size = Vector2(72, 72)
+	_toggle_btn.custom_minimum_size = Vector2(84, 72)
 	_toggle_btn.anchor_left = 0.0
 	_toggle_btn.anchor_right = 0.0
 	_toggle_btn.anchor_top = 0.5
 	_toggle_btn.anchor_bottom = 0.5
-	_toggle_btn.offset_left = -72
+	_toggle_btn.offset_left = -84
 	_toggle_btn.offset_right = 0
 	_toggle_btn.offset_top = -36
 	_toggle_btn.offset_bottom = 36
-	_toggle_btn.pivot_offset = Vector2(36, 36)
+	_toggle_btn.pivot_offset = Vector2(84, 36)
 	_toggle_btn.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_toggle_btn.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	_toggle_btn.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
@@ -156,7 +177,7 @@ func _build_ui() -> void:
 	_toggle_btn.pressed.connect(toggle_sidebar)
 	_toggle_btn.mouse_entered.connect(func():
 		var tw := create_tween()
-		tw.tween_property(_toggle_btn, "scale", Vector2(1.07, 1.07), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_toggle_btn, "scale", Vector2(1.06, 1.06), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	)
 	_toggle_btn.mouse_exited.connect(func():
 		var tw := create_tween()
@@ -164,27 +185,35 @@ func _build_ui() -> void:
 	)
 	_drawer.add_child(_toggle_btn)
 
+	var flag := BookmarkFlagBgScript.new()
+	flag.attach_side = "right"
+	flag.ribbon_color = Color(0.11, 0.28, 0.25, 0.96)
+	flag.inner_color = Color(0.20, 0.42, 0.37, 0.92)
+	flag.border_color = Color(0.94, 0.76, 0.34, 0.98)
+	_toggle_btn.add_child(flag)
+
 	var toggle_icon := TextureRect.new()
 	toggle_icon.texture = TEX_COMBO_BUTTON
 	toggle_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	toggle_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	toggle_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	toggle_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toggle_icon.position = Vector2(0.0, 0.0)
-	toggle_icon.size = Vector2(72.0, 72.0)
+	toggle_icon.position = Vector2(20.0, 3.0)
+	toggle_icon.size = Vector2(50.0, 48.0)
 	_toggle_btn.add_child(toggle_icon)
 
 	var combo_lbl := Label.new()
 	combo_lbl.text = "COMBO"
-	combo_lbl.position = Vector2(0.0, 52.0)
-	combo_lbl.size = Vector2(72.0, 18.0)
 	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	combo_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	combo_lbl.add_theme_font_override("font", FONT_PIXEL)
-	combo_lbl.add_theme_font_size_override("font_size", 10)
+	combo_lbl.add_theme_font_size_override("font_size", 9)
 	combo_lbl.add_theme_color_override("font_color", COLOR_TITLE)
 	combo_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	combo_lbl.add_theme_constant_override("outline_size", 3)
+	combo_lbl.size = Vector2(64.0, 16.0)
+	combo_lbl.position = Vector2(15.0, 50.0)
+	combo_lbl.resized.connect(func(): combo_lbl.position.x = 15.0 + (64.0 - combo_lbl.size.x) * 0.5)
 	combo_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toggle_btn.add_child(combo_lbl)
 
@@ -193,13 +222,13 @@ func _build_ui() -> void:
 	_toggle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toggle_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toggle_lbl.add_theme_font_override("font", FONT_PIXEL)
-	_toggle_lbl.add_theme_font_size_override("font_size", 14)
+	_toggle_lbl.add_theme_font_size_override("font_size", 9)
 	_toggle_lbl.add_theme_color_override("font_color", COLOR_TITLE)
 	_toggle_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
-	_toggle_lbl.add_theme_constant_override("outline_size", 3)
+	_toggle_lbl.add_theme_constant_override("outline_size", 2)
 	_toggle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toggle_lbl.position = Vector2(-14, 0)
-	_toggle_lbl.size = Vector2(16, 72)
+	_toggle_lbl.position = Vector2(2.0, 24.0)
+	_toggle_lbl.size = Vector2(12.0, 24.0)
 	_toggle_btn.add_child(_toggle_lbl)
 
 	var vbox := VBoxContainer.new()
@@ -358,6 +387,8 @@ func toggle_sidebar() -> void:
 
 	# The Royal Codex takes the same right edge, so close it when the combos open.
 	if _is_open:
+		move_to_front()
+		sidebar_opened.emit()
 		var parent := get_parent()
 		if parent != null:
 			var codex = parent.get("codex_panel")
@@ -371,6 +402,23 @@ func toggle_sidebar() -> void:
 	_tween.set_parallel(true)
 	_tween.tween_property(_drawer, "offset_left", target_left, slide_duration)
 	_tween.tween_property(_drawer, "offset_right", target_right, slide_duration)
+
+	if _dim != null:
+		if _dim_tween and _dim_tween.is_valid():
+			_dim_tween.kill()
+		if _is_open:
+			_dim.visible = true
+			_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+			_dim_tween = create_tween()
+			_dim_tween.tween_property(_dim, "color", DIM_COLOR, 0.20)
+		else:
+			_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_dim_tween = create_tween()
+			_dim_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.18)
+			_dim_tween.tween_callback(func():
+				if not _is_open and is_instance_valid(_dim):
+					_dim.visible = false
+			)
 
 	_toggle_lbl.text = "▶" if _is_open else "◀"
 	_toggle_btn.tooltip_text = "Close Combinations" if _is_open else "Combinations"

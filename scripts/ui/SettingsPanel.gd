@@ -37,7 +37,7 @@ var _quit_btn: Button
 var _quit_note: Label
 var _in_game_mode: bool = false
 
-var auto_start_enabled: bool = true
+var auto_start_enabled: bool = false
 var prep_timer_seconds: float = 30.0
 var show_minimap: bool = true
 var show_damage_numbers: bool = true
@@ -509,7 +509,7 @@ func _refresh_controls() -> void:
 func _load_gameplay_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://game_settings.cfg") == OK:
-		auto_start_enabled = bool(cfg.get_value("gameplay", "auto_start", true))
+		auto_start_enabled = bool(cfg.get_value("gameplay", "auto_start", false))
 		prep_timer_seconds = float(cfg.get_value("gameplay", "prep_timer", 30.0))
 		show_minimap = bool(cfg.get_value("gameplay", "minimap", true))
 		show_damage_numbers = bool(cfg.get_value("gameplay", "damage_numbers", true))
@@ -572,7 +572,7 @@ func _on_prep_seconds_changed(value: float) -> void:
 	gameplay_changed.emit()
 
 func _reset_gameplay_defaults() -> void:
-	auto_start_enabled = true
+	auto_start_enabled = false
 	prep_timer_seconds = 30.0
 	show_minimap = true
 	show_damage_numbers = true
@@ -596,8 +596,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open() -> void:
 	if visible:
+		move_to_front()
 		return
 	visible = true
+	move_to_front()
 	_refresh_controls()
 	_panel.scale = Vector2(0.92, 0.92)
 	_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)

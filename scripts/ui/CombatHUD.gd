@@ -4,7 +4,7 @@ extends CanvasLayer
 const BASE_DRAW_COST := 120
 const DRAW_COST_GROWTH := 1.68
 const MAX_HAND_SIZE := 5
-const ARENA_DROP_Y_LIMIT := 404.0
+const ARENA_DROP_Y_LIMIT := 388.0
 
 const TEX_PANEL := preload("res://assets/sprites/ui/ui_panel_9patch.png")
 const CARD_TEX_DIR := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
@@ -43,14 +43,20 @@ const TEX_HUD_FRAME := preload("res://assets/sprites/shop/HUD.png")
 const TEX_CLOSE_MEDAL := UITheme.TEX_CLOSE_BTN
 const FONT_HUD := UITheme.FONT_DISPLAY
 const FONT_BODY := UITheme.FONT_BODY
+const TEX_BORDER_DECK_PLAQUE := preload("res://assets/sprites/ui/border_deck_plaque.png")
+const TEX_BORDER_SELECT_PANEL := preload("res://assets/sprites/ui/border_select_panel.png")
+const TEX_BORDER_INSPECT_SLOT := preload("res://assets/sprites/ui/border_inspect_slot.png")
+const TEX_STAMINA_LIGHTNING := preload("res://assets/sprites/ui/stamina_lightning.png")
 
-const HUD_WAVE_RECT := Rect2(15, 4, 94, 19)
-const HUD_GOLD_RECT := Rect2(146, 4, 88, 19)
+const HUD_WAVE_TYPE_RECT := Rect2(14, 5, 102, 20)
+const HUD_ENEMY_FEED_RECT := Rect2(138, 5, 104, 20)
+const HUD_WAVE_RECT := Rect2(248, 42, 156, 22)
+const HUD_GOLD_RECT := Rect2(560, 42, 160, 22)
 const HUD_BOARD_RECT := Rect2(251, 44, 151, 19)
 const HUD_STAMINA_RECT := Rect2(563, 45, 155, 16)
 const HUD_START_RECT := Rect2(430, 6, 106, 92)
-const HUD_SHOP_RECT := Rect2(0, 128, 72, 72)
-const HUD_CODEX_RECT := Rect2(888, 128, 72, 72)
+const HUD_SHOP_RECT := Rect2(0, 128, 84, 72)
+const HUD_CODEX_RECT := Rect2(876, 128, 84, 72)
 const HUD_SETTINGS_RECT := Rect2(906, 4, 46, 46)
 
 const TABLE_SCREEN_X := 131.7
@@ -96,6 +102,8 @@ void fragment() {
 const ShopPanelScript := preload("res://scripts/ui/ShopPanel.gd")
 const CodexPanelScript := preload("res://scripts/ui/CodexPanel.gd")
 const SettingsPanelScript := preload("res://scripts/ui/SettingsPanel.gd")
+const LeaderboardSidebarScript := preload("res://scripts/ui/LeaderboardSidebar.gd")
+const BookmarkFlagBgScript := preload("res://scripts/ui/BookmarkFlagBg.gd")
 
 const SUIT_INFO := {
 	CardData.Suit.SPADE: { "role": "Assassin", "skill": "Shadow Blink" },
@@ -136,7 +144,7 @@ class _MinimapDotsLayer extends Control:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(1.0, 0.3, 0.3))
 var _low_hp_vignette: ColorRect
 var discovered_cards: Array = []
-var auto_start_enabled: bool = true
+var auto_start_enabled: bool = false
 var prep_timer_seconds: float = 30.0
 var prep_countdown: float = 0.0
 var _prep_timer_active: bool = false
@@ -145,6 +153,8 @@ var auto_start_toggle: Button
 var wave_banner: Label
 var wave_banner_tween: Tween
 var victory_overlay: Control
+var _victory_panel: Panel
+var _victory_panel_sb: StyleBoxFlat
 var _victory_title: Label
 var _victory_subtitle: Label
 
@@ -159,6 +169,9 @@ var _victory_subtitle: Label
 @onready var fusion_button: Button = $BottomBar/FusionButton
 const CARD_BORDER_SHADER := preload("res://shaders/card_border_outline.gdshader")
 
+const GAME_SPEED_LEVELS: Array[float] = [1.0, 2.0, 3.0, 4.0]
+var speed_button: Button = null
+var _speed_index: int = 0
 var start_wave_button: Button
 var sell_zone_panel: TextureRect
 var shop_button: Button
@@ -167,6 +180,7 @@ var codex_button: Button
 var codex_panel: Control
 var settings_button: Button
 var settings_panel: Control
+var leaderboard_sidebar: Control = null
 var codex_stats := {
 	"waves_cleared": 0,
 	"units_summoned": 0,
@@ -197,6 +211,56 @@ var _did_drag_move: bool = false
 
 var stamina_bar: ProgressBar
 var stamina_label: Label
+var _stamina_icon: TextureRect = null
+var _stamina_energy_fx: ColorRect = null
+var _stamina_energy_mat: ShaderMaterial = null
+
+const ENERGY_BAR_SHADER_CODE := """
+shader_type canvas_item;
+
+uniform float fill_ratio : hint_range(0.0, 1.0) = 1.0;
+
+void fragment() {
+	float segs = 10.0;
+	float skewed_x = UV.x - UV.y * 0.03;
+	float cell_f = fract(skewed_x * segs);
+	float is_divider = step(cell_f, 0.09) + step(0.96, cell_f);
+	float is_border = step(UV.y, 0.09) + step(0.91, UV.y) + step(UV.x, 0.015) + step(0.985, UV.x);
+
+	vec3 empty_bg = vec3(0.09, 0.07, 0.06);
+	vec3 empty_cell = mix(empty_bg, vec3(0.14, 0.11, 0.09), smoothstep(0.15, 0.5, UV.y) * (1.0 - is_divider));
+
+	// Core color shifts cleanly from electric gold -> amber orange -> critical red
+	vec3 hi_col = vec3(1.0, 0.96, 0.62);
+	vec3 mid_col = vec3(1.0, 0.78, 0.16);
+	vec3 low_col = vec3(0.84, 0.44, 0.06);
+	if (fill_ratio <= 0.25) {
+		hi_col = vec3(1.0, 0.58, 0.46);
+		mid_col = vec3(0.96, 0.24, 0.20);
+		low_col = vec3(0.56, 0.08, 0.08);
+	} else if (fill_ratio <= 0.50) {
+		hi_col = vec3(1.0, 0.84, 0.48);
+		mid_col = vec3(0.98, 0.56, 0.14);
+		low_col = vec3(0.70, 0.28, 0.06);
+	}
+
+	float v_grad = UV.y;
+	vec3 core = mix(hi_col, mid_col, smoothstep(0.12, 0.48, v_grad));
+	core = mix(core, low_col, smoothstep(0.52, 0.92, v_grad));
+	// Top glossy highlight strip inside each energy cell
+	float spec = (1.0 - step(0.28, UV.y)) * smoothstep(0.10, 0.22, UV.y) * 0.32;
+	// Flowing charge pulse across active cells
+	float wave = pow(sin(UV.x * 14.0 - TIME * 4.2) * 0.5 + 0.5, 3.0) * 0.24;
+	core += vec3(spec + wave);
+
+	float filled = 1.0 - step(fill_ratio, UV.x);
+	vec3 cell_col = mix(empty_cell, core, filled);
+	// Darken cell notches slightly and draw dark energy bar border
+	cell_col = mix(cell_col, vec3(0.05, 0.03, 0.02), clamp(is_divider, 0.0, 1.0) * 0.72);
+	cell_col = mix(cell_col, vec3(0.03, 0.02, 0.02), clamp(is_border, 0.0, 1.0));
+	COLOR = vec4(cell_col, 1.0);
+}
+"""
 
 var draw_stack: Control
 var draw_layers: Array[TextureRect] = []
@@ -243,8 +307,103 @@ const PLACED_CARD_FX_SIZE := Vector2(30.0, 44.0)
 var _unit_recall_preview: TextureRect = null
 var _unit_recall_out_of_zone: bool = false
 var _unit_recall_flip_tw: Tween = null
+var _inspected_card: CardData = null
+var _inspect_slot_card: CardData = null
+var _inspect_slot_source: int = -1
+var _inspect_source_pos: Vector2 = Vector2.ZERO
+var _inspect_drag_active: bool = false
+var _inspect_drag_moved: bool = false
+var _inspect_drag_preview: TextureRect = null
+var _inspect_drag_start: Vector2 = Vector2.ZERO
+var _inspect_drag_swap_slot: int = -1
+var _inspector_exclude_btn: Button = null
+var _inspect_drop_slot: PanelContainer = null
+var _inspect_slot_thumb: TextureRect = null
+var _inspect_slot_lbl: Label = null
+var _inspect_slot_hovered: bool = false
+var _deck_badge_panel: PanelContainer = null
+var _merge_combo_outline: Panel = null
+var _unit_drag_hover_hand_idx: int = -1
+
+var _dragging_prev_x: float = 0.0
+var _select_mode_btn: Button = null
+var _select_options_panel: PanelContainer = null
+var _atk_mode_btn: Button = null
+var _def_mode_btn: Button = null
+var _order_mode_btn: Button = null
+var _order_clear_btn: Button = null
+var _select_all_btn: Button = null
+var _select_clear_btn: Button = null
+var _tactics_status_lbl: Label = null
+var _active_tactical_tool: String = ""
+var _order_unit_slot: int = -1 # -1 = selected units (or all if none), >=0 = specific unit slot
+var _inspector_skill_box: PanelContainer = null
+var _inspector_skill_icon: TextureRect = null
+var _inspector_skill_name: Label = null
+var _inspector_skill_desc: Label = null
+var _inspector_combo_scroll: ScrollContainer = null
+var _inspector_combo_list_lbl: Label = null
+var _hand_status_panel: PanelContainer = null
+var _stamina_panel: PanelContainer = null
+var _stamina_home: Vector2 = Vector2(376.0, 346.0)
+var _hand_home: Vector2 = Vector2(300.0, 388.0)
+var _hand_status_home: Vector2 = Vector2(316.0, 498.0)
+var _merge_banner: Control = null
+var _merge_banner_title: Label = null
+var _merge_banner_sub: Label = null
+var _merge_banner_tween: Tween = null
+var _rmb_press_pos: Vector2 = Vector2.ZERO
+var _boss_buff_overlay: Control = null
+var _boss_buff_cards_row: HBoxContainer = null
+var _boss_buff_title: Label = null
+var wave_type_label: Label = null
+var enemy_feed_label: Label = null
+var _run_buffs_bar: HBoxContainer = null
+var _last_inspector_stats_key: String = ""
+var _fusion_confirm_overlay: Control = null
+var _fusion_confirm_frame: Panel = null
+var _fusion_confirm_headline: Label = null
+var _fusion_confirm_detail: Label = null
+var _fusion_confirm_compare: Label = null
+var _fusion_confirm_cb: Callable = Callable()
+
+const HAND_RANK_NAMES := {
+	PokerEvaluator.HandType.NONE: "Base Card",
+	PokerEvaluator.HandType.PAIR: "Pair",
+	PokerEvaluator.HandType.TWO_PAIR: "Two Pair",
+	PokerEvaluator.HandType.THREE_OF_A_KIND: "Three of a Kind",
+	PokerEvaluator.HandType.STRAIGHT: "Straight",
+	PokerEvaluator.HandType.FLUSH: "Flush",
+	PokerEvaluator.HandType.FULL_HOUSE: "Full House",
+	PokerEvaluator.HandType.FOUR_OF_A_KIND: "Four of a Kind",
+	PokerEvaluator.HandType.STRAIGHT_FLUSH: "Straight Flush",
+	PokerEvaluator.HandType.ROYAL_FLUSH: "Royal Flush",
+}
+
+const BUFF_BADGE_META := {
+	"titan_vitality": { "short": "HP +30%", "color": Color(0.50, 1.0, 0.58) },
+	"warlord_might": { "short": "ATK +25%", "color": Color(1.0, 0.55, 0.36) },
+	"quicksilver_tempo": { "short": "SPD +20%", "color": Color(0.45, 0.90, 1.0) },
+	"arcane_conduit": { "short": "STAM +40", "color": Color(1.0, 0.88, 0.40) },
+	"commanders_banner": { "short": "CAP +1", "color": Color(0.92, 0.72, 1.0) },
+	"vampiric_pact": { "short": "LEECH +14%", "color": Color(1.0, 0.44, 0.55) },
+	"royal_treasury": { "short": "GOLD -25%", "color": Color(1.0, 0.84, 0.32) },
+	"arcane_mastery": { "short": "SKILL +35%", "color": Color(0.78, 0.55, 1.0) },
+}
+
+const BOSS_BUFF_POOL := [
+	{ "id": "titan_vitality", "title": "TITAN VITALITY", "desc": "+30% Squad Max HP\nand heals squad to full HP." },
+	{ "id": "warlord_might", "title": "WARLORD MIGHT", "desc": "+25% Attack Damage\nfor all units this run." },
+	{ "id": "quicksilver_tempo", "title": "QUICKSILVER TEMPO", "desc": "+20% Attack Speed and\n+18% Move Speed for all units." },
+	{ "id": "arcane_conduit", "title": "ARCANE CONDUIT", "desc": "+40 Max Stamina and\n+50% Stamina Regen rate." },
+	{ "id": "commanders_banner", "title": "WAR BANNER", "desc": "+1 Max Deployed Unit Cap\nfor this entire run." },
+	{ "id": "vampiric_pact", "title": "VAMPIRIC PACT", "desc": "All units heal for +14%\nof attack damage dealt." },
+	{ "id": "royal_treasury", "title": "ROYAL TREASURY", "desc": "+300 Gold immediately and\n25% cheaper Deck draws." },
+	{ "id": "arcane_mastery", "title": "ARCANE MASTERY", "desc": "+35% Skill Damage\nfor every Hero & Joker." },
+]
 
 func _ready() -> void:
+	add_to_group("combat_hud")
 	_setup_extra_ui()
 	_build_starter_deck()
 	if "--mergeshot" in OS.get_cmdline_user_args():
@@ -264,18 +423,23 @@ func _ready() -> void:
 	board_manager.unit_drag_started.connect(_on_unit_drag_started)
 	board_manager.unit_drag_moved.connect(_on_unit_drag_moved)
 	board_manager.unit_drag_ended.connect(_on_unit_drag_ended)
+	board_manager.unit_tactical_clicked.connect(func(_s): _refresh_tactics_dock())
+	board_manager.arena_point_clicked.connect(_on_tactical_arena_point_clicked)
+	board_manager.tactical_selection_changed.connect(func(_slots): _refresh_tactics_dock())
 	board_manager.stamina_changed.connect(func(cur: float, max_s: float):
+		var ratio := clampf(cur / maxf(1.0, max_s), 0.0, 1.0)
 		if stamina_bar:
 			stamina_bar.max_value = max_s
 			stamina_bar.value = cur
+		if _stamina_energy_mat != null:
+			_stamina_energy_mat.set_shader_parameter("fill_ratio", ratio)
 		if stamina_label:
-			stamina_label.text = "STAM %d/%d" % [roundi(cur), roundi(max_s)]
-			var ratio := cur / maxf(1.0, max_s)
-			var scol := Color(1.0, 0.9, 0.7)
+			stamina_label.text = "Stamina %d/%d" % [roundi(cur), roundi(max_s)]
+			var scol := Color(1.0, 0.96, 0.84)
 			if ratio <= 0.25:
-				scol = Color(1.0, 0.35, 0.35)
+				scol = Color(1.0, 0.40, 0.36)
 			elif ratio <= 0.5:
-				scol = Color(1.0, 0.75, 0.4)
+				scol = Color(1.0, 0.80, 0.44)
 			stamina_label.add_theme_color_override("font_color", scol)
 	)
 	_refresh_hand_poker_state()
@@ -292,8 +456,10 @@ func _ready() -> void:
 			wave_label.text = "WAVE %d%s" % [w, mode_txt]
 		else:
 			wave_label.text = "WAVE %d/%d%s" % [w, m, mode_txt]
+		_update_wave_type_label(w)
 	)
 	wave_spawner.tower_destroyed.connect(func(): _show_defeat.call_deferred("The royal tower has fallen."))
+	wave_spawner.heart_fountain_destroyed.connect(func(): _show_defeat.call_deferred("No defenders remained. The Heart Fountain was destroyed!"))
 	wave_spawner.chips_changed.connect(func(c):
 		chips_label.text = "GOLD: %d" % c
 		codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), c)
@@ -304,7 +470,7 @@ func _ready() -> void:
 			show_wave_banner("WAVE %d CLEARED — NEW REALM PATHS!" % w, Color(0.45, 0.95, 1.0), 2.4)
 		else:
 			show_wave_banner("WAVE %d CLEARED  +%d G" % [w, 120 + w * 40], Color(0.55, 1.0, 0.65), 2.2)
-		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 220.0), "+%d G" % (120 + w * 40), Color(1.0, 0.85, 0.3), true)
+		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 342.0), "+%d G" % (120 + w * 40), Color(1.0, 0.85, 0.3), true)
 		if wave_spawner != null and w >= wave_spawner.max_waves:
 			_show_victory.call_deferred(w)
 	)
@@ -312,6 +478,9 @@ func _ready() -> void:
 	codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), wave_spawner.chips)
 	wave_spawner.prep_phase_started.connect(_on_prep_phase_started)
 	wave_spawner.combat_phase_started.connect(_on_combat_phase_started)
+	wave_spawner.boss_buff_choice_requested.connect(_on_boss_buff_choice_requested)
+	wave_spawner.enemy_count_changed.connect(_on_enemy_count_changed)
+	_on_enemy_count_changed(wave_spawner.alive_enemy_count, wave_spawner.wave_dead_count, wave_spawner.wave_spawned_count)
 
 	fusion_button.disabled = true
 	fusion_button.modulate = Color(0.5, 0.5, 0.55, 0.9)
@@ -322,55 +491,80 @@ func _ready() -> void:
 	_setup_prep_timer()
 	_setup_minimap()
 	_setup_low_hp_vignette()
+	_apply_gameplay_settings()
 	_on_prep_phase_started.call_deferred(1)
 
 func _setup_stamina_bar() -> void:
+	_stamina_panel = PanelContainer.new()
+	_stamina_panel.position = _stamina_home
+	_stamina_panel.size = Vector2(208.0, 26.0)
+	_stamina_panel.z_index = 6
+	_stamina_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stamina_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 7.0, 3.0, 8.0, 3.0))
+	add_child(_stamina_panel)
+
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 5)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stamina_panel.add_child(row)
+
+	var icon_badge := PanelContainer.new()
+	icon_badge.custom_minimum_size = Vector2(20.0, 20.0)
+	icon_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ib_sb := StyleBoxFlat.new()
+	ib_sb.bg_color = Color(0.14, 0.10, 0.06, 0.95)
+	ib_sb.border_color = Color(0.86, 0.66, 0.24, 0.9)
+	ib_sb.set_border_width_all(1)
+	ib_sb.set_corner_radius_all(4)
+	ib_sb.set_content_margin_all(1)
+	icon_badge.add_theme_stylebox_override("panel", ib_sb)
+	row.add_child(icon_badge)
+
+	_stamina_icon = TextureRect.new()
+	_stamina_icon.texture = TEX_STAMINA_LIGHTNING
+	_stamina_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_stamina_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_stamina_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_stamina_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_badge.add_child(_stamina_icon)
+
 	var container := Control.new()
-	container.position = Vector2(HUD_STAMINA_RECT.position.x + 3.0, HUD_STAMINA_RECT.position.y + 2.0)
-	container.size = Vector2(HUD_STAMINA_RECT.size.x - 6.0, HUD_STAMINA_RECT.size.y - 4.0)
+	container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.z_index = 5
-	add_child(container)
+	row.add_child(container)
 
 	stamina_bar = ProgressBar.new()
-	stamina_bar.size = container.size
+	stamina_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	stamina_bar.max_value = 100.0
 	stamina_bar.value = 100.0
 	stamina_bar.show_percentage = false
+	stamina_bar.visible = false
 	stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var bg_sb := StyleBoxFlat.new()
-	bg_sb.bg_color = Color(0.10, 0.08, 0.06, 0.92)
-	bg_sb.border_width_left = 1
-	bg_sb.border_width_top = 1
-	bg_sb.border_width_right = 1
-	bg_sb.border_width_bottom = 1
-	bg_sb.border_color = Color(0.02, 0.02, 0.03)
-
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.90, 0.46))
-	grad.set_color(1, Color(0.84, 0.50, 0.10))
-	grad.add_point(0.5, Color(0.97, 0.71, 0.21))
-	var grad_tex := GradientTexture2D.new()
-	grad_tex.gradient = grad
-	grad_tex.width = 4
-	grad_tex.height = 32
-	grad_tex.fill_from = Vector2(0.0, 0.0)
-	grad_tex.fill_to = Vector2(0.0, 1.0)
-	var fill_sb := StyleBoxTexture.new()
-	fill_sb.texture = grad_tex
-	stamina_bar.add_theme_stylebox_override("background", bg_sb)
-	stamina_bar.add_theme_stylebox_override("fill", fill_sb)
 	container.add_child(stamina_bar)
 
+	_stamina_energy_fx = ColorRect.new()
+	_stamina_energy_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stamina_energy_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var energy_sh := Shader.new()
+	energy_sh.code = ENERGY_BAR_SHADER_CODE
+	_stamina_energy_mat = ShaderMaterial.new()
+	_stamina_energy_mat.shader = energy_sh
+	_stamina_energy_mat.set_shader_parameter("fill_ratio", 1.0)
+	_stamina_energy_fx.material = _stamina_energy_mat
+	container.add_child(_stamina_energy_fx)
+
 	stamina_label = Label.new()
-	stamina_label.size = container.size
-	stamina_label.text = "STAM 100/100"
+	stamina_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stamina_label.text = "Stamina 100/100"
 	stamina_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stamina_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	stamina_label.add_theme_font_override("font", FONT_HUD)
 	stamina_label.add_theme_font_size_override("font_size", 10)
-	stamina_label.add_theme_color_override("font_color", Color(1.0, 0.98, 0.90))
+	stamina_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
 	stamina_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
 	stamina_label.add_theme_constant_override("outline_size", 2)
 	stamina_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -610,8 +804,7 @@ func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				board_manager.cancel_fusion_selection()
 			elif mb.button_index == MOUSE_BUTTON_LEFT and slot_index in board_manager.current_hand_result.get("slot_indices", []):
-				board_manager.is_selecting_fusion_target = false
-				board_manager.execute_royal_fusion(slot_index)
+				try_execute_board_fusion(slot_index)
 		return
 
 	if not is_prep_phase:
@@ -762,11 +955,40 @@ func _hide_unit_recall_preview() -> void:
 func _on_unit_drag_moved(slot_index: int, screen_pos: Vector2, in_deploy_zone: bool) -> void:
 	if not is_prep_phase or slot_index < 0 or slot_index >= board_manager.slot_cards.size():
 		_hide_unit_recall_preview()
+		_set_inspect_slot_hover(false)
+		_unit_drag_hover_hand_idx = -1
 		return
 	var card := board_manager.slot_cards[slot_index]
 	if card == null:
 		_hide_unit_recall_preview()
+		_set_inspect_slot_hover(false)
+		_unit_drag_hover_hand_idx = -1
 		return
+
+	if _inspect_drop_slot != null and _inspect_drop_slot.visible and _inspect_drop_slot.get_global_rect().has_point(screen_pos):
+		_hide_unit_recall_preview()
+		_unit_drag_hover_hand_idx = -1
+		_set_inspect_slot_hover(true)
+		hand_status_label.text = "DROP TO INSPECT %s!" % card.card_name.to_upper()
+		hand_status_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+		return
+	_set_inspect_slot_hover(false)
+
+	var hover_hand_idx := _find_hand_card_at_screen_pos(screen_pos)
+	if hover_hand_idx != -1 and hover_hand_idx < hand.size():
+		_hide_unit_recall_preview()
+		if hand[hover_hand_idx] != null and hand[hover_hand_idx].exclude_from_fusion:
+			_unit_drag_hover_hand_idx = -1
+			hand_status_label.text = "%s IS LOCKED!" % hand[hover_hand_idx].card_name.to_upper()
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+			return
+		_unit_drag_hover_hand_idx = hover_hand_idx
+		hand_status_label.text = "DROP TO SWAP UNIT WITH %s!" % hand[hover_hand_idx].card_name.to_upper()
+		hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+		return
+	if _unit_drag_hover_hand_idx != -1:
+		_unit_drag_hover_hand_idx = -1
+		_refresh_hand_poker_state()
 
 	if in_deploy_zone:
 		if _unit_recall_out_of_zone:
@@ -812,9 +1034,41 @@ func _on_unit_drag_moved(slot_index: int, screen_pos: Vector2, in_deploy_zone: b
 func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 	sell_zone_panel.modulate = SELL_IDLE_MOD
 	_hide_unit_recall_preview()
+	_set_inspect_slot_hover(false)
+	_unit_drag_hover_hand_idx = -1
 
 	if not is_prep_phase or slot_index < 0 or slot_index >= board_manager.slot_cards.size():
 		return
+
+	if _inspect_drop_slot != null and _inspect_drop_slot.visible and _inspect_drop_slot.get_global_rect().has_point(screen_pos):
+		var slot_card := board_manager.slot_cards[slot_index]
+		if slot_card != null:
+			var keep_pos := board_manager._get_slot_home_position(slot_index)
+			var recalled := board_manager.recall_unit_from_slot(slot_index)
+			if recalled != null:
+				_show_card_in_inspect_slot(recalled, slot_index, keep_pos)
+		_refresh_hand_poker_state()
+		return
+
+	var target_hand_idx := _find_hand_card_at_screen_pos(screen_pos)
+	if target_hand_idx != -1 and target_hand_idx < hand.size():
+		var incoming_card := hand[target_hand_idx]
+		if incoming_card == null or incoming_card.exclude_from_fusion:
+			hand_status_label.text = "LOCKED CARD CANNOT ENTER ARENA!"
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+			AudioManager.play("ui_click", 0.0, -6.0)
+			_refresh_hand_poker_state()
+			return
+		var old_unit_card := board_manager.swap_card_with_slot(incoming_card, slot_index)
+		if old_unit_card != null:
+			hand[target_hand_idx] = old_unit_card
+			_play_card_place_flip(slot_index, incoming_card)
+			AudioManager.play("card_flip", 0.04, -2.0)
+			_update_draw_button_text()
+			_rebuild_hand_ui()
+			if _selected_slot == slot_index:
+				_refresh_inspector()
+			return
 
 	if sell_zone_panel.get_global_rect().has_point(screen_pos):
 		var _card := board_manager.slot_cards[slot_index] if slot_index >= 0 and slot_index < board_manager.slot_cards.size() else null
@@ -834,7 +1088,6 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 		var tower_rect := Rect2(416.0, 128.0, 128.0, 165.0)
 		if tower_rect.has_point(world_pos):
 			board_manager.station_unit_on_tower(slot_index)
-			FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 132.0), "ON TOWER", Color(0.6, 1.0, 0.7))
 			if _selected_slot == slot_index:
 				_close_inspector()
 			return
@@ -863,6 +1116,760 @@ func _on_board_reordered(slot_a: int, slot_b: int) -> void:
 
 func _on_board_changed() -> void:
 	_refresh_hand_poker_state()
+	_refresh_tactics_dock()
+	if board_manager != null and (wave_spawner == null or not wave_spawner.is_wave_active):
+		board_manager.sync_prewave_leaderboard_entries()
+
+
+func _make_ornate_sb(tex: Texture2D, ml: float, mt: float, mr: float, mb: float, cl: float, ct: float, cr: float, cb: float, mod: Color = Color.WHITE) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.texture_margin_left = ml
+	sb.texture_margin_top = mt
+	sb.texture_margin_right = mr
+	sb.texture_margin_bottom = mb
+	sb.content_margin_left = cl
+	sb.content_margin_top = ct
+	sb.content_margin_right = cr
+	sb.content_margin_bottom = cb
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.modulate_color = mod
+	return sb
+
+
+func _setup_tooltip_theme() -> void:
+	GameConfig.ensure_tooltip_theme()
+	var tt: Theme = GameConfig.get_tooltip_theme()
+	for ctrl in [hand_container, draw_button, fusion_button, sell_zone_panel, _select_mode_btn, _select_options_panel, _inspect_drop_slot, _inspector_skill_box]:
+		if ctrl != null and is_instance_valid(ctrl):
+			ctrl.theme = tt
+
+
+func _setup_tactics_dock() -> void:
+	_select_mode_btn = Button.new()
+	_select_mode_btn.z_index = 96
+	_select_mode_btn.focus_mode = Control.FOCUS_NONE
+	_select_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_select_mode_btn.tooltip_text = "Toggle Unit Modes: drag a box or click units to set Attack, Defense, or Order"
+	_select_mode_btn.theme = GameConfig.get_tooltip_theme()
+	_select_mode_btn.add_theme_font_override("font", FONT_HUD)
+	_select_mode_btn.add_theme_font_size_override("font_size", 9)
+	_select_mode_btn.clip_text = true
+	_select_mode_btn.text = "UNIT MODES"
+	_select_mode_btn.position = Vector2(8.0, 212.0)
+	_select_mode_btn.custom_minimum_size = Vector2(114.0, 28.0)
+	_select_mode_btn.size = Vector2(114.0, 28.0)
+	_select_mode_btn.pressed.connect(_on_select_mode_pressed)
+	add_child(_select_mode_btn)
+
+	_select_options_panel = PanelContainer.new()
+	_select_options_panel.position = Vector2(8.0, 244.0)
+	_select_options_panel.size = Vector2(120.0, 174.0)
+	_select_options_panel.z_index = 95
+	_select_options_panel.visible = false
+	_select_options_panel.theme = GameConfig.get_tooltip_theme()
+	_select_options_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 12.0, 12.0, 12.0, 12.0, 9.0, 9.0, 9.0, 9.0))
+	add_child(_select_options_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	_select_options_panel.add_child(vb)
+
+	_tactics_status_lbl = Label.new()
+	_tactics_status_lbl.text = "SELECTED: 0"
+	_tactics_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tactics_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tactics_status_lbl.add_theme_font_override("font", FONT_HUD)
+	_tactics_status_lbl.add_theme_font_size_override("font_size", 8)
+	_tactics_status_lbl.add_theme_color_override("font_color", Color(0.55, 0.98, 0.72))
+	vb.add_child(_tactics_status_lbl)
+
+	var sel_row := HBoxContainer.new()
+	sel_row.add_theme_constant_override("separation", 3)
+	vb.add_child(sel_row)
+
+	_select_all_btn = Button.new()
+	_select_all_btn.text = "ALL"
+	_select_all_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_select_all_btn.custom_minimum_size = Vector2(0.0, 18.0)
+	_select_all_btn.focus_mode = Control.FOCUS_NONE
+	_select_all_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_select_all_btn.add_theme_font_override("font", FONT_HUD)
+	_select_all_btn.add_theme_font_size_override("font_size", 7)
+	_select_all_btn.pressed.connect(func():
+		if board_manager != null:
+			board_manager.select_all_deployed()
+		AudioManager.play("ui_click", 0.04, -5.0)
+	)
+	sel_row.add_child(_select_all_btn)
+
+	_select_clear_btn = Button.new()
+	_select_clear_btn.text = "NONE"
+	_select_clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_select_clear_btn.custom_minimum_size = Vector2(0.0, 18.0)
+	_select_clear_btn.focus_mode = Control.FOCUS_NONE
+	_select_clear_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_select_clear_btn.add_theme_font_override("font", FONT_HUD)
+	_select_clear_btn.add_theme_font_size_override("font_size", 7)
+	_select_clear_btn.pressed.connect(func():
+		if board_manager != null:
+			board_manager.clear_tactical_selection()
+		AudioManager.play("ui_click", 0.04, -5.0)
+	)
+	sel_row.add_child(_select_clear_btn)
+
+	_atk_mode_btn = Button.new()
+	_atk_mode_btn.text = "ATTACK MODE"
+	_atk_mode_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_atk_mode_btn.focus_mode = Control.FOCUS_NONE
+	_atk_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_atk_mode_btn.tooltip_text = "Assign Attack Mode to selected units (rush enemy frontline)"
+	_atk_mode_btn.add_theme_font_override("font", FONT_HUD)
+	_atk_mode_btn.add_theme_font_size_override("font_size", 8)
+	_atk_mode_btn.pressed.connect(func(): _apply_stance_to_selection(BaseUnit.CombatStance.ATTACK))
+	vb.add_child(_atk_mode_btn)
+
+	_def_mode_btn = Button.new()
+	_def_mode_btn.text = "DEFENSE MODE"
+	_def_mode_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_def_mode_btn.focus_mode = Control.FOCUS_NONE
+	_def_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_def_mode_btn.tooltip_text = "Assign Defense Mode to selected units (stay behind frontline)"
+	_def_mode_btn.add_theme_font_override("font", FONT_HUD)
+	_def_mode_btn.add_theme_font_size_override("font_size", 8)
+	_def_mode_btn.pressed.connect(func(): _apply_stance_to_selection(BaseUnit.CombatStance.DEFENSE))
+	vb.add_child(_def_mode_btn)
+
+	var ord_row := HBoxContainer.new()
+	ord_row.add_theme_constant_override("separation", 3)
+	vb.add_child(ord_row)
+
+	_order_mode_btn = Button.new()
+	_order_mode_btn.text = "ORDER"
+	_order_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_order_mode_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_order_mode_btn.focus_mode = Control.FOCUS_NONE
+	_order_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_order_mode_btn.tooltip_text = "Click then point anywhere in the arena for post-kill movement"
+	_order_mode_btn.add_theme_font_override("font", FONT_HUD)
+	_order_mode_btn.add_theme_font_size_override("font_size", 8)
+	_order_mode_btn.pressed.connect(func(): _toggle_tactical_tool("order"))
+	ord_row.add_child(_order_mode_btn)
+
+	_order_clear_btn = Button.new()
+	_order_clear_btn.text = "CLR"
+	_order_clear_btn.custom_minimum_size = Vector2(30.0, 24.0)
+	_order_clear_btn.focus_mode = Control.FOCUS_NONE
+	_order_clear_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_order_clear_btn.tooltip_text = "Clear rally orders on selected units"
+	_order_clear_btn.add_theme_font_override("font", FONT_HUD)
+	_order_clear_btn.add_theme_font_size_override("font_size", 7)
+	_order_clear_btn.pressed.connect(func():
+		if board_manager != null:
+			board_manager.clear_selected_orders()
+		_set_tactical_pick_mode("")
+	)
+	ord_row.add_child(_order_clear_btn)
+
+	_style_tactics_buttons()
+	_refresh_tactics_dock()
+
+
+func _make_tactic_btn_sb(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(2)
+	return sb
+
+
+func _on_select_mode_pressed() -> void:
+	if board_manager == null:
+		return
+	var next := not board_manager.select_mode_active
+	board_manager.set_select_mode(next)
+	_active_tactical_tool = ""
+	AudioManager.play("ui_click", 0.04, -4.0)
+	_style_tactics_buttons()
+	_refresh_tactics_dock()
+
+
+func _apply_stance_to_selection(new_stance: int) -> void:
+	if board_manager == null:
+		return
+	var brush := "attack" if new_stance == BaseUnit.CombatStance.ATTACK else "defense"
+	AudioManager.play("ui_click", 0.05, -3.0)
+	if not board_manager.selected_tactical_slots.is_empty():
+		board_manager.set_selected_stance(new_stance)
+		board_manager.clear_tactical_selection()
+		board_manager.set_tactical_brush(brush)
+	else:
+		var next_brush := "select" if board_manager.tactical_brush == brush else brush
+		board_manager.set_tactical_brush(next_brush)
+	_active_tactical_tool = board_manager.tactical_brush if board_manager.tactical_brush != "select" else ""
+	_refresh_tactics_dock()
+
+
+func _style_tactics_buttons() -> void:
+	var sel_on := board_manager != null and board_manager.select_mode_active
+	var brush := board_manager.tactical_brush if board_manager != null else "select"
+	if _select_mode_btn != null:
+		_select_mode_btn.text = "SELECTING" if sel_on else "UNIT MODES"
+		var norm_tint := Color(0.68, 1.20, 0.85)
+		var font_col := Color(0.85, 1.0, 0.88)
+		match brush:
+			"attack":
+				norm_tint = Color(1.30, 0.62, 0.62)
+				font_col = Color(1.0, 0.78, 0.75)
+			"defense":
+				norm_tint = Color(0.62, 0.92, 1.32)
+				font_col = Color(0.76, 0.94, 1.0)
+			"order":
+				norm_tint = Color(0.58, 1.28, 1.25)
+				font_col = Color(0.74, 1.0, 0.98)
+		if not sel_on:
+			norm_tint = Color.WHITE
+			font_col = Color(1.0, 0.90, 0.55)
+		var hov_tint := Color(norm_tint.r * 1.10, norm_tint.g * 1.10, norm_tint.b * 1.10) if sel_on else Color(1.16, 1.12, 1.04)
+		_select_mode_btn.add_theme_stylebox_override("normal", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 10.0, 8.0, 10.0, 8.0, 6.0, 4.0, 6.0, 4.0, norm_tint))
+		_select_mode_btn.add_theme_stylebox_override("hover", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 10.0, 8.0, 10.0, 8.0, 6.0, 4.0, 6.0, 4.0, hov_tint))
+		_select_mode_btn.add_theme_stylebox_override("pressed", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 10.0, 8.0, 10.0, 8.0, 6.0, 4.0, 6.0, 4.0, Color(1.25, 1.25, 1.15)))
+		_select_mode_btn.add_theme_color_override("font_color", font_col)
+		_select_mode_btn.size = Vector2(114.0, 28.0)
+	if _select_options_panel != null:
+		_select_options_panel.visible = sel_on
+	for btn in [_select_all_btn, _select_clear_btn]:
+		if btn != null:
+			btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.14, 0.13, 0.16), Color(0.42, 0.42, 0.52)))
+			btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.22, 0.20, 0.26), Color(0.68, 0.68, 0.82)))
+			btn.add_theme_color_override("font_color", Color(0.90, 0.92, 0.98))
+	if _atk_mode_btn != null:
+		var atk_on := sel_on and brush == "attack"
+		_atk_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.56, 0.14, 0.13) if atk_on else Color(0.32, 0.12, 0.11), Color(1.0, 0.36, 0.34) if atk_on else Color(0.95, 0.60, 0.30)))
+		_atk_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.58, 0.18, 0.14), Color(1.0, 0.65, 0.55)))
+		_atk_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.64, 0.20, 0.15), Color.WHITE))
+		_atk_mode_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.65))
+	if _def_mode_btn != null:
+		var def_on := sel_on and brush == "defense"
+		_def_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.14, 0.36, 0.62) if def_on else Color(0.10, 0.22, 0.38), Color(0.45, 0.88, 1.0) if def_on else Color(0.40, 0.82, 1.0)))
+		_def_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.18, 0.42, 0.68), Color(0.65, 0.95, 1.0)))
+		_def_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.22, 0.48, 0.74), Color.WHITE))
+		_def_mode_btn.add_theme_color_override("font_color", Color(0.76, 0.94, 1.0))
+	if _order_mode_btn != null:
+		var ord_on := sel_on and brush == "order"
+		_order_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.10, 0.46, 0.44) if ord_on else Color(0.09, 0.20, 0.20), Color(0.32, 1.0, 0.94) if ord_on else Color(0.28, 0.66, 0.60)))
+		_order_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.14, 0.46, 0.42), Color(0.55, 1.0, 0.92)))
+		_order_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.18, 0.52, 0.48), Color.WHITE))
+		_order_mode_btn.add_theme_color_override("font_color", Color(0.72, 1.0, 0.94))
+	if _order_clear_btn != null:
+		_order_clear_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.18, 0.14, 0.14), Color(0.50, 0.40, 0.35)))
+		_order_clear_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.28, 0.18, 0.18), Color(0.75, 0.55, 0.45)))
+		_order_clear_btn.add_theme_color_override("font_color", Color(0.92, 0.85, 0.78))
+
+
+func _toggle_tactical_tool(tool_name: String) -> void:
+	AudioManager.play("ui_click", 0.04, -4.0)
+	if board_manager == null:
+		return
+	if not board_manager.select_mode_active:
+		board_manager.set_select_mode(true)
+	var next_brush := "select" if board_manager.tactical_brush == tool_name else tool_name
+	_set_tactical_pick_mode(next_brush if next_brush != "select" else "")
+
+
+func _set_tactical_pick_mode(tool_name: String) -> void:
+	_active_tactical_tool = tool_name
+	if board_manager != null:
+		board_manager.set_tactical_brush(tool_name if tool_name != "" else "select")
+	_refresh_tactics_dock()
+
+
+func _on_tactical_arena_point_clicked(world_pos: Vector2) -> void:
+	if board_manager == null:
+		return
+	if not board_manager.selected_tactical_slots.is_empty():
+		board_manager.set_selected_order(world_pos)
+		board_manager.clear_tactical_selection()
+	elif _order_unit_slot >= 0 and _order_unit_slot < board_manager.slot_cards.size() and board_manager.slot_cards[_order_unit_slot] != null:
+		board_manager.set_slot_order(_order_unit_slot, world_pos)
+	else:
+		board_manager.set_all_order(world_pos)
+	AudioManager.play("ui_click", 0.05, -3.0)
+	# Keep Selection Mode open after assigning an order; return brush to green Select.
+	_set_tactical_pick_mode("")
+	_refresh_tactics_dock()
+
+
+func _refresh_tactics_dock() -> void:
+	_style_tactics_buttons()
+	if _tactics_status_lbl == null or board_manager == null:
+		return
+	var brush := board_manager.tactical_brush
+	var sel_n := board_manager.selected_tactical_slots.size()
+	match brush:
+		"attack":
+			_tactics_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42))
+			_tactics_status_lbl.text = "RED ATTACK: DRAG/CLICK"
+		"defense":
+			_tactics_status_lbl.add_theme_color_override("font_color", Color(0.45, 0.80, 1.0))
+			_tactics_status_lbl.text = "BLUE DEFENSE: DRAG/CLICK"
+		"order":
+			_tactics_status_lbl.add_theme_color_override("font_color", Color(0.38, 1.0, 0.96))
+			_tactics_status_lbl.text = "POINT ARENA TARGET" if sel_n > 0 else "CYAN ORDER: SELECT UNITS"
+		_:
+			_tactics_status_lbl.add_theme_color_override("font_color", Color(0.55, 0.98, 0.72))
+			if sel_n > 0:
+				_tactics_status_lbl.text = "SELECTED: %d UNIT%s" % [sel_n, "S" if sel_n != 1 else ""]
+			else:
+				_tactics_status_lbl.text = "DRAG BOX OR CLICK"
+
+
+func _setup_boss_buff_modal() -> void:
+	_boss_buff_overlay = Control.new()
+	_boss_buff_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_buff_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_boss_buff_overlay.visible = false
+	_boss_buff_overlay.z_index = 180
+	add_child(_boss_buff_overlay)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_boss_buff_overlay.add_child(dim)
+
+	var frame := Panel.new()
+	frame.size = Vector2(580.0, 290.0)
+	frame.position = Vector2((960.0 - 580.0) * 0.5, (540.0 - 290.0) * 0.5)
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0.11, 0.07, 0.16, 0.98)
+	fsb.border_color = Color(0.96, 0.78, 0.32, 1.0)
+	fsb.set_border_width_all(3)
+	fsb.set_corner_radius_all(12)
+	frame.add_theme_stylebox_override("panel", fsb)
+	_boss_buff_overlay.add_child(frame)
+
+	_boss_buff_title = Label.new()
+	_boss_buff_title.text = "BOSS DEFEATED — CHOOSE A BLESSING"
+	_boss_buff_title.position = Vector2(0.0, 14.0)
+	_boss_buff_title.size = Vector2(frame.size.x, 34.0)
+	_boss_buff_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_buff_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_boss_buff_title.add_theme_font_override("font", FONT_HUD)
+	_boss_buff_title.add_theme_font_size_override("font_size", 18)
+	_boss_buff_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
+	frame.add_child(_boss_buff_title)
+
+	_boss_buff_cards_row = HBoxContainer.new()
+	_boss_buff_cards_row.position = Vector2(20.0, 62.0)
+	_boss_buff_cards_row.size = Vector2(frame.size.x - 40.0, 206.0)
+	_boss_buff_cards_row.add_theme_constant_override("separation", 14)
+	_boss_buff_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	frame.add_child(_boss_buff_cards_row)
+
+
+func _setup_fusion_confirm_modal() -> void:
+	_fusion_confirm_overlay = Control.new()
+	_fusion_confirm_overlay.name = "FusionConfirmOverlay"
+	_fusion_confirm_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fusion_confirm_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fusion_confirm_overlay.visible = false
+	_fusion_confirm_overlay.z_index = 190
+	add_child(_fusion_confirm_overlay)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(ev: InputEvent):
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			_close_fusion_confirm_modal()
+	)
+	_fusion_confirm_overlay.add_child(dim)
+
+	_fusion_confirm_frame = Panel.new()
+	_fusion_confirm_frame.size = Vector2(440.0, 244.0)
+	_fusion_confirm_frame.position = Vector2((960.0 - 440.0) * 0.5, (540.0 - 244.0) * 0.5)
+	_fusion_confirm_frame.pivot_offset = _fusion_confirm_frame.size * 0.5
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0.11, 0.08, 0.14, 0.98)
+	fsb.border_color = Color(0.92, 0.64, 0.24, 1.0)
+	fsb.set_border_width_all(3)
+	fsb.set_corner_radius_all(12)
+	fsb.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	fsb.shadow_size = 12
+	_fusion_confirm_frame.add_theme_stylebox_override("panel", fsb)
+	_fusion_confirm_overlay.add_child(_fusion_confirm_frame)
+
+	var title := Label.new()
+	title.text = "CONFIRM MERGE?"
+	title.position = Vector2(20.0, 14.0)
+	title.size = Vector2(400.0, 26.0)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.add_theme_font_override("font", FONT_HUD)
+	title.add_theme_font_size_override("font_size", 17)
+	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.30))
+	title.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02))
+	title.add_theme_constant_override("outline_size", 3)
+	_fusion_confirm_frame.add_child(title)
+
+	var div := ColorRect.new()
+	div.color = Color(0.92, 0.64, 0.24, 0.45)
+	div.position = Vector2(24.0, 44.0)
+	div.size = Vector2(392.0, 2.0)
+	_fusion_confirm_frame.add_child(div)
+
+	_fusion_confirm_headline = Label.new()
+	_fusion_confirm_headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fusion_confirm_headline.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_fusion_confirm_headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_fusion_confirm_headline.add_theme_font_override("font", FONT_HUD)
+	_fusion_confirm_headline.add_theme_font_size_override("font_size", 13)
+	_fusion_confirm_headline.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+	_fusion_confirm_headline.custom_minimum_size = Vector2(392.0, 32.0)
+	_fusion_confirm_headline.size = Vector2(392.0, 32.0)
+	_fusion_confirm_headline.position = Vector2(24.0, 52.0)
+	_fusion_confirm_frame.add_child(_fusion_confirm_headline)
+
+	var box := Panel.new()
+	box.position = Vector2(24.0, 88.0)
+	box.size = Vector2(392.0, 88.0)
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(0.07, 0.05, 0.10, 0.92)
+	bsb.border_color = Color(0.55, 0.40, 0.22, 0.75)
+	bsb.set_border_width_all(1)
+	bsb.set_corner_radius_all(8)
+	box.add_theme_stylebox_override("panel", bsb)
+	_fusion_confirm_frame.add_child(box)
+
+	_fusion_confirm_detail = Label.new()
+	_fusion_confirm_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fusion_confirm_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_fusion_confirm_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_fusion_confirm_detail.add_theme_font_override("font", FONT_HUD)
+	_fusion_confirm_detail.add_theme_font_size_override("font_size", 12)
+	_fusion_confirm_detail.add_theme_color_override("font_color", Color(0.95, 0.92, 0.84))
+	_fusion_confirm_detail.custom_minimum_size = Vector2(368.0, 34.0)
+	_fusion_confirm_detail.size = Vector2(368.0, 34.0)
+	_fusion_confirm_detail.position = Vector2(12.0, 8.0)
+	box.add_child(_fusion_confirm_detail)
+
+	_fusion_confirm_compare = Label.new()
+	_fusion_confirm_compare.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fusion_confirm_compare.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_fusion_confirm_compare.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_fusion_confirm_compare.add_theme_font_override("font", FONT_HUD)
+	_fusion_confirm_compare.add_theme_font_size_override("font_size", 11)
+	_fusion_confirm_compare.add_theme_color_override("font_color", Color(1.0, 0.84, 0.45))
+	_fusion_confirm_compare.custom_minimum_size = Vector2(368.0, 36.0)
+	_fusion_confirm_compare.size = Vector2(368.0, 36.0)
+	_fusion_confirm_compare.position = Vector2(12.0, 44.0)
+	box.add_child(_fusion_confirm_compare)
+
+	var btn_cancel := Button.new()
+	btn_cancel.name = "CancelMergeBtn"
+	btn_cancel.text = "CANCEL"
+	btn_cancel.position = Vector2(46.0, 188.0)
+	btn_cancel.size = Vector2(166.0, 40.0)
+	btn_cancel.focus_mode = Control.FOCUS_NONE
+	btn_cancel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn_cancel.add_theme_font_override("font", FONT_HUD)
+	btn_cancel.add_theme_font_size_override("font_size", 13)
+	btn_cancel.add_theme_color_override("font_color", Color(0.98, 0.94, 0.82))
+	btn_cancel.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	btn_cancel.add_theme_constant_override("outline_size", 2)
+	btn_cancel.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL, Color(0.75, 1.15, 0.85)))
+	btn_cancel.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER, Color(0.85, 1.25, 0.95)))
+	btn_cancel.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED, Color(0.70, 1.05, 0.80)))
+	btn_cancel.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn_cancel.pressed.connect(_close_fusion_confirm_modal)
+	_fusion_confirm_frame.add_child(btn_cancel)
+
+	var btn_confirm := Button.new()
+	btn_confirm.name = "ConfirmMergeBtn"
+	btn_confirm.text = "MERGE"
+	btn_confirm.position = Vector2(228.0, 188.0)
+	btn_confirm.size = Vector2(166.0, 40.0)
+	btn_confirm.focus_mode = Control.FOCUS_NONE
+	btn_confirm.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn_confirm.add_theme_font_override("font", FONT_HUD)
+	btn_confirm.add_theme_font_size_override("font_size", 12)
+	btn_confirm.add_theme_color_override("font_color", Color(1.0, 0.90, 0.72))
+	btn_confirm.add_theme_color_override("font_outline_color", Color(0.14, 0.03, 0.02))
+	btn_confirm.add_theme_constant_override("outline_size", 2)
+	btn_confirm.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL, Color(1.25, 0.65, 0.55)))
+	btn_confirm.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER, Color(1.35, 0.75, 0.60)))
+	btn_confirm.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED, Color(1.10, 0.55, 0.45)))
+	btn_confirm.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn_confirm.pressed.connect(_on_fusion_confirm_accepted)
+	_fusion_confirm_frame.add_child(btn_confirm)
+
+func _open_fusion_confirm_modal(info: Dictionary, on_confirm: Callable) -> void:
+	if _fusion_confirm_overlay == null:
+		_setup_fusion_confirm_modal()
+	_fusion_confirm_cb = on_confirm
+	_fusion_confirm_headline.text = str(info.get("headline", "Downgrade Detected"))
+	_fusion_confirm_headline.size = Vector2(392.0, 32.0)
+	_fusion_confirm_detail.text = str(info.get("detail", ""))
+	_fusion_confirm_detail.size = Vector2(368.0, 34.0)
+	_fusion_confirm_compare.text = str(info.get("compare", ""))
+	_fusion_confirm_compare.size = Vector2(368.0, 36.0)
+	_fusion_confirm_overlay.visible = true
+	AudioManager.play("ui_click", 0.04, -3.0)
+	if _fusion_confirm_frame != null:
+		_fusion_confirm_frame.scale = Vector2(0.92, 0.92)
+		_fusion_confirm_frame.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(_fusion_confirm_frame, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_fusion_confirm_frame, "modulate:a", 1.0, 0.12)
+
+func _close_fusion_confirm_modal() -> void:
+	_fusion_confirm_cb = Callable()
+	if _fusion_confirm_overlay != null:
+		_fusion_confirm_overlay.visible = false
+	AudioManager.play("ui_click", 0.04, -6.0)
+
+func _on_fusion_confirm_accepted() -> void:
+	var cb := _fusion_confirm_cb
+	_fusion_confirm_cb = Callable()
+	if _fusion_confirm_overlay != null:
+		_fusion_confirm_overlay.visible = false
+	if cb.is_valid():
+		cb.call()
+
+func _inspect_merge_downgrade(anchor_card: CardData, participants: Array, new_hand_type: int, new_hand_name: String) -> Dictionary:
+	if anchor_card == null:
+		return { "is_downgrade": false }
+	var a_rank := board_manager._resolve_card_hand_rank(anchor_card) if board_manager != null else int(anchor_card.highest_fusion_hand)
+	var a_tier := anchor_card.evolution_tier
+	var a_est := _estimate_card_base_stats(anchor_card)
+	var a_power := a_est.x + a_est.y * 3.0
+	var a_bonus := anchor_card.bonus_hp + anchor_card.bonus_atk * 3.0
+	var hand_tiers := {
+		PokerEvaluator.HandType.NONE: 1,
+		PokerEvaluator.HandType.PAIR: 2,
+		PokerEvaluator.HandType.TWO_PAIR: 3,
+		PokerEvaluator.HandType.THREE_OF_A_KIND: 4,
+		PokerEvaluator.HandType.STRAIGHT: 3,
+		PokerEvaluator.HandType.FLUSH: 4,
+		PokerEvaluator.HandType.FULL_HOUSE: 4,
+		PokerEvaluator.HandType.FOUR_OF_A_KIND: 5,
+		PokerEvaluator.HandType.STRAIGHT_FLUSH: 6,
+		PokerEvaluator.HandType.ROYAL_FLUSH: 7,
+	}
+	var new_tier := int(hand_tiers.get(new_hand_type, 1))
+	var result_rank := maxi(a_rank, new_hand_type)
+	var result_tier := maxi(a_tier, new_tier) if new_hand_type > a_rank else a_tier
+
+	var best_evo_card: CardData = null
+	var best_evo_rank := 0
+	var best_evo_tier := 0
+	var best_evo_est := Vector2.ZERO
+	var best_evo_power := -1.0
+
+	var best_stat_card: CardData = null
+	var best_stat_rank := 0
+	var best_stat_tier := 0
+	var best_stat_est := Vector2.ZERO
+	var best_stat_power := -1.0
+
+	for p_raw in participants:
+		var p := p_raw as CardData
+		if p == null or p == anchor_card:
+			continue
+		var p_rank := board_manager._resolve_card_hand_rank(p) if board_manager != null else int(p.highest_fusion_hand)
+		var p_est := _estimate_card_base_stats(p)
+		var p_power := p_est.x + p_est.y * 3.0
+		var p_bonus := p.bonus_hp + p.bonus_atk * 3.0
+		var p_upgraded := (p_rank > 0 or p.evolution_tier > 1 or p_bonus > 1.0)
+		if p_rank > best_evo_rank or (p_rank == best_evo_rank and p.evolution_tier > best_evo_tier) or (p_rank == best_evo_rank and p.evolution_tier == best_evo_tier and p_power > best_evo_power):
+			best_evo_card = p
+			best_evo_rank = p_rank
+			best_evo_tier = p.evolution_tier
+			best_evo_est = p_est
+			best_evo_power = p_power
+
+		# Check if clicking this sacrificed card would give the same or better evolution AND keep strictly higher stats
+		var sac_result_rank := maxi(p_rank, new_hand_type)
+		var has_higher_stats := (p_bonus > a_bonus + 8.0 and p_power >= a_power - 5.0) or ((p_upgraded or p.suit == anchor_card.suit) and p_power > a_power + 10.0)
+		if sac_result_rank >= result_rank and has_higher_stats and p_power > best_stat_power:
+			best_stat_card = p
+			best_stat_rank = p_rank
+			best_stat_tier = p.evolution_tier
+			best_stat_est = p_est
+			best_stat_power = p_power
+
+	if best_evo_card != null:
+		var loses_evolution := (result_rank < best_evo_rank) or (result_rank == best_evo_rank and result_tier < best_evo_tier)
+		var wastes_royal := (best_evo_rank >= PokerEvaluator.HandType.ROYAL_FLUSH and a_rank < best_evo_rank)
+		if loses_evolution or wastes_royal:
+			var sac_rank_name := str(HAND_RANK_NAMES.get(best_evo_rank, "Higher Evolution"))
+			var res_rank_name := str(HAND_RANK_NAMES.get(result_rank, new_hand_name))
+			return {
+				"is_downgrade": true,
+				"headline": "Downgrades %s -> %s" % [sac_rank_name, res_rank_name],
+				"detail": "Click %s to keep it." % best_evo_card.card_name,
+				"compare": "Result: %s ★%d  |  Best: %s ★%d" % [
+					anchor_card.card_name, result_tier,
+					best_evo_card.card_name, best_evo_tier
+				],
+			}
+
+	if best_stat_card != null:
+		return {
+			"is_downgrade": true,
+			"headline": "Lower Stats Selected",
+			"detail": "Click %s for higher stats." % best_stat_card.card_name,
+			"compare": "Result: %s (%d/%d)  |  Best: %s (%d/%d)" % [
+				anchor_card.card_name, roundi(a_est.x), roundi(a_est.y),
+				best_stat_card.card_name, roundi(best_stat_est.x), roundi(best_stat_est.y)
+			],
+		}
+	return { "is_downgrade": false }
+
+func _try_execute_hand_fusion(anchor_idx: int) -> void:
+	var hand_type: int = int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE))
+	var indices: Array = current_hand_result.get("slot_indices", [])
+	if hand_type == PokerEvaluator.HandType.NONE or indices.is_empty() or not (anchor_idx in indices):
+		return
+	if anchor_idx < 0 or anchor_idx >= hand.size():
+		return
+	var participants: Array = []
+	for raw_i in indices:
+		var ii := int(raw_i)
+		if ii >= 0 and ii < hand.size() and hand[ii] != null:
+			participants.append(hand[ii])
+	var info := _inspect_merge_downgrade(hand[anchor_idx], participants, hand_type, str(current_hand_result.get("name", "Pair")))
+	if bool(info.get("is_downgrade", false)):
+		_open_fusion_confirm_modal(info, func(): _execute_hand_fusion(anchor_idx))
+		return
+	_execute_hand_fusion(anchor_idx)
+
+func try_execute_board_fusion(slot_index: int) -> void:
+	if board_manager == null:
+		return
+	var hr: Dictionary = board_manager.current_hand_result
+	var hand_type: int = int(hr.get("hand_type", PokerEvaluator.HandType.NONE))
+	var indices: Array = hr.get("slot_indices", [])
+	if hand_type == PokerEvaluator.HandType.NONE or indices.is_empty() or not (slot_index in indices):
+		return
+	if slot_index < 0 or slot_index >= board_manager.slot_cards.size():
+		return
+	var anchor_card: CardData = board_manager.slot_cards[slot_index]
+	var participants: Array = []
+	for raw_i in indices:
+		var ii := int(raw_i)
+		if ii >= 0 and ii < board_manager.slot_cards.size() and board_manager.slot_cards[ii] != null:
+			participants.append(board_manager.slot_cards[ii])
+	var info := _inspect_merge_downgrade(anchor_card, participants, hand_type, str(hr.get("name", "Pair")))
+	if bool(info.get("is_downgrade", false)):
+		_open_fusion_confirm_modal(info, func():
+			if board_manager != null:
+				board_manager.is_selecting_fusion_target = false
+				board_manager.execute_royal_fusion(slot_index)
+		)
+		return
+	board_manager.is_selecting_fusion_target = false
+	board_manager.execute_royal_fusion(slot_index)
+
+
+func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
+	if _boss_buff_overlay == null or _boss_buff_cards_row == null:
+		return
+	for ch in _boss_buff_cards_row.get_children():
+		ch.queue_free()
+
+	var pool := BOSS_BUFF_POOL.duplicate()
+	pool.shuffle()
+	var picks: Array = pool.slice(0, 3)
+
+	if _boss_buff_title != null:
+		_boss_buff_title.text = "WAVE %d BOSS SLAIN — PICK 1 BUFF" % cleared_wave
+
+	for b_info in picks:
+		var card_btn := Button.new()
+		card_btn.custom_minimum_size = Vector2(166.0, 198.0)
+		card_btn.focus_mode = Control.FOCUS_NONE
+		card_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var card_sb := StyleBoxFlat.new()
+		card_sb.bg_color = Color(0.16, 0.12, 0.24, 0.98)
+		card_sb.border_color = Color(0.92, 0.72, 0.28, 1.0)
+		card_sb.set_border_width_all(2)
+		card_sb.set_corner_radius_all(8)
+		var hover_sb := card_sb.duplicate()
+		hover_sb.bg_color = Color(0.24, 0.18, 0.34, 1.0)
+		hover_sb.border_color = Color(0.55, 0.96, 1.0, 1.0)
+		card_btn.add_theme_stylebox_override("normal", card_sb)
+		card_btn.add_theme_stylebox_override("hover", hover_sb)
+		card_btn.add_theme_stylebox_override("pressed", hover_sb)
+		card_btn.text = ""
+
+		var vb := VBoxContainer.new()
+		vb.position = Vector2(10.0, 16.0)
+		vb.size = Vector2(146.0, 168.0)
+		vb.add_theme_constant_override("separation", 10)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_btn.add_child(vb)
+
+		var t_lbl := Label.new()
+		t_lbl.text = str(b_info["title"])
+		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t_lbl.add_theme_font_override("font", FONT_HUD)
+		t_lbl.add_theme_font_size_override("font_size", 11)
+		t_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+		t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(t_lbl)
+
+		var d_lbl := Label.new()
+		d_lbl.text = str(b_info["desc"])
+		d_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		d_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		d_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_lbl.add_theme_font_size_override("font_size", 9)
+		d_lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.96))
+		d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(d_lbl)
+
+		var s_lbl := Label.new()
+		s_lbl.text = "[SELECT]"
+		s_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		s_lbl.add_theme_font_override("font", FONT_HUD)
+		s_lbl.add_theme_font_size_override("font_size", 9)
+		s_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+		s_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(s_lbl)
+
+		var bid: String = str(b_info["id"])
+		var btitle: String = str(b_info["title"])
+		card_btn.pressed.connect(func(): _pick_boss_buff(bid, btitle))
+		_boss_buff_cards_row.add_child(card_btn)
+
+	_boss_buff_overlay.visible = true
+
+
+func _pick_boss_buff(buff_id: String, buff_title: String) -> void:
+	if _boss_buff_overlay != null:
+		_boss_buff_overlay.visible = false
+	if board_manager != null:
+		board_manager.apply_run_buff(buff_id)
+	if buff_id == "royal_treasury":
+		if wave_spawner != null:
+			wave_spawner.add_chips(300)
+		var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
+		current_draw_cost = mini(current_draw_cost, maxi(30, int(round(float(BASE_DRAW_COST) * (1.0 - discount) / 10.0)) * 10))
+		_update_draw_button_text()
+	AudioManager.play("wave_clear", 0.0, -1.0)
+	show_wave_banner("BLESSING GAINED: %s!" % buff_title, Color(1.0, 0.88, 0.36), 2.0)
+	_refresh_run_buffs_ui()
+	_on_hand_evaluated(current_hand_result)
 
 func _setup_inspector_sidebar() -> void:
 	_inspector_dim = ColorRect.new()
@@ -878,8 +1885,8 @@ func _setup_inspector_sidebar() -> void:
 	add_child(_inspector_dim)
 
 	inspector_panel = Control.new()
-	inspector_panel.size = Vector2(300.0, 400.0)
-	inspector_panel.position = Vector2(574.0, 62.0)
+	inspector_panel.size = Vector2(364.0, 440.0)
+	inspector_panel.position = Vector2(524.0, 44.0)
 	inspector_panel.pivot_offset = inspector_panel.size * 0.5
 	inspector_panel.visible = false
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -891,21 +1898,21 @@ func _setup_inspector_sidebar() -> void:
 	scroll.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	scroll.stretch_mode = TextureRect.STRETCH_SCALE
 	scroll.size = inspector_panel.size
-	scroll.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	scroll.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inspector_panel.add_child(scroll)
 	_inspector_scroll_tex = scroll
 
 	var content := VBoxContainer.new()
 	_inspector_content = content
-	content.position = Vector2(46.0, 64.0)
-	content.size = Vector2(208.0, 274.0)
+	content.position = Vector2(36.0, 56.0)
+	content.size = Vector2(292.0, 326.0)
 	content.add_theme_constant_override("separation", 3)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inspector_panel.add_child(content)
 
 	inspector_image = TextureRect.new()
-	inspector_image.custom_minimum_size = Vector2(208.0, 88.0)
+	inspector_image.custom_minimum_size = Vector2(292.0, 48.0)
 	inspector_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	inspector_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	inspector_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -927,7 +1934,6 @@ func _setup_inspector_sidebar() -> void:
 	content.add_child(divider)
 
 	inspector_stats = Label.new()
-	inspector_stats.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	inspector_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inspector_stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inspector_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -938,13 +1944,107 @@ func _setup_inspector_sidebar() -> void:
 	inspector_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_stats)
 
+	_inspector_skill_box = PanelContainer.new()
+	_inspector_skill_box.theme = GameConfig.get_tooltip_theme()
+	_inspector_skill_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspector_skill_box.mouse_default_cursor_shape = Control.CURSOR_HELP
+	var sk_sb := StyleBoxFlat.new()
+	sk_sb.bg_color = Color(0.18, 0.11, 0.06, 0.18)
+	sk_sb.border_color = Color(0.46, 0.31, 0.16, 0.55)
+	sk_sb.set_border_width_all(1)
+	sk_sb.set_corner_radius_all(4)
+	sk_sb.set_content_margin_all(4)
+	_inspector_skill_box.add_theme_stylebox_override("panel", sk_sb)
+	content.add_child(_inspector_skill_box)
+
+	var sk_row := HBoxContainer.new()
+	sk_row.add_theme_constant_override("separation", 5)
+	sk_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspector_skill_box.add_child(sk_row)
+
+	_inspector_skill_icon = TextureRect.new()
+	_inspector_skill_icon.custom_minimum_size = Vector2(24.0, 24.0)
+	_inspector_skill_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_inspector_skill_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_inspector_skill_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_inspector_skill_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_inspector_skill_icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	sk_row.add_child(_inspector_skill_icon)
+
+	var sk_col := VBoxContainer.new()
+	sk_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sk_col.add_theme_constant_override("separation", 1)
+	sk_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sk_row.add_child(sk_col)
+
+	_inspector_skill_name = Label.new()
+	_inspector_skill_name.add_theme_font_override("font", FONT_HUD)
+	_inspector_skill_name.add_theme_font_size_override("font_size", 11)
+	_inspector_skill_name.add_theme_color_override("font_color", Color(0.32, 0.12, 0.44))
+	_inspector_skill_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sk_col.add_child(_inspector_skill_name)
+
+	_inspector_skill_desc = Label.new()
+	_inspector_skill_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inspector_skill_desc.add_theme_font_override("font", FONT_HUD)
+	_inspector_skill_desc.add_theme_font_size_override("font_size", 10)
+	_inspector_skill_desc.add_theme_color_override("font_color", Color(0.24, 0.14, 0.08))
+	_inspector_skill_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sk_col.add_child(_inspector_skill_desc)
+
+	_inspector_combo_scroll = ScrollContainer.new()
+	_inspector_combo_scroll.custom_minimum_size = Vector2(292.0, 68.0)
+	_inspector_combo_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inspector_combo_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_inspector_combo_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	_inspector_combo_scroll.gui_input.connect(func(ev: InputEvent):
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_inspector_combo_scroll.scroll_vertical += 28
+				_inspector_combo_scroll.accept_event()
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_inspector_combo_scroll.scroll_vertical = maxi(0, _inspector_combo_scroll.scroll_vertical - 28)
+				_inspector_combo_scroll.accept_event()
+	)
+	content.add_child(_inspector_combo_scroll)
+
+	_inspector_combo_list_lbl = Label.new()
+	_inspector_combo_list_lbl.custom_minimum_size = Vector2(276.0, 0.0)
+	_inspector_combo_list_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inspector_combo_list_lbl.add_theme_font_override("font", FONT_HUD)
+	_inspector_combo_list_lbl.add_theme_font_size_override("font_size", 10)
+	_inspector_combo_list_lbl.add_theme_color_override("font_color", Color(0.26, 0.16, 0.08))
+	_inspector_combo_list_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspector_combo_scroll.add_child(_inspector_combo_list_lbl)
+
+	_inspector_exclude_btn = Button.new()
+	_inspector_exclude_btn.text = "LOCK CARD"
+	_inspector_exclude_btn.custom_minimum_size = Vector2(190.0, 34.0)
+	_inspector_exclude_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_inspector_exclude_btn.focus_mode = Control.FOCUS_NONE
+	_inspector_exclude_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_inspector_exclude_btn.add_theme_font_override("font", FONT_HUD)
+	_inspector_exclude_btn.add_theme_font_size_override("font_size", 12)
+	_inspector_exclude_btn.add_theme_color_override("font_color", Color(0.98, 0.92, 0.74))
+	_inspector_exclude_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.86))
+	_inspector_exclude_btn.add_theme_color_override("font_pressed_color", Color(0.92, 0.82, 0.58))
+	_inspector_exclude_btn.add_theme_color_override("font_outline_color", Color(0.14, 0.06, 0.04))
+	_inspector_exclude_btn.add_theme_constant_override("outline_size", 2)
+	_inspector_exclude_btn.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL))
+	_inspector_exclude_btn.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER))
+	_inspector_exclude_btn.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED))
+	_inspector_exclude_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_inspector_exclude_btn.pressed.connect(_on_inspector_exclude_pressed)
+	content.add_child(_inspector_exclude_btn)
+
 	var close_btn := Button.new()
 	close_btn.name = "InspectorClose"
 	close_btn.text = ""
 	close_btn.icon = TEX_CLOSE_MEDAL
 	close_btn.expand_icon = true
 	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.position = Vector2(inspector_panel.size.x - 54.0, 2.0)
+	close_btn.position = Vector2(inspector_panel.size.x - 50.0, 4.0)
 	close_btn.size = Vector2(44.0, 44.0)
 	close_btn.pivot_offset = Vector2(22.0, 22.0)
 	close_btn.tooltip_text = "Close unit details"
@@ -956,23 +2056,12 @@ func _setup_inspector_sidebar() -> void:
 	close_btn.mouse_exited.connect(func(): _tween_button_scale(close_btn, 1.0))
 	close_btn.pressed.connect(_close_inspector)
 	inspector_panel.add_child(close_btn)
+	_ensure_scroll_frames()
 
-func _on_unit_selected(slot_index: int) -> void:
-	if slot_index < 0 or slot_index >= board_manager.slot_cards.size():
-		return
-	if board_manager.slot_cards[slot_index] == null:
-		_close_inspector()
-		return
-	# One click can arrive twice (unit hit shape + board click). Ignore the echo.
-	var now := Time.get_ticks_msec()
-	if slot_index == _selected_slot and inspector_panel.visible and not _inspector_closing and now - _last_inspector_select_ms < 180:
-		return
-	_last_inspector_select_ms = now
-	# Re-selecting while the scroll is rolling up must restart the open animation,
-	# otherwise the roll-up would finish later and hide the refreshed panel.
+func _open_inspector_common() -> void:
+	_last_inspector_stats_key = ""
 	var was_visible := inspector_panel.visible and not _inspector_closing
 	_inspector_closing = false
-	_selected_slot = slot_index
 	if _inspector_dim:
 		_inspector_dim.visible = true
 	inspector_panel.visible = true
@@ -991,22 +2080,53 @@ func _on_unit_selected(slot_index: int) -> void:
 		if not _scroll_unroll_frames.is_empty() and _inspector_scroll_tex != null:
 			_inspector_scroll_tex.texture = _scroll_unroll_frames[0]
 			_inspector_scroll_tween = create_tween()
-			var step := 1.0 / 20.0
-			for i in range(_scroll_unroll_frames.size()):
-				_inspector_scroll_tween.tween_callback(_set_inspector_scroll_frame.bind(i)).set_delay(step if i > 0 else 0.0)
+			var step := 0.015
+			for f_idx in range(_scroll_unroll_frames.size()):
+				_inspector_scroll_tween.tween_callback(_set_inspector_scroll_frame.bind(f_idx)).set_delay(step if f_idx > 0 else 0.0)
 			_inspector_scroll_tween.tween_callback(func():
-				if _selected_slot == -1 or _inspector_closing:
+				if (_selected_slot == -1 and _inspected_card == null) or _inspector_closing:
 					return
 				if is_instance_valid(_inspector_scroll_tex):
 					_inspector_scroll_tex.texture = _get_inspector_blank_scroll_tex()
 				if is_instance_valid(_inspector_content):
 					var tw := create_tween()
-					tw.tween_property(_inspector_content, "modulate:a", 1.0, 0.15)
+					tw.tween_property(_inspector_content, "modulate:a", 1.0, 0.05)
 			)
 	_refresh_inspector()
 
+
+func _on_unit_selected(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= board_manager.slot_cards.size():
+		return
+	if board_manager.slot_cards[slot_index] == null:
+		_close_inspector()
+		return
+	# One click can arrive twice (unit hit shape + board click). Ignore the echo.
+	var now := Time.get_ticks_msec()
+	if slot_index == _selected_slot and inspector_panel.visible and not _inspector_closing and now - _last_inspector_select_ms < 180:
+		return
+	_last_inspector_select_ms = now
+	_selected_slot = slot_index
+	_inspected_card = null
+	_open_inspector_common()
+
+
+func _open_card_inspector(card: CardData, slot_index: int = -1) -> void:
+	if card == null:
+		return
+	if slot_index >= 0 and slot_index < board_manager.slot_cards.size() and board_manager.slot_cards[slot_index] == card:
+		_selected_slot = slot_index
+		_inspected_card = null
+	else:
+		_selected_slot = -1
+		_inspected_card = card
+	_open_inspector_common()
+
 func _close_inspector() -> void:
 	_selected_slot = -1
+	_inspected_card = null
+	_last_inspector_stats_key = ""
+	_return_held_inspect_card()
 	if inspector_panel == null:
 		return
 	if _inspector_dim:
@@ -1030,25 +2150,33 @@ func _close_inspector() -> void:
 	_inspector_closing = true
 	_inspector_scroll_tex.texture = _scroll_rollup_frames[0]
 	_inspector_scroll_tween = create_tween()
-	var step := 1.0 / 20.0
-	for i in range(_scroll_rollup_frames.size()):
-		_inspector_scroll_tween.tween_callback(_set_inspector_rollup_frame.bind(i)).set_delay(step if i > 0 else 0.0)
+	var step := 0.014
+	for f_idx in range(_scroll_rollup_frames.size()):
+		_inspector_scroll_tween.tween_callback(_set_inspector_rollup_frame.bind(f_idx)).set_delay(step if f_idx > 0 else 0.0)
 	_inspector_scroll_tween.tween_callback(func():
 		_inspector_closing = false
-		if is_instance_valid(inspector_panel) and _selected_slot == -1:
+		if is_instance_valid(inspector_panel) and _selected_slot == -1 and _inspected_card == null:
 			inspector_panel.visible = false
 			inspector_panel.scale = Vector2.ONE
 			inspector_panel.modulate = Color.WHITE
 	)
 
 func _refresh_inspector() -> void:
-	if _selected_slot == -1 or inspector_panel == null or not inspector_panel.visible:
+	if (_selected_slot == -1 and _inspected_card == null) or inspector_panel == null or not inspector_panel.visible:
 		return
-	var card := board_manager.slot_cards[_selected_slot]
-	var unit := board_manager.slot_units[_selected_slot] as BaseUnit
-	if card == null or unit == null or not is_instance_valid(unit) or unit.is_dead:
-		_close_inspector()
-		return
+	var card: CardData = null
+	var unit: BaseUnit = null
+	if _selected_slot != -1:
+		card = board_manager.slot_cards[_selected_slot]
+		unit = board_manager.slot_units[_selected_slot] as BaseUnit
+		if card == null or unit == null or not is_instance_valid(unit) or unit.is_dead:
+			_close_inspector()
+			return
+	else:
+		card = _inspected_card
+		if card == null:
+			_close_inspector()
+			return
 
 	var tier_str := "" if card.evolution_tier <= 1 else " ★%d" % card.evolution_tier
 	inspector_title.text = "%s%s" % [card.card_name.to_upper(), tier_str]
@@ -1057,29 +2185,110 @@ func _refresh_inspector() -> void:
 		UITheme.PURPLE_INK if (card.is_joker or card.is_fusion_locked) else UITheme.PARCHMENT_INK_HEAD
 	)
 
-	if unit.sprite and unit.sprite.texture:
+	if unit != null and unit.sprite and unit.sprite.texture:
 		inspector_image.texture = unit.sprite.texture
 	else:
 		inspector_image.texture = _get_card_texture(card)
 
 	var role: String = "Wildcard" if card.is_joker else str(SUIT_INFO[card.suit]["role"])
 	var skill: String = BaseUnit.get_card_skill_name(card)
-	var atk_spd := 1.0 / maxf(0.05, unit.attack_timer.wait_time)
 
-	inspector_stats.text = (
+	var formatted := _format_unit_stats_text(card, unit, role)
+	inspector_stats.text = formatted["text"]
+	_last_inspector_stats_key = formatted["key"]
+	var skill_desc := BaseUnit.get_card_skill_description(card)
+	var skill_icon_path := BaseUnit.get_card_skill_icon_path(card)
+	if _inspector_skill_icon != null and ResourceLoader.exists(skill_icon_path):
+		_inspector_skill_icon.texture = load(skill_icon_path) as Texture2D
+		_inspector_skill_icon.tooltip_text = "%s\n%s" % [skill, skill_desc]
+	if _inspector_skill_box != null:
+		_inspector_skill_box.tooltip_text = "%s\n%s" % [skill, skill_desc]
+	if _inspector_skill_name != null:
+		_inspector_skill_name.text = "%s  [?]" % skill
+	if _inspector_skill_desc != null:
+		_inspector_skill_desc.text = skill_desc
+	if _inspector_combo_list_lbl != null:
+		if card.merge_history.is_empty():
+			_inspector_combo_list_lbl.text = "COMBINED: Base card (no merges yet)"
+		else:
+			_inspector_combo_list_lbl.text = "COMBINED:\n• " + "\n• ".join(card.merge_history)
+	if _inspector_exclude_btn != null and is_instance_valid(_inspector_exclude_btn):
+		_inspector_exclude_btn.visible = (_inspected_card != null and (hand.has(_inspected_card) or _inspected_card == _inspect_slot_card))
+		_inspector_exclude_btn.text = "UNLOCK CARD" if card.exclude_from_fusion else "LOCK CARD"
+
+func _format_unit_stats_text(card: CardData, unit: BaseUnit, role: String) -> Dictionary:
+	var cur_hp: float
+	var full_hp: float
+	var atk_val: float
+	var atk_spd: float
+	var rng_val: float
+	var spd_val: float
+	if unit != null and is_instance_valid(unit):
+		cur_hp = unit.hp
+		full_hp = unit.max_hp
+		atk_val = unit.attack_damage
+		atk_spd = 1.0 / maxf(0.05, unit.attack_timer.wait_time)
+		rng_val = unit.attack_range
+		spd_val = unit.move_speed
+	else:
+		var est := _estimate_card_base_stats(card)
+		full_hp = est.x
+		cur_hp = est.x
+		atk_val = est.y
+		atk_spd = 1.35 if card.is_joker else (1.8 if card.suit == CardData.Suit.SPADE else (1.1 if card.suit == CardData.Suit.CLUB else 1.3))
+		rng_val = 95.0 if card.is_joker else (140.0 if card.suit == CardData.Suit.DIAMOND else (85.0 if card.suit == CardData.Suit.HEART else 42.0))
+		spd_val = 115.0 if card.is_joker else (75.0 if card.suit == CardData.Suit.CLUB else 118.0)
+
+	var combo_state := "LOCKED" if card.exclude_from_fusion else "ACTIVE"
+	var hp_i := roundi(cur_hp)
+	var max_hp_i := roundi(full_hp)
+	var atk_i := roundi(atk_val)
+	var spd_i := roundi(atk_spd * 10.0)
+	var rng_i := roundi(rng_val)
+	var mv_i := roundi(spd_val)
+	var cache_key := "%d_%s_%d_%d_%d_%d_%d_%d_%s" % [card.rank, role, hp_i, max_hp_i, atk_i, spd_i, rng_i, mv_i, combo_state]
+	var txt := (
 		"LV.%d  %s   ROLE: %s\n" +
-		"HP: %d/%d    ATK: %d\n" +
-		"ATK SPD: %.1f/s\n" +
-		"RNG: %d    MOVE: %d\n" +
-		"SKILL: %s"
+		"HP: %d/%d   ATK: %d   SPD: %.1f/s\n" +
+		"RNG: %d   MOVE: %d   STATUS: %s"
 	) % [
 		card.rank, card.get_suit_symbol(),
 		role,
-		roundi(unit.hp), roundi(unit.max_hp),
-		roundi(unit.attack_damage),
-		atk_spd, roundi(unit.attack_range), roundi(unit.move_speed),
-		skill
+		hp_i, max_hp_i,
+		atk_i, float(spd_i) / 10.0,
+		rng_i, mv_i,
+		combo_state,
 	]
+	return { "text": txt, "key": cache_key }
+
+func _refresh_inspector_live() -> void:
+	if _selected_slot == -1 or inspector_panel == null or not inspector_panel.visible or _inspector_closing:
+		return
+	if board_manager == null or _selected_slot < 0 or _selected_slot >= board_manager.slot_cards.size():
+		return
+	var card: CardData = board_manager.slot_cards[_selected_slot]
+	var unit := board_manager.slot_units[_selected_slot] as BaseUnit
+	if card == null or unit == null or not is_instance_valid(unit) or unit.is_dead:
+		_close_inspector()
+		return
+	var role: String = "Wildcard" if card.is_joker else str(SUIT_INFO[card.suit]["role"])
+	var formatted := _format_unit_stats_text(card, unit, role)
+	if str(formatted["key"]) != _last_inspector_stats_key:
+		_last_inspector_stats_key = str(formatted["key"])
+		inspector_stats.text = str(formatted["text"])
+
+
+func _on_inspector_exclude_pressed() -> void:
+	var target_card: CardData = _inspected_card
+	if target_card == null and _selected_slot >= 0 and _selected_slot < board_manager.slot_cards.size():
+		target_card = board_manager.slot_cards[_selected_slot]
+	if target_card == null:
+		return
+	target_card.exclude_from_fusion = not target_card.exclude_from_fusion
+	AudioManager.play("ui_click", 0.05, -4.0)
+	_rebuild_hand_ui()
+	_refresh_inspect_slot_thumb()
+	_refresh_inspector()
 
 func _on_inspector_take_pressed() -> void:
 	if not is_prep_phase or _selected_slot == -1 or hand.size() >= MAX_HAND_SIZE:
@@ -1113,80 +2322,17 @@ func _ensure_burn_frames() -> void:
 			_burn_frames.append(t)
 
 func _ensure_scroll_frames() -> void:
+	var keyframes := [0, 2, 4, 6, 8, 10, 12, 14, 16]
 	if _scroll_unroll_frames.is_empty():
-		for i in range(17):
+		for i in keyframes:
 			var t := load("res://assets/sprites/HUD/paper/scroll_unroll/frames/unroll_%02d.png" % i) as Texture2D
 			if t != null:
-				_scroll_unroll_frames.append(_clean_scroll_frame(t))
+				_scroll_unroll_frames.append(t)
 	if _scroll_rollup_frames.is_empty():
-		for i in range(17):
+		for i in keyframes:
 			var t := load("res://assets/sprites/HUD/paper/scroll_roll_up/frames/roll_up_%02d.png" % i) as Texture2D
 			if t != null:
-				_scroll_rollup_frames.append(_clean_scroll_frame(t))
-
-func _is_parchment_pixel(c: Color) -> bool:
-	if c.a < 0.5:
-		return false
-	# Matches the scroll's three parchment tones (base, light speckle, warm speckle).
-	return c.r >= 0.78 and c.g >= 0.66 and c.b >= 0.45 and c.r >= c.g and c.g >= c.b
-
-func _clean_scroll_frame(tex: Texture2D) -> Texture2D:
-	var img := tex.get_image()
-	if img == null or img.is_empty():
-		return tex
-	img = img.duplicate()
-	var w := img.get_width()
-	var h := img.get_height()
-	if w < 100 or h < 60:
-		return tex
-
-	# Scroll parchment interior spans x=33..206 in the 240x300 frames (keep dark side borders intact).
-	var x_left := int(round(w * (33.0 / 240.0)))
-	var x_right := int(round(w * (206.0 / 240.0)))
-	var y_top := int(round(h * (26.0 / 300.0)))
-
-	# Detect where the animated bottom roller begins by scanning the clean side margins
-	# (which never contain the wyvern art, bounty text, or wax seal).
-	var y_bottom := y_top
-	var probes := [
-		int(round(w * (36.0 / 240.0))),
-		int(round(w * (39.0 / 240.0))),
-		int(round(w * (42.0 / 240.0))),
-		int(round(w * (197.0 / 240.0))),
-		int(round(w * (200.0 / 240.0))),
-		int(round(w * (203.0 / 240.0))),
-	]
-	for y in range(y_top, h):
-		var roller_hits := 0
-		for px in probes:
-			if not _is_parchment_pixel(img.get_pixel(px, y)):
-				roller_hits += 1
-		if roller_hits >= 4:
-			y_bottom = y
-			break
-		y_bottom = y + 1
-
-	var paper_base := Color8(234, 212, 164, 255)
-	var paper_light := Color8(250, 238, 206, 255)
-	var paper_warm := Color8(210, 178, 128, 255)
-
-	# Keep the top roller, side outlines, and animated bottom roller intact;
-	# replace all baked bounty text, wyvern art, and wax seal inside the paper sheet.
-	for y in range(y_top, y_bottom):
-		for x in range(x_left, x_right + 1):
-			var c := img.get_pixel(x, y)
-			if c.a < 0.5:
-				continue
-			if not _is_parchment_pixel(c):
-				var hval := (x * 73856093 ^ y * 19349663) & 255
-				if hval < 8:
-					img.set_pixel(x, y, paper_light)
-				elif hval < 13:
-					img.set_pixel(x, y, paper_warm)
-				else:
-					img.set_pixel(x, y, paper_base)
-
-	return ImageTexture.create_from_image(img)
+				_scroll_rollup_frames.append(t)
 
 func _set_inspector_scroll_frame(idx: int) -> void:
 	if is_instance_valid(_inspector_scroll_tex) and idx >= 0 and idx < _scroll_unroll_frames.size():
@@ -1202,7 +2348,7 @@ func _get_inspector_blank_scroll_tex() -> Texture2D:
 	_ensure_scroll_frames()
 	if _scroll_unroll_frames.is_empty():
 		return TEX_SCROLL
-	# Reuse the already-cleaned final unroll frame so there is no color pop after the animation.
+	# Use the clean redesigned blank parchment final frame.
 	_inspector_blank_tex = _scroll_unroll_frames[_scroll_unroll_frames.size() - 1]
 	return _inspector_blank_tex
 
@@ -1578,17 +2724,26 @@ func _setup_extra_ui() -> void:
 		draw_stack.add_child(layer)
 		draw_layers.append(layer)
 
+	_deck_badge_panel = PanelContainer.new()
+	_deck_badge_panel.position = Vector2(-4.0, -24.0)
+	_deck_badge_panel.size = Vector2(114.0, 24.0)
+	_deck_badge_panel.z_index = 8
+	_deck_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_deck_badge_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 8.0, 4.0, 8.0, 4.0))
+	draw_button.add_child(_deck_badge_panel)
+
 	deck_count_label = Label.new()
-	deck_count_label.position = Vector2(-4.0, 148.0)
-	deck_count_label.size = Vector2(116.0, 16.0)
+	deck_count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deck_count_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	deck_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	deck_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	deck_count_label.add_theme_font_override("font", FONT_HUD)
-	deck_count_label.add_theme_font_size_override("font_size", 9)
-	deck_count_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
-	deck_count_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
-	deck_count_label.add_theme_constant_override("outline_size", 2)
+	deck_count_label.add_theme_font_size_override("font_size", 11)
+	deck_count_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	deck_count_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01))
+	deck_count_label.add_theme_constant_override("outline_size", 3)
 	deck_count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	draw_button.add_child(deck_count_label)
+	_deck_badge_panel.add_child(deck_count_label)
 
 	fusion_button.text = ""
 	fusion_button.icon = null
@@ -1638,14 +2793,34 @@ func _setup_extra_ui() -> void:
 	hand_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_container.z_index = 5
 
+	_merge_combo_outline = Panel.new()
+	_merge_combo_outline.visible = false
+	_merge_combo_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_merge_combo_outline.z_index = 20
+	var merge_sb := StyleBoxFlat.new()
+	merge_sb.bg_color = Color(1.0, 1.0, 1.0, 0.05)
+	merge_sb.border_color = Color(1.0, 1.0, 1.0, 0.96)
+	merge_sb.set_border_width_all(2)
+	merge_sb.set_corner_radius_all(4)
+	_merge_combo_outline.add_theme_stylebox_override("panel", merge_sb)
+	hand_container.add_child(_merge_combo_outline)
+
+	_setup_inspect_drop_slot()
+	_setup_tactics_dock()
 	_setup_inspector_sidebar()
+	_setup_boss_buff_modal()
+	_setup_fusion_confirm_modal()
 	_setup_stamina_bar()
 	_setup_table()
 	_place_table_integrations()
 	_setup_shop_sidebar()
 	_setup_codex_sidebar()
+	_setup_leaderboard_sidebar()
 	_setup_settings_sidebar()
 	_setup_hud_frame()
+	_setup_speed_button()
+	_setup_merge_banner()
+	_setup_tooltip_theme()
 	if table_rect and is_instance_valid(table_rect) and hud_frame and is_instance_valid(hud_frame):
 		move_child(table_rect, hud_frame.get_index() + 1)
 
@@ -1663,18 +2838,60 @@ func _setup_hud_frame() -> void:
 	add_child(hud_frame)
 
 	$TopBar.visible = false
-	_place_label_in_rect(wave_label, HUD_WAVE_RECT, 12, Color(1.0, 0.93, 0.78))
-	_place_label_in_rect(chips_label, HUD_GOLD_RECT, 12, Color(1.0, 0.86, 0.4))
-	_place_label_in_rect(hand_status_label, HUD_BOARD_RECT, 11, Color(0.96, 0.9, 0.8))
+	_place_label_in_rect(wave_label, HUD_WAVE_RECT, 11, Color(1.0, 0.93, 0.78))
+	_place_label_in_rect(chips_label, HUD_GOLD_RECT, 11, Color(1.0, 0.86, 0.4))
+
+	if wave_type_label == null or not is_instance_valid(wave_type_label):
+		wave_type_label = Label.new()
+		wave_type_label.z_index = 12
+		add_child(wave_type_label)
+	_place_label_in_rect(wave_type_label, HUD_WAVE_TYPE_RECT, 10, Color(0.92, 0.90, 0.82))
+	var init_wave := 1
+	if wave_spawner != null:
+		init_wave = maxi(1, wave_spawner.current_wave if wave_spawner.is_wave_active else wave_spawner.current_wave + 1)
+	_update_wave_type_label(init_wave)
+	if enemy_feed_label == null or not is_instance_valid(enemy_feed_label):
+		enemy_feed_label = Label.new()
+		enemy_feed_label.z_index = 12
+		enemy_feed_label.theme = GameConfig.get_tooltip_theme()
+		add_child(enemy_feed_label)
+	_place_label_in_rect(enemy_feed_label, HUD_ENEMY_FEED_RECT, 10, Color(0.92, 0.88, 0.78))
+	enemy_feed_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	if wave_spawner != null:
+		_on_enemy_count_changed(wave_spawner.alive_enemy_count, wave_spawner.wave_dead_count, wave_spawner.wave_spawned_count)
+	else:
+		_on_enemy_count_changed(0, 0, 0)
+	_setup_run_buffs_bar()
+
+	if _hand_status_panel == null or not is_instance_valid(_hand_status_panel):
+		_hand_status_panel = PanelContainer.new()
+		_hand_status_panel.position = _hand_status_home
+		_hand_status_panel.size = Vector2(328.0, 22.0)
+		_hand_status_panel.z_index = 12
+		_hand_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hand_status_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 8.0, 2.0, 8.0, 2.0))
+		add_child(_hand_status_panel)
+	if hand_status_label.get_parent() != _hand_status_panel:
+		hand_status_label.reparent(_hand_status_panel)
+	hand_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hand_status_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hand_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hand_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hand_status_label.add_theme_font_override("font", FONT_HUD)
+	hand_status_label.add_theme_font_size_override("font_size", 10)
+	hand_status_label.add_theme_color_override("font_color", Color(0.96, 0.9, 0.8))
+	hand_status_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+	hand_status_label.add_theme_constant_override("outline_size", 2)
+	hand_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_status_label.clip_text = true
 	hand_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 	if hand_container.get_parent() != self:
 		hand_container.reparent(self)
 	hand_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	hand_container.position = Vector2(300.0, 451.0)
-	hand_container.size = Vector2(360.0, 148.0)
-	hand_container.custom_minimum_size = Vector2(360.0, 148.0)
+	hand_container.position = _hand_home
+	hand_container.size = Vector2(360.0, 114.0)
+	hand_container.custom_minimum_size = Vector2(360.0, 114.0)
 	hand_container.z_index = 5
 
 	if start_wave_button.get_parent() != self:
@@ -1702,14 +2919,13 @@ func _setup_hud_frame() -> void:
 
 	shop_button.position = HUD_SHOP_RECT.position
 	shop_button.size = HUD_SHOP_RECT.size
-	shop_button.icon = TEX_SHOP_BUTTON
-	shop_button.expand_icon = true
+	shop_button.icon = null
 	shop_button.text = ""
 	shop_button.focus_mode = Control.FOCUS_NONE
-	shop_button.pivot_offset = HUD_SHOP_RECT.size * 0.5
+	shop_button.pivot_offset = Vector2(0.0, HUD_SHOP_RECT.size.y * 0.5)
 	shop_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	shop_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	shop_button.mouse_entered.connect(func(): _tween_button_scale(shop_button, 1.07))
+	shop_button.mouse_entered.connect(func(): _tween_button_scale(shop_button, 1.06))
 	shop_button.mouse_exited.connect(func(): _tween_button_scale(shop_button, 1.0))
 
 func _place_label_in_rect(lbl: Label, rect: Rect2, font_size: int, color: Color) -> void:
@@ -1728,13 +2944,126 @@ func _place_label_in_rect(lbl: Label, rect: Rect2, font_size: int, color: Color)
 	lbl.add_theme_constant_override("outline_size", 2)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+func _update_wave_type_label(wave_num: int) -> void:
+	if wave_type_label == null or not is_instance_valid(wave_type_label):
+		return
+	var w := maxi(1, wave_num)
+	if w % 10 == 0:
+		wave_type_label.text = "BOSS"
+		wave_type_label.add_theme_color_override("font_color", Color(1.0, 0.36, 0.30))
+	elif w % 5 == 0:
+		wave_type_label.text = "ELITES"
+		wave_type_label.add_theme_color_override("font_color", Color(1.0, 0.68, 0.25))
+	else:
+		wave_type_label.text = "UNDERLINGS"
+		wave_type_label.add_theme_color_override("font_color", Color(0.92, 0.90, 0.82))
+
+func _on_enemy_count_changed(alive_count: int, dead_count: int, spawned_total: int) -> void:
+	if enemy_feed_label == null or not is_instance_valid(enemy_feed_label):
+		return
+	enemy_feed_label.text = "ENEMIES: %d" % alive_count
+	var col := Color(1.0, 0.72, 0.44) if alive_count > 0 else Color(0.92, 0.88, 0.78)
+	enemy_feed_label.add_theme_color_override("font_color", col)
+	enemy_feed_label.tooltip_text = "Live Enemies: %d\nSpawned: %d  |  Defeated: %d" % [alive_count, spawned_total, dead_count]
+
+func _setup_run_buffs_bar() -> void:
+	if _run_buffs_bar != null and is_instance_valid(_run_buffs_bar):
+		_refresh_run_buffs_ui()
+		return
+	_run_buffs_bar = HBoxContainer.new()
+	_run_buffs_bar.name = "RunBuffsBar"
+	_run_buffs_bar.position = Vector2(548.0, 5.0)
+	_run_buffs_bar.size = Vector2(348.0, 24.0)
+	_run_buffs_bar.alignment = BoxContainer.ALIGNMENT_END
+	_run_buffs_bar.add_theme_constant_override("separation", 4)
+	_run_buffs_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_run_buffs_bar.z_index = 25
+	_run_buffs_bar.visible = false
+	add_child(_run_buffs_bar)
+	_refresh_run_buffs_ui()
+
+func _refresh_run_buffs_ui() -> void:
+	if _run_buffs_bar == null or not is_instance_valid(_run_buffs_bar):
+		return
+	for ch in _run_buffs_bar.get_children():
+		ch.queue_free()
+	if board_manager == null:
+		_run_buffs_bar.visible = false
+		return
+	var chosen: Array = board_manager.active_run_buffs.get("chosen_buffs", [])
+	if chosen.is_empty():
+		_run_buffs_bar.visible = false
+		return
+	var counts: Dictionary = {}
+	var order: Array[String] = []
+	for raw_id in chosen:
+		var bid := str(raw_id)
+		if not counts.has(bid):
+			counts[bid] = 0
+			order.append(bid)
+		counts[bid] = int(counts[bid]) + 1
+	var desc_by_id: Dictionary = {}
+	for b in BOSS_BUFF_POOL:
+		desc_by_id[str(b["id"])] = b
+	_run_buffs_bar.visible = true
+	for i in range(order.size()):
+		if i >= 4 and order.size() > 4:
+			var rem := order.size() - 4
+			var extra_pill := PanelContainer.new()
+			extra_pill.custom_minimum_size = Vector2(34.0, 22.0)
+			extra_pill.theme = GameConfig.get_tooltip_theme()
+			extra_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+			extra_pill.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 8.0, 5.0, 8.0, 5.0, 6.0, 2.0, 6.0, 2.0, Color(1.06, 0.96, 0.72)))
+			var tip_lines: Array[String] = []
+			for j in range(4, order.size()):
+				var obid := order[j]
+				var ob: Dictionary = desc_by_id.get(obid, {})
+				var cnt_j := int(counts[obid])
+				tip_lines.append("%s%s: %s" % [str(ob.get("title", obid)), (" ×%d" % cnt_j) if cnt_j > 1 else "", str(ob.get("desc", "")).replace("\n", " ")])
+			extra_pill.tooltip_text = "\n".join(tip_lines)
+			var elbl := Label.new()
+			elbl.text = "+%d" % rem
+			elbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			elbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			elbl.add_theme_font_override("font", FONT_HUD)
+			elbl.add_theme_font_size_override("font_size", 9)
+			elbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
+			elbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			extra_pill.add_child(elbl)
+			_run_buffs_bar.add_child(extra_pill)
+			break
+		var bid := order[i]
+		var cnt := int(counts[bid])
+		var meta: Dictionary = BUFF_BADGE_META.get(bid, { "short": bid.to_upper(), "color": Color(1.0, 0.90, 0.55) })
+		var binfo: Dictionary = desc_by_id.get(bid, {})
+		var pill := PanelContainer.new()
+		pill.custom_minimum_size = Vector2(0.0, 22.0)
+		pill.theme = GameConfig.get_tooltip_theme()
+		pill.mouse_filter = Control.MOUSE_FILTER_STOP
+		pill.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 8.0, 5.0, 8.0, 5.0, 7.0, 2.0, 7.0, 2.0, Color(1.08, 0.96, 0.72)))
+		var title_s := str(binfo.get("title", bid))
+		var desc_s := str(binfo.get("desc", "")).replace("\n", " ")
+		pill.tooltip_text = "%s%s\n%s" % [title_s, (" (x%d)" % cnt) if cnt > 1 else "", desc_s]
+		var lbl := Label.new()
+		lbl.text = "%s%s" % [str(meta["short"]), (" ×%d" % cnt) if cnt > 1 else ""]
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_override("font", FONT_HUD)
+		lbl.add_theme_font_size_override("font_size", 8)
+		lbl.add_theme_color_override("font_color", meta["color"])
+		lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+		lbl.add_theme_constant_override("outline_size", 2)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_child(lbl)
+		_run_buffs_bar.add_child(pill)
+
 func _setup_table() -> void:
 	table_rect = TextureRect.new()
 	table_rect.texture = TEX_TABLE
 	table_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	table_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	var table_w := TABLE_SCREEN_W
-	var table_h := table_w * (TABLE_NATIVE.y / TABLE_NATIVE.x)
+	var table_h := table_w * (TABLE_NATIVE.y / TABLE_NATIVE.x) + 32.0
 	_table_home = Vector2(TABLE_SCREEN_X, TABLE_SCREEN_BOTTOM - table_h)
 	table_rect.size = Vector2(table_w, table_h)
 	table_rect.position = _table_home + Vector2(0.0, 540.0)
@@ -1745,10 +3074,10 @@ func _setup_table() -> void:
 	add_child(table_rect)
 	_table_offset = Vector2(0.0, 540.0)
 
-func _quad_to_screen(quad: Array, f: float, origin: Vector2 = Vector2.ZERO) -> Array:
+func _quad_to_screen(quad: Array, scale_vec: Vector2, origin: Vector2 = Vector2.ZERO) -> Array:
 	var out: Array = []
 	for p in quad:
-		out.append(Vector2(p.x, p.y) * f + origin)
+		out.append(Vector2(p.x * scale_vec.x, p.y * scale_vec.y) + origin)
 	return out
 
 func _quad_bbox(pts: Array) -> Rect2:
@@ -1759,8 +3088,8 @@ func _quad_bbox(pts: Array) -> Rect2:
 		max_p = Vector2(maxf(max_p.x, p.x), maxf(max_p.y, p.y))
 	return Rect2(min_p, max_p - min_p)
 
-func _set_quad_control(ctrl: Control, quad: Array, f: float, origin: Vector2 = Vector2.ZERO) -> void:
-	var box := _quad_bbox(_quad_to_screen(quad, f, origin))
+func _set_quad_control(ctrl: Control, quad: Array, scale_vec: Vector2, origin: Vector2 = Vector2.ZERO) -> void:
+	var box := _quad_bbox(_quad_to_screen(quad, scale_vec, origin))
 	ctrl.rotation = 0.0
 	ctrl.position = box.position
 	ctrl.size = box.size
@@ -1864,7 +3193,7 @@ func _apply_h(m: Array, p: Vector2) -> Vector2:
 	return Vector2(x / w, y / w)
 
 func _place_table_integrations() -> void:
-	var f := table_rect.size.x / TABLE_NATIVE.x
+	var f := Vector2(table_rect.size.x / TABLE_NATIVE.x, table_rect.size.y / TABLE_NATIVE.y)
 	var origin := _table_home
 	if draw_button.get_parent() != self:
 		draw_button.reparent(self)
@@ -1901,9 +3230,10 @@ func _place_table_integrations() -> void:
 	draw_button.size = card_box.size
 	draw_button.custom_minimum_size = card_box.size
 	draw_button.pivot_offset = card_box.size * 0.5
-	if deck_count_label != null and is_instance_valid(deck_count_label):
-		deck_count_label.position = Vector2(4.0, -18.0)
-		deck_count_label.size = Vector2(card_box.size.x - 8.0, 16.0)
+	if _deck_badge_panel != null and is_instance_valid(_deck_badge_panel):
+		var bw := maxf(card_box.size.x + 14.0, 118.0)
+		_deck_badge_panel.position = Vector2((card_box.size.x - bw) * 0.5, -26.0)
+		_deck_badge_panel.size = Vector2(bw, 24.0)
 	draw_button.rotation = 0.0
 	draw_button.clip_contents = false
 	draw_stack.position = Vector2.ZERO
@@ -1955,17 +3285,31 @@ func _setup_shop_sidebar() -> void:
 
 	shop_button = Button.new()
 	shop_button.z_index = 100
-	shop_button.icon = TEX_SHOP_BUTTON
-	shop_button.expand_icon = true
+	shop_button.text = ""
 	shop_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	shop_button.position = Vector2(0, 0)
-	shop_button.size = Vector2(0, 0)
+	shop_button.position = HUD_SHOP_RECT.position
+	shop_button.size = HUD_SHOP_RECT.size
 	shop_button.tooltip_text = "Shop"
 	var shop_empty_sb := StyleBoxEmpty.new()
 	shop_button.add_theme_stylebox_override("normal", shop_empty_sb)
 	shop_button.add_theme_stylebox_override("hover", shop_empty_sb)
 	shop_button.add_theme_stylebox_override("pressed", shop_empty_sb)
 	shop_button.add_theme_stylebox_override("focus", shop_empty_sb)
+	var shop_flag := BookmarkFlagBgScript.new()
+	shop_flag.attach_side = "left"
+	shop_flag.ribbon_color = Color(0.32, 0.14, 0.36, 0.96)
+	shop_flag.inner_color = Color(0.46, 0.24, 0.50, 0.92)
+	shop_flag.border_color = Color(0.94, 0.76, 0.34, 0.98)
+	shop_button.add_child(shop_flag)
+	var shop_icon := TextureRect.new()
+	shop_icon.texture = TEX_SHOP_BUTTON
+	shop_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shop_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shop_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	shop_icon.position = Vector2(8.0, 8.0)
+	shop_icon.size = Vector2(56.0, 56.0)
+	shop_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop_button.add_child(shop_icon)
 	shop_button.pressed.connect(_on_shop_button_pressed)
 	add_child(shop_button)
 
@@ -1981,6 +3325,10 @@ func _on_shop_button_pressed() -> void:
 	else:
 		if settings_panel != null and settings_panel.visible:
 			settings_panel.close()
+		if codex_panel != null and codex_panel.visible:
+			codex_panel.close()
+		_close_combo_sidebar()
+		_close_leaderboard_sidebar()
 		shop_panel.open()
 
 func _on_shop_opened() -> void:
@@ -2014,7 +3362,7 @@ func _setup_codex_sidebar() -> void:
 	codex_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	codex_button.position = HUD_CODEX_RECT.position
 	codex_button.size = HUD_CODEX_RECT.size
-	codex_button.pivot_offset = HUD_CODEX_RECT.size * 0.5
+	codex_button.pivot_offset = Vector2(HUD_CODEX_RECT.size.x, HUD_CODEX_RECT.size.y * 0.5)
 	codex_button.tooltip_text = "Royal Codex"
 	codex_button.focus_mode = Control.FOCUS_NONE
 	codex_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -2023,32 +3371,40 @@ func _setup_codex_sidebar() -> void:
 	codex_button.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
 	codex_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
+	var codex_flag := BookmarkFlagBgScript.new()
+	codex_flag.attach_side = "right"
+	codex_flag.ribbon_color = Color(0.14, 0.22, 0.38, 0.96)
+	codex_flag.inner_color = Color(0.24, 0.36, 0.54, 0.92)
+	codex_flag.border_color = Color(0.94, 0.76, 0.34, 0.98)
+	codex_button.add_child(codex_flag)
+
 	var icon := TextureRect.new()
 	icon.texture = TEX_CODEX_BUTTON
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	icon.position = Vector2(2.0, 2.0)
-	icon.size = Vector2(HUD_CODEX_RECT.size.x - 4.0, HUD_CODEX_RECT.size.y - 4.0)
+	icon.position = Vector2(22.0, 4.0)
+	icon.size = Vector2(46.0, 44.0)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	codex_button.add_child(icon)
 
 	var lbl := Label.new()
 	lbl.name = "CodexLbl"
 	lbl.text = "CODEX"
-	lbl.position = Vector2(0.0, HUD_CODEX_RECT.size.y - 18.0)
-	lbl.size = Vector2(HUD_CODEX_RECT.size.x, 18.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_HUD)
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", 9)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.size = Vector2(64.0, 16.0)
+	lbl.position = Vector2(15.0, 50.0)
+	lbl.resized.connect(func(): lbl.position.x = 15.0 + (64.0 - lbl.size.x) * 0.5)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	codex_button.add_child(lbl)
 
-	codex_button.mouse_entered.connect(func(): _tween_button_scale(codex_button, 1.07))
+	codex_button.mouse_entered.connect(func(): _tween_button_scale(codex_button, 1.06))
 	codex_button.mouse_exited.connect(func(): _tween_button_scale(codex_button, 1.0))
 	codex_button.pressed.connect(_on_codex_button_pressed)
 	add_child(codex_button)
@@ -2062,6 +3418,30 @@ func _close_combo_sidebar() -> void:
 	if combo != null and combo.get("_is_open") == true:
 		combo.toggle_sidebar()
 
+func _setup_leaderboard_sidebar() -> void:
+	if leaderboard_sidebar != null and is_instance_valid(leaderboard_sidebar):
+		return
+	leaderboard_sidebar = LeaderboardSidebarScript.new()
+	leaderboard_sidebar.name = "LeaderboardSidebar"
+	add_child(leaderboard_sidebar)
+	leaderboard_sidebar.setup(board_manager, wave_spawner)
+	leaderboard_sidebar.sidebar_opened.connect(func():
+		if settings_panel != null and settings_panel.visible:
+			settings_panel.close()
+		if shop_panel != null and shop_panel.visible:
+			shop_panel.close()
+		if codex_panel != null and codex_panel.visible:
+			codex_panel.close()
+		_close_combo_sidebar()
+	)
+	var combo := get_node_or_null("CombinationSidebar")
+	if combo != null and combo.has_signal("sidebar_opened") and not combo.is_connected("sidebar_opened", _close_leaderboard_sidebar):
+		combo.connect("sidebar_opened", _close_leaderboard_sidebar)
+
+func _close_leaderboard_sidebar() -> void:
+	if leaderboard_sidebar != null and is_instance_valid(leaderboard_sidebar) and leaderboard_sidebar.get("_is_open") == true:
+		leaderboard_sidebar.close_sidebar()
+
 func _on_codex_button_pressed() -> void:
 	if codex_panel == null:
 		return
@@ -2073,6 +3453,8 @@ func _on_codex_button_pressed() -> void:
 		if shop_panel != null and shop_panel.visible:
 			shop_panel.close()
 		_close_combo_sidebar()
+		_close_leaderboard_sidebar()
+		codex_panel.move_to_front()
 		codex_panel.open()
 
 func _setup_settings_sidebar() -> void:
@@ -2109,17 +3491,87 @@ func _setup_settings_sidebar() -> void:
 	add_child(settings_panel)
 	settings_panel.gameplay_changed.connect(_apply_gameplay_settings)
 	settings_panel.settings_closed.connect(_apply_gameplay_settings)
-	settings_panel.quit_game_requested.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	settings_panel.quit_game_requested.connect(func():
+		Engine.time_scale = 1.0
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+func _setup_speed_button() -> void:
+	if speed_button != null and is_instance_valid(speed_button):
+		return
+	speed_button = Button.new()
+	speed_button.name = "GameSpeedButton"
+	speed_button.position = Vector2(728.0, 40.0)
+	speed_button.size = Vector2(54.0, 24.0)
+	speed_button.pivot_offset = speed_button.size * 0.5
+	speed_button.focus_mode = Control.FOCUS_NONE
+	speed_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	speed_button.z_index = 25
+	speed_button.theme = GameConfig.get_tooltip_theme()
+	speed_button.add_theme_font_override("font", FONT_HUD)
+	speed_button.add_theme_font_size_override("font_size", 11)
+	speed_button.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+	speed_button.add_theme_constant_override("outline_size", 2)
+	speed_button.add_theme_stylebox_override("normal", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 6.0, 2.0, 6.0, 2.0))
+	speed_button.add_theme_stylebox_override("hover", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 6.0, 2.0, 6.0, 2.0, Color(1.18, 1.12, 0.96)))
+	speed_button.add_theme_stylebox_override("pressed", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 6.0, 2.0, 6.0, 2.0, Color(0.90, 0.85, 0.78)))
+	speed_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	speed_button.mouse_entered.connect(func(): _tween_button_scale(speed_button, 1.07))
+	speed_button.mouse_exited.connect(func(): _tween_button_scale(speed_button, 1.0))
+	speed_button.pressed.connect(cycle_game_speed)
+	add_child(speed_button)
+	_speed_index = 0
+	_apply_speed_ui()
+
+
+func cycle_game_speed() -> void:
+	_speed_index = (_speed_index + 1) % GAME_SPEED_LEVELS.size()
+	set_game_speed(GAME_SPEED_LEVELS[_speed_index])
+	AudioManager.play("ui_click", 0.04, -4.0)
+
+
+func set_game_speed(mult: float) -> void:
+	var best_idx := 0
+	var best_diff := INF
+	for i in range(GAME_SPEED_LEVELS.size()):
+		var d := absf(GAME_SPEED_LEVELS[i] - mult)
+		if d < best_diff:
+			best_diff = d
+			best_idx = i
+	_speed_index = best_idx
+	var target_spd := GAME_SPEED_LEVELS[_speed_index]
+	if board_manager == null or not board_manager.training_mode:
+		Engine.time_scale = target_spd
+	_apply_speed_ui()
+
+
+func _apply_speed_ui() -> void:
+	if speed_button == null or not is_instance_valid(speed_button):
+		return
+	var cur := int(round(GAME_SPEED_LEVELS[_speed_index]))
+	speed_button.text = ">> %dX" % cur if cur > 1 else "%dX" % cur
+	var col := Color(0.96, 0.92, 0.80)
+	match cur:
+		2: col = Color(1.0, 0.88, 0.36)
+		3: col = Color(1.0, 0.62, 0.24)
+		4: col = Color(0.42, 0.98, 1.0)
+	speed_button.add_theme_color_override("font_color", col)
+	speed_button.tooltip_text = "Game Speed: %dx\nClick to cycle 1x / 2x / 3x / 4x" % cur
 
 func _setup_wave_banner() -> void:
 	wave_banner = Label.new()
 	wave_banner.text = ""
-	wave_banner.position = Vector2(960.0 * 0.5 - 260.0, 58.0)
-	wave_banner.size = Vector2(520.0, 46.0)
+	wave_banner.size = Vector2(680.0, 54.0)
+	wave_banner.position = Vector2(480.0 - wave_banner.size.x * 0.5, 270.0 - wave_banner.size.y * 0.5)
 	wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	wave_banner.add_theme_font_override("font", FONT_HUD)
-	wave_banner.add_theme_font_size_override("font_size", 26)
+	wave_banner.add_theme_font_size_override("font_size", 28)
 	wave_banner.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	wave_banner.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	wave_banner.add_theme_constant_override("outline_size", 6)
@@ -2150,6 +3602,107 @@ func show_wave_banner(text: String, color: Color = Color(1.0, 0.92, 0.45), dur: 
 			wave_banner.visible = false
 	)
 
+
+func _setup_merge_banner() -> void:
+	_merge_banner = Control.new()
+	_merge_banner.position = Vector2(-180.0, 178.0)
+	_merge_banner.size = Vector2(1320.0, 146.0)
+	_merge_banner.pivot_offset = Vector2(660.0, 73.0)
+	_merge_banner.z_index = 140
+	_merge_banner.visible = false
+	_merge_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_merge_banner)
+
+	var ribbon := ColorRect.new()
+	ribbon.position = Vector2(0.0, 22.0)
+	ribbon.size = Vector2(1320.0, 102.0)
+	ribbon.color = Color(0.07, 0.02, 0.04, 0.72)
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_merge_banner.add_child(ribbon)
+
+	var top_trim := ColorRect.new()
+	top_trim.position = Vector2(0.0, 22.0)
+	top_trim.size = Vector2(1320.0, 2.0)
+	top_trim.color = Color(1.0, 0.84, 0.34, 0.92)
+	top_trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_merge_banner.add_child(top_trim)
+
+	var bot_trim := ColorRect.new()
+	bot_trim.position = Vector2(0.0, 122.0)
+	bot_trim.size = Vector2(1320.0, 2.0)
+	bot_trim.color = Color(1.0, 0.84, 0.34, 0.92)
+	bot_trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_merge_banner.add_child(bot_trim)
+
+	_merge_banner_title = Label.new()
+	_merge_banner_title.position = Vector2(200.0, 20.0)
+	_merge_banner_title.size = Vector2(920.0, 76.0)
+	_merge_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_merge_banner_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_merge_banner_title.add_theme_font_override("font", FONT_HUD)
+	_merge_banner_title.add_theme_font_size_override("font_size", 52)
+	_merge_banner_title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.36))
+	_merge_banner_title.add_theme_color_override("font_outline_color", Color(0.10, 0.02, 0.02))
+	_merge_banner_title.add_theme_constant_override("outline_size", 10)
+	_merge_banner_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_merge_banner.add_child(_merge_banner_title)
+
+	_merge_banner_sub = Label.new()
+	_merge_banner_sub.position = Vector2(200.0, 90.0)
+	_merge_banner_sub.size = Vector2(920.0, 32.0)
+	_merge_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_merge_banner_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_merge_banner_sub.add_theme_font_override("font", FONT_HUD)
+	_merge_banner_sub.add_theme_font_size_override("font_size", 19)
+	_merge_banner_sub.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
+	_merge_banner_sub.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02))
+	_merge_banner_sub.add_theme_constant_override("outline_size", 5)
+	_merge_banner_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_merge_banner.add_child(_merge_banner_sub)
+
+
+func _play_massive_merge_banner(hand_name: String, result_card: CardData = null) -> void:
+	if _merge_banner == null or not is_instance_valid(_merge_banner):
+		return
+	var clean_name := hand_name.strip_edges().to_upper()
+	_merge_banner_title.text = clean_name + "!"
+	if result_card != null:
+		_merge_banner_sub.text = "COMBINED -> %s" % result_card.card_name.to_upper()
+	else:
+		_merge_banner_sub.text = "ROYAL COMBINATION FORGED"
+
+	var col := Color(1.0, 0.88, 0.34)
+	if "ROYAL" in clean_name or "STRAIGHT FLUSH" in clean_name:
+		col = Color(1.0, 0.94, 0.48)
+	elif "FOUR" in clean_name or "FULL HOUSE" in clean_name:
+		col = Color(1.0, 0.72, 0.28)
+	elif "FLUSH" in clean_name or "STRAIGHT" in clean_name:
+		col = Color(0.54, 0.98, 0.82)
+	_merge_banner_title.add_theme_color_override("font_color", col)
+
+	if _merge_banner_tween != null and _merge_banner_tween.is_valid():
+		_merge_banner_tween.kill()
+	_merge_banner.visible = true
+	_merge_banner.position = Vector2(-180.0, 178.0)
+	_merge_banner.scale = Vector2(2.15, 2.15)
+	_merge_banner.modulate = Color(1.45, 1.38, 1.15, 0.28)
+
+	_merge_banner_tween = create_tween()
+	_merge_banner_tween.set_parallel(true)
+	_merge_banner_tween.tween_property(_merge_banner, "scale", Vector2(0.96, 0.96), 0.11).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_merge_banner_tween.tween_property(_merge_banner, "modulate:a", 1.0, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_merge_banner_tween.set_parallel(false)
+	_merge_banner_tween.tween_property(_merge_banner, "modulate", Color.WHITE, 0.12)
+	_merge_banner_tween.parallel().tween_property(_merge_banner, "position", Vector2(-175.0, 175.0), 0.03)
+	_merge_banner_tween.tween_property(_merge_banner, "position", Vector2(-184.0, 181.0), 0.03)
+	_merge_banner_tween.tween_property(_merge_banner, "position", Vector2(-180.0, 178.0), 0.03)
+	_merge_banner_tween.parallel().tween_property(_merge_banner, "scale", Vector2(1.03, 1.03), 0.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_merge_banner_tween.tween_property(_merge_banner, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_merge_banner_tween.tween_callback(func():
+		if is_instance_valid(_merge_banner):
+			_merge_banner.visible = false
+	)
+
 func _setup_victory_overlay() -> void:
 	victory_overlay = Control.new()
 	victory_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2165,6 +3718,7 @@ func _setup_victory_overlay() -> void:
 	victory_overlay.add_child(dim)
 
 	var panel := Panel.new()
+	_victory_panel = panel
 	panel.size = Vector2(490.0, 384.0)
 	panel.position = Vector2((960.0 - panel.size.x) * 0.5, (540.0 - panel.size.y) * 0.5)
 	panel.pivot_offset = panel.size * 0.5
@@ -2253,7 +3807,10 @@ func _setup_victory_overlay() -> void:
 	UITheme.style_medieval_button(btn, 13)
 	btn.mouse_entered.connect(func(): _tween_button_scale(btn, 1.04))
 	btn.mouse_exited.connect(func(): _tween_button_scale(btn, 1.0))
-	btn.pressed.connect(func(): get_tree().reload_current_scene())
+	btn.pressed.connect(func():
+		Engine.time_scale = 1.0
+		get_tree().reload_current_scene()
+	)
 	panel.add_child(btn)
 
 	var menu_btn := Button.new()
@@ -2264,10 +3821,14 @@ func _setup_victory_overlay() -> void:
 	UITheme.style_medieval_button(menu_btn, 13, Color(0.86, 0.80, 0.78))
 	menu_btn.mouse_entered.connect(func(): _tween_button_scale(menu_btn, 1.04))
 	menu_btn.mouse_exited.connect(func(): _tween_button_scale(menu_btn, 1.0))
-	menu_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	menu_btn.pressed.connect(func():
+		Engine.time_scale = 1.0
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
 	panel.add_child(menu_btn)
 
 func _show_victory(cleared_wave: int) -> void:
+	Engine.time_scale = 1.0
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
 	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
@@ -2279,6 +3840,7 @@ func _show_victory(cleared_wave: int) -> void:
 		_victory_title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	if _victory_subtitle != null:
 		_victory_subtitle.text = "All waves cleared. The realm is safe."
+		_victory_subtitle.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	var stats: Label = victory_overlay.find_child("VictoryStats", true, false) as Label
 	if stats != null:
 		stats.text = "Waves cleared: %d\nPeak gold: %d\nRoyal fusions: %d\nUnits placed: %d\nBest hand: %s" % [
@@ -2292,12 +3854,18 @@ func _show_victory(cleared_wave: int) -> void:
 	AudioManager.stop_ambient()
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	_play_level_up_banner()
+	victory_overlay.move_to_front()
 	victory_overlay.visible = true
 	victory_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	var tw := create_tween()
-	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _victory_panel != null:
+		_victory_panel.scale = Vector2(0.88, 0.88)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _victory_panel != null:
+		tw.tween_property(_victory_panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _show_defeat(reason: String) -> void:
+	Engine.time_scale = 1.0
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
 	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
@@ -2309,6 +3877,7 @@ func _show_defeat(reason: String) -> void:
 		_victory_title.add_theme_color_override("font_outline_color", Color(0.24, 0.04, 0.04))
 	if _victory_subtitle != null:
 		_victory_subtitle.text = reason
+		_victory_subtitle.add_theme_color_override("font_color", Color(0.96, 0.78, 0.76))
 	var stats: Label = victory_overlay.find_child("VictoryStats", true, false) as Label
 	if stats != null:
 		stats.text = "Waves survived: %d\nPeak gold: %d\nRoyal fusions: %d\nUnits placed: %d\nBest hand: %s" % [
@@ -2321,10 +3890,15 @@ func _show_defeat(reason: String) -> void:
 	AudioManager.stop_music()
 	AudioManager.stop_ambient()
 	AudioManager.play("game_over", 0.0, -2.0)
+	victory_overlay.move_to_front()
 	victory_overlay.visible = true
 	victory_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
-	var tw := create_tween()
-	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _victory_panel != null:
+		_victory_panel.scale = Vector2(0.88, 0.88)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _victory_panel != null:
+		tw.tween_property(_victory_panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _setup_prep_timer() -> void:
@@ -2376,7 +3950,6 @@ func _setup_prep_timer() -> void:
 	)
 	add_child(auto_start_toggle)
 	_update_auto_start_toggle()
-
 func _setup_minimap() -> void:
 	minimap = Control.new()
 	minimap.position = Vector2(850.0, 472.0)
@@ -2514,7 +4087,10 @@ func _on_settings_button_pressed() -> void:
 	else:
 		if codex_panel != null and codex_panel.visible:
 			codex_panel.close()
+		if shop_panel != null and shop_panel.visible:
+			shop_panel.close()
 		_close_combo_sidebar()
+		_close_leaderboard_sidebar()
 		settings_panel.open()
 
 func _apply_icon_button_style(btn: Button, empty_sb: StyleBoxEmpty, hover_sb: StyleBox) -> void:
@@ -2556,7 +4132,8 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	prep_countdown = prep_timer_seconds
 	_update_prep_timer_label()
 	_pending_draws = 0
-	current_draw_cost = BASE_DRAW_COST
+	var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
+	current_draw_cost = maxi(30, int(round(float(BASE_DRAW_COST) * (1.0 - discount) / 10.0)) * 10)
 	is_selecting_hand_fusion = false
 	board_manager.reset_units_to_pedestals()
 	if prep_gallery:
@@ -2572,17 +4149,27 @@ func _on_prep_phase_started(next_wave: int) -> void:
 		shop_panel.close()
 		shop_panel.refresh_for_round()
 	_update_draw_button_text()
+	_update_wave_type_label(next_wave)
 	_set_all_unit_badges_visible(true)
+	_refresh_tactics_dock()
 	_rebuild_hand_ui()
 
 func _on_combat_phase_started(active_wave: int) -> void:
+	_return_held_inspect_card()
 	is_prep_phase = false
 	is_selecting_hand_fusion = false
 	board_manager.set_deploy_preview(false)
 	_prep_timer_active = false
+	board_manager.reset_wave_leaderboard()
 	AudioManager.set_music_mode("battle")
 	AudioManager.set_ambient_mode("storm" if active_wave >= 5 else "battle")
-	show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
+	_update_wave_type_label(active_wave)
+	if active_wave > 0 and active_wave % 10 == 0:
+		show_wave_banner("BOSS WAVE %d — ABYSSAL OVERLORD!" % active_wave, Color(1.0, 0.36, 0.24), 2.2)
+	elif active_wave > 0 and active_wave % 5 == 0:
+		show_wave_banner("ELITE WAVE %d!" % active_wave, Color(1.0, 0.62, 0.25), 1.9)
+	else:
+		show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
 	_refresh_hand_poker_state()
 	_shuffle_on_table_in = false
 	_pending_draws = 0
@@ -2603,6 +4190,7 @@ func _on_combat_phase_started(active_wave: int) -> void:
 		_orb_dim.visible = false
 	_update_draw_button_text()
 	_set_all_unit_badges_visible(false)
+	_refresh_tactics_dock()
 	_rebuild_hand_ui()
 
 func _set_all_unit_badges_visible(show: bool) -> void:
@@ -2624,6 +4212,14 @@ func _apply_table_offset(offset: Vector2) -> void:
 		fusion_button.position = _fusion_home + offset
 	if sell_zone_panel and is_instance_valid(sell_zone_panel):
 		sell_zone_panel.position = _sell_home + offset
+	var max_drop: float = maxf(1.0, table_rect.size.y + 40.0) if (table_rect and is_instance_valid(table_rect)) else 460.0
+	var t := clampf(offset.y / max_drop, 0.0, 1.0)
+	if _stamina_panel and is_instance_valid(_stamina_panel):
+		_stamina_panel.position = _stamina_home + Vector2(0.0, lerpf(0.0, 28.0, t))
+	if hand_container and is_instance_valid(hand_container):
+		hand_container.position = _hand_home + Vector2(0.0, lerpf(0.0, 12.0, t))
+	if _hand_status_panel and is_instance_valid(_hand_status_panel):
+		_hand_status_panel.position = _hand_status_home + Vector2(0.0, lerpf(0.0, 14.0, t))
 
 func _set_table_shown(shown: bool, instant: bool = false) -> void:
 	if table_rect == null or not is_instance_valid(table_rect):
@@ -2693,6 +4289,7 @@ func _build_starter_deck() -> void:
 	for joker_name in ["Sun Joker", "Moon Joker"]:
 		var joker := CardData.new()
 		joker.is_joker = true
+		joker.is_moon_variant = (joker_name == "Moon Joker")
 		joker.rank = 14
 		joker.card_name = joker_name
 		deck.append(joker)
@@ -2700,30 +4297,280 @@ func _build_starter_deck() -> void:
 	_deck_draw_count = 0
 
 
+func _setup_inspect_drop_slot() -> void:
+	_inspect_drop_slot = PanelContainer.new()
+	_inspect_drop_slot.position = Vector2(34.0, 444.0)
+	_inspect_drop_slot.size = Vector2(70.0, 88.0)
+	_inspect_drop_slot.z_index = 106
+	_inspect_drop_slot.tooltip_text = "Drop a card or unit here to hold & inspect (drag back to hand or close scroll to return)"
+	_inspect_drop_slot.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspect_drop_slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_set_inspect_slot_hover(false)
+	_inspect_drop_slot.gui_input.connect(_on_inspect_slot_gui_input)
+	add_child(_inspect_drop_slot)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspect_drop_slot.add_child(vb)
+
+	_inspect_slot_thumb = TextureRect.new()
+	_inspect_slot_thumb.custom_minimum_size = Vector2(40.0, 56.0)
+	_inspect_slot_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_inspect_slot_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_inspect_slot_thumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_inspect_slot_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_inspect_slot_thumb)
+
+	_inspect_slot_lbl = Label.new()
+	_inspect_slot_lbl.text = "INSPECT"
+	_inspect_slot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inspect_slot_lbl.add_theme_font_override("font", FONT_HUD)
+	_inspect_slot_lbl.add_theme_font_size_override("font_size", 7)
+	_inspect_slot_lbl.add_theme_color_override("font_color", Color(0.95, 0.86, 0.56))
+	_inspect_slot_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
+	_inspect_slot_lbl.add_theme_constant_override("outline_size", 2)
+	_inspect_slot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_inspect_slot_lbl)
+
+
+func _set_inspect_slot_hover(hovered: bool) -> void:
+	_inspect_slot_hovered = hovered
+	if _inspect_drop_slot == null or not is_instance_valid(_inspect_drop_slot):
+		return
+	var tint := Color(0.70, 1.25, 1.35) if hovered else Color.WHITE
+	_inspect_drop_slot.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_INSPECT_SLOT, 14.0, 14.0, 14.0, 14.0, 7.0, 6.0, 7.0, 9.0, tint))
+
+
+func _refresh_inspect_slot_thumb() -> void:
+	if _inspect_slot_thumb == null or not is_instance_valid(_inspect_slot_thumb):
+		return
+	if _inspect_slot_card != null:
+		_inspect_slot_thumb.texture = _get_card_texture(_inspect_slot_card)
+		_inspect_slot_thumb.visible = not _inspect_drag_moved
+		_inspect_slot_lbl.text = _inspect_slot_card.card_name.get_slice(" ", 0).to_upper()
+	else:
+		_inspect_slot_thumb.texture = null
+		_inspect_slot_thumb.visible = true
+		_inspect_slot_lbl.text = "INSPECT"
+
+
+func _show_card_in_inspect_slot(card: CardData, slot_idx: int = -1, source_world_pos: Vector2 = Vector2.ZERO) -> void:
+	if card == null:
+		return
+	if _inspect_slot_card != null and _inspect_slot_card != card:
+		_return_held_inspect_card()
+	_inspect_slot_card = card
+	_inspect_slot_source = slot_idx
+	_inspect_source_pos = source_world_pos
+	_refresh_inspect_slot_thumb()
+	_update_draw_button_text()
+	_open_card_inspector(card, -1)
+
+
+func _return_held_inspect_card(insert_idx: int = -1, force_to_hand: bool = false) -> bool:
+	var held := _inspect_slot_card
+	if held == null:
+		return false
+	var from_slot := _inspect_slot_source
+	var src_pos := _inspect_source_pos
+	_inspect_slot_card = null
+	_inspect_slot_source = -1
+	_inspect_source_pos = Vector2.ZERO
+	_cleanup_inspect_drag_preview()
+	_refresh_inspect_slot_thumb()
+
+	if from_slot >= 0 and not force_to_hand and board_manager != null:
+		var fallback_pos := src_pos if src_pos != Vector2.ZERO else ArenaBoardManager.DEPLOY_CENTER
+		if board_manager.summon_card_to_pos(held, fallback_pos):
+			_update_draw_button_text()
+			_refresh_hand_poker_state()
+			return true
+
+	if hand.size() < MAX_HAND_SIZE:
+		if insert_idx >= 0 and insert_idx <= hand.size():
+			hand.insert(insert_idx, held)
+		else:
+			hand.append(held)
+		_update_draw_button_text()
+		_rebuild_hand_ui()
+		return true
+
+	if board_manager != null and board_manager.summon_card_to_pos(held, src_pos if src_pos != Vector2.ZERO else ArenaBoardManager.DEPLOY_CENTER):
+		_update_draw_button_text()
+		_refresh_hand_poker_state()
+		return true
+	hand.append(held)
+	_update_draw_button_text()
+	_rebuild_hand_ui()
+	return true
+
+
+func _cleanup_inspect_drag_preview() -> void:
+	_inspect_drag_active = false
+	_inspect_drag_moved = false
+	_inspect_drag_swap_slot = -1
+	if _inspect_drag_preview != null and is_instance_valid(_inspect_drag_preview):
+		_inspect_drag_preview.queue_free()
+	_inspect_drag_preview = null
+	if board_manager != null:
+		board_manager.set_deploy_preview(false)
+
+
+func _on_inspect_slot_gui_input(event: InputEvent) -> void:
+	if _inspect_slot_card == null:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_inspect_drag_active = true
+			_inspect_drag_moved = false
+			_inspect_drag_swap_slot = -1
+			_inspect_drag_start = get_viewport().get_mouse_position()
+			AudioManager.play("ui_click", 0.04, -5.0)
+		elif _inspect_drag_active:
+			_finish_inspect_slot_drag(get_viewport().get_mouse_position())
+	elif event is InputEventMouseMotion and _inspect_drag_active:
+		var mouse_pos := get_viewport().get_mouse_position()
+		if not _inspect_drag_moved and mouse_pos.distance_to(_inspect_drag_start) > 5.0:
+			_inspect_drag_moved = true
+			_refresh_inspect_slot_thumb()
+			_inspect_drag_preview = TextureRect.new()
+			_inspect_drag_preview.texture = _get_card_texture(_inspect_slot_card)
+			_inspect_drag_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_inspect_drag_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			_inspect_drag_preview.size = Vector2(66.0, 99.0)
+			_inspect_drag_preview.pivot_offset = Vector2(33.0, 49.5)
+			_inspect_drag_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_inspect_drag_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_inspect_drag_preview.z_index = 220
+			add_child(_inspect_drag_preview)
+		if _inspect_drag_moved and _inspect_drag_preview != null and is_instance_valid(_inspect_drag_preview):
+			var over_arena := mouse_pos.y < ARENA_DROP_Y_LIMIT
+			_inspect_drag_preview.scale = Vector2(0.45, 0.45) if (over_arena and is_prep_phase) else Vector2.ONE
+			_inspect_drag_preview.global_position = mouse_pos - _inspect_drag_preview.size * 0.5
+			if over_arena and is_prep_phase:
+				var hover_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
+				if _inspect_slot_card.exclude_from_fusion:
+					_inspect_drag_swap_slot = -1
+					board_manager.set_deploy_preview(true, hover_world, false, false)
+					hand_status_label.text = "%s IS LOCKED — UNLOCK TO DEPLOY!" % _inspect_slot_card.card_name.to_upper()
+					hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+				else:
+					var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0)
+					_inspect_drag_swap_slot = swap_slot
+					board_manager.set_deploy_preview(true, hover_world, board_manager.is_in_deploy_zone(hover_world) or swap_slot != -1, swap_slot == -1, -1, swap_slot)
+					if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
+						hand_status_label.text = "DROP TO SWAP WITH %s!" % board_manager.slot_cards[swap_slot].card_name.to_upper()
+					else:
+						hand_status_label.text = "DROP TO DEPLOY %s!" % _inspect_slot_card.card_name.to_upper()
+					hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+			else:
+				board_manager.set_deploy_preview(false)
+				if not _inspect_drop_slot.get_global_rect().has_point(mouse_pos):
+					hand_status_label.text = "RELEASE TO RETURN CARD TO HAND!"
+					hand_status_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+
+
+func _finish_inspect_slot_drag(mouse_pos: Vector2) -> void:
+	var was_drag := _inspect_drag_moved
+	_cleanup_inspect_drag_preview()
+	_refresh_inspect_slot_thumb()
+	if _inspect_slot_card == null:
+		return
+	if not was_drag:
+		_open_card_inspector(_inspect_slot_card, -1)
+		return
+	if _inspect_drop_slot.get_global_rect().has_point(mouse_pos):
+		return
+
+	if is_prep_phase and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+		var held := _inspect_slot_card
+		if held.exclude_from_fusion:
+			hand_status_label.text = "CARD IS LOCKED — UNLOCK TO DEPLOY!"
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+			AudioManager.play("ui_click", 0.0, -6.0)
+			return
+		var drop_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
+		var swap_slot := board_manager.find_unit_near_world(drop_world, 38.0)
+		if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
+			var old_card := board_manager.swap_card_with_slot(held, swap_slot)
+			if old_card != null:
+				_inspect_slot_card = null
+				_inspect_slot_source = -1
+				_inspect_source_pos = Vector2.ZERO
+				_refresh_inspect_slot_thumb()
+				_play_card_place_flip(swap_slot, held)
+				hand.append(old_card)
+				_update_draw_button_text()
+				_rebuild_hand_ui()
+				_close_inspector()
+				return
+		if board_manager.is_in_deploy_zone(drop_world) and board_manager.get_deployed_unit_count() < board_manager.get_max_deployed_units():
+			if board_manager.summon_card_to_pos(held, drop_world):
+				var placed_slot: int = board_manager.slot_cards.find(held)
+				_inspect_slot_card = null
+				_inspect_slot_source = -1
+				_inspect_source_pos = Vector2.ZERO
+				_refresh_inspect_slot_thumb()
+				_play_card_place_flip(placed_slot, held)
+				_update_draw_button_text()
+				_close_inspector()
+				return
+
+	# Released outside inspect slot over HUD/hand -> return card into hand!
+	if hand.size() < MAX_HAND_SIZE:
+		var insert_pos := hand.size()
+		for i in range(card_nodes.size()):
+			var cn := card_nodes[i]
+			if cn != null and is_instance_valid(cn) and mouse_pos.x < cn.global_position.x + cn.size.x * 0.5:
+				insert_pos = i
+				break
+		_return_held_inspect_card(insert_pos, true)
+		_close_inspector()
+	else:
+		hand_status_label.text = "HAND FULL (5/5)!"
+		hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.38))
+
+
+func _find_hand_card_at_screen_pos(screen_pos: Vector2) -> int:
+	var best_idx := -1
+	var best_z := -999999
+	for i in range(card_nodes.size()):
+		var cn := card_nodes[i]
+		if cn != null and is_instance_valid(cn) and cn.visible and cn.get_global_rect().has_point(screen_pos):
+			if cn.z_index >= best_z:
+				best_z = cn.z_index
+				best_idx = i
+	return best_idx
+
 
 func _card_id(card: CardData) -> String:
 	if card == null:
 		return ""
 	if card.is_joker:
-		return "joker_" + ("moon" if card.card_name.to_lower().contains("moon") else "sun")
+		return "joker_" + ("moon" if card.is_moon_joker() else "sun")
 	return "s%d_r%d" % [card.suit, card.rank]
 
 func _get_card_texture(card: CardData) -> Texture2D:
 	if card == null:
 		return null
 	if card.is_joker:
-		var joker_file := "joker_moon.png" if card.card_name.to_lower().contains("moon") else "joker_sun.png"
+		var joker_file := "joker_moon.png" if card.is_moon_joker() else "joker_sun.png"
 		return load(CARD_TEX_DIR + joker_file) as Texture2D
 	var prefix: String = CARD_SUIT_PREFIX.get(card.suit, "wyvern")
 	var suffix: String = CARD_RANK_SUFFIX.get(card.rank, str(card.rank))
 	return load(CARD_TEX_DIR + "%s_%s.png" % [prefix, suffix]) as Texture2D
 
 func _get_next_draw_cost(cost: int) -> int:
-	return maxi(cost + 10, int(round(float(cost) * DRAW_COST_GROWTH / 10.0)) * 10)
+	var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
+	var eff_growth := 1.0 + (DRAW_COST_GROWTH - 1.0) * (1.0 - discount)
+	return maxi(cost + 10, int(round(float(cost) * eff_growth / 10.0)) * 10)
 
 
 func _draw_one_card(free_draw: bool = false) -> void:
-	if hand.size() + _pending_draws >= MAX_HAND_SIZE:
+	var reserved_slot := 1 if (_inspect_slot_card != null and _inspect_slot_source == -1) else 0
+	if hand.size() + reserved_slot + _pending_draws >= MAX_HAND_SIZE:
 		return
 	if not free_draw:
 		if not is_prep_phase:
@@ -2747,6 +4594,54 @@ func _draw_one_card(free_draw: bool = false) -> void:
 		_deck_draw_count = 0
 		_update_draw_stack()
 
+func _get_hand_slot_transform(idx: int, count: int, is_hovered: bool, in_combo: bool) -> Dictionary:
+	var card_size := Vector2(66.0, 99.0)
+	var center_x := hand_container.size.x * 0.5
+	var base_y := 6.0
+	var spacing_x := 56.0
+	var t := 0.0 if count <= 1 else (float(idx) / float(count - 1)) * 2.0 - 1.0
+	var target_x := center_x + (t * spacing_x * (count - 1) * 0.5) - (card_size.x * 0.5)
+	var arch_y := t * t * 3.5
+	var lift_y := 0.0
+	if is_hovered:
+		lift_y = 16.0 if is_prep_phase else 4.0
+	elif in_combo:
+		lift_y = 8.0
+	var target_y := base_y + (0.0 if is_hovered else arch_y) - lift_y
+	var target_rot := 0.0 if is_hovered else (t * 3.0)
+	var target_scale := Vector2(1.06, 1.06) if is_hovered else Vector2.ONE
+	return { "pos": Vector2(target_x, target_y), "rot": target_rot, "scale": target_scale }
+
+
+func _create_hand_card_node(card: CardData, start_local_pos: Vector2, start_scale: Vector2 = Vector2.ONE, start_rot: float = 0.0) -> TextureRect:
+	var card_size := Vector2(66, 99)
+	var card_node := TextureRect.new()
+	card_node.set_meta("card_ref", card)
+	card_node.texture = _get_card_texture(card)
+	card_node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card_node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card_node.size = card_size
+	card_node.custom_minimum_size = card_size
+	card_node.position = start_local_pos
+	card_node.scale = start_scale
+	card_node.rotation_degrees = start_rot
+	card_node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
+	card_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	card_node.mouse_filter = Control.MOUSE_FILTER_STOP
+	_configure_hand_card_node(card_node, card, card_size)
+	hand_container.add_child(card_node)
+	card_node.mouse_entered.connect(func():
+		if _dragging_idx == -1:
+			_hovered_idx = card_nodes.find(card_node)
+	)
+	card_node.mouse_exited.connect(func():
+		if _dragging_idx == -1 and _hovered_idx == card_nodes.find(card_node):
+			_hovered_idx = -1
+	)
+	card_node.gui_input.connect(_on_card_gui_input.bind(card_node))
+	return card_node
+
+
 func _deal_one_card(instant: bool = false) -> void:
 	if hand.size() >= MAX_HAND_SIZE:
 		if not instant:
@@ -2769,181 +4664,248 @@ func _deal_one_card(instant: bool = false) -> void:
 		_rebuild_hand_ui()
 		return
 
+	var card_size := Vector2(66.0, 99.0)
 	var fly_card := TextureRect.new()
 	fly_card.texture = TEX_DRAW_CARD
 	fly_card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fly_card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	fly_card.size = Vector2(99, 148.5)
-	fly_card.pivot_offset = Vector2(49.5, 74.25)
+	fly_card.size = card_size
+	fly_card.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
 	fly_card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	fly_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fly_card.z_index = 90
-	fly_card.global_position = draw_stack.global_position if is_instance_valid(draw_stack) else Vector2(40.0, 265.0)
+	fly_card.rotation_degrees = -12.0
+	fly_card.scale = Vector2(0.88, 0.88)
+	var deck_origin := (draw_stack.global_position + (draw_stack.size - card_size) * 0.5) if is_instance_valid(draw_stack) else Vector2(180.0, 410.0)
+	fly_card.global_position = deck_origin
 	add_child(fly_card)
 
-	var target_pos := hand_container.global_position + Vector2(hand_container.size.x * 0.5 - 49.5, -15.0)
+	var future_count := mini(MAX_HAND_SIZE, hand.size() + 1)
+	var slot_tf := _get_hand_slot_transform(future_count - 1, future_count, false, false)
+	var target_local: Vector2 = slot_tf["pos"]
+	var target_rot: float = float(slot_tf["rot"])
+	var target_global := hand_container.global_position + target_local
+	var mid_global := deck_origin.lerp(target_global, 0.48) + Vector2(0.0, -48.0)
 	var front_tex := _get_card_texture(card)
 
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(fly_card, "global_position", target_pos, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(fly_card, "scale:x", 0.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(fly_card, "global_position", mid_global, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly_card, "scale", Vector2(0.05, 1.12), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(fly_card, "rotation_degrees", -4.0, 0.11)
 	tw.chain().tween_callback(func():
 		if is_instance_valid(fly_card):
 			fly_card.texture = front_tex
 	)
-	tw.tween_property(fly_card, "scale:x", 1.0, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(true)
+	tw.tween_property(fly_card, "global_position", target_global, 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly_card, "scale", Vector2(1.04, 1.04), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly_card, "rotation_degrees", target_rot, 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(func():
 		_pending_draws = maxi(0, _pending_draws - 1)
-		var final_local_pos := fly_card.global_position - hand_container.global_position if is_instance_valid(fly_card) else Vector2.ZERO
+		var final_local_pos := fly_card.global_position - hand_container.global_position if is_instance_valid(fly_card) else target_local
+		var final_rot := fly_card.rotation_degrees if is_instance_valid(fly_card) else target_rot
 		if is_instance_valid(fly_card):
 			fly_card.queue_free()
 		if hand.size() < MAX_HAND_SIZE:
 			hand.append(card)
-			_append_single_card_node(card, final_local_pos)
+			_append_single_card_node(card, final_local_pos, final_rot)
 		_update_draw_button_text()
 		if deck.is_empty():
 			_play_deck_shuffle(Callable(), true)
 	)
 
-func _append_single_card_node(card: CardData, start_local_pos: Vector2) -> void:
-	var card_size := Vector2(66, 99)
-	var card_node := TextureRect.new()
-	card_node.texture = _get_card_texture(card)
-	card_node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	card_node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	card_node.size = card_size
-	card_node.custom_minimum_size = card_size
-	card_node.position = start_local_pos
-	card_node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
-	card_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	card_node.mouse_filter = Control.MOUSE_FILTER_STOP
+func _configure_hand_card_node(card_node: TextureRect, card: CardData, card_size: Vector2) -> void:
 	if _is_card_outline_eligible(card):
 		_attach_card_border_fx(card_node, card, card_size)
-	hand_container.add_child(card_node)
-	card_nodes.append(card_node)
+	_apply_card_excluded_badge(card_node, card)
+	var tip := "%s  %s\n%s" % [card.get_rank_label(), card.get_suit_symbol(), card.card_name]
+	if not card.is_joker:
+		tip += "\n%s" % SUIT_INFO[card.suit]["role"]
+	tip += "\nSkill: %s" % BaseUnit.get_card_skill_name(card)
+	if card.evolution_tier >= 2:
+		tip += "\nTier %d ★%d" % [card.evolution_tier, card.evolution_tier]
+	tip += "\n[LOCKED — RMB to Unlock]" if card.exclude_from_fusion else "\n[RMB: Lock Card]"
+	if settings_panel == null or settings_panel.show_tooltips:
+		card_node.tooltip_text = tip
+	else:
+		card_node.tooltip_text = ""
 
-	card_node.mouse_entered.connect(func():
-		if _dragging_idx == -1:
-			_hovered_idx = card_nodes.find(card_node)
-	)
-	card_node.mouse_exited.connect(func():
-		if _dragging_idx == -1 and _hovered_idx == card_nodes.find(card_node):
-			_hovered_idx = -1
-	)
-	card_node.gui_input.connect(_on_card_gui_input.bind(card_node))
+
+func _apply_card_excluded_badge(card_node: TextureRect, card: CardData) -> void:
+	if card_node == null or not is_instance_valid(card_node):
+		return
+	var badge := card_node.get_node_or_null("ExcludeBadge") as Label
+	if card != null and card.exclude_from_fusion:
+		if badge == null:
+			badge = Label.new()
+			badge.name = "ExcludeBadge"
+			badge.position = Vector2(2.0, 41.0)
+			badge.size = Vector2(62.0, 18.0)
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			badge.add_theme_font_override("font", FONT_HUD)
+			badge.add_theme_font_size_override("font_size", 8)
+			badge.add_theme_color_override("font_color", Color(1.0, 0.35, 0.32))
+			badge.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
+			badge.add_theme_constant_override("outline_size", 4)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card_node.add_child(badge)
+		badge.text = "LOCKED"
+		badge.visible = true
+	elif badge != null:
+		badge.visible = false
+
+
+func _append_single_card_node(card: CardData, start_local_pos: Vector2, start_rot: float = 0.0) -> void:
+	var card_node := _create_hand_card_node(card, start_local_pos, Vector2(1.04, 1.04), start_rot)
+	card_nodes.append(card_node)
 	_refresh_hand_poker_state()
 
 func _update_draw_button_text() -> void:
-	var enabled := is_prep_phase and (hand.size() + _pending_draws) < MAX_HAND_SIZE and not _shuffling
+	var reserved_slot := 1 if (_inspect_slot_card != null and _inspect_slot_source == -1) else 0
+	var enabled := is_prep_phase and (hand.size() + reserved_slot + _pending_draws) < MAX_HAND_SIZE and not _shuffling
 	draw_button.disabled = not enabled
 	draw_button.modulate = Color.WHITE if enabled else Color(0.93, 0.93, 0.96, 1.0)
 	draw_button.tooltip_text = "Draw a card (%dG)  [Resets next wave]" % current_draw_cost
 	if deck_count_label != null and is_instance_valid(deck_count_label):
-		deck_count_label.text = "%dG  DECK %d" % [current_draw_cost, deck.size()]
+		deck_count_label.text = "%dG | %d" % [current_draw_cost, deck.size()]
+		var can_afford := wave_spawner == null or wave_spawner.chips >= current_draw_cost
+		deck_count_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34) if can_afford else Color(1.0, 0.42, 0.38))
 	_update_draw_stack()
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not is_prep_phase or not is_selecting_hand_fusion:
+func _input(event: InputEvent) -> void:
+	if _fusion_confirm_overlay != null and _fusion_confirm_overlay.visible:
+		return
+	if not is_selecting_hand_fusion:
 		return
 	var mb := event as InputEventMouseButton
-	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+	if mb == null or not mb.pressed:
+		return
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if fusion_button != null and is_instance_valid(fusion_button) and fusion_button.get_global_rect().has_point(mb.position):
+			return
+		var combo_indices: Array = current_hand_result.get("slot_indices", [])
+		var hit_idx := _find_hand_card_at_screen_pos(mb.position)
+		if hit_idx != -1 and (hit_idx in combo_indices):
+			return
 		_cancel_hand_fusion_selection()
-		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT:
+		if mb.pressed:
+			_rmb_press_pos = mb.position
+			return
+		# Ignore RMB release when the player was dragging RMB to pan the camera.
+		if mb.position.distance_to(_rmb_press_pos) > 5.0:
+			return
+		if _active_tactical_tool != "":
+			_set_tactical_pick_mode("")
+			return
 
 func _rebuild_hand_ui() -> void:
+	var existing_by_id: Dictionary = {}
+	for n in card_nodes:
+		if is_instance_valid(n) and n.has_meta("card_ref"):
+			var c_ref = n.get_meta("card_ref")
+			if c_ref is CardData:
+				existing_by_id[c_ref.get_instance_id()] = n
 	for child in hand_container.get_children():
-		child.queue_free()
-	card_nodes.clear()
-	_hovered_idx = -1
+		if child == _merge_combo_outline:
+			continue
+		if not (child in card_nodes):
+			child.queue_free()
 
 	var card_size := Vector2(66, 99)
-
-	for i in range(hand.size()):
+	var new_nodes: Array[Control] = []
+	var count := hand.size()
+	for i in range(count):
 		var card := hand[i]
-		var card_node := TextureRect.new()
-		card_node.texture = _get_card_texture(card)
-		card_node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		card_node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		card_node.size = card_size
-		card_node.custom_minimum_size = card_size
-		card_node.position = Vector2.ZERO
-		card_node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
-		card_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		card_node.mouse_filter = Control.MOUSE_FILTER_STOP
-		if card.evolution_tier >= 2 or card.is_joker:
-			_attach_card_border_fx(card_node, card, card_size)
-		hand_container.add_child(card_node)
-		card_nodes.append(card_node)
+		if card == null:
+			continue
+		var cid := card.get_instance_id()
+		if existing_by_id.has(cid):
+			var kept := existing_by_id[cid] as TextureRect
+			existing_by_id.erase(cid)
+			if kept != null and is_instance_valid(kept):
+				kept.texture = _get_card_texture(card)
+				_configure_hand_card_node(kept, card, card_size)
+				new_nodes.append(kept)
+				continue
+		var slot_tf := _get_hand_slot_transform(i, count, false, false)
+		var spawn_pos: Vector2 = slot_tf["pos"] + Vector2(0.0, 12.0)
+		var created := _create_hand_card_node(card, spawn_pos, Vector2(0.86, 0.86), float(slot_tf["rot"]))
+		created.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		new_nodes.append(created)
 
-		var tip := "%s  %s\n%s" % [card.get_rank_label(), card.get_suit_symbol(), card.card_name]
-		if not card.is_joker:
-			tip += "\n%s" % SUIT_INFO[card.suit]["role"]
-		if card.evolution_tier >= 2:
-			tip += "\nTier %d" % card.evolution_tier
-		if settings_panel == null or settings_panel.show_tooltips:
-			card_node.tooltip_text = tip
-		else:
-			card_node.tooltip_text = ""
-		card_node.mouse_entered.connect(func():
-			if _dragging_idx == -1:
-				_hovered_idx = card_nodes.find(card_node)
-		)
-		card_node.mouse_exited.connect(func():
-			if _dragging_idx == -1 and _hovered_idx == card_nodes.find(card_node):
-				_hovered_idx = -1
-		)
-		card_node.gui_input.connect(_on_card_gui_input.bind(card_node))
+	for leftover in existing_by_id.values():
+		if leftover is Node and is_instance_valid(leftover):
+			if leftover.get_parent() == hand_container:
+				hand_container.remove_child(leftover)
+			leftover.queue_free()
+
+	card_nodes = new_nodes
+	if _dragging_idx >= card_nodes.size():
+		_dragging_idx = -1
+	_hovered_idx = -1
+	if _merge_combo_outline != null and is_instance_valid(_merge_combo_outline) and card_nodes.is_empty():
+		_merge_combo_outline.visible = false
 	_refresh_hand_poker_state()
 
 func _process(delta: float) -> void:
 	var count := card_nodes.size()
+	var combo_indices: Array = current_hand_result.get("slot_indices", [])
+	var has_combo := is_prep_phase and int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE
+	var pos_k := 1.0 - exp(-18.0 * delta)
+	var rot_k := 1.0 - exp(-16.0 * delta)
+	var scale_k := 1.0 - exp(-20.0 * delta)
 	if count > 0:
 		var card_size := Vector2(66, 99)
-		var center_x := hand_container.size.x * 0.5
-		var base_y := -44.0
-		var max_fan_deg := 0.0
-		var spacing_x := 54.0
-		var combo_indices: Array = current_hand_result.get("slot_indices", [])
-		var has_combo := is_prep_phase and int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE
 
 		for i in range(count):
 			var node := card_nodes[i]
 			if not is_instance_valid(node):
 				continue
 
+			var is_excluded := i < hand.size() and hand[i] != null and hand[i].exclude_from_fusion
 			var in_combo := has_combo and (i in combo_indices)
-			if is_selecting_hand_fusion:
-				node.modulate = Color(1.22, 1.18, 0.85, 1.0) if in_combo else Color(0.68, 0.68, 0.72, 1.0)
-			else:
-				node.modulate = Color(1.06, 1.04, 0.96, 1.0) if in_combo else Color.WHITE
+			var target_mod := Color.WHITE
+			if i == _unit_drag_hover_hand_idx:
+				target_mod = Color(1.25, 1.20, 0.72, 1.0)
+			elif is_selecting_hand_fusion and has_combo:
+				target_mod = Color.WHITE if in_combo else Color(0.68, 0.68, 0.72, 1.0)
+			elif is_excluded:
+				target_mod = Color(0.55, 0.55, 0.62, 0.92)
+			elif in_combo:
+				target_mod = Color(1.06, 1.04, 0.96, 1.0)
+			node.modulate = node.modulate.lerp(target_mod, pos_k)
 
 			if i == _dragging_idx:
 				var mouse_pos := get_viewport().get_mouse_position()
 				var over_arena := mouse_pos.y < ARENA_DROP_Y_LIMIT
-				var target_scale := Vector2(0.45, 0.45) if (over_arena and _did_drag_move) else Vector2.ONE
-				node.scale = node.scale.lerp(target_scale, delta * 22.0)
-				node.rotation_degrees = lerpf(node.rotation_degrees, 0.0, delta * 20.0)
+				var target_scale := Vector2(0.45, 0.45) if (over_arena and _did_drag_move) else Vector2(1.05, 1.05)
+				var drag_vx := (mouse_pos.x - _dragging_prev_x) / maxf(0.001, delta)
+				_dragging_prev_x = mouse_pos.x
+				var tilt := clampf(drag_vx * 0.015, -14.0, 14.0) if _did_drag_move else 0.0
+				node.scale = node.scale.lerp(target_scale, scale_k)
+				node.rotation_degrees = lerpf(node.rotation_degrees, tilt, rot_k)
 				node.z_index = 100
 				continue
 
-			var t := 0.0 if count == 1 else (float(i) / float(count - 1)) * 2.0 - 1.0
 			var is_hovered := (i == _hovered_idx and _dragging_idx == -1)
-
-			var target_x := center_x + (t * spacing_x * (count - 1) * 0.5) - (card_size.x * 0.5)
-			var lift_y := 0.0
-			if is_hovered:
-				lift_y = 24.0
-			elif in_combo:
-				lift_y = 10.0
-			var target_y := base_y - lift_y
-			var target_rot := 0.0 if is_hovered else (t * max_fan_deg)
+			var slot_tf := _get_hand_slot_transform(i, count, is_hovered, in_combo)
+			var target_pos: Vector2 = slot_tf["pos"]
+			var target_rot: float = float(slot_tf["rot"])
+			var target_scale: Vector2 = slot_tf["scale"]
 
 			node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
-			node.scale = node.scale.lerp(Vector2.ONE, delta * 22.0)
-			node.position = node.position.lerp(Vector2(target_x, target_y), delta * 18.0)
-			node.rotation_degrees = lerpf(node.rotation_degrees, target_rot, delta * 18.0)
+			node.scale = node.scale.lerp(target_scale, scale_k)
+			node.position = node.position.lerp(target_pos, pos_k)
+			node.rotation_degrees = lerpf(node.rotation_degrees, target_rot, rot_k)
 			node.z_index = 25 if is_hovered else (12 + i if in_combo else i)
+	_update_merge_combo_outline(combo_indices, has_combo)
 
 	if is_prep_phase and start_wave_button != null and is_instance_valid(start_wave_button):
 		_orb_pulse_t += delta
@@ -2962,11 +4924,14 @@ func _process(delta: float) -> void:
 		_update_prep_timer_label()
 	elif is_prep_phase:
 		_update_prep_timer_label()
+
 	_minimap_timer += delta
 	if _minimap_timer >= 0.10:
 		_minimap_timer = 0.0
 		_update_minimap()
 	_update_low_hp_vignette()
+	if inspector_panel != null and inspector_panel.visible and not _inspector_closing and _selected_slot != -1:
+		_refresh_inspector_live()
 
 func _update_unit_rings() -> void:
 	if board_manager == null:
@@ -2986,16 +4951,23 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 		return
 
 	if is_selecting_hand_fusion:
+		var combo_indices: Array = current_hand_result.get("slot_indices", [])
 		var mb := event as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and not combo_indices.is_empty() and (idx in combo_indices):
+			_try_execute_hand_fusion(idx)
+			return
 		if mb != null and mb.pressed:
-			if mb.button_index == MOUSE_BUTTON_RIGHT:
-				_cancel_hand_fusion_selection()
-			elif mb.button_index == MOUSE_BUTTON_LEFT:
-				var combo_indices: Array = current_hand_result.get("slot_indices", [])
-				if idx in combo_indices:
-					_execute_hand_fusion(idx)
-				else:
-					_cancel_hand_fusion_selection()
+			_cancel_hand_fusion_selection()
+
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if idx < hand.size() and hand[idx] != null:
+			hand[idx].exclude_from_fusion = not hand[idx].exclude_from_fusion
+			AudioManager.play("ui_click", 0.05, -4.0)
+			if panel is TextureRect:
+				_configure_hand_card_node(panel as TextureRect, hand[idx], panel.size)
+			_refresh_hand_poker_state()
+			if _inspected_card == hand[idx] and inspector_panel != null and inspector_panel.visible:
+				_refresh_inspector()
 		return
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -3004,6 +4976,7 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			_hovered_idx = idx
 			_did_drag_move = false
 			_drag_swap_slot = -1
+			_dragging_prev_x = get_viewport().get_mouse_position().x
 			_drag_start_pos = panel.global_position
 			panel.pivot_offset = panel.size * 0.5
 			_drag_offset = get_viewport().get_mouse_position() - panel.global_position
@@ -3023,6 +4996,15 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 		if not _did_drag_move and (mouse_pos - (_drag_start_pos + _drag_offset)).length() > 6.0:
 			_did_drag_move = true
 
+		if _inspect_drop_slot != null and _inspect_drop_slot.visible and _did_drag_move and _inspect_drop_slot.get_global_rect().has_point(mouse_pos):
+			_set_inspect_slot_hover(true)
+			board_manager.set_deploy_preview(false)
+			if idx < hand.size() and hand[idx] != null:
+				hand_status_label.text = "DROP TO INSPECT %s!" % hand[idx].card_name.to_upper()
+				hand_status_label.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+			return
+		_set_inspect_slot_hover(false)
+
 		if mouse_pos.y >= ARENA_DROP_Y_LIMIT:
 			board_manager.set_deploy_preview(false)
 			if _drag_swap_slot != -1:
@@ -3031,15 +5013,21 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			_check_live_hand_reorder(idx, panel.global_position.x + panel.size.x * 0.5)
 		elif is_prep_phase:
 			var hover_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
-			var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0)
-			if swap_slot != _drag_swap_slot:
-				_drag_swap_slot = swap_slot
-				if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
-					hand_status_label.text = "DROP TO SWAP WITH %s!" % board_manager.slot_cards[swap_slot].card_name.to_upper()
-					hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
-				else:
-					_refresh_hand_poker_state()
-			board_manager.set_deploy_preview(true, hover_world, board_manager.is_in_deploy_zone(hover_world) or swap_slot != -1, swap_slot == -1, -1, swap_slot)
+			if idx < hand.size() and hand[idx] != null and hand[idx].exclude_from_fusion:
+				_drag_swap_slot = -1
+				hand_status_label.text = "LOCKED: UNLOCK (RMB) BEFORE DEPLOYING!"
+				hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+				board_manager.set_deploy_preview(true, hover_world, false, false)
+			else:
+				var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0)
+				if swap_slot != _drag_swap_slot:
+					_drag_swap_slot = swap_slot
+					if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
+						hand_status_label.text = "DROP TO SWAP WITH %s!" % board_manager.slot_cards[swap_slot].card_name.to_upper()
+						hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+					else:
+						_refresh_hand_poker_state()
+				board_manager.set_deploy_preview(true, hover_world, board_manager.is_in_deploy_zone(hover_world) or swap_slot != -1, swap_slot == -1, -1, swap_slot)
 
 		sell_zone_panel.modulate = SELL_HOVER_MOD if (is_prep_phase and _did_drag_move) else SELL_IDLE_MOD
 
@@ -3072,6 +5060,7 @@ func _finish_card_drag(idx: int) -> void:
 	_hovered_idx = -1
 	_drag_swap_slot = -1
 	sell_zone_panel.modulate = SELL_IDLE_MOD
+	_set_inspect_slot_hover(false)
 	if idx >= 0 and idx < card_nodes.size() and is_instance_valid(card_nodes[idx]):
 		var node := card_nodes[idx]
 		node.scale = Vector2.ONE
@@ -3080,6 +5069,13 @@ func _finish_card_drag(idx: int) -> void:
 	if idx < 0 or idx >= hand.size():
 		return
 	var card := hand[idx]
+
+	if _did_drag_move and _inspect_drop_slot != null and _inspect_drop_slot.visible and _inspect_drop_slot.get_global_rect().has_point(mouse_pos):
+		hand.remove_at(idx)
+		_update_draw_button_text()
+		_rebuild_hand_ui()
+		_show_card_in_inspect_slot(card, -1, Vector2.ZERO)
+		return
 
 	if is_prep_phase and sell_zone_panel.get_global_rect().has_point(mouse_pos):
 		var refund := board_manager.get_card_sell_value(card)
@@ -3095,6 +5091,11 @@ func _finish_card_drag(idx: int) -> void:
 		return
 
 	if is_prep_phase and _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+		if card.exclude_from_fusion:
+			hand_status_label.text = "CARD IS LOCKED — UNLOCK (RMB) TO DEPLOY!"
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+			AudioManager.play("ui_click", 0.0, -6.0)
+			return
 		var swap_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
 		var swap_slot := board_manager.find_unit_near_world(swap_world, 38.0)
 		if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
@@ -3108,6 +5109,11 @@ func _finish_card_drag(idx: int) -> void:
 				return
 
 	if not _did_drag_move or mouse_pos.y < ARENA_DROP_Y_LIMIT:
+		if card.exclude_from_fusion:
+			hand_status_label.text = "CARD IS LOCKED — UNLOCK (RMB) TO DEPLOY!"
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+			AudioManager.play("ui_click", 0.0, -6.0)
+			return
 		var deployed := board_manager.get_deployed_unit_count()
 		var max_units := board_manager.get_max_deployed_units()
 		if deployed >= max_units:
@@ -3133,7 +5139,6 @@ func _finish_card_drag(idx: int) -> void:
 			if GameConfig.mode == GameConfig.MODE_TOWER and _did_drag_move:
 				if Rect2(416.0, 128.0, 128.0, 165.0).has_point(drop_world):
 					board_manager.station_unit_on_tower(placed_slot)
-					FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 132.0), "ON TOWER", Color(0.6, 1.0, 0.7))
 			codex_stats["units_summoned"] = int(codex_stats["units_summoned"]) + 1
 			AudioManager.play("card_flip", 0.04, -2.0)
 			hand.remove_at(idx)
@@ -3293,6 +5298,92 @@ func _play_deck_shuffle(on_done: Callable, rebuild_deck: bool = true) -> void:
 			on_done.call()
 	)
 
+func _arrange_combo_cards_side_by_side() -> void:
+	var indices_raw: Array = current_hand_result.get("slot_indices", [])
+	if indices_raw.size() < 2:
+		return
+	var combo_sorted: Array[int] = []
+	for raw_i in indices_raw:
+		var ii := int(raw_i)
+		if ii >= 0 and ii < hand.size() and not combo_sorted.has(ii):
+			combo_sorted.append(ii)
+	combo_sorted.sort()
+	if combo_sorted.size() < 2:
+		return
+
+	var first_idx := combo_sorted[0]
+	var combo_cards: Array[CardData] = []
+	var combo_nodes: Array[Control] = []
+	var other_cards: Array[CardData] = []
+	var other_nodes: Array[Control] = []
+	for i in range(hand.size()):
+		if combo_sorted.has(i):
+			combo_cards.append(hand[i])
+			if i < card_nodes.size():
+				combo_nodes.append(card_nodes[i])
+		else:
+			other_cards.append(hand[i])
+			if i < card_nodes.size():
+				other_nodes.append(card_nodes[i])
+
+	var insert_pos := clampi(first_idx, 0, other_cards.size())
+	var new_hand: Array[CardData] = []
+	var new_nodes: Array[Control] = []
+	for k in range(insert_pos):
+		new_hand.append(other_cards[k])
+		if k < other_nodes.size():
+			new_nodes.append(other_nodes[k])
+	for k in range(combo_cards.size()):
+		new_hand.append(combo_cards[k])
+		if k < combo_nodes.size():
+			new_nodes.append(combo_nodes[k])
+	for k in range(insert_pos, other_cards.size()):
+		new_hand.append(other_cards[k])
+		if k < other_nodes.size():
+			new_nodes.append(other_nodes[k])
+
+	hand = new_hand
+	if new_nodes.size() == card_nodes.size():
+		card_nodes = new_nodes
+	current_hand_result = PokerEvaluator.evaluate_board(hand)
+
+
+func _update_merge_combo_outline(combo_indices: Array, has_combo: bool) -> void:
+	if _merge_combo_outline == null or not is_instance_valid(_merge_combo_outline):
+		return
+	if not is_selecting_hand_fusion or not has_combo or combo_indices.size() < 2 or card_nodes.is_empty():
+		_merge_combo_outline.visible = false
+		return
+	var card_size := Vector2(66.0, 99.0)
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	var valid := false
+	for raw_idx in combo_indices:
+		var idx := int(raw_idx)
+		if idx < 0 or idx >= card_nodes.size():
+			continue
+		var cn := card_nodes[idx]
+		if cn == null or not is_instance_valid(cn):
+			continue
+		valid = true
+		var pos := cn.position
+		if absf(pos.x) < 0.01 and absf(pos.y) < 0.01 and card_nodes.size() > 1:
+			var count := card_nodes.size()
+			var t := (float(idx) / float(count - 1)) * 2.0 - 1.0
+			pos = Vector2(hand_container.size.x * 0.5 + (t * 54.0 * (count - 1) * 0.5) - (card_size.x * 0.5), -2.0)
+		min_p.x = minf(min_p.x, pos.x)
+		min_p.y = minf(min_p.y, pos.y)
+		max_p.x = maxf(max_p.x, pos.x + card_size.x)
+		max_p.y = maxf(max_p.y, pos.y + card_size.y)
+	if not valid:
+		_merge_combo_outline.visible = false
+		return
+	var pad := 4.0
+	_merge_combo_outline.position = min_p - Vector2(pad, pad)
+	_merge_combo_outline.size = (max_p - min_p) + Vector2(pad * 2.0, pad * 2.0)
+	_merge_combo_outline.visible = true
+
+
 func _on_fusion_pressed() -> void:
 	if not is_prep_phase:
 		hand_status_label.text = "FUSE BETWEEN WAVES!"
@@ -3303,8 +5394,11 @@ func _on_fusion_pressed() -> void:
 	_refresh_hand_poker_state()
 	if int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) == PokerEvaluator.HandType.NONE:
 		return
+	_arrange_combo_cards_side_by_side()
 	is_selecting_hand_fusion = true
-	hand_status_label.text = "CLICK A CARD TO FUSE %s (RMB CANCEL)" % current_hand_result["name"]
+	_on_hand_evaluated(current_hand_result)
+	_update_merge_combo_outline(current_hand_result.get("slot_indices", []), true)
+	hand_status_label.text = "MERGE MODE: CLICK A CARD TO FUSE %s" % current_hand_result["name"]
 	hand_status_label.add_theme_color_override("font_color", Color(0.45, 0.98, 1.0))
 	AudioManager.play("ui_click", 0.0, -3.0)
 
@@ -3313,12 +5407,14 @@ func _cancel_hand_fusion_selection() -> void:
 	if not is_selecting_hand_fusion:
 		return
 	is_selecting_hand_fusion = false
+	if _merge_combo_outline != null and is_instance_valid(_merge_combo_outline):
+		_merge_combo_outline.visible = false
 	_refresh_hand_poker_state()
 
 
 func _refresh_hand_poker_state() -> void:
 	current_hand_result = PokerEvaluator.evaluate_board(hand)
-	if not is_prep_phase or int(current_hand_result["hand_type"]) == PokerEvaluator.HandType.NONE:
+	if not is_prep_phase:
 		is_selecting_hand_fusion = false
 	_on_hand_evaluated(current_hand_result)
 
@@ -3350,39 +5446,16 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 	var hand_type: int = int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE))
 	var indices: Array = current_hand_result.get("slot_indices", [])
 	if hand_type == PokerEvaluator.HandType.NONE or indices.is_empty() or not (anchor_idx in indices):
-		_cancel_hand_fusion_selection()
 		return
 	if anchor_idx < 0 or anchor_idx >= hand.size():
-		_cancel_hand_fusion_selection()
 		return
 
-	is_selecting_hand_fusion = false
 	var hand_name: String = current_hand_result["name"]
 	var result_card: CardData = hand[anchor_idx].duplicate()
 	var prev_hand := board_manager._resolve_card_hand_rank(result_card) if board_manager != null else 0
 	var is_higher_combo := hand_type > prev_hand
 	var inherit_ratio := 0.15
 
-	if is_higher_combo and hand_type in [
-		PokerEvaluator.HandType.STRAIGHT,
-		PokerEvaluator.HandType.FLUSH,
-		PokerEvaluator.HandType.FULL_HOUSE,
-		PokerEvaluator.HandType.STRAIGHT_FLUSH,
-		PokerEvaluator.HandType.ROYAL_FLUSH
-	] and result_card.is_joker:
-		var fallback_suit: int = current_hand_result.get("three_suit", -1)
-		if fallback_suit == -1:
-			for idx in indices:
-				var c := hand[idx]
-				if c != null and not c.is_joker:
-					fallback_suit = c.suit
-					break
-		if fallback_suit != -1:
-			result_card.suit = fallback_suit
-		result_card.is_joker = false
-		result_card.card_name = board_manager._get_suit_unit_name(result_card.suit) if board_manager != null else result_card.card_name
-
-	var base_name := board_manager._get_base_unit_name(result_card.card_name) if board_manager != null else result_card.card_name
 	match hand_type:
 		PokerEvaluator.HandType.PAIR:
 			inherit_ratio = 0.15
@@ -3401,13 +5474,13 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 			if is_higher_combo:
 				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
 				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
-				result_card.card_name = "Ascended " + base_name
+				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.STRAIGHT_AVATAR, result_card.is_joker, result_card.is_moon_joker())
 		PokerEvaluator.HandType.FLUSH:
 			inherit_ratio = 0.18
 			if is_higher_combo:
 				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
 				result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
-				result_card.card_name = "Greater " + base_name
+				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.GREATER_FLUSH, result_card.is_joker, result_card.is_moon_joker())
 		PokerEvaluator.HandType.FULL_HOUSE:
 			inherit_ratio = 0.20
 			for idx in indices:
@@ -3417,7 +5490,7 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 			if is_higher_combo:
 				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
 				result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
-				result_card.card_name = "Paragon " + base_name
+				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.FULL_HOUSE_PARAGON, result_card.is_joker, result_card.is_moon_joker())
 		PokerEvaluator.HandType.FOUR_OF_A_KIND:
 			inherit_ratio = 0.22
 			if is_higher_combo:
@@ -3427,30 +5500,38 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 			if is_higher_combo:
 				result_card.evolution_tier = 6
 				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
-				result_card.is_fusion_locked = true
-				result_card.card_name = "Sovereign " + base_name
+				result_card.is_fusion_locked = false
+				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, result_card.is_joker, result_card.is_moon_joker())
 		PokerEvaluator.HandType.ROYAL_FLUSH:
 			inherit_ratio = 0.35
 			if is_higher_combo:
 				result_card.evolution_tier = 7
 				result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
-				result_card.is_fusion_locked = true
-				result_card.card_name = "Monarch " + base_name
+				result_card.is_fusion_locked = false
+				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.ROYAL_MONARCH, result_card.is_joker, result_card.is_moon_joker())
+
+	result_card.exclude_from_fusion = false
 
 	result_card.highest_fusion_hand = maxi(prev_hand, hand_type)
 	var old_tier: int = hand[anchor_idx].evolution_tier
 	result_card.evolution_tier = maxi(result_card.evolution_tier, old_tier)
 
+	var combined_parts: Array[String] = [CardData.format_short_label(hand[anchor_idx])]
 	for idx in indices:
 		if idx == anchor_idx:
 			continue
 		var sac_card := hand[idx]
 		if sac_card != null:
+			combined_parts.append(CardData.format_short_label(sac_card))
 			var sac_stats := _estimate_card_base_stats(sac_card)
 			result_card.bonus_hp += maxf(10.0, sac_stats.x * inherit_ratio)
 			result_card.bonus_atk += maxf(3.0, sac_stats.y * inherit_ratio)
 			if not result_card.inherited_suits.has(sac_card.suit):
 				result_card.inherited_suits.append(sac_card.suit)
+
+	var next_history: Array[String] = result_card.merge_history.duplicate()
+	next_history.append("%s: %s -> %s" % [hand_name, "+".join(combined_parts), result_card.card_name])
+	result_card.merge_history = next_history
 
 	var fx_pos := Vector2(450.0, 400.0)
 	if anchor_idx < card_nodes.size() and is_instance_valid(card_nodes[anchor_idx]):
@@ -3472,9 +5553,14 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 		AudioManager.play("hand_synergy", 0.0, -2.0)
 	else:
 		AudioManager.play("wave_clear", 0.0, -2.0)
-	_on_merge_executed(hand_name)
+	_on_merge_executed(hand_name, result_card)
 	_update_draw_button_text()
 	_rebuild_hand_ui()
+	if is_selecting_hand_fusion:
+		if int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE:
+			_arrange_combo_cards_side_by_side()
+			_rebuild_hand_ui()
+		_update_merge_combo_outline(current_hand_result.get("slot_indices", []), int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE)
 
 
 func _on_hand_evaluated(result: Dictionary) -> void:
@@ -3484,11 +5570,14 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 		codex_stats["best_hand"] = hand_name
 	var deployed := board_manager.get_deployed_unit_count() if board_manager != null else 0
 	var max_units := board_manager.get_max_deployed_units() if board_manager != null else 6
+	var ht := int(result["hand_type"])
 	if is_selecting_hand_fusion:
-		hand_status_label.text = "CLICK A CARD TO FUSE %s (RMB CANCEL)" % hand_name
+		if ht != PokerEvaluator.HandType.NONE:
+			hand_status_label.text = "MERGE MODE: CLICK CARD TO FUSE %s" % hand_name
+		else:
+			hand_status_label.text = "MERGE MODE ON (CLICK MERGE TO EXIT)"
 	else:
 		hand_status_label.text = "HAND: %s  |  UNITS %d/%d" % [hand_name, deployed, max_units]
-	var ht := int(result["hand_type"])
 	var hcol := UITheme.SUBTLE_TEXT
 	if is_selecting_hand_fusion:
 		hcol = Color(0.45, 0.98, 1.0)
@@ -3499,17 +5588,17 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 	elif ht >= int(PokerEvaluator.HandType.PAIR):
 		hcol = UITheme.CREAM_TEXT
 	hand_status_label.add_theme_color_override("font_color", hcol)
-	fusion_button.disabled = (result["hand_type"] == PokerEvaluator.HandType.NONE) or (not is_prep_phase)
-	fusion_button.modulate = Color(1.15, 1.1, 0.75) if not fusion_button.disabled else Color(0.5, 0.5, 0.55, 0.9)
+	fusion_button.disabled = (not is_prep_phase) or (ht == PokerEvaluator.HandType.NONE and not is_selecting_hand_fusion)
+	fusion_button.modulate = Color(1.25, 1.15, 0.55) if is_selecting_hand_fusion else (Color(1.15, 1.1, 0.75) if not fusion_button.disabled else Color(0.5, 0.5, 0.55, 0.9))
 	if merge_hover != null and is_instance_valid(merge_hover):
 		merge_hover.visible = not fusion_button.disabled
-		merge_hover.modulate = MERGE_LIT_COLOR
+		merge_hover.modulate = MERGE_HOVER_COLOR if is_selecting_hand_fusion else MERGE_LIT_COLOR
 	_update_unit_rings()
 
-func _on_merge_executed(hand_name: String) -> void:
+func _on_merge_executed(hand_name: String, result_card: CardData = null) -> void:
 	codex_stats["fusions"] = int(codex_stats["fusions"]) + 1
 	var counts: Dictionary = codex_stats["hand_counts"]
 	counts[hand_name] = int(counts.get(hand_name, 0)) + 1
 	hand_status_label.text = "FUSED: " + hand_name + "!"
-	FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 360.0), "FUSED: %s!" % hand_name, Color(1.0, 0.88, 0.35), true)
+	_play_massive_merge_banner(hand_name, result_card)
 	_update_unit_rings()

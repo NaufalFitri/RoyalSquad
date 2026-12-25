@@ -28,10 +28,10 @@ static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: C
 	lbl.add_theme_font_size_override("font_size", 12 if is_skill else 11)
 	
 	var jitter_x := randf_range(-8.0, 8.0)
-	lbl.global_position = world_pos + Vector2(jitter_x - 24.0, -24.0 if is_skill else -16.0)
+	lbl.global_position = world_pos + Vector2(jitter_x - 24.0, -36.0 if is_skill else -28.0)
 	parent.add_child(lbl)
 	
-	var rise_dist := -26.0 if is_skill else -18.0
+	var rise_dist := -28.0 if is_skill else -22.0
 	var duration := 0.85 if is_skill else 0.55
 	var tween := lbl.create_tween().set_parallel(true)
 	tween.tween_property(lbl, "global_position:y", lbl.global_position.y + rise_dist, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

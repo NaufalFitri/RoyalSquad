@@ -167,7 +167,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	z_index = 100
+	z_index = 114
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 	_dim = ColorRect.new()
@@ -176,7 +176,8 @@ func _ready() -> void:
 	_dim.size = Vector2(960.0, 540.0)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and visible:
 			close()
 	)
 	add_child(_dim)
@@ -952,6 +953,7 @@ func _tween_icon(icon: Control, scale_val: float, target_y: float) -> void:
 func open() -> void:
 	if visible:
 		return
+	move_to_front()
 	visible = true
 	if offers.is_empty():
 		_refresh_offers()

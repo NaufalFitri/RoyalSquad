@@ -1234,16 +1234,27 @@ func _build_cards() -> void:
 				tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 				tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				slot.add_child(tr)
-			var lbl := Label.new()
-			lbl.text = c.get_rank_label() if not c.is_joker else "J"
-			lbl.position = Vector2(1, slot_h - 12.0)
-			lbl.size = Vector2(slot_w - 2.0, 11.0)
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			lbl.add_theme_font_override("font", FONT_DISPLAY)
-			lbl.add_theme_font_size_override("font_size", 7)
-			lbl.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
-			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			slot.add_child(lbl)
+			if c.is_joker and ResourceLoader.exists("res://assets/sprites/ui/cards/jokerSym.png"):
+				var j_ico := TextureRect.new()
+				j_ico.texture = load("res://assets/sprites/ui/cards/jokerSym.png") as Texture2D
+				j_ico.position = Vector2((slot_w - 11.0) * 0.5, slot_h - 12.0)
+				j_ico.size = Vector2(11.0, 11.0)
+				j_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				j_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				j_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				j_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				slot.add_child(j_ico)
+			else:
+				var lbl := Label.new()
+				lbl.text = c.get_rank_label()
+				lbl.position = Vector2(1, slot_h - 12.0)
+				lbl.size = Vector2(slot_w - 2.0, 11.0)
+				lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				lbl.add_theme_font_override("font", FONT_DISPLAY)
+				lbl.add_theme_font_size_override("font_size", 7)
+				lbl.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
+				lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				slot.add_child(lbl)
 		else:
 			var back := TextureRect.new()
 			back.texture = TEX_CARD_BACK
