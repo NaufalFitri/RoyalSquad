@@ -1,6 +1,8 @@
 class_name FloatingText
 extends Label
 
+const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+
 static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: Color = Color.WHITE, is_skill: bool = false) -> void:
 	if parent == null:
 		return
@@ -20,9 +22,10 @@ static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: C
 	lbl.scale = Vector2(1.15, 1.15) if is_skill else Vector2(0.85, 0.85)
 	
 	# Crisp dark outline so numbers pop against the arena floor
-	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.12, 0.95))
+	lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	lbl.add_theme_constant_override("outline_size", 3)
-	lbl.add_theme_font_size_override("font_size", 11 if is_skill else 10)
+	lbl.add_theme_font_size_override("font_size", 12 if is_skill else 11)
 	
 	var jitter_x := randf_range(-8.0, 8.0)
 	lbl.global_position = world_pos + Vector2(jitter_x - 24.0, -24.0 if is_skill else -16.0)

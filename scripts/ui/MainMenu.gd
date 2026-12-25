@@ -382,10 +382,10 @@ func _build_title_overlay() -> void:
 
 	# Warm lantern & leaded-glass window glow pools over the cozy exterior.
 	var pools := [
-		{"pos": Vector2(314.0, 312.0), "r": 90.0, "col": Color(1.0, 0.72, 0.30, 0.24), "dur": 1.8},
-		{"pos": Vector2(646.0, 312.0), "r": 90.0, "col": Color(1.0, 0.72, 0.30, 0.24), "dur": 2.1},
-		{"pos": Vector2(384.0, 294.0), "r": 58.0, "col": Color(1.0, 0.80, 0.36, 0.34), "dur": 1.25},
-		{"pos": Vector2(576.0, 294.0), "r": 58.0, "col": Color(1.0, 0.80, 0.36, 0.34), "dur": 1.35},
+		{"pos": Vector2(314.0, 312.0), "r": 76.0, "col": Color(1.0, 0.72, 0.30, 0.16), "dur": 1.8},
+		{"pos": Vector2(646.0, 312.0), "r": 76.0, "col": Color(1.0, 0.72, 0.30, 0.16), "dur": 2.1},
+		{"pos": Vector2(384.0, 294.0), "r": 46.0, "col": Color(1.0, 0.80, 0.36, 0.22), "dur": 1.25},
+		{"pos": Vector2(576.0, 294.0), "r": 46.0, "col": Color(1.0, 0.80, 0.36, 0.22), "dur": 1.35},
 	]
 	for pl in pools:
 		var g := TextureRect.new()
@@ -455,7 +455,7 @@ func _build_title_overlay() -> void:
 	logo_aura.stretch_mode = TextureRect.STRETCH_SCALE
 	logo_aura.position = Vector2(480.0 - 200.0, 84.0 - 90.0)
 	logo_aura.size = Vector2(400.0, 180.0)
-	logo_aura.modulate = Color(1.0, 0.82, 0.44, 0.22)
+	logo_aura.modulate = Color(1.0, 0.82, 0.44, 0.14)
 	logo_aura.material = add_mat
 	logo_aura.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_overlay.add_child(logo_aura)
@@ -475,15 +475,10 @@ func _build_title_overlay() -> void:
 	logo_float.tween_property(_title_logo, "position:y", 15.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	logo_float.tween_property(_title_logo, "position:y", 10.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-	# Cozy medieval Press-to-Start plaque centered at bottom.
+	# Borderless floating medieval Press-to-Start text centered at bottom.
 	_title_prompt_panel = PanelContainer.new()
 	_title_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var p_sb := UITheme.make_box_sb(Color(0.11, 0.055, 0.04, 0.92), UITheme.GOLD_BORDER_BRIGHT, 2, 8, 12)
-	p_sb.content_margin_left = 24.0
-	p_sb.content_margin_right = 24.0
-	p_sb.content_margin_top = 8.0
-	p_sb.content_margin_bottom = 8.0
-	_title_prompt_panel.add_theme_stylebox_override("panel", p_sb)
+	_title_prompt_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_title_overlay.add_child(_title_prompt_panel)
 
 	var p_vbox := VBoxContainer.new()
@@ -504,10 +499,13 @@ func _build_title_overlay() -> void:
 			p_lbl.text = "PRESS TO START"
 			p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			p_lbl.add_theme_font_override("font", FONT_PIXEL)
-			p_lbl.add_theme_font_size_override("font_size", 15)
+			p_lbl.add_theme_font_size_override("font_size", 16)
 			p_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 			p_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-			p_lbl.add_theme_constant_override("outline_size", 4)
+			p_lbl.add_theme_constant_override("outline_size", 5)
+			p_lbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.94))
+			p_lbl.add_theme_constant_override("shadow_offset_x", 0)
+			p_lbl.add_theme_constant_override("shadow_offset_y", 2)
 			p_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			p_row.add_child(p_lbl)
 		var sw := TextureRect.new()
@@ -523,15 +521,18 @@ func _build_title_overlay() -> void:
 	p_sub.text = "CLICK OR PRESS ANY KEY TO ENTER THE TAVERN"
 	p_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p_sub.add_theme_font_override("font", FONT_CODEX)
-	p_sub.add_theme_font_size_override("font_size", 9)
+	p_sub.add_theme_font_size_override("font_size", 10)
 	p_sub.add_theme_color_override("font_color", COLOR_TEXT)
 	p_sub.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-	p_sub.add_theme_constant_override("outline_size", 2)
+	p_sub.add_theme_constant_override("outline_size", 4)
+	p_sub.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.90))
+	p_sub.add_theme_constant_override("shadow_offset_x", 0)
+	p_sub.add_theme_constant_override("shadow_offset_y", 1)
 	p_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p_vbox.add_child(p_sub)
 
 	_title_prompt_panel.reset_size()
-	_title_prompt_panel.position = Vector2((960.0 - _title_prompt_panel.size.x) * 0.5, 452.0)
+	_title_prompt_panel.position = Vector2((960.0 - _title_prompt_panel.size.x) * 0.5, 458.0)
 	_title_prompt_panel.pivot_offset = _title_prompt_panel.size * 0.5
 
 	var pulse := _title_prompt_panel.create_tween().set_loops()

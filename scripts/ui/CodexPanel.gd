@@ -4,8 +4,9 @@ extends Control
 signal codex_opened
 signal codex_closed
 
+const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
 const TEX_BOOK := preload("res://assets/sprites/HUD/book/open/frames/open_15.png")
-const TEX_CLOSE := preload("res://assets/sprites/ui/codex_sheet/close_x.png")
+const TEX_CLOSE := UITheme.TEX_CLOSE_BTN
 
 const TEX_SEAL := preload("res://assets/sprites/ui/codex_sheet/shield.png")
 const TEX_BOOKMARK_TAB := preload("res://assets/sprites/ui/codex_sheet/bookmark_tab.png")
@@ -23,7 +24,8 @@ const TEX_PARCHMENT_SMALL := preload("res://assets/sprites/ui/codex_sheet/parchm
 const TEX_PARCHMENT_MEDIUM := preload("res://assets/sprites/ui/codex_sheet/parchment_medium.png")
 
 const TEX_CARD_BACK := preload("res://assets/sprites/ui/codex_sheet/card_back.png")
-const FONT_PIXEL := preload("res://assets/fonts/smallburg-Regular.ttf")
+const FONT_PIXEL := UITheme.FONT_BODY
+const FONT_DISPLAY := UITheme.FONT_DISPLAY
 const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/"
 
 # New book art: Pixel Journal (Antahonist). Frame 492x336.
@@ -75,12 +77,13 @@ const TAB_FONT_SIZES := [8, 8, 8, 8, 8]
 # and of the book's gold corner bracket (visual right edge 742).
 const CLOSE_RECT := Rect2(BOOK_DISPLAY_POS.x + BOOK_FRAME_SIZE.x - 9.0, BOOK_DISPLAY_POS.y, 36.0, 36.0)
 
-const COLOR_HEADING := Color(0.30, 0.14, 0.42)
-const COLOR_BODY := Color(0.24, 0.15, 0.08)
+const COLOR_HEADING := UITheme.PARCHMENT_INK_HEAD
+const COLOR_HEADING_ARCANE := UITheme.PURPLE_INK
+const COLOR_BODY := UITheme.PARCHMENT_INK
 const COLOR_VALUE := Color(0.42, 0.16, 0.10)
-const COLOR_DIM := Color(0.48, 0.38, 0.28)
-const COLOR_GOOD := Color(0.16, 0.38, 0.16)
-const COLOR_GOLD := Color(1.0, 0.86, 0.45)
+const COLOR_DIM := UITheme.PARCHMENT_INK_DIM
+const COLOR_GOOD := UITheme.GREEN_INK
+const COLOR_GOLD := UITheme.GOLD_TEXT
 const FLOURISH_W := 176.0
 const FLOURISH_H := 39.0
 const CONTENT_TOP := 62.0
@@ -380,8 +383,8 @@ func _build_styles() -> void:
 	_sb_row_hover.content_margin_bottom = 0
 
 	_sb_row_sel = StyleBoxFlat.new()
-	_sb_row_sel.bg_color = Color(0.45, 0.25, 0.60, 0.24)
-	_sb_row_sel.border_color = Color(0.72, 0.55, 0.20, 0.95)
+	_sb_row_sel.bg_color = Color(0.62, 0.42, 0.16, 0.22)
+	_sb_row_sel.border_color = UITheme.GOLD_BORDER
 	_sb_row_sel.set_border_width_all(1)
 	_sb_row_sel.set_corner_radius_all(3)
 	_sb_row_sel.content_margin_left = 4
@@ -450,13 +453,13 @@ func _build_tabs() -> void:
 		var label_x: float = 6.0
 		var label_w: float = rect.size.x - 12.0
 		var fs: int = TAB_FONT_SIZES[i]
-		while fs > 6 and FONT_PIXEL.get_string_size(TABS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > label_w - 2.0:
+		while fs > 6 and FONT_DISPLAY.get_string_size(TABS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > label_w - 2.0:
 			fs -= 1
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.clip_text = false
 		# Set the font BEFORE the size so it isn't clamped to the default font's minimum width.
-		lbl.add_theme_font_override("font", FONT_PIXEL)
+		lbl.add_theme_font_override("font", FONT_DISPLAY)
 		lbl.add_theme_font_size_override("font_size", fs)
 		lbl.add_theme_color_override("font_color", Color(0.95, 0.87, 0.70))
 		lbl.add_theme_color_override("font_shadow_color", Color(0.18, 0.05, 0.04, 0.95))
@@ -821,6 +824,10 @@ var _page_drag_start_x: float = 0.0
 var _page_drag_dir: int = 0 # +1 = next tab (drag right->left), -1 = prev tab (drag left->right)
 var _page_drag_progress: float = 0.0
 
+func open_to_tab(tab_idx: int) -> void:
+	active_tab = clampi(tab_idx, 0, TABS.size() - 1)
+	open()
+
 func open() -> void:
 	_is_closing = false
 	visible = true
@@ -931,7 +938,7 @@ func _make_label(parent: Control, text: String, px: Vector2, sz: Vector2, font_s
 	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_font_override("font", FONT_PIXEL)
+	l.add_theme_font_override("font", FONT_DISPLAY if pixel else FONT_PIXEL)
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.text = text
@@ -955,16 +962,22 @@ func _make_icon(parent: Control, tex: Texture2D, px: Vector2, sz: float) -> Text
 	parent.add_child(icon)
 	return icon
 
-func _heading(page: Control, text: String) -> void:
-	var l := _make_label(page, text, Vector2(0, 6), Vector2(page.size.x, 22), 13, COLOR_HEADING, true, HORIZONTAL_ALIGNMENT_CENTER)
+func _heading(page: Control, text: String, arcane: bool = false) -> void:
+	var head_col := COLOR_HEADING_ARCANE if arcane else COLOR_HEADING
+	var l := _make_label(page, text, Vector2(0, 6), Vector2(page.size.x, 22), 14, head_col, true, HORIZONTAL_ALIGNMENT_CENTER)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Gold-and-purple filigree flourish under the heading.
 	var orn := TextureRect.new()
-	orn.texture = preload("res://assets/sprites/ui/codex_flourish.png")
+	if arcane:
+		orn.texture = preload("res://assets/sprites/ui/codex_flourish.png")
+		orn.position = Vector2(page.size.x * 0.5 - FLOURISH_W * 0.5, 26.0)
+		orn.size = Vector2(FLOURISH_W, 34.0)
+	else:
+		orn.texture = TEX_DIVIDER
+		orn.position = Vector2(page.size.x * 0.5 - 92.0, 31.0)
+		orn.size = Vector2(184.0, 14.0)
+		orn.modulate = Color(0.68, 0.50, 0.28, 0.92)
 	orn.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	orn.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	orn.position = Vector2(page.size.x * 0.5 - FLOURISH_W * 0.5, 26.0)
-	orn.size = Vector2(FLOURISH_W, 34.0)
 	orn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.add_child(orn)
 
@@ -993,22 +1006,7 @@ func _hint(page: Control, text: String, y: float = 70.0) -> void:
 	l.add_theme_constant_override("line_spacing", 3)
 
 func _style_scrollbar(sc: ScrollContainer) -> void:
-	var bar := sc.get_v_scroll_bar()
-	bar.custom_minimum_size = Vector2(10, 0)
-	var sb_bg := StyleBoxFlat.new()
-	sb_bg.bg_color = Color(0.45, 0.32, 0.16, 0.12)
-	sb_bg.set_corner_radius_all(4)
-	var sb_grab := StyleBoxFlat.new()
-	sb_grab.bg_color = Color(0.55, 0.36, 0.14, 0.85)
-	sb_grab.border_color = Color(0.82, 0.64, 0.28, 0.9)
-	sb_grab.set_border_width_all(1)
-	sb_grab.set_corner_radius_all(4)
-	var sb_grab_hi: StyleBoxFlat = sb_grab.duplicate()
-	sb_grab_hi.bg_color = Color(0.68, 0.47, 0.18, 0.95)
-	bar.add_theme_stylebox_override("scroll", sb_bg)
-	bar.add_theme_stylebox_override("grabber", sb_grab)
-	bar.add_theme_stylebox_override("grabber_highlight", sb_grab_hi)
-	bar.add_theme_stylebox_override("grabber_pressed", sb_grab_hi)
+	UITheme.style_scrollbar(sc)
 
 func _stat_rows(page: Control, rows: Array, start_y: float = CONTENT_TOP, row_h: float = 21.0, font_size: int = 11, value_w: float = 100.0, icons: Array = []) -> float:
 	var y := start_y
@@ -1071,12 +1069,14 @@ func _build_profile() -> void:
 	var deck_count: int = hud.deck.size() if hud != null else 0
 	var phase := "COMBAT" if (wave_spawner != null and wave_spawner.is_wave_active) else "PREP"
 	var wave_max: int = wave_spawner.max_waves if wave_spawner != null else 0
+	var stamina_cur: int = roundi(board_manager.squad_stamina) if board_manager != null else 100
+	var stamina_max: int = roundi(board_manager.max_squad_stamina) if board_manager != null else 100
 	_heading(_left_page, "COMMANDER")
 	_stat_rows(_left_page, [
 		["WAVE", "%d / %d" % [_current_wave(), wave_max]],
 		["PHASE", phase],
 		["GOLD", str(wave_spawner.chips if wave_spawner != null else 0)],
-		["STAMINA", "%d / %d" % [roundi(board_manager.squad_stamina), roundi(board_manager.max_squad_stamina)]],
+		["STAMINA", "%d / %d" % [stamina_cur, stamina_max]],
 		["UNITS", "%d / %d" % [_occupied_slots(), board_manager.get_max_deployed_units() if board_manager != null and board_manager.has_method("get_max_deployed_units") else 6]],
 		["HAND", "%d / %d" % [hand_count, hand_max]],
 		["DECK", str(deck_count)],
@@ -1213,8 +1213,8 @@ func _build_cards() -> void:
 		var slot := Panel.new()
 		slot.custom_minimum_size = Vector2(slot_w, slot_h)
 		var ssb := StyleBoxFlat.new()
-		ssb.bg_color = Color(0.12, 0.09, 0.16, 0.9) if found else Color(0.06, 0.05, 0.09, 0.7)
-		ssb.border_color = Color(0.72, 0.55, 0.20, 0.85) if found else Color(0.30, 0.28, 0.36, 0.6)
+		ssb.bg_color = UITheme.OAK_MID if found else UITheme.OAK_MUTED
+		ssb.border_color = UITheme.GOLD_BORDER if found else UITheme.BRONZE_MUTED
 		ssb.set_border_width_all(1)
 		ssb.set_corner_radius_all(3)
 		slot.add_theme_stylebox_override("panel", ssb)
@@ -1239,7 +1239,7 @@ func _build_cards() -> void:
 			lbl.position = Vector2(1, slot_h - 12.0)
 			lbl.size = Vector2(slot_w - 2.0, 11.0)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			lbl.add_theme_font_override("font", FONT_PIXEL)
+			lbl.add_theme_font_override("font", FONT_DISPLAY)
 			lbl.add_theme_font_size_override("font_size", 7)
 			lbl.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
 			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1259,7 +1259,7 @@ func _build_cards() -> void:
 			q.size = Vector2(slot_w, slot_h)
 			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			q.add_theme_font_override("font", FONT_PIXEL)
+			q.add_theme_font_override("font", FONT_DISPLAY)
 			q.add_theme_font_size_override("font_size", 11)
 			q.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
 			q.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1303,7 +1303,8 @@ func _build_relics() -> void:
 			var file := str(entry.get("file", ""))
 			if file != "":
 				btn.icon = load(RELIC_DIR + file) as Texture2D
-			btn.add_theme_font_size_override("font_size", 7)
+			btn.add_theme_font_override("font", FONT_PIXEL)
+			btn.add_theme_font_size_override("font_size", 8)
 			btn.add_theme_color_override("font_color", COLOR_HEADING if id == selected_relic_id else COLOR_BODY)
 			btn.add_theme_color_override("font_hover_color", COLOR_HEADING)
 			btn.add_theme_color_override("font_pressed_color", COLOR_HEADING)
@@ -1315,7 +1316,7 @@ func _build_relics() -> void:
 			btn.pressed.connect(_on_relic_row_pressed.bind(id))
 			grid.add_child(btn)
 
-	_heading(_right_page, "RELIC LORE")
+	_heading(_right_page, "RELIC LORE", true)
 	var sel: Dictionary = {}
 	for entry in owned:
 		if str(entry.get("id", "")) == selected_relic_id:
@@ -1383,13 +1384,15 @@ func _build_statistics() -> void:
 		if int(hand_counts[k]) > fav_n:
 			fav_n = int(hand_counts[k])
 			fav = str(k)
+	var stamina_cur: int = roundi(board_manager.squad_stamina) if board_manager != null else 100
+	var stamina_max: int = roundi(board_manager.max_squad_stamina) if board_manager != null else 100
 	_stat_rows(_right_page, [
 		["BEST HAND", best],
 		["TOP HAND", fav if fav_n > 0 else "-"],
 		["FUSIONS", str(int(s.get("fusions", 0)))],
 		["WAVE", "%d / %d" % [_current_wave(), wave_spawner.max_waves if wave_spawner != null else 0]],
 		["GOLD", str(wave_spawner.chips if wave_spawner != null else 0)],
-		["STAMINA", "%d / %d" % [roundi(board_manager.squad_stamina), roundi(board_manager.max_squad_stamina)]],
+		["STAMINA", "%d / %d" % [stamina_cur, stamina_max]],
 	], 64.0, 22.0, 10, 136.0)
 	_hint(_right_page, "Stats count everything\nsince this run started.", 208.0)
 
@@ -1417,7 +1420,7 @@ func _build_records() -> void:
 	_make_label(_left_page, "TOTAL FUSIONS", Vector2(6, y + 8.0), Vector2(170, 17), 10, COLOR_BODY)
 	_make_label(_left_page, "x%d" % total, Vector2(_left_page.size.x - 52, y + 8.0), Vector2(46, 17), 10, COLOR_HEADING, false, HORIZONTAL_ALIGNMENT_RIGHT)
 
-	_heading(_right_page, "BEST HAND")
+	_heading(_right_page, "BEST HAND", true)
 	var best := str(s.get("best_hand", "No Hand"))
 	_make_icon(_right_page, preload("res://assets/sprites/ui/codex_sheet/shield.png"), Vector2(_right_page.size.x * 0.5 - 18.0, 64.0), 36.0)
 	_make_label(_right_page, best, Vector2(0, 104), Vector2(_right_page.size.x, 28), 15, COLOR_HEADING, true, HORIZONTAL_ALIGNMENT_CENTER)

@@ -22,8 +22,8 @@ const CARD_RANK_SUFFIX := {
 }
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 const TEX_SHOP_BUTTON := preload("res://assets/sprites/shop/shop_buttonV2.png")
-const TEX_CODEX_BUTTON := preload("res://assets/sprites/HUD/codex_button.png")
-const TEX_SETTINGS_BUTTON := preload("res://assets/sprites/HUD/settings.png")
+const TEX_CODEX_BUTTON := preload("res://assets/sprites/HUD/codex_button_hd.png")
+const TEX_SETTINGS_BUTTON := preload("res://assets/sprites/HUD/settings_button_hd.png")
 const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png")
 const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
 const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
@@ -38,9 +38,11 @@ const TEX_HUD_MERGE := preload("res://assets/sprites/HUD/HUD_merge.png")
 const TEX_HUD_SELL := preload("res://assets/sprites/HUD/HUD_sell.png")
 const TEX_HUD_DECK := preload("res://assets/sprites/HUD/HUD_card.png")
 const TEX_HUD_CARD := preload("res://assets/sprites/HUD/HUD_card.png")
+const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
 const TEX_HUD_FRAME := preload("res://assets/sprites/shop/HUD.png")
-const TEX_CLOSE_MEDAL := preload("res://assets/sprites/ui/codex_close.png")
-const FONT_HUD := preload("res://assets/fonts/medieval-pixel.ttf")
+const TEX_CLOSE_MEDAL := UITheme.TEX_CLOSE_BTN
+const FONT_HUD := UITheme.FONT_DISPLAY
+const FONT_BODY := UITheme.FONT_BODY
 
 const HUD_WAVE_RECT := Rect2(15, 4, 94, 19)
 const HUD_GOLD_RECT := Rect2(146, 4, 88, 19)
@@ -413,8 +415,11 @@ func _setup_prep_gallery() -> void:
 		title.clip_text = true
 		title.name = "Title"
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 7)
-		title.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
+		title.add_theme_font_override("font", FONT_HUD)
+		title.add_theme_font_size_override("font_size", 8)
+		title.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+		title.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+		title.add_theme_constant_override("outline_size", 2)
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_child(title)
 
@@ -431,8 +436,9 @@ func _setup_prep_gallery() -> void:
 		stats.name = "Stats"
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		stats.add_theme_font_size_override("font_size", 6)
-		stats.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92))
+		stats.add_theme_font_override("font", FONT_BODY)
+		stats.add_theme_font_size_override("font_size", 8)
+		stats.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 		stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_child(stats)
 
@@ -466,6 +472,7 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 	var top_lbl := Label.new()
 	top_lbl.text = "%s\n%s" % [card.get_rank_label(), card.get_suit_symbol()] if not card.is_joker else "J\n★"
 	top_lbl.position = Vector2(6.0, 4.0)
+	top_lbl.add_theme_font_override("font", FONT_HUD)
 	top_lbl.add_theme_font_size_override("font_size", 9)
 	top_lbl.add_theme_color_override("font_color", ink_col)
 	top_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -477,6 +484,7 @@ func _create_playing_card_node(card: CardData, card_size: Vector2) -> Control:
 	center_lbl.size = card_size
 	center_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	center_lbl.add_theme_font_override("font", FONT_HUD)
 	center_lbl.add_theme_font_size_override("font_size", 28)
 	center_lbl.add_theme_color_override("font_color", ink_col)
 	center_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -690,26 +698,26 @@ func _refresh_prep_gallery() -> void:
 		var stats := panel.find_child("Stats", true, false) as Label
 
 		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(3)
+		sb.set_corner_radius_all(5)
 		sb.set_border_width_all(2)
 		sb.set_content_margin_all(4)
 
 		if card == null:
-			sb.bg_color = Color(0.08, 0.07, 0.11, 0.72)
-			sb.border_color = Color(0.32, 0.30, 0.40, 0.85)
+			sb.bg_color = UITheme.OAK_MUTED
+			sb.border_color = UITheme.BRONZE_MUTED
 			title.text = "SLOT %d" % (i + 1)
 			spr.texture = null
 			stats.text = "DROP CARD"
 		else:
-			sb.bg_color = Color(0.13, 0.10, 0.18, 0.94)
+			sb.bg_color = UITheme.OAK_MID
 			if card.exclude_from_fusion:
-				sb.border_color = Color(0.42, 0.42, 0.48, 0.85)
+				sb.border_color = Color(0.42, 0.36, 0.32, 0.85)
 			elif is_fusing and i in highlighted:
-				sb.border_color = Color(0.3, 1.0, 0.9)
+				sb.border_color = Color(0.38, 0.92, 0.64)
 			elif i in highlighted:
-				sb.border_color = Color(1.0, 0.82, 0.25)
+				sb.border_color = UITheme.GOLD_BORDER_BRIGHT
 			else:
-				sb.border_color = Color(0.55, 0.50, 0.65)
+				sb.border_color = UITheme.GOLD_BORDER_SUBTLE
 
 			var star_str := "" if card.evolution_tier <= 1 else " ★%d" % card.evolution_tier
 			var lock_str := " [LOCK]" if card.is_fusion_locked else ""
@@ -908,7 +916,7 @@ func _setup_inspector_sidebar() -> void:
 	inspector_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inspector_title.add_theme_font_override("font", FONT_HUD)
 	inspector_title.add_theme_font_size_override("font_size", 17)
-	inspector_title.add_theme_color_override("font_color", Color(0.30, 0.14, 0.42))
+	inspector_title.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
 	inspector_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_title)
 
@@ -923,9 +931,10 @@ func _setup_inspector_sidebar() -> void:
 	inspector_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inspector_stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inspector_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inspector_stats.add_theme_font_size_override("font_size", 8)
-	inspector_stats.add_theme_color_override("font_color", Color(0.24, 0.13, 0.07))
-	inspector_stats.add_theme_constant_override("line_spacing", 5)
+	inspector_stats.add_theme_font_override("font", FONT_BODY)
+	inspector_stats.add_theme_font_size_override("font_size", 9)
+	inspector_stats.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
+	inspector_stats.add_theme_constant_override("line_spacing", 4)
 	inspector_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_stats)
 
@@ -1043,6 +1052,10 @@ func _refresh_inspector() -> void:
 
 	var tier_str := "" if card.evolution_tier <= 1 else " ★%d" % card.evolution_tier
 	inspector_title.text = "%s%s" % [card.card_name.to_upper(), tier_str]
+	inspector_title.add_theme_color_override(
+		"font_color",
+		UITheme.PURPLE_INK if (card.is_joker or card.is_fusion_locked) else UITheme.PARCHMENT_INK_HEAD
+	)
 
 	if unit.sprite and unit.sprite.texture:
 		inspector_image.texture = unit.sprite.texture
@@ -2015,8 +2028,8 @@ func _setup_codex_sidebar() -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	icon.position = Vector2(8.0, 2.0)
-	icon.size = Vector2(HUD_CODEX_RECT.size.x - 16.0, HUD_CODEX_RECT.size.y - 20.0)
+	icon.position = Vector2(2.0, 2.0)
+	icon.size = Vector2(HUD_CODEX_RECT.size.x - 4.0, HUD_CODEX_RECT.size.y - 4.0)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	codex_button.add_child(icon)
 
@@ -2080,9 +2093,9 @@ func _setup_settings_sidebar() -> void:
 	icon.texture = TEX_SETTINGS_BUTTON
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.position = Vector2(6.0, 6.0)
-	icon.size = Vector2(34.0, 34.0)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	icon.position = Vector2(2.0, 2.0)
+	icon.size = Vector2(42.0, 42.0)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	settings_button.add_child(icon)
 
@@ -2092,6 +2105,7 @@ func _setup_settings_sidebar() -> void:
 	add_child(settings_button)
 
 	settings_panel = SettingsPanelScript.new()
+	settings_panel.set_in_game_mode(true)
 	add_child(settings_panel)
 	settings_panel.gameplay_changed.connect(_apply_gameplay_settings)
 	settings_panel.settings_closed.connect(_apply_gameplay_settings)
@@ -2145,100 +2159,124 @@ func _setup_victory_overlay() -> void:
 	add_child(victory_overlay)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.82)
+	dim.color = UITheme.DIM_COLOR
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	victory_overlay.add_child(dim)
 
 	var panel := Panel.new()
-	panel.size = Vector2(460.0, 340.0)
-	panel.position = Vector2((960.0 - 460.0) * 0.5, (540.0 - 340.0) * 0.5)
+	panel.size = Vector2(490.0, 384.0)
+	panel.position = Vector2((960.0 - panel.size.x) * 0.5, (540.0 - panel.size.y) * 0.5)
 	panel.pivot_offset = panel.size * 0.5
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.10, 0.06, 0.18, 0.98)
-	sb.border_color = Color(0.96, 0.78, 0.34, 1.0)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(14)
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.6)
-	sb.shadow_size = 14
-	sb.shadow_offset = Vector2(0.0, 5.0)
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
 	victory_overlay.add_child(panel)
+
+	var ribbon := TextureRect.new()
+	ribbon.name = "ResultRibbon"
+	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
+	ribbon.position = Vector2((panel.size.x - 270.0) * 0.5, 16.0)
+	ribbon.size = Vector2(270.0, 48.0)
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(ribbon)
 
 	var title := Label.new()
 	_victory_title = title
 	title.text = "VICTORY"
-	title.position = Vector2(0.0, 16.0)
-	title.size = Vector2(panel.size.x, 44.0)
+	title.position = Vector2(0.0, 3.0)
+	title.size = Vector2(ribbon.size.x, 38.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_HUD)
-	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
-	title.add_theme_color_override("font_outline_color", Color(0.10, 0.04, 0.18))
-	title.add_theme_constant_override("outline_size", 6)
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
+	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
+	title.add_theme_constant_override("outline_size", 5)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(title)
+	ribbon.add_child(title)
 
 	var subtitle := Label.new()
 	_victory_subtitle = subtitle
 	subtitle.text = "All waves cleared. The realm is safe."
-	subtitle.position = Vector2(0.0, 62.0)
-	subtitle.size = Vector2(panel.size.x, 22.0)
+	subtitle.position = Vector2(36.0, 68.0)
+	subtitle.size = Vector2(panel.size.x - 72.0, 22.0)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 12)
-	subtitle.add_theme_color_override("font_color", Color(0.90, 0.85, 0.75))
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_override("font", FONT_BODY)
+	subtitle.add_theme_font_size_override("font_size", 11)
+	subtitle.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	subtitle.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	subtitle.add_theme_constant_override("outline_size", 2)
 	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(subtitle)
 
+	var div := TextureRect.new()
+	div.texture = UITheme.TEX_DIVIDER
+	div.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	div.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	div.position = Vector2((panel.size.x - 220.0) * 0.5, 92.0)
+	div.size = Vector2(220.0, 12.0)
+	div.modulate = Color(1.0, 0.92, 0.72, 0.85)
+	div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(div)
+
+	var parchment := TextureRect.new()
+	parchment.texture = UITheme.TEX_PARCHMENT_MED
+	parchment.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	parchment.stretch_mode = TextureRect.STRETCH_SCALE
+	parchment.position = Vector2(54.0, 110.0)
+	parchment.size = Vector2(panel.size.x - 108.0, 178.0)
+	parchment.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	parchment.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(parchment)
+
 	var stats := Label.new()
 	stats.name = "VictoryStats"
-	stats.position = Vector2(40.0, 96.0)
-	stats.size = Vector2(panel.size.x - 80.0, 160.0)
+	stats.position = Vector2(24.0, 18.0)
+	stats.size = Vector2(parchment.size.x - 48.0, parchment.size.y - 36.0)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stats.add_theme_font_size_override("font_size", 13)
-	stats.add_theme_color_override("font_color", Color(0.95, 0.90, 0.80))
+	stats.add_theme_font_override("font", FONT_BODY)
+	stats.add_theme_font_size_override("font_size", 12)
+	stats.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
+	stats.add_theme_constant_override("line_spacing", 5)
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(stats)
+	parchment.add_child(stats)
 
 	var btn := Button.new()
 	btn.text = "PLAY AGAIN"
-	btn.position = Vector2(46.0, 272.0)
-	btn.size = Vector2(176.0, 38.0)
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.add_theme_font_override("font", FONT_HUD)
-	btn.add_theme_font_size_override("font_size", 16)
-	btn.add_theme_color_override("font_color", Color(0.12, 0.06, 0.02))
-	btn.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL))
-	btn.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER))
-	btn.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED))
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.position = Vector2(54.0, 304.0)
+	btn.size = Vector2(182.0, 42.0)
+	btn.pivot_offset = btn.size * 0.5
+	UITheme.style_medieval_button(btn, 13)
+	btn.mouse_entered.connect(func(): _tween_button_scale(btn, 1.04))
+	btn.mouse_exited.connect(func(): _tween_button_scale(btn, 1.0))
 	btn.pressed.connect(func(): get_tree().reload_current_scene())
 	panel.add_child(btn)
 
 	var menu_btn := Button.new()
 	menu_btn.text = "MAIN MENU"
-	menu_btn.position = Vector2(238.0, 272.0)
-	menu_btn.size = Vector2(176.0, 38.0)
-	menu_btn.focus_mode = Control.FOCUS_NONE
-	menu_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	menu_btn.add_theme_font_override("font", FONT_HUD)
-	menu_btn.add_theme_font_size_override("font_size", 16)
-	menu_btn.add_theme_color_override("font_color", Color(0.12, 0.06, 0.02))
-	menu_btn.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL))
-	menu_btn.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER))
-	menu_btn.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED))
-	menu_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	menu_btn.position = Vector2(panel.size.x - 54.0 - 182.0, 304.0)
+	menu_btn.size = Vector2(182.0, 42.0)
+	menu_btn.pivot_offset = menu_btn.size * 0.5
+	UITheme.style_medieval_button(menu_btn, 13, Color(0.86, 0.80, 0.78))
+	menu_btn.mouse_entered.connect(func(): _tween_button_scale(menu_btn, 1.04))
+	menu_btn.mouse_exited.connect(func(): _tween_button_scale(menu_btn, 1.0))
 	menu_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
 	panel.add_child(menu_btn)
 
 func _show_victory(cleared_wave: int) -> void:
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
+	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
+	if ribbon != null:
+		ribbon.modulate = Color.WHITE
 	if _victory_title != null:
 		_victory_title.text = "VICTORY"
+		_victory_title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
+		_victory_title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	if _victory_subtitle != null:
 		_victory_subtitle.text = "All waves cleared. The realm is safe."
 	var stats: Label = victory_overlay.find_child("VictoryStats", true, false) as Label
@@ -2262,8 +2300,13 @@ func _show_victory(cleared_wave: int) -> void:
 func _show_defeat(reason: String) -> void:
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
+	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
+	if ribbon != null:
+		ribbon.modulate = Color(0.84, 0.42, 0.40)
 	if _victory_title != null:
 		_victory_title.text = "YOU LOST"
+		_victory_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.78))
+		_victory_title.add_theme_color_override("font_outline_color", Color(0.24, 0.04, 0.04))
 	if _victory_subtitle != null:
 		_victory_subtitle.text = reason
 	var stats: Label = victory_overlay.find_child("VictoryStats", true, false) as Label
@@ -2285,15 +2328,22 @@ func _show_defeat(reason: String) -> void:
 
 
 func _setup_prep_timer() -> void:
+	var timer_pill := Panel.new()
+	timer_pill.position = Vector2(436.0, 100.0)
+	timer_pill.size = Vector2(94.0, 20.0)
+	timer_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	timer_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
+	add_child(timer_pill)
+
 	prep_timer_label = Label.new()
-	prep_timer_label.position = Vector2(430.0, 100.0)
-	prep_timer_label.size = Vector2(106.0, 20.0)
+	prep_timer_label.position = Vector2(436.0, 100.0)
+	prep_timer_label.size = Vector2(94.0, 20.0)
 	prep_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prep_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prep_timer_label.add_theme_font_override("font", FONT_HUD)
-	prep_timer_label.add_theme_font_size_override("font_size", 11)
-	prep_timer_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
-	prep_timer_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
+	prep_timer_label.add_theme_font_size_override("font_size", 10)
+	prep_timer_label.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	prep_timer_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	prep_timer_label.add_theme_constant_override("outline_size", 2)
 	prep_timer_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	prep_timer_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -2304,15 +2354,21 @@ func _setup_prep_timer() -> void:
 	add_child(prep_timer_label)
 
 	auto_start_toggle = Button.new()
-	auto_start_toggle.position = Vector2(430.0, 122.0)
-	auto_start_toggle.size = Vector2(106.0, 16.0)
+	auto_start_toggle.position = Vector2(438.0, 122.0)
+	auto_start_toggle.size = Vector2(90.0, 18.0)
 	auto_start_toggle.focus_mode = Control.FOCUS_NONE
 	auto_start_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	auto_start_toggle.add_theme_font_size_override("font_size", 9)
-	auto_start_toggle.add_theme_color_override("font_color", Color(0.85, 0.8, 0.65))
-	auto_start_toggle.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	auto_start_toggle.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-	auto_start_toggle.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	auto_start_toggle.add_theme_font_override("font", FONT_HUD)
+	auto_start_toggle.add_theme_font_size_override("font_size", 8)
+	auto_start_toggle.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	auto_start_toggle.add_theme_color_override("font_hover_color", UITheme.GOLD_TEXT)
+	auto_start_toggle.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	auto_start_toggle.add_theme_constant_override("outline_size", 2)
+	var auto_sb := UITheme.make_box_sb(Color(0.065, 0.042, 0.036, 0.84), UITheme.BRONZE_MUTED, 1, 4)
+	var auto_hover_sb := UITheme.make_box_sb(UITheme.OAK_HOVER, UITheme.GOLD_BORDER, 1, 4)
+	auto_start_toggle.add_theme_stylebox_override("normal", auto_sb)
+	auto_start_toggle.add_theme_stylebox_override("hover", auto_hover_sb)
+	auto_start_toggle.add_theme_stylebox_override("pressed", auto_sb)
 	auto_start_toggle.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	auto_start_toggle.pressed.connect(func():
 		auto_start_enabled = not auto_start_enabled
@@ -2329,31 +2385,35 @@ func _setup_minimap() -> void:
 	minimap.z_index = 5
 	add_child(minimap)
 
+	var frame := Panel.new()
+	frame.position = Vector2(-2.0, -2.0)
+	frame.size = minimap.size + Vector2(4.0, 4.0)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.z_index = -1
+	frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 2, 4))
+	minimap.add_child(frame)
+
 	minimap_bg = TextureRect.new()
 	minimap_bg.texture = TEX_MINIMAP
 	minimap_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	minimap_bg.stretch_mode = TextureRect.STRETCH_SCALE
 	minimap_bg.size = minimap.size
-	minimap_bg.modulate = Color(0.82, 0.80, 0.86, 0.95)
+	minimap_bg.modulate = Color(0.94, 0.90, 0.82, 0.96)
 	minimap_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	minimap_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	minimap.add_child(minimap_bg)
 
-	var border := ColorRect.new()
-	border.color = Color(0.72, 0.55, 0.20, 0.6)
-	border.position = Vector2(-1, -1)
-	border.size = minimap.size + Vector2(2, 2)
-	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	border.z_index = -1
-	minimap.add_child(border)
-
 	var lbl := Label.new()
 	lbl.text = "MAP"
-	lbl.position = Vector2(0, -14)
-	lbl.size = Vector2(100, 12)
+	lbl.position = Vector2(0.0, -16.0)
+	lbl.size = Vector2(100.0, 14.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", FONT_HUD)
 	lbl.add_theme_font_size_override("font_size", 8)
-	lbl.add_theme_color_override("font_color", Color(0.7, 0.6, 0.4))
+	lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	lbl.add_theme_constant_override("outline_size", 2)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	minimap.add_child(lbl)
 
@@ -2432,13 +2492,13 @@ func _update_prep_timer_label() -> void:
 	var next_color: Color
 	if not is_prep_phase:
 		next_text = "COMBAT"
-		next_color = Color(1.0, 0.5, 0.4)
+		next_color = UITheme.BURGUNDY_TEXT
 	elif auto_start_enabled and _prep_timer_active:
 		next_text = "AUTO %ds" % maxi(0, int(ceil(prep_countdown)))
-		next_color = Color(1.0, 0.9, 0.5) if prep_countdown > 5.0 else Color(1.0, 0.45, 0.35)
+		next_color = UITheme.GOLD_TEXT if prep_countdown > 5.0 else UITheme.BURGUNDY_TEXT
 	else:
 		next_text = "MANUAL"
-		next_color = Color(0.7, 0.7, 0.8)
+		next_color = UITheme.SUBTLE_TEXT
 	var cache_key := "%s_%s" % [next_text, next_color.to_html()]
 	if cache_key == _last_prep_timer_key:
 		return
@@ -3429,15 +3489,15 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 	else:
 		hand_status_label.text = "HAND: %s  |  UNITS %d/%d" % [hand_name, deployed, max_units]
 	var ht := int(result["hand_type"])
-	var hcol := Color(0.78, 0.78, 0.86)
+	var hcol := UITheme.SUBTLE_TEXT
 	if is_selecting_hand_fusion:
 		hcol = Color(0.45, 0.98, 1.0)
 	elif ht >= int(PokerEvaluator.HandType.STRAIGHT_FLUSH):
-		hcol = Color(1.0, 0.86, 0.40)
+		hcol = UITheme.GOLD_TEXT
 	elif ht >= int(PokerEvaluator.HandType.STRAIGHT):
-		hcol = Color(0.72, 0.92, 0.72)
+		hcol = UITheme.GREEN_TEXT
 	elif ht >= int(PokerEvaluator.HandType.PAIR):
-		hcol = Color(0.86, 0.86, 0.96)
+		hcol = UITheme.CREAM_TEXT
 	hand_status_label.add_theme_color_override("font_color", hcol)
 	fusion_button.disabled = (result["hand_type"] == PokerEvaluator.HandType.NONE) or (not is_prep_phase)
 	fusion_button.modulate = Color(1.15, 1.1, 0.75) if not fusion_button.disabled else Color(0.5, 0.5, 0.55, 0.9)
