@@ -23,9 +23,9 @@ const TEX_ARCHER_TAVERN := preload("res://assets/sprites/ui/tavern/archer_tavern
 const TEX_SUN_JOKER_TAVERN := preload("res://assets/sprites/ui/tavern/sun_joker_tavern.png")
 const SHEET_GOLEM := preload("res://assets/sprites/units/golem_idle_sheet.png")
 
-const TEX_JOKER_IDLE := preload("res://assets/sprites/units/moon_joker_idle_sheet.png")
-const TEX_JOKER_SKILL := preload("res://assets/sprites/units/moon_joker_skill_sheet.png")
-const TEX_JOKER_DENY := preload("res://assets/sprites/units/moon_joker_deny_sheet.png")
+const TEX_JOKER_IDLE := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_idle_sheet.png")
+const TEX_JOKER_SKILL := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_skill_sheet.png")
+const TEX_JOKER_DENY := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_deny_sheet.png")
 
 const TEX_COUNTER_FG := preload("res://assets/sprites/ui/tavern/merchant_counter_fg.png")
 const TEX_HOT_BLADE := preload("res://assets/sprites/ui/tavern/anvil_hot_blade.png")
@@ -53,7 +53,7 @@ const STATIONS := {
 		"hit": Rect2(40.0, 148.0, 114.0, 232.0),
 		"badge": Vector2(98.0, 362.0),
 		"glow": Vector2(102.0, 288.0),
-		"glow_radius": 96.0,
+		"glow_radius": 58.0,
 		"glow_color": Color(1.0, 0.82, 0.42),
 		"pos": Vector2(0.0, -218.0),
 		"zoom": 1.9,
@@ -66,7 +66,7 @@ const STATIONS := {
 		"hit": Rect2(158.0, 200.0, 224.0, 184.0),
 		"badge": Vector2(298.0, 198.0),
 		"glow": Vector2(292.0, 270.0),
-		"glow_radius": 110.0,
+		"glow_radius": 66.0,
 		"glow_color": Color(1.0, 0.80, 0.44),
 		"pos": Vector2(-415.0, -315.0),
 		"zoom": 2.2,
@@ -79,7 +79,7 @@ const STATIONS := {
 		"hit": Rect2(220.0, 394.0, 168.0, 146.0),
 		"badge": Vector2(298.0, 514.0),
 		"glow": Vector2(296.0, 438.0),
-		"glow_radius": 62.0,
+		"glow_radius": 40.0,
 		"glow_color": Color(0.78, 0.86, 1.0),
 		"pos": Vector2(-320.4, -728.4),
 		"zoom": 2.4,
@@ -92,7 +92,7 @@ const STATIONS := {
 		"hit": Rect2(582.0, 172.0, 118.0, 96.0),
 		"badge": Vector2(637.0, 166.0),
 		"glow": Vector2(637.0, 232.0),
-		"glow_radius": 80.0,
+		"glow_radius": 48.0,
 		"glow_color": Color(1.0, 0.86, 0.48),
 		"pos": Vector2(-1558.4, -481.2),
 		"zoom": 3.2,
@@ -105,7 +105,7 @@ const STATIONS := {
 		"hit": Rect2(782.0, 134.0, 172.0, 216.0),
 		"badge": Vector2(858.0, 350.0),
 		"glow": Vector2(844.0, 278.0),
-		"glow_radius": 118.0,
+		"glow_radius": 70.0,
 		"glow_color": Color(1.0, 0.56, 0.22),
 		"pos": Vector2(-1248.0, -420.0),
 		"zoom": 2.3,
@@ -118,7 +118,7 @@ const STATIONS := {
 		"hit": Rect2(734.0, 384.0, 216.0, 152.0),
 		"badge": Vector2(840.0, 496.0),
 		"glow": Vector2(826.0, 420.0),
-		"glow_radius": 106.0,
+		"glow_radius": 62.0,
 		"glow_color": Color(1.0, 0.86, 0.46),
 		"pos": Vector2(-720.0, -405.0),
 		"zoom": 1.75,
@@ -131,7 +131,7 @@ const STATIONS := {
 		"hit": Rect2(436.0, 210.0, 88.0, 126.0),
 		"badge": Vector2(492.0, 196.0),
 		"glow": Vector2(492.0, 284.0),
-		"glow_radius": 102.0,
+		"glow_radius": 60.0,
 		"glow_color": Color(1.0, 0.58, 0.22),
 		"pos": Vector2(-799.2, -466.0),
 		"zoom": 2.6,
@@ -684,11 +684,11 @@ func _build_joker_sprite_frames() -> SpriteFrames:
 	sf.add_animation("idle")
 	sf.set_animation_loop("idle", true)
 	sf.set_animation_speed("idle", 10.0)
-	var iw: int = TEX_JOKER_IDLE.get_width() / 5
+	var iw: int = TEX_JOKER_IDLE.get_width() / 4
 	var ih: int = TEX_JOKER_IDLE.get_height() / 4
-	for i in range(17):
-		var col: int = i % 5
-		var row: int = i / 5
+	for i in range(16):
+		var col: int = i % 4
+		var row: int = i / 4
 		var atlas := AtlasTexture.new()
 		atlas.atlas = TEX_JOKER_IDLE
 		atlas.region = Rect2(col * iw, row * ih, iw, ih)
@@ -1191,7 +1191,7 @@ func _set_hover_station(id: String, hovered: bool) -> void:
 		if _hover_glow_tw != null and _hover_glow_tw.is_valid():
 			_hover_glow_tw.kill()
 		_hover_glow_tw = _hover_glow.create_tween()
-		_hover_glow_tw.tween_property(_hover_glow, "modulate", Color(gc.r, gc.g, gc.b, 0.28), 0.16).from(Color(gc.r, gc.g, gc.b, _hover_glow.modulate.a))
+		_hover_glow_tw.tween_property(_hover_glow, "modulate", Color(gc.r, gc.g, gc.b, 0.18), 0.16).from(Color(gc.r, gc.g, gc.b, _hover_glow.modulate.a))
 	else:
 		if _hover_station != id:
 			return

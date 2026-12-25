@@ -106,34 +106,34 @@ void fragment() {
 	float win_mask = (1.0 - smoothstep(0.03, 0.11, d_win)) * smoothstep(0.02, 0.18, col.b - col.r);
 	col += vec3(0.45, 0.65, 1.0) * win_mask * (0.08 + 0.06 * win_pulse) * glow_strength;
 
-	// 6. Interactive station hover illumination (integrated directly into scene lighting)
+	// 6. Interactive station hover illumination (tighter, focused around each prop)
 	if (hover_entrance > 0.001) {
-		float m = soft_box_glow(uv, vec2(0.105, 0.500), vec2(0.042, 0.155), 0.045);
-		col += vec3(0.95, 0.80, 0.40) * (m * 0.18 + m * smoothstep(0.15, 0.55, lum) * 0.24) * hover_entrance;
+		float m = soft_box_glow(uv, vec2(0.105, 0.500), vec2(0.028, 0.115), 0.028);
+		col += vec3(0.95, 0.80, 0.40) * (m * 0.14 + m * smoothstep(0.15, 0.55, lum) * 0.18) * hover_entrance;
 	}
 	if (hover_merchant > 0.001) {
-		float m = soft_box_glow(uv, vec2(0.280, 0.535), vec2(0.100, 0.135), 0.055);
-		col += vec3(1.0, 0.84, 0.44) * (m * 0.16 + m * smoothstep(0.18, 0.60, lum) * 0.22) * hover_merchant;
+		float m = soft_box_glow(uv, vec2(0.280, 0.535), vec2(0.068, 0.095), 0.034);
+		col += vec3(1.0, 0.84, 0.44) * (m * 0.12 + m * smoothstep(0.18, 0.60, lum) * 0.16) * hover_merchant;
 	}
 	if (hover_ledger > 0.001) {
-		float m = soft_box_glow(uv, vec2(0.312, 0.835), vec2(0.068, 0.120), 0.045);
-		col += vec3(1.0, 0.88, 0.50) * (m * 0.18 + m * smoothstep(0.25, 0.72, lum) * 0.28) * hover_ledger;
+		float m = soft_box_glow(uv, vec2(0.312, 0.835), vec2(0.045, 0.082), 0.028);
+		col += vec3(1.0, 0.88, 0.50) * (m * 0.14 + m * smoothstep(0.25, 0.72, lum) * 0.20) * hover_ledger;
 	}
 	if (hover_fireplace > 0.001) {
-		float m = soft_box_glow(uv, vec2(0.502, 0.450), vec2(0.065, 0.125), 0.055);
-		col += vec3(1.0, 0.66, 0.26) * (m * 0.22 + m * smoothstep(0.22, 0.68, lum) * 0.26) * hover_fireplace;
+		float m = soft_box_glow(uv, vec2(0.502, 0.450), vec2(0.044, 0.088), 0.032);
+		col += vec3(1.0, 0.66, 0.26) * (m * 0.16 + m * smoothstep(0.22, 0.68, lum) * 0.20) * hover_fireplace;
 	}
 	if (hover_notice > 0.001) {
-		float m = soft_box_glow(uv, vec2(0.658, 0.415), vec2(0.056, 0.088), 0.040);
-		col += vec3(1.0, 0.86, 0.46) * (m * 0.20 + m * smoothstep(0.25, 0.70, lum) * 0.28) * hover_notice;
+		float m = soft_box_glow(uv, vec2(0.658, 0.415), vec2(0.038, 0.060), 0.026);
+		col += vec3(1.0, 0.86, 0.46) * (m * 0.14 + m * smoothstep(0.25, 0.70, lum) * 0.20) * hover_notice;
 	}
 	if (hover_blacksmith > 0.001) {
-		float m = soft_box_glow(uv, vec2(0.880, 0.485), vec2(0.092, 0.155), 0.055);
-		col += vec3(1.0, 0.68, 0.28) * (m * 0.18 + m * smoothstep(0.20, 0.65, lum) * 0.24) * hover_blacksmith;
+		float m = soft_box_glow(uv, vec2(0.880, 0.485), vec2(0.062, 0.105), 0.032);
+		col += vec3(1.0, 0.68, 0.28) * (m * 0.14 + m * smoothstep(0.20, 0.65, lum) * 0.18) * hover_blacksmith;
 	}
 	if (hover_cards > 0.001) {
-		float m = soft_box_glow(uv, vec2(0.848, 0.825), vec2(0.105, 0.125), 0.050);
-		col += vec3(0.95, 0.86, 0.44) * (m * 0.18 + m * smoothstep(0.22, 0.65, lum) * 0.26) * hover_cards;
+		float m = soft_box_glow(uv, vec2(0.848, 0.825), vec2(0.070, 0.085), 0.030);
+		col += vec3(0.95, 0.86, 0.44) * (m * 0.14 + m * smoothstep(0.22, 0.65, lum) * 0.18) * hover_cards;
 	}
 
 	COLOR = vec4(col, base.a);

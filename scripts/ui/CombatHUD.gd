@@ -48,16 +48,16 @@ const TEX_BORDER_SELECT_PANEL := preload("res://assets/sprites/ui/border_select_
 const TEX_BORDER_INSPECT_SLOT := preload("res://assets/sprites/ui/border_inspect_slot.png")
 const TEX_STAMINA_LIGHTNING := preload("res://assets/sprites/ui/stamina_lightning.png")
 
-const HUD_WAVE_TYPE_RECT := Rect2(14, 5, 102, 20)
-const HUD_ENEMY_FEED_RECT := Rect2(138, 5, 104, 20)
-const HUD_WAVE_RECT := Rect2(248, 42, 156, 22)
-const HUD_GOLD_RECT := Rect2(560, 42, 160, 22)
-const HUD_BOARD_RECT := Rect2(251, 44, 151, 19)
-const HUD_STAMINA_RECT := Rect2(563, 45, 155, 16)
-const HUD_START_RECT := Rect2(430, 6, 106, 92)
+const HUD_WAVE_TYPE_RECT := Rect2(89, 41, 115, 24)
+const HUD_ENEMY_FEED_RECT := Rect2(759, 41, 111, 24)
+const HUD_WAVE_RECT := Rect2(252, 41, 151, 24)
+const HUD_GOLD_RECT := Rect2(562, 41, 147, 24)
+const HUD_BOARD_RECT := Rect2(252, 41, 151, 24)
+const HUD_STAMINA_RECT := Rect2(562, 41, 147, 24)
+const HUD_START_RECT := Rect2(427, 4, 108, 114)
 const HUD_SHOP_RECT := Rect2(0, 128, 84, 72)
 const HUD_CODEX_RECT := Rect2(876, 128, 84, 72)
-const HUD_SETTINGS_RECT := Rect2(906, 4, 46, 46)
+const HUD_SETTINGS_RECT := Rect2(910, 3, 44, 44)
 
 const TABLE_SCREEN_X := 131.7
 const TABLE_SCREEN_W := 695.9
@@ -148,8 +148,8 @@ var auto_start_enabled: bool = false
 var prep_timer_seconds: float = 30.0
 var prep_countdown: float = 0.0
 var _prep_timer_active: bool = false
+var _prep_timer_pill: Panel
 var prep_timer_label: Label
-var auto_start_toggle: Button
 var wave_banner: Label
 var wave_banner_tween: Tween
 var victory_overlay: Control
@@ -420,6 +420,7 @@ func _ready() -> void:
 	board_manager.board_changed.connect(_on_board_changed)
 	board_manager.unit_selected.connect(_on_unit_selected)
 	board_manager.unit_deselected.connect(_close_inspector)
+	board_manager.unit_recall_requested.connect(_on_unit_recall_requested)
 	board_manager.unit_drag_started.connect(_on_unit_drag_started)
 	board_manager.unit_drag_moved.connect(_on_unit_drag_moved)
 	board_manager.unit_drag_ended.connect(_on_unit_drag_ended)
@@ -484,15 +485,22 @@ func _ready() -> void:
 
 	fusion_button.disabled = true
 	fusion_button.modulate = Color(0.5, 0.5, 0.55, 0.9)
-	for i in range(MAX_HAND_SIZE):
-		_draw_one_card(true)
+	var loaded_run: Dictionary = GameConfig.pending_loaded_run.duplicate(true)
+	GameConfig.pending_loaded_run = {}
+	var has_loaded := not loaded_run.is_empty() and str(loaded_run.get("mode", GameConfig.mode)) == GameConfig.mode
+	if not has_loaded:
+		for i in range(MAX_HAND_SIZE):
+			_draw_one_card(true)
 	_setup_wave_banner()
 	_setup_victory_overlay()
 	_setup_prep_timer()
 	_setup_minimap()
 	_setup_low_hp_vignette()
 	_apply_gameplay_settings()
-	_on_prep_phase_started.call_deferred(1)
+	if has_loaded:
+		_restore_loaded_run.call_deferred(loaded_run)
+	else:
+		_on_prep_phase_started.call_deferred(1)
 
 func _setup_stamina_bar() -> void:
 	_stamina_panel = PanelContainer.new()
@@ -1016,6 +1024,7 @@ func _on_unit_drag_moved(slot_index: int, screen_pos: Vector2, in_deploy_zone: b
 		if _unit_recall_flip_tw and _unit_recall_flip_tw.is_valid():
 			_unit_recall_flip_tw.kill()
 		_unit_recall_flip_tw = create_tween()
+		_unit_recall_flip_tw.set_ignore_time_scale(true)
 		_unit_recall_flip_tw.tween_property(_unit_recall_preview, "scale:x", 0.05, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		_unit_recall_flip_tw.tween_callback(func():
 			if is_instance_valid(_unit_recall_preview) and front_tex != null:
@@ -1492,57 +1501,57 @@ func _setup_fusion_confirm_modal() -> void:
 	_fusion_confirm_overlay.add_child(dim)
 
 	_fusion_confirm_frame = Panel.new()
-	_fusion_confirm_frame.size = Vector2(440.0, 244.0)
-	_fusion_confirm_frame.position = Vector2((960.0 - 440.0) * 0.5, (540.0 - 244.0) * 0.5)
+	_fusion_confirm_frame.size = Vector2(496.0, 292.0)
+	_fusion_confirm_frame.position = Vector2((960.0 - 496.0) * 0.5, (540.0 - 292.0) * 0.5)
 	_fusion_confirm_frame.pivot_offset = _fusion_confirm_frame.size * 0.5
-	var fsb := StyleBoxFlat.new()
-	fsb.bg_color = Color(0.11, 0.08, 0.14, 0.98)
-	fsb.border_color = Color(0.92, 0.64, 0.24, 1.0)
-	fsb.set_border_width_all(3)
-	fsb.set_corner_radius_all(12)
-	fsb.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
-	fsb.shadow_size = 12
-	_fusion_confirm_frame.add_theme_stylebox_override("panel", fsb)
+	_fusion_confirm_frame.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
 	_fusion_confirm_overlay.add_child(_fusion_confirm_frame)
+
+	var ribbon := TextureRect.new()
+	ribbon.texture = UITheme.TEX_RIBBON_PURPLE
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
+	ribbon.position = Vector2((496.0 - 260.0) * 0.5, 16.0)
+	ribbon.size = Vector2(260.0, 44.0)
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fusion_confirm_frame.add_child(ribbon)
 
 	var title := Label.new()
 	title.text = "CONFIRM MERGE?"
-	title.position = Vector2(20.0, 14.0)
-	title.size = Vector2(400.0, 26.0)
+	title.position = Vector2(0.0, 2.0)
+	title.size = Vector2(ribbon.size.x, 34.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_override("font", FONT_HUD)
-	title.add_theme_font_size_override("font_size", 17)
-	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.30))
-	title.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02))
-	title.add_theme_constant_override("outline_size", 3)
-	_fusion_confirm_frame.add_child(title)
+	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	title.add_theme_color_override("font_outline_color", Color(0.16, 0.06, 0.22))
+	title.add_theme_constant_override("outline_size", 4)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ribbon.add_child(title)
 
-	var div := ColorRect.new()
-	div.color = Color(0.92, 0.64, 0.24, 0.45)
-	div.position = Vector2(24.0, 44.0)
-	div.size = Vector2(392.0, 2.0)
-	_fusion_confirm_frame.add_child(div)
+	UITheme.add_panel_divider(_fusion_confirm_frame, Vector2((496.0 - 200.0) * 0.5, 62.0), 200.0)
 
 	_fusion_confirm_headline = Label.new()
 	_fusion_confirm_headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_fusion_confirm_headline.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fusion_confirm_headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fusion_confirm_headline.add_theme_font_override("font", FONT_HUD)
-	_fusion_confirm_headline.add_theme_font_size_override("font_size", 13)
+	_fusion_confirm_headline.add_theme_font_size_override("font_size", 12)
 	_fusion_confirm_headline.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
-	_fusion_confirm_headline.custom_minimum_size = Vector2(392.0, 32.0)
-	_fusion_confirm_headline.size = Vector2(392.0, 32.0)
-	_fusion_confirm_headline.position = Vector2(24.0, 52.0)
+	_fusion_confirm_headline.custom_minimum_size = Vector2(392.0, 26.0)
+	_fusion_confirm_headline.size = Vector2(392.0, 26.0)
+	_fusion_confirm_headline.position = Vector2(52.0, 72.0)
 	_fusion_confirm_frame.add_child(_fusion_confirm_headline)
 
 	var box := Panel.new()
-	box.position = Vector2(24.0, 88.0)
-	box.size = Vector2(392.0, 88.0)
+	box.position = Vector2(52.0, 102.0)
+	box.size = Vector2(392.0, 84.0)
 	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = Color(0.07, 0.05, 0.10, 0.92)
-	bsb.border_color = Color(0.55, 0.40, 0.22, 0.75)
+	bsb.bg_color = UITheme.OAK_MID
+	bsb.border_color = UITheme.GOLD_BORDER_SUBTLE
 	bsb.set_border_width_all(1)
 	bsb.set_corner_radius_all(8)
 	box.add_theme_stylebox_override("panel", bsb)
@@ -1553,10 +1562,10 @@ func _setup_fusion_confirm_modal() -> void:
 	_fusion_confirm_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fusion_confirm_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fusion_confirm_detail.add_theme_font_override("font", FONT_HUD)
-	_fusion_confirm_detail.add_theme_font_size_override("font_size", 12)
+	_fusion_confirm_detail.add_theme_font_size_override("font_size", 11)
 	_fusion_confirm_detail.add_theme_color_override("font_color", Color(0.95, 0.92, 0.84))
-	_fusion_confirm_detail.custom_minimum_size = Vector2(368.0, 34.0)
-	_fusion_confirm_detail.size = Vector2(368.0, 34.0)
+	_fusion_confirm_detail.custom_minimum_size = Vector2(368.0, 32.0)
+	_fusion_confirm_detail.size = Vector2(368.0, 32.0)
 	_fusion_confirm_detail.position = Vector2(12.0, 8.0)
 	box.add_child(_fusion_confirm_detail)
 
@@ -1565,48 +1574,38 @@ func _setup_fusion_confirm_modal() -> void:
 	_fusion_confirm_compare.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fusion_confirm_compare.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fusion_confirm_compare.add_theme_font_override("font", FONT_HUD)
-	_fusion_confirm_compare.add_theme_font_size_override("font_size", 11)
+	_fusion_confirm_compare.add_theme_font_size_override("font_size", 10)
 	_fusion_confirm_compare.add_theme_color_override("font_color", Color(1.0, 0.84, 0.45))
-	_fusion_confirm_compare.custom_minimum_size = Vector2(368.0, 36.0)
-	_fusion_confirm_compare.size = Vector2(368.0, 36.0)
-	_fusion_confirm_compare.position = Vector2(12.0, 44.0)
+	_fusion_confirm_compare.custom_minimum_size = Vector2(368.0, 34.0)
+	_fusion_confirm_compare.size = Vector2(368.0, 34.0)
+	_fusion_confirm_compare.position = Vector2(12.0, 42.0)
 	box.add_child(_fusion_confirm_compare)
 
 	var btn_cancel := Button.new()
 	btn_cancel.name = "CancelMergeBtn"
 	btn_cancel.text = "CANCEL"
-	btn_cancel.position = Vector2(46.0, 188.0)
-	btn_cancel.size = Vector2(166.0, 40.0)
+	btn_cancel.position = Vector2(56.0, 200.0)
+	btn_cancel.size = Vector2(182.0, 42.0)
+	btn_cancel.pivot_offset = btn_cancel.size * 0.5
 	btn_cancel.focus_mode = Control.FOCUS_NONE
 	btn_cancel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn_cancel.add_theme_font_override("font", FONT_HUD)
-	btn_cancel.add_theme_font_size_override("font_size", 13)
-	btn_cancel.add_theme_color_override("font_color", Color(0.98, 0.94, 0.82))
-	btn_cancel.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
-	btn_cancel.add_theme_constant_override("outline_size", 2)
-	btn_cancel.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL, Color(0.75, 1.15, 0.85)))
-	btn_cancel.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER, Color(0.85, 1.25, 0.95)))
-	btn_cancel.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED, Color(0.70, 1.05, 0.80)))
-	btn_cancel.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.style_medieval_button(btn_cancel, 11, Color(0.84, 0.82, 0.86))
+	btn_cancel.mouse_entered.connect(func(): _tween_button_scale(btn_cancel, 1.04))
+	btn_cancel.mouse_exited.connect(func(): _tween_button_scale(btn_cancel, 1.0))
 	btn_cancel.pressed.connect(_close_fusion_confirm_modal)
 	_fusion_confirm_frame.add_child(btn_cancel)
 
 	var btn_confirm := Button.new()
 	btn_confirm.name = "ConfirmMergeBtn"
 	btn_confirm.text = "MERGE"
-	btn_confirm.position = Vector2(228.0, 188.0)
-	btn_confirm.size = Vector2(166.0, 40.0)
+	btn_confirm.position = Vector2(258.0, 200.0)
+	btn_confirm.size = Vector2(182.0, 42.0)
+	btn_confirm.pivot_offset = btn_confirm.size * 0.5
 	btn_confirm.focus_mode = Control.FOCUS_NONE
 	btn_confirm.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn_confirm.add_theme_font_override("font", FONT_HUD)
-	btn_confirm.add_theme_font_size_override("font_size", 12)
-	btn_confirm.add_theme_color_override("font_color", Color(1.0, 0.90, 0.72))
-	btn_confirm.add_theme_color_override("font_outline_color", Color(0.14, 0.03, 0.02))
-	btn_confirm.add_theme_constant_override("outline_size", 2)
-	btn_confirm.add_theme_stylebox_override("normal", _make_medieval_sb(TEX_BTN_NORMAL, Color(1.25, 0.65, 0.55)))
-	btn_confirm.add_theme_stylebox_override("hover", _make_medieval_sb(TEX_BTN_HOVER, Color(1.35, 0.75, 0.60)))
-	btn_confirm.add_theme_stylebox_override("pressed", _make_medieval_sb(TEX_BTN_PRESSED, Color(1.10, 0.55, 0.45)))
-	btn_confirm.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.style_medieval_button(btn_confirm, 11, Color(1.0, 0.72, 0.68))
+	btn_confirm.mouse_entered.connect(func(): _tween_button_scale(btn_confirm, 1.04))
+	btn_confirm.mouse_exited.connect(func(): _tween_button_scale(btn_confirm, 1.0))
 	btn_confirm.pressed.connect(_on_fusion_confirm_accepted)
 	_fusion_confirm_frame.add_child(btn_confirm)
 
@@ -1626,6 +1625,7 @@ func _open_fusion_confirm_modal(info: Dictionary, on_confirm: Callable) -> void:
 		_fusion_confirm_frame.scale = Vector2(0.92, 0.92)
 		_fusion_confirm_frame.modulate = Color(1.0, 1.0, 1.0, 0.0)
 		var tw := create_tween().set_parallel(true)
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(_fusion_confirm_frame, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_fusion_confirm_frame, "modulate:a", 1.0, 0.12)
 
@@ -2080,6 +2080,7 @@ func _open_inspector_common() -> void:
 		if not _scroll_unroll_frames.is_empty() and _inspector_scroll_tex != null:
 			_inspector_scroll_tex.texture = _scroll_unroll_frames[0]
 			_inspector_scroll_tween = create_tween()
+			_inspector_scroll_tween.set_ignore_time_scale(true)
 			var step := 0.015
 			for f_idx in range(_scroll_unroll_frames.size()):
 				_inspector_scroll_tween.tween_callback(_set_inspector_scroll_frame.bind(f_idx)).set_delay(step if f_idx > 0 else 0.0)
@@ -2090,6 +2091,7 @@ func _open_inspector_common() -> void:
 					_inspector_scroll_tex.texture = _get_inspector_blank_scroll_tex()
 				if is_instance_valid(_inspector_content):
 					var tw := create_tween()
+					tw.set_ignore_time_scale(true)
 					tw.tween_property(_inspector_content, "modulate:a", 1.0, 0.05)
 			)
 	_refresh_inspector()
@@ -2150,6 +2152,7 @@ func _close_inspector() -> void:
 	_inspector_closing = true
 	_inspector_scroll_tex.texture = _scroll_rollup_frames[0]
 	_inspector_scroll_tween = create_tween()
+	_inspector_scroll_tween.set_ignore_time_scale(true)
 	var step := 0.014
 	for f_idx in range(_scroll_rollup_frames.size()):
 		_inspector_scroll_tween.tween_callback(_set_inspector_rollup_frame.bind(f_idx)).set_delay(step if f_idx > 0 else 0.0)
@@ -2384,6 +2387,7 @@ func _play_card_to_center_then_burn(from_center: Vector2, card: CardData = null)
 	fly.z_index = 299
 	add_child(fly)
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	tw.set_parallel(true)
 	tw.tween_property(fly, "position", target_at, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(fly, "scale", Vector2(1.1, 1.1), 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -2419,6 +2423,7 @@ func _play_card_burn(at: Vector2, card_size: Vector2, card: CardData = null) -> 
 	add_child(overlay)
 	AudioManager.play("hit_normal", 0.04, -8.0)
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	var step := 0.055
 	for i in range(frames.size()):
 		tw.tween_callback(_burn_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
@@ -2591,6 +2596,7 @@ func _play_card_cast(at: Vector2, card_size: Vector2, card: CardData = null, ste
 	add_child(overlay)
 	AudioManager.play("shoot_magic", 0.05, -6.0)
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	for i in range(frames.size()):
 		tw.tween_callback(_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
 	tw.tween_callback(func():
@@ -2632,6 +2638,7 @@ func _play_card_flip(at: Vector2, card_size: Vector2, card: CardData = null, ste
 	add_child(overlay)
 	AudioManager.play("card_flip_1", 0.05, -5.0)
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	for i in range(frames.size()):
 		tw.tween_callback(_frame_at_custom.bind(overlay, frames, i)).set_delay(step if i > 0 else 0.0)
 	tw.tween_callback(func():
@@ -2644,6 +2651,7 @@ func _play_card_place_flip(placed_slot: int, card: CardData = null) -> void:
 	var fx_at := _slot_fx_at(placed_slot, card_sz)
 	_play_card_flip(fx_at, card_sz, card, 0.025)
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	tw.tween_interval(0.28)
 	tw.tween_callback(_play_card_cast.bind(fx_at, card_sz, card, 0.026))
 
@@ -2677,6 +2685,7 @@ func _play_level_up_banner() -> void:
 	add_child(overlay)
 	AudioManager.play("wave_clear", 0.0, -4.0)
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	var step := 0.07
 	for i in range(_level_up_frames.size()):
 		tw.tween_callback(_level_up_frame_at.bind(overlay, i)).set_delay(step if i > 0 else 0.0)
@@ -2905,8 +2914,8 @@ func _setup_hud_frame() -> void:
 	for state in ["normal", "pressed", "focus", "disabled", "hover"]:
 		start_wave_button.add_theme_stylebox_override(state, orb_empty)
 	_orb_dim = ColorRect.new()
-	_orb_dim.position = Vector2.ZERO
-	_orb_dim.size = HUD_START_RECT.size
+	_orb_dim.position = Vector2(15.0, 10.0)
+	_orb_dim.size = Vector2(78.0, 74.0)
 	_orb_dim.color = Color(0.0, 0.05, 0.1, 0.6)
 	_orb_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	start_wave_button.add_child(_orb_dim)
@@ -3353,6 +3362,7 @@ func _tween_button_scale(btn: Button, target: float) -> void:
 	if btn == null or not is_instance_valid(btn):
 		return
 	var tw := btn.create_tween()
+	tw.set_ignore_time_scale(true)
 	tw.tween_property(btn, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _setup_codex_sidebar() -> void:
@@ -3491,6 +3501,11 @@ func _setup_settings_sidebar() -> void:
 	add_child(settings_panel)
 	settings_panel.gameplay_changed.connect(_apply_gameplay_settings)
 	settings_panel.settings_closed.connect(_apply_gameplay_settings)
+	settings_panel.save_and_quit_requested.connect(func():
+		GameConfig.save_run_state(GameConfig.mode, export_run_state())
+		Engine.time_scale = 1.0
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+	)
 	settings_panel.quit_game_requested.connect(func():
 		Engine.time_scale = 1.0
 		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
@@ -3506,8 +3521,8 @@ func _setup_speed_button() -> void:
 		return
 	speed_button = Button.new()
 	speed_button.name = "GameSpeedButton"
-	speed_button.position = Vector2(728.0, 40.0)
-	speed_button.size = Vector2(54.0, 24.0)
+	speed_button.position = Vector2(360.0, 2.0)
+	speed_button.size = Vector2(56.0, 22.0)
 	speed_button.pivot_offset = speed_button.size * 0.5
 	speed_button.focus_mode = Control.FOCUS_NONE
 	speed_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -3593,6 +3608,7 @@ func show_wave_banner(text: String, color: Color = Color(1.0, 0.92, 0.45), dur: 
 	if wave_banner_tween != null and wave_banner_tween.is_valid():
 		wave_banner_tween.kill()
 	wave_banner_tween = create_tween()
+	wave_banner_tween.set_ignore_time_scale(true)
 	wave_banner_tween.tween_property(wave_banner, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	wave_banner_tween.parallel().tween_property(wave_banner, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	wave_banner_tween.tween_interval(maxf(0.0, dur - 0.75))
@@ -3688,6 +3704,7 @@ func _play_massive_merge_banner(hand_name: String, result_card: CardData = null)
 	_merge_banner.modulate = Color(1.45, 1.38, 1.15, 0.28)
 
 	_merge_banner_tween = create_tween()
+	_merge_banner_tween.set_ignore_time_scale(true)
 	_merge_banner_tween.set_parallel(true)
 	_merge_banner_tween.tween_property(_merge_banner, "scale", Vector2(0.96, 0.96), 0.11).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	_merge_banner_tween.tween_property(_merge_banner, "modulate:a", 1.0, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -3829,6 +3846,7 @@ func _setup_victory_overlay() -> void:
 
 func _show_victory(cleared_wave: int) -> void:
 	Engine.time_scale = 1.0
+	GameConfig.clear_saved_run(GameConfig.mode)
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
 	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
@@ -3866,6 +3884,7 @@ func _show_victory(cleared_wave: int) -> void:
 
 func _show_defeat(reason: String) -> void:
 	Engine.time_scale = 1.0
+	GameConfig.clear_saved_run(GameConfig.mode)
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
 	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
@@ -3896,22 +3915,25 @@ func _show_defeat(reason: String) -> void:
 	if _victory_panel != null:
 		_victory_panel.scale = Vector2(0.88, 0.88)
 	var tw := create_tween().set_parallel(true)
+	tw.set_ignore_time_scale(true)
 	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _victory_panel != null:
 		tw.tween_property(_victory_panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _setup_prep_timer() -> void:
-	var timer_pill := Panel.new()
-	timer_pill.position = Vector2(436.0, 100.0)
-	timer_pill.size = Vector2(94.0, 20.0)
-	timer_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	timer_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
-	add_child(timer_pill)
+	_prep_timer_pill = Panel.new()
+	_prep_timer_pill.position = Vector2(436.0, 100.0)
+	_prep_timer_pill.size = Vector2(94.0, 20.0)
+	_prep_timer_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prep_timer_pill.visible = false
+	_prep_timer_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
+	add_child(_prep_timer_pill)
 
 	prep_timer_label = Label.new()
 	prep_timer_label.position = Vector2(436.0, 100.0)
 	prep_timer_label.size = Vector2(94.0, 20.0)
+	prep_timer_label.visible = false
 	prep_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prep_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prep_timer_label.add_theme_font_override("font", FONT_HUD)
@@ -3926,30 +3948,6 @@ func _setup_prep_timer() -> void:
 			prep_countdown = prep_timer_seconds
 	)
 	add_child(prep_timer_label)
-
-	auto_start_toggle = Button.new()
-	auto_start_toggle.position = Vector2(438.0, 122.0)
-	auto_start_toggle.size = Vector2(90.0, 18.0)
-	auto_start_toggle.focus_mode = Control.FOCUS_NONE
-	auto_start_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	auto_start_toggle.add_theme_font_override("font", FONT_HUD)
-	auto_start_toggle.add_theme_font_size_override("font_size", 8)
-	auto_start_toggle.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-	auto_start_toggle.add_theme_color_override("font_hover_color", UITheme.GOLD_TEXT)
-	auto_start_toggle.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-	auto_start_toggle.add_theme_constant_override("outline_size", 2)
-	var auto_sb := UITheme.make_box_sb(Color(0.065, 0.042, 0.036, 0.84), UITheme.BRONZE_MUTED, 1, 4)
-	var auto_hover_sb := UITheme.make_box_sb(UITheme.OAK_HOVER, UITheme.GOLD_BORDER, 1, 4)
-	auto_start_toggle.add_theme_stylebox_override("normal", auto_sb)
-	auto_start_toggle.add_theme_stylebox_override("hover", auto_hover_sb)
-	auto_start_toggle.add_theme_stylebox_override("pressed", auto_sb)
-	auto_start_toggle.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	auto_start_toggle.pressed.connect(func():
-		auto_start_enabled = not auto_start_enabled
-		_update_auto_start_toggle()
-	)
-	add_child(auto_start_toggle)
-	_update_auto_start_toggle()
 func _setup_minimap() -> void:
 	minimap = Control.new()
 	minimap.position = Vector2(850.0, 472.0)
@@ -4046,32 +4044,33 @@ func _update_low_hp_vignette() -> void:
 func _apply_gameplay_settings() -> void:
 	if settings_panel == null or not is_instance_valid(settings_panel):
 		return
+	var prev_auto := auto_start_enabled
 	auto_start_enabled = settings_panel.auto_start_enabled
 	prep_timer_seconds = settings_panel.prep_timer_seconds
+	if is_prep_phase:
+		if auto_start_enabled and not prev_auto:
+			_prep_timer_active = true
+			prep_countdown = prep_timer_seconds
+		elif not auto_start_enabled:
+			_prep_timer_active = false
 	if minimap != null:
 		minimap.visible = settings_panel.show_minimap
 	if _low_hp_vignette != null:
 		_low_hp_vignette.visible = settings_panel.show_vignette
-	_update_auto_start_toggle()
-
-func _update_auto_start_toggle() -> void:
-	if auto_start_toggle != null:
-		auto_start_toggle.text = "AUTO: %s" % ("ON" if auto_start_enabled else "OFF")
+	_update_prep_timer_label()
 
 func _update_prep_timer_label() -> void:
 	if prep_timer_label == null or not is_instance_valid(prep_timer_label):
 		return
-	var next_text: String
-	var next_color: Color
-	if not is_prep_phase:
-		next_text = "COMBAT"
-		next_color = UITheme.BURGUNDY_TEXT
-	elif auto_start_enabled and _prep_timer_active:
-		next_text = "AUTO %ds" % maxi(0, int(ceil(prep_countdown)))
-		next_color = UITheme.GOLD_TEXT if prep_countdown > 5.0 else UITheme.BURGUNDY_TEXT
-	else:
-		next_text = "MANUAL"
-		next_color = UITheme.SUBTLE_TEXT
+	var show_timer := is_prep_phase and auto_start_enabled and _prep_timer_active
+	prep_timer_label.visible = show_timer
+	if _prep_timer_pill != null and is_instance_valid(_prep_timer_pill):
+		_prep_timer_pill.visible = show_timer
+	if not show_timer:
+		_last_prep_timer_key = ""
+		return
+	var next_text := "AUTO %ds" % maxi(0, int(ceil(prep_countdown)))
+	var next_color := UITheme.GOLD_TEXT if prep_countdown > 5.0 else UITheme.BURGUNDY_TEXT
 	var cache_key := "%s_%s" % [next_text, next_color.to_html()]
 	if cache_key == _last_prep_timer_key:
 		return
@@ -4091,7 +4090,166 @@ func _on_settings_button_pressed() -> void:
 			shop_panel.close()
 		_close_combo_sidebar()
 		_close_leaderboard_sidebar()
+		if settings_panel.has_method("set_exit_wave_context"):
+			var active_w := wave_spawner != null and wave_spawner.is_wave_active
+			var disp_w := wave_spawner.current_wave if active_w else (wave_spawner.current_wave + 1 if wave_spawner != null else 1)
+			settings_panel.set_exit_wave_context(active_w, disp_w)
 		settings_panel.open()
+
+
+func export_run_state() -> Dictionary:
+	_return_held_inspect_card()
+	var completed_wave := 0
+	if wave_spawner != null:
+		completed_wave = maxi(0, wave_spawner.current_wave - 1) if wave_spawner.is_wave_active else wave_spawner.current_wave
+	var serialized_deck: Array[Dictionary] = []
+	for c in deck:
+		if c != null:
+			serialized_deck.append(GameConfig.serialize_card(c))
+	var serialized_hand: Array[Dictionary] = []
+	for c in hand:
+		if c != null:
+			serialized_hand.append(GameConfig.serialize_card(c))
+	var serialized_slots: Array = []
+	var serialized_homes: Array = []
+	var unit_count := 0
+	if board_manager != null:
+		for i in range(board_manager.slot_cards.size()):
+			var sc: CardData = board_manager.slot_cards[i]
+			if sc != null:
+				serialized_slots.append(GameConfig.serialize_card(sc))
+				unit_count += 1
+			else:
+				serialized_slots.append({})
+			var hp_pos: Vector2 = board_manager._get_slot_home_position(i)
+			serialized_homes.append([hp_pos.x, hp_pos.y])
+	var state := {
+		"mode": GameConfig.mode,
+		"difficulty": GameConfig.difficulty,
+		"completed_wave": completed_wave,
+		"display_wave": completed_wave + 1,
+		"chips": wave_spawner.chips if wave_spawner != null else 360,
+		"current_draw_cost": current_draw_cost,
+		"units_count": unit_count,
+		"deck": serialized_deck,
+		"hand": serialized_hand,
+		"slot_cards": serialized_slots,
+		"slot_homes": serialized_homes,
+		"active_run_buffs": board_manager.active_run_buffs.duplicate(true) if board_manager != null else {},
+		"owned_relic_ids": shop_panel.owned_relic_ids.duplicate() if shop_panel != null else [],
+		"codex_stats": codex_stats.duplicate(true),
+		"discovered_cards": discovered_cards.duplicate(),
+		"speed_index": _speed_index,
+	}
+	if wave_spawner != null:
+		if wave_spawner.tower != null and is_instance_valid(wave_spawner.tower):
+			state["tower_hp"] = wave_spawner.tower.hp
+			state["tower_max_hp"] = wave_spawner.tower.max_hp
+		if wave_spawner.heart_fountain != null and is_instance_valid(wave_spawner.heart_fountain):
+			state["fountain_hp"] = wave_spawner.heart_fountain.hp
+			state["fountain_max_hp"] = wave_spawner.heart_fountain.max_hp
+	return state
+
+
+func _restore_loaded_run(state: Dictionary) -> void:
+	GameConfig.difficulty = str(state.get("difficulty", GameConfig.difficulty))
+	var completed_wave := maxi(0, int(state.get("completed_wave", 0)))
+	var saved_chips := int(state.get("chips", wave_spawner.starting_chips if wave_spawner != null else 360))
+	var saved_draw_cost := int(state.get("current_draw_cost", BASE_DRAW_COST))
+
+	if wave_spawner != null:
+		wave_spawner.current_wave = completed_wave
+		wave_spawner.is_wave_active = false
+		wave_spawner.chips = saved_chips
+		wave_spawner.chips_changed.emit(wave_spawner.chips)
+		if wave_spawner.tower != null and is_instance_valid(wave_spawner.tower) and state.has("tower_hp"):
+			wave_spawner.tower.max_hp = float(state.get("tower_max_hp", wave_spawner.tower.max_hp))
+			wave_spawner.tower.hp = clampf(float(state.get("tower_hp", wave_spawner.tower.max_hp)), 1.0, wave_spawner.tower.max_hp)
+			wave_spawner.tower._update_bar()
+		if wave_spawner.heart_fountain != null and is_instance_valid(wave_spawner.heart_fountain) and state.has("fountain_hp"):
+			wave_spawner.heart_fountain.max_hp = float(state.get("fountain_max_hp", wave_spawner.heart_fountain.max_hp))
+			wave_spawner.heart_fountain.hp = clampf(float(state.get("fountain_hp", wave_spawner.heart_fountain.max_hp)), 1.0, wave_spawner.heart_fountain.max_hp)
+			wave_spawner.heart_fountain._update_bar()
+		if GameConfig.mode == GameConfig.MODE_INFINITY and completed_wave >= 10:
+			var map_node := get_tree().get_first_node_in_group("arena_map")
+			if map_node != null and map_node.has_method("generate_map"):
+				var paths := clampi(2 + int(completed_wave / 10), 2, 6)
+				map_node.generate_map(0, paths)
+		wave_spawner.wave_changed.emit(completed_wave + 1, wave_spawner.max_waves)
+
+	if board_manager != null:
+		for i in range(board_manager.slot_cards.size()):
+			board_manager._clear_slot(i)
+		var raw_buffs: Variant = state.get("active_run_buffs", {})
+		if raw_buffs is Dictionary and not (raw_buffs as Dictionary).is_empty():
+			board_manager.active_run_buffs = (raw_buffs as Dictionary).duplicate(true)
+			board_manager.max_squad_stamina = 100.0 + float(board_manager.active_run_buffs.get("stamina_bonus", 0.0))
+			board_manager.squad_stamina = board_manager.max_squad_stamina
+			board_manager.stamina_regen_per_sec = 16.0 * float(board_manager.active_run_buffs.get("stamina_regen_mult", 1.0))
+			board_manager.stamina_changed.emit(board_manager.squad_stamina, board_manager.max_squad_stamina)
+		var raw_homes: Variant = state.get("slot_homes", [])
+		if raw_homes is Array:
+			for i in range((raw_homes as Array).size()):
+				var pair: Variant = raw_homes[i]
+				if pair is Array and (pair as Array).size() >= 2:
+					board_manager._set_slot_home_position(i, Vector2(float(pair[0]), float(pair[1])))
+		var raw_slots: Variant = state.get("slot_cards", [])
+		if raw_slots is Array:
+			for i in range((raw_slots as Array).size()):
+				var entry: Variant = raw_slots[i]
+				if entry is Dictionary and not (entry as Dictionary).is_empty():
+					var sc := GameConfig.deserialize_card(entry)
+					if sc != null:
+						board_manager.summon_card_to_slot(sc, i)
+						GameConfig.discover_card(sc)
+		board_manager.reset_units_to_pedestals()
+		board_manager._refresh_board_state()
+
+	deck.clear()
+	var raw_deck: Variant = state.get("deck", [])
+	if raw_deck is Array:
+		for d in raw_deck:
+			if d is Dictionary:
+				var dc := GameConfig.deserialize_card(d)
+				if dc != null:
+					deck.append(dc)
+	if deck.is_empty():
+		_build_starter_deck()
+
+	hand.clear()
+	var raw_hand: Variant = state.get("hand", [])
+	if raw_hand is Array:
+		for h in raw_hand:
+			if h is Dictionary:
+				var hc := GameConfig.deserialize_card(h)
+				if hc != null:
+					hand.append(hc)
+					GameConfig.discover_card(hc)
+
+	var raw_stats: Variant = state.get("codex_stats", {})
+	if raw_stats is Dictionary and not (raw_stats as Dictionary).is_empty():
+		codex_stats = (raw_stats as Dictionary).duplicate(true)
+
+	var raw_disc: Variant = state.get("discovered_cards", [])
+	if raw_disc is Array:
+		discovered_cards = (raw_disc as Array).duplicate()
+
+	if shop_panel != null:
+		shop_panel.owned_relic_ids.clear()
+		var raw_relics: Variant = state.get("owned_relic_ids", [])
+		if raw_relics is Array:
+			for rid in raw_relics:
+				shop_panel.owned_relic_ids.append(str(rid))
+		shop_panel.refresh_for_round()
+
+	var spd_idx := clampi(int(state.get("speed_index", 0)), 0, GAME_SPEED_LEVELS.size() - 1)
+	set_game_speed(GAME_SPEED_LEVELS[spd_idx])
+	_on_prep_phase_started(completed_wave + 1)
+	current_draw_cost = maxi(30, saved_draw_cost)
+	_update_draw_button_text()
+	_refresh_run_buffs_ui()
+	_rebuild_hand_ui()
+	show_wave_banner("RESUMED WAVE %d" % (completed_wave + 1), UITheme.GOLD_TEXT, 1.8)
 
 func _apply_icon_button_style(btn: Button, empty_sb: StyleBoxEmpty, hover_sb: StyleBox) -> void:
 	btn.add_theme_stylebox_override("normal", empty_sb)
@@ -4232,6 +4390,7 @@ func _set_table_shown(shown: bool, instant: bool = false) -> void:
 		return
 	AudioManager.play("card_flip", 0.05, -7.0)
 	table_tween = create_tween()
+	table_tween.set_ignore_time_scale(true)
 	table_tween.tween_method(_apply_table_offset, _table_offset, target, 0.42 if shown else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if shown else Tween.EASE_IN)
 	if shown:
 		table_tween.tween_callback(func():
@@ -4264,9 +4423,13 @@ func _on_unit_recall_requested(slot_index: int) -> void:
 	if hand.size() >= MAX_HAND_SIZE:
 		hand_status_label.text = "HAND FULL (5/5)!"
 		return
+	if _selected_slot == slot_index:
+		_close_inspector()
 	var recalled := board_manager.recall_unit_from_slot(slot_index)
 	if recalled != null:
 		hand.append(recalled)
+		AudioManager.play("card_flip", 0.05, -4.0)
+		hand_status_label.text = "RETURNED %s TO TABLE" % recalled.card_name.to_upper()
 		_update_draw_button_text()
 		_rebuild_hand_ui()
 
@@ -4655,6 +4818,7 @@ func _deal_one_card(instant: bool = false) -> void:
 	var cid := _card_id(card)
 	if not discovered_cards.has(cid):
 		discovered_cards.append(cid)
+	GameConfig.discover_card(card)
 	_deck_draw_count += 1
 	_update_draw_stack()
 
@@ -4689,6 +4853,7 @@ func _deal_one_card(instant: bool = false) -> void:
 	var front_tex := _get_card_texture(card)
 
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	tw.set_parallel(true)
 	tw.tween_property(fly_card, "global_position", mid_global, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(fly_card, "scale", Vector2(0.05, 1.12), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -4855,12 +5020,13 @@ func _rebuild_hand_ui() -> void:
 	_refresh_hand_poker_state()
 
 func _process(delta: float) -> void:
+	var ui_delta := delta / maxf(Engine.time_scale, 0.01)
 	var count := card_nodes.size()
 	var combo_indices: Array = current_hand_result.get("slot_indices", [])
 	var has_combo := is_prep_phase and int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE
-	var pos_k := 1.0 - exp(-18.0 * delta)
-	var rot_k := 1.0 - exp(-16.0 * delta)
-	var scale_k := 1.0 - exp(-20.0 * delta)
+	var pos_k := 1.0 - exp(-18.0 * ui_delta)
+	var rot_k := 1.0 - exp(-16.0 * ui_delta)
+	var scale_k := 1.0 - exp(-20.0 * ui_delta)
 	if count > 0:
 		var card_size := Vector2(66, 99)
 
@@ -4886,7 +5052,7 @@ func _process(delta: float) -> void:
 				var mouse_pos := get_viewport().get_mouse_position()
 				var over_arena := mouse_pos.y < ARENA_DROP_Y_LIMIT
 				var target_scale := Vector2(0.45, 0.45) if (over_arena and _did_drag_move) else Vector2(1.05, 1.05)
-				var drag_vx := (mouse_pos.x - _dragging_prev_x) / maxf(0.001, delta)
+				var drag_vx := (mouse_pos.x - _dragging_prev_x) / maxf(0.001, ui_delta)
 				_dragging_prev_x = mouse_pos.x
 				var tilt := clampf(drag_vx * 0.015, -14.0, 14.0) if _did_drag_move else 0.0
 				node.scale = node.scale.lerp(target_scale, scale_k)
@@ -4908,7 +5074,7 @@ func _process(delta: float) -> void:
 	_update_merge_combo_outline(combo_indices, has_combo)
 
 	if is_prep_phase and start_wave_button != null and is_instance_valid(start_wave_button):
-		_orb_pulse_t += delta
+		_orb_pulse_t += ui_delta
 		var sc := 1.0 + 0.04 * sin(_orb_pulse_t * 2.2)
 		start_wave_button.scale = Vector2(sc, sc)
 	else:
@@ -4916,7 +5082,7 @@ func _process(delta: float) -> void:
 			start_wave_button.scale = Vector2.ONE
 
 	if is_prep_phase and _prep_timer_active and auto_start_enabled:
-		prep_countdown -= delta
+		prep_countdown -= ui_delta
 		if prep_countdown <= 0.0:
 			_prep_timer_active = false
 			prep_countdown = 0.0
@@ -4925,7 +5091,7 @@ func _process(delta: float) -> void:
 	elif is_prep_phase:
 		_update_prep_timer_label()
 
-	_minimap_timer += delta
+	_minimap_timer += ui_delta
 	if _minimap_timer >= 0.10:
 		_minimap_timer = 0.0
 		_update_minimap()
@@ -5254,6 +5420,7 @@ func _play_deck_shuffle(on_done: Callable, rebuild_deck: bool = true) -> void:
 		_shuffle_cards.append(c)
 
 	_deck_anim_tween = create_tween()
+	_deck_anim_tween.set_ignore_time_scale(true)
 	# Split into two piles quickly, then drop pairs simultaneously in fast succession.
 	for i in range(_shuffle_cards.size()):
 		var c := _shuffle_cards[i]
@@ -5548,6 +5715,7 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 		hand.remove_at(r_idx)
 
 	_play_card_cast(fx_pos, Vector2(66.0, 99.0), result_card)
+	GameConfig.discover_card(result_card)
 	AudioManager.play("magic_ui_2", 0.04, -3.0)
 	if result_card.ascended_form != CardData.AscendedForm.NONE:
 		AudioManager.play("hand_synergy", 0.0, -2.0)

@@ -177,10 +177,12 @@ func _build_ui() -> void:
 	_toggle_btn.pressed.connect(toggle_sidebar)
 	_toggle_btn.mouse_entered.connect(func():
 		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(_toggle_btn, "scale", Vector2(1.06, 1.06), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	)
 	_toggle_btn.mouse_exited.connect(func():
 		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(_toggle_btn, "scale", Vector2(1.0, 1.0), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	)
 	_drawer.add_child(_toggle_btn)
@@ -387,6 +389,7 @@ func toggle_sidebar() -> void:
 
 	# The Royal Codex takes the same right edge, so close it when the combos open.
 	if _is_open:
+		add_to_group("modal_open")
 		move_to_front()
 		sidebar_opened.emit()
 		var parent := get_parent()
@@ -394,11 +397,14 @@ func toggle_sidebar() -> void:
 			var codex = parent.get("codex_panel")
 			if codex != null and is_instance_valid(codex) and codex.visible:
 				codex.close()
+	else:
+		remove_from_group("modal_open")
 
 	var target_left := -panel_width if _is_open else 0.0
 	var target_right := 0.0 if _is_open else panel_width
 
 	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.set_ignore_time_scale(true)
 	_tween.set_parallel(true)
 	_tween.tween_property(_drawer, "offset_left", target_left, slide_duration)
 	_tween.tween_property(_drawer, "offset_right", target_right, slide_duration)
@@ -410,10 +416,12 @@ func toggle_sidebar() -> void:
 			_dim.visible = true
 			_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 			_dim_tween = create_tween()
+			_dim_tween.set_ignore_time_scale(true)
 			_dim_tween.tween_property(_dim, "color", DIM_COLOR, 0.20)
 		else:
 			_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_dim_tween = create_tween()
+			_dim_tween.set_ignore_time_scale(true)
 			_dim_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.18)
 			_dim_tween.tween_callback(func():
 				if not _is_open and is_instance_valid(_dim):

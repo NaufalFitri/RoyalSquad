@@ -66,7 +66,7 @@ func _on_leaderboard_changed() -> void:
 func _process(delta: float) -> void:
 	if not _is_open:
 		return
-	_live_timer += delta
+	_live_timer += delta / maxf(Engine.time_scale, 0.01)
 	if _dirty and _live_timer >= 0.12:
 		_live_timer = 0.0
 		_refresh_rows()
@@ -145,10 +145,12 @@ func _build_ui() -> void:
 	_toggle_btn.pressed.connect(toggle_sidebar)
 	_toggle_btn.mouse_entered.connect(func():
 		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(_toggle_btn, "scale", Vector2(1.06, 1.06), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	)
 	_toggle_btn.mouse_exited.connect(func():
 		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(_toggle_btn, "scale", Vector2(1.0, 1.0), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	)
 	_drawer.add_child(_toggle_btn)
@@ -316,14 +318,18 @@ func toggle_sidebar() -> void:
 	_is_open = not _is_open
 	AudioManager.play("book_page", 0.05, -7.0)
 	if _is_open:
+		add_to_group("modal_open")
 		move_to_front()
 		sidebar_opened.emit()
 		_refresh_rows()
+	else:
+		remove_from_group("modal_open")
 	var target_left := -panel_width if _is_open else 0.0
 	var target_right := 0.0 if _is_open else panel_width
 	if _tween and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween().set_parallel(true)
+	_tween.set_ignore_time_scale(true)
 	_tween.tween_property(_drawer, "offset_left", target_left, slide_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(_drawer, "offset_right", target_right, slide_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _dim != null:
@@ -333,10 +339,12 @@ func toggle_sidebar() -> void:
 			_dim.visible = true
 			_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 			_dim_tween = create_tween()
+			_dim_tween.set_ignore_time_scale(true)
 			_dim_tween.tween_property(_dim, "color", DIM_COLOR, 0.20)
 		else:
 			_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_dim_tween = create_tween()
+			_dim_tween.set_ignore_time_scale(true)
 			_dim_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.18)
 			_dim_tween.tween_callback(func():
 				if not _is_open and is_instance_valid(_dim):
@@ -404,7 +412,12 @@ func _refresh_rows() -> void:
 		var dmg := float(e.get("damage_dealt", 0.0))
 		var heal := float(e.get("heal_done", 0.0))
 		var suit := int(e.get("suit", CardData.Suit.SPADE))
+		var rank := int(e.get("rank", 2))
 		var tier := int(e.get("evolution_tier", 1))
+		var is_joker := bool(e.get("is_joker", false))
+		var is_moon := bool(e.get("is_moon_variant", false))
+		var ascended := int(e.get("ascended_form", int(CardData.AscendedForm.NONE)))
+		var slot_idx := int(e.get("slot_index", i))
 		var uname := str(e.get("card_name", "Unit"))
 
 		var row_bg := Color(0.24, 0.10, 0.12, 0.88) if is_dead else Color(0.14, 0.11, 0.18, 0.90)
@@ -432,23 +445,40 @@ func _refresh_rows() -> void:
 		rank_lbl.add_theme_color_override("font_color", rank_col)
 		top.add_child(rank_lbl)
 
-		var suit_tex: Texture2D = SUIT_TEXTURES.get(suit)
+		var char_tex := _resolve_unit_portrait(suit, is_joker, is_moon, ascended)
+		if char_tex != null:
+			var portrait_box := PanelContainer.new()
+			portrait_box.custom_minimum_size = Vector2(26.0, 26.0)
+			portrait_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			portrait_box.add_theme_stylebox_override("panel", _make_panel_sb(Color(0.08, 0.06, 0.10, 0.95), COLOR_BORDER, 4, 1, 2))
+			top.add_child(portrait_box)
+
+			var p_rect := TextureRect.new()
+			p_rect.texture = char_tex
+			p_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			p_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			p_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			portrait_box.add_child(p_rect)
+
+		var suit_tex: Texture2D = null if is_joker else SUIT_TEXTURES.get(suit)
 		if suit_tex != null:
 			var icon := TextureRect.new()
 			icon.texture = suit_tex
-			icon.custom_minimum_size = Vector2(14.0, 14.0)
+			icon.custom_minimum_size = Vector2(13.0, 13.0)
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			top.add_child(icon)
 
+		var rank_tag := "WILD" if is_joker else _format_rank_tag(rank)
+		var slot_tag := "S%d" % (slot_idx + 1)
 		var name_lbl := Label.new()
-		name_lbl.text = "%s%s" % [uname, (" ★%d" % tier) if tier > 1 else ""]
+		name_lbl.text = "%s [%s] · %s%s" % [uname, rank_tag, slot_tag, (" ★%d" % tier) if tier > 1 else ""]
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.clip_text = true
 		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_lbl.add_theme_font_override("font", FONT_PIXEL)
-		name_lbl.add_theme_font_size_override("font_size", 11)
+		name_lbl.add_theme_font_size_override("font_size", 10)
 		name_lbl.add_theme_color_override("font_color", Color(0.78, 0.62, 0.62) if is_dead else COLOR_NAME)
 		top.add_child(name_lbl)
 
@@ -464,6 +494,64 @@ func _refresh_rows() -> void:
 
 		cv.add_child(_make_stat_row("DMG", roundi(dmg), dmg / max_dmg, Color(0.96, 0.36, 0.24), Color(1.0, 0.72, 0.54)))
 		cv.add_child(_make_stat_row("HEAL", roundi(heal), heal / max_heal, Color(0.28, 0.88, 0.45), Color(0.62, 1.0, 0.72)))
+
+
+func _format_rank_tag(r: int) -> String:
+	match r:
+		11: return "J"
+		12: return "Q"
+		13: return "K"
+		14: return "A"
+	return str(r)
+
+
+func _resolve_unit_portrait(suit: int, is_joker: bool, is_moon: bool, ascended: int) -> Texture2D:
+	var form_prefix: String = {
+		CardData.AscendedForm.STRAIGHT_AVATAR: "Ascend",
+		CardData.AscendedForm.GREATER_FLUSH: "Greater",
+		CardData.AscendedForm.FULL_HOUSE_PARAGON: "Paragon",
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign",
+		CardData.AscendedForm.ROYAL_MONARCH: "Monarch",
+	}.get(ascended, "")
+	if is_joker:
+		var variant := "MoonJoker" if is_moon else "SunJoker"
+		var j_path := ("res://assets/sprites/units/%s%s.png" % [form_prefix, variant]) if form_prefix != "" else ("res://assets/sprites/units/moonJoker.png" if is_moon else "res://assets/sprites/units/sunJoker.png")
+		if ResourceLoader.exists(j_path):
+			return _crop_portrait_if_sheet(load(j_path) as Texture2D)
+		return null
+	var base_map := {
+		CardData.Suit.SPADE: "Wyvern",
+		CardData.Suit.HEART: "Phoenix",
+		CardData.Suit.CLUB: "BaseGolem",
+		CardData.Suit.DIAMOND: "BaseElf",
+	}
+	var asc_map := {
+		CardData.Suit.SPADE: "Wyvern",
+		CardData.Suit.HEART: "Phoenix",
+		CardData.Suit.CLUB: "Golem",
+		CardData.Suit.DIAMOND: "Elf",
+	}
+	var path := ""
+	if form_prefix != "":
+		path = "res://assets/sprites/units/%s%s.png" % [form_prefix, str(asc_map.get(suit, "Wyvern"))]
+	if path == "" or not ResourceLoader.exists(path):
+		path = "res://assets/sprites/units/%s.png" % str(base_map.get(suit, "Wyvern"))
+	if ResourceLoader.exists(path):
+		return _crop_portrait_if_sheet(load(path) as Texture2D)
+	return null
+
+
+func _crop_portrait_if_sheet(tex: Texture2D) -> Texture2D:
+	if tex == null:
+		return null
+	var w := tex.get_width()
+	var h := tex.get_height()
+	if w >= 256 and h >= 256 and w == h:
+		var at := AtlasTexture.new()
+		at.atlas = tex
+		at.region = Rect2(0.0, 0.0, float(w) / 4.0, float(h) / 4.0)
+		return at
+	return tex
 
 
 func _make_stat_row(tag: String, val: int, ratio: float, bar_col: Color, txt_col: Color) -> HBoxContainer:

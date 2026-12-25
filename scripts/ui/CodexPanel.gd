@@ -416,6 +416,7 @@ func _animate_tabs_to(target: float, dur: float, delay: float = 0.0) -> void:
 	if _tabs_tween and _tabs_tween.is_valid():
 		_tabs_tween.kill()
 	_tabs_tween = create_tween()
+	_tabs_tween.set_ignore_time_scale(true)
 	if delay > 0.0:
 		_tabs_tween.tween_interval(delay)
 	_tabs_tween.tween_method(_update_tabs_visibility, _tabs_open_progress, target, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if target > 0.5 else Tween.EASE_IN)
@@ -526,6 +527,7 @@ func _build_close_button() -> void:
 
 func _scale_close(btn: Button, target: float) -> void:
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	tw.tween_property(btn, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _on_tab_pressed(index: int) -> void:
@@ -560,6 +562,7 @@ func _start_flip(from_p: float, to_p: float, dur: float) -> void:
 	else:
 		_flip.set_progress(from_p)
 	_flip_tween = create_tween()
+	_flip_tween.set_ignore_time_scale(true)
 	_flip_tween.tween_method(_on_flip_step, from_p, to_p, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_flip_tween.tween_callback(_finish_flip)
 
@@ -598,6 +601,7 @@ func _fade_pages_in() -> void:
 			continue
 		page.modulate = Color(1.0, 1.0, 1.0, 0.0)
 		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(page, "modulate:a", 1.0, 0.16)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -607,122 +611,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			close()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_RIGHT or event.keycode == KEY_PAGEDOWN:
-			if active_tab < TABS.size() - 1:
-				AudioManager.play("ui_click", 0.04, -5.0)
-				_turn_to_tab(active_tab + 1)
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_LEFT or event.keycode == KEY_PAGEUP:
-			if active_tab > 0:
-				AudioManager.play("ui_click", 0.04, -5.0)
-				_turn_to_tab(active_tab - 1)
-			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and active_tab < TABS.size() - 1:
-			AudioManager.play("ui_click", 0.04, -5.0)
-			_turn_to_tab(active_tab + 1)
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and active_tab > 0:
-			AudioManager.play("ui_click", 0.04, -5.0)
-			_turn_to_tab(active_tab - 1)
-			get_viewport().set_input_as_handled()
-
-func _input(event: InputEvent) -> void:
-	if not visible or _is_closing or _content == null or _flip_active:
-		if _is_dragging_page and not visible:
-			_cancel_page_drag()
-		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var mb := event as InputEventMouseButton
-		if mb.pressed:
-			var hovered := get_viewport().gui_get_hovered_control()
-			if hovered is Button or hovered is ScrollBar:
-				return
-			var local_pos := mb.position - _content.position
-			if RIGHT_PAGE_RECT.has_point(local_pos) and active_tab < TABS.size() - 1:
-				_is_dragging_page = true
-				_page_drag_dir = 1
-				_page_drag_start_x = mb.position.x
-				_page_drag_progress = 0.0
-				_pending_tab = active_tab + 1
-				_active_swap_pending = true
-				_flip_swap_done = false
-				if _flip_overlay != null and not _flip_frames.is_empty():
-					_flip_overlay.visible = true
-					_flip_overlay.texture = _flip_frames[0]
-				get_viewport().set_input_as_handled()
-			elif LEFT_PAGE_RECT.has_point(local_pos) and active_tab > 0:
-				_is_dragging_page = true
-				_page_drag_dir = -1
-				_page_drag_start_x = mb.position.x
-				_page_drag_progress = 0.0
-				_pending_tab = active_tab - 1
-				_active_swap_pending = true
-				_flip_swap_done = false
-				if _flip_overlay != null and not _flip_frames.is_empty():
-					_flip_overlay.visible = true
-					_flip_overlay.texture = _flip_frames.back()
-				get_viewport().set_input_as_handled()
-		elif _is_dragging_page:
-			_release_page_drag()
-			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _is_dragging_page:
-		var mm := event as InputEventMouseMotion
-		var dx := mm.position.x - _page_drag_start_x
-		var span := maxf(140.0, RIGHT_PAGE_RECT.size.x * 0.85)
-		if _page_drag_dir == 1:
-			_page_drag_progress = clampf(-dx / span, 0.0, 1.0)
-			_apply_page_drag_frame(_page_drag_progress)
-		else:
-			_page_drag_progress = clampf(dx / span, 0.0, 1.0)
-			_apply_page_drag_frame(1.0 - _page_drag_progress)
-		get_viewport().set_input_as_handled()
-
-func _apply_page_drag_frame(p: float) -> void:
-	if _flip_overlay != null and not _flip_frames.is_empty():
-		var idx := clampi(int(p * float(_flip_frames.size() - 1)), 0, _flip_frames.size() - 1)
-		_flip_overlay.texture = _flip_frames[idx]
-	else:
-		_flip.set_progress(p)
-
-func _release_page_drag() -> void:
-	var dir := _page_drag_dir
-	var prog := _page_drag_progress
-	_is_dragging_page = false
-	if prog >= 0.30:
-		# Complete the page turn to the target tab.
-		AudioManager.play("ui_click", 0.04, -5.0)
-		var from_p := prog if dir == 1 else (1.0 - prog)
-		var to_p := 1.0 if dir == 1 else 0.0
-		_flip_active = true
-		_flip_swap_done = false
-		_active_swap_pending = true
-		if _flip_tween and _flip_tween.is_valid():
-			_flip_tween.kill()
-		_flip_tween = create_tween()
-		_flip_tween.tween_method(func(val: float):
-			_apply_page_drag_frame(val)
-			var crossed := (dir == 1 and val >= 0.5) or (dir == -1 and val <= 0.5)
-			if crossed and not _flip_swap_done:
-				_flip_swap_done = true
-				if _active_swap_pending:
-					_active_swap_pending = false
-					active_tab = _pending_tab
-					_update_tab_styles()
-					_pages_dirty = false
-					_last_rebuild_ms = Time.get_ticks_msec()
-					_rebuild_pages()
-					_fade_pages_in()
-		, from_p, to_p, maxf(0.14, 0.30 * (1.0 - prog))).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		_flip_tween.tween_callback(_finish_flip)
-	else:
-		_cancel_page_drag()
-
-func _cancel_page_drag() -> void:
-	_is_dragging_page = false
-	_page_drag_dir = 0
-	_page_drag_progress = 0.0
-	_finish_flip()
 
 func _process(_delta: float) -> void:
 	if not visible:
@@ -783,6 +674,7 @@ func _play_frames(frames: Array, fps: float, on_done: Callable = Callable(), sta
 	if _frame_tween and _frame_tween.is_valid():
 		_frame_tween.kill()
 	_frame_tween = create_tween()
+	_frame_tween.set_ignore_time_scale(true)
 	var tw := _frame_tween
 	var step := 1.0 / fps
 	for i in range(frames.size()):
@@ -819,10 +711,6 @@ func _set_pages_visible(v: bool) -> void:
 		_flip.visible = v
 
 var _is_closing: bool = false
-var _is_dragging_page: bool = false
-var _page_drag_start_x: float = 0.0
-var _page_drag_dir: int = 0 # +1 = next tab (drag right->left), -1 = prev tab (drag left->right)
-var _page_drag_progress: float = 0.0
 
 func open_to_tab(tab_idx: int) -> void:
 	active_tab = clampi(tab_idx, 0, TABS.size() - 1)
@@ -831,6 +719,7 @@ func open_to_tab(tab_idx: int) -> void:
 func open() -> void:
 	_is_closing = false
 	visible = true
+	add_to_group("modal_open")
 	_refresh_t = 0.0
 	_last_relic_count = -1
 	_pages_dirty = true
@@ -850,6 +739,7 @@ func open() -> void:
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
+	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
 	_slide_tween.tween_property(_content, "position", DRAWER_HOME, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.26)
@@ -876,7 +766,6 @@ func close() -> void:
 	if not visible or _is_closing:
 		return
 	_is_closing = true
-	_is_dragging_page = false
 	_set_pages_visible(false)
 	if _flip_overlay != null:
 		_flip_overlay.visible = false
@@ -894,12 +783,14 @@ func close() -> void:
 		if _slide_tween and _slide_tween.is_valid():
 			_slide_tween.kill()
 		_slide_tween = create_tween()
+		_slide_tween.set_ignore_time_scale(true)
 		_slide_tween.set_parallel(true)
 		_slide_tween.tween_property(_content, "position", Vector2(DRAWER_HOME.x + SLIDE_DISTANCE, DRAWER_HOME.y), 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		_slide_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.2)
 		_slide_tween.chain().tween_callback(func():
 			_is_closing = false
 			visible = false
+			remove_from_group("modal_open")
 			_finish_flip()
 			AudioManager.play("book_handle", 0.04, -4.0)
 			codex_closed.emit()
@@ -1313,7 +1204,8 @@ func _build_relics() -> void:
 			btn.add_theme_constant_override("icon_max_width", 16)
 			var file := str(entry.get("file", ""))
 			if file != "":
-				btn.icon = load(RELIC_DIR + file) as Texture2D
+				var icon_path := file if file.begins_with("res://") else RELIC_DIR + file
+				btn.icon = load(icon_path) as Texture2D
 			btn.add_theme_font_override("font", FONT_PIXEL)
 			btn.add_theme_font_size_override("font_size", 8)
 			btn.add_theme_color_override("font_color", COLOR_HEADING if id == selected_relic_id else COLOR_BODY)
@@ -1327,7 +1219,7 @@ func _build_relics() -> void:
 			btn.pressed.connect(_on_relic_row_pressed.bind(id))
 			grid.add_child(btn)
 
-	_heading(_right_page, "RELIC LORE", true)
+	_heading(_right_page, "RELIC LORE", false)
 	var sel: Dictionary = {}
 	for entry in owned:
 		if str(entry.get("id", "")) == selected_relic_id:
@@ -1341,7 +1233,8 @@ func _build_relics() -> void:
 	var icon_y := 62.0
 	if file_sel != "":
 		# Relic art only, centered on the right page (no card border frame).
-		var tex := load(RELIC_DIR + file_sel) as Texture2D
+		var icon_path_sel := file_sel if file_sel.begins_with("res://") else RELIC_DIR + file_sel
+		var tex := load(icon_path_sel) as Texture2D
 		if tex != null:
 			_make_icon(_right_page, tex, Vector2(_right_page.size.x * 0.5 - 28.0, icon_y), 56.0)
 		icon_y += 60.0

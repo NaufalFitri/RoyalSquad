@@ -246,6 +246,11 @@ var _guide_cards_scroll: ScrollContainer
 
 # Mode cards state
 var _mode_cards: Array[Control] = []
+var _mode_save_controls := {}
+var _overwrite_overlay: Control
+var _overwrite_body_lbl: Label
+var _pending_overwrite_mode: String = ""
+var _pending_overwrite_card: Control = null
 var _diff_buttons := {}
 var _diff_scale_lbl: Label
 var _mode_zoom_veil: ColorRect
@@ -1721,7 +1726,7 @@ func _build_cards_overlay() -> void:
 		# Top Framed Artwork Window (unobscured so the painted battle scene shines)
 		var art_frame := Panel.new()
 		art_frame.position = Vector2(10.0, 10.0)
-		art_frame.size = Vector2(card_w - 20.0, 152.0)
+		art_frame.size = Vector2(card_w - 20.0, 134.0)
 		art_frame.clip_contents = true
 		art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		art_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color.BLACK, Color(border_col.r, border_col.g, border_col.b, 0.75), 1, 6))
@@ -1764,10 +1769,32 @@ func _build_cards_overlay() -> void:
 		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag_pill.add_child(tag_lbl)
 
+		var save_pill := Panel.new()
+		save_pill.position = Vector2(12.0, art_frame.size.y - 26.0)
+		save_pill.size = Vector2(art_frame.size.x - 24.0, 20.0)
+		save_pill.visible = false
+		save_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		save_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.06, 0.11, 0.08, 0.94), UITheme.GREEN_BORDER, 1, 5))
+		art_frame.add_child(save_pill)
+
+		var save_lbl := Label.new()
+		save_lbl.text = ""
+		save_lbl.position = Vector2(4.0, 0.0)
+		save_lbl.set_meta("_wsize", Vector2(save_pill.size.x - 8.0, save_pill.size.y))
+		save_lbl.size = Vector2(save_pill.size.x - 8.0, save_pill.size.y)
+		save_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		save_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		save_lbl.clip_text = true
+		save_lbl.add_theme_font_override("font", FONT_PIXEL)
+		save_lbl.add_theme_font_size_override("font_size", 8)
+		save_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+		save_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		save_pill.add_child(save_lbl)
+
 		# Title + Divider
 		var title_lbl := Label.new()
 		title_lbl.text = spec["title"]
-		title_lbl.position = Vector2(12.0, 170.0)
+		title_lbl.position = Vector2(12.0, 150.0)
 		title_lbl.set_meta("_wsize", Vector2(card_w - 24.0, 26.0))
 		title_lbl.size = Vector2(card_w - 24.0, 26.0)
 		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1780,7 +1807,7 @@ func _build_cards_overlay() -> void:
 		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(title_lbl)
 
-		UITheme.add_panel_divider(card, Vector2(card_w * 0.5 - 64.0, 198.0), 128.0)
+		UITheme.add_panel_divider(card, Vector2(card_w * 0.5 - 64.0, 178.0), 128.0)
 
 		var desc := Label.new()
 		desc.text = spec["desc"]
@@ -1791,9 +1818,9 @@ func _build_cards_overlay() -> void:
 		desc.add_theme_color_override("font_color", COLOR_TEXT)
 		desc.add_theme_constant_override("line_spacing", 3)
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		desc.position = Vector2(14.0, 214.0)
-		desc.set_meta("_wsize", Vector2(card_w - 28.0, 56.0))
-		desc.size = Vector2(card_w - 28.0, 56.0)
+		desc.position = Vector2(14.0, 190.0)
+		desc.set_meta("_wsize", Vector2(card_w - 28.0, 48.0))
+		desc.size = Vector2(card_w - 28.0, 48.0)
 		card.add_child(desc)
 
 		var on_card_leave := func():
@@ -1808,8 +1835,8 @@ func _build_cards_overlay() -> void:
 
 		# Mode-Specific Chamber (Difficulty buttons or Rule Summary)
 		var chamber := Panel.new()
-		chamber.position = Vector2(12.0, 274.0)
-		chamber.size = Vector2(card_w - 24.0, 66.0)
+		chamber.position = Vector2(12.0, 242.0)
+		chamber.size = Vector2(card_w - 24.0, 64.0)
 		chamber.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chamber.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		card.add_child(chamber)
@@ -1859,8 +1886,8 @@ func _build_cards_overlay() -> void:
 		var mode_id: String = spec["mode"]
 		var play_btn := Button.new()
 		play_btn.text = "ENTER BATTLE"
-		play_btn.position = Vector2(22.0, 350.0)
-		play_btn.size = Vector2(card_w - 44.0, 40.0)
+		play_btn.position = Vector2(22.0, 334.0)
+		play_btn.size = Vector2(card_w - 44.0, 42.0)
 		play_btn.pivot_offset = play_btn.size * 0.5
 		UITheme.style_medieval_button(play_btn, 12)
 		_bind_button_anim(play_btn, 1.04, 0.96)
@@ -1868,22 +1895,53 @@ func _build_cards_overlay() -> void:
 			if _view != TowerView.CARDS or _is_transitioning:
 				return
 			AudioManager.play("ui_click", 0.04, -4.0)
-			_start_mode(mode_id, card)
+			if GameConfig.has_saved_run(mode_id):
+				_load_saved_mode(mode_id, card)
+			else:
+				_start_mode(mode_id, card, {})
 		)
 		play_btn.mouse_exited.connect(on_card_leave)
 		card.add_child(play_btn)
 		card.set_meta("_play_btn", play_btn)
 
+		var new_btn := Button.new()
+		new_btn.text = "NEW GAME"
+		new_btn.position = Vector2(22.0, 356.0)
+		new_btn.size = Vector2(card_w - 44.0, 36.0)
+		new_btn.pivot_offset = new_btn.size * 0.5
+		new_btn.visible = false
+		UITheme.style_medieval_button(new_btn, 10, Color(1.0, 0.72, 0.68))
+		_bind_button_anim(new_btn, 1.04, 0.96)
+		new_btn.pressed.connect(func():
+			if _view != TowerView.CARDS or _is_transitioning:
+				return
+			AudioManager.play("ui_click", 0.04, -4.0)
+			_on_new_game_requested(mode_id, card)
+		)
+		new_btn.mouse_exited.connect(on_card_leave)
+		card.add_child(new_btn)
+
+		_mode_save_controls[mode_id] = {
+			"card": card,
+			"card_w": card_w,
+			"save_pill": save_pill,
+			"save_lbl": save_lbl,
+			"play_btn": play_btn,
+			"new_btn": new_btn,
+		}
+
 		card.gui_input.connect(func(ev: InputEvent):
 			if _view != TowerView.CARDS or _is_transitioning:
 				return
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				accept_event()
-				AudioManager.play("ui_click", 0.04, -4.0)
-				_start_mode(mode_id, card)
+				if not GameConfig.has_saved_run(mode_id):
+					accept_event()
+					AudioManager.play("ui_click", 0.04, -4.0)
+					_start_mode(mode_id, card, {})
 		)
 
 	_refresh_difficulty_buttons()
+	_refresh_mode_save_states()
 	TavernOverlaysScript._normalize_label_sizes.call_deferred(_cards_overlay)
 
 	_mode_zoom_veil = ColorRect.new()
@@ -1894,6 +1952,7 @@ func _build_cards_overlay() -> void:
 	_mode_zoom_veil.z_index = 20
 	_cards_overlay.add_child(_mode_zoom_veil)
 
+	_build_overwrite_confirm()
 	_build_loading_screen()
 
 func _build_loading_screen() -> void:
@@ -2099,10 +2158,207 @@ func _animate_card_hover(card: Control, target_y: float, target_scale: Vector2) 
 	tw.tween_property(card, "modulate", Color(1.06, 1.04, 1.0, 1.0) if hovered else Color.WHITE, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	card.set_meta("_card_tw", tw)
 
+func _refresh_mode_save_states() -> void:
+	for mode_id in _mode_save_controls.keys():
+		var ctrl: Dictionary = _mode_save_controls[mode_id]
+		var card_w: float = float(ctrl["card_w"])
+		var save_pill: Panel = ctrl["save_pill"]
+		var save_lbl: Label = ctrl["save_lbl"]
+		var play_btn: Button = ctrl["play_btn"]
+		var new_btn: Button = ctrl["new_btn"]
+		var summary := GameConfig.get_saved_run_summary(str(mode_id))
+		var has_save := bool(summary.get("exists", false))
+		save_pill.visible = has_save
+		new_btn.visible = has_save
+		if has_save:
+			var wave_num := int(summary.get("wave", 1))
+			var gold_num := int(summary.get("gold", 0))
+			if str(mode_id) == GameConfig.MODE_NORMAL:
+				save_lbl.text = "SAVED · W%d · %dG · %s" % [wave_num, gold_num, str(summary.get("difficulty", "normal")).to_upper()]
+			else:
+				save_lbl.text = "SAVED · WAVE %d · %d G" % [wave_num, gold_num]
+			play_btn.text = "LOAD (WAVE %d)" % wave_num
+			play_btn.position = Vector2(22.0, 314.0)
+			play_btn.size = Vector2(card_w - 44.0, 38.0)
+			play_btn.pivot_offset = play_btn.size * 0.5
+			UITheme.style_medieval_button(play_btn, 11)
+			new_btn.text = "NEW GAME"
+			new_btn.position = Vector2(22.0, 356.0)
+			new_btn.size = Vector2(card_w - 44.0, 36.0)
+			new_btn.pivot_offset = new_btn.size * 0.5
+		else:
+			play_btn.text = "ENTER BATTLE"
+			play_btn.position = Vector2(22.0, 334.0)
+			play_btn.size = Vector2(card_w - 44.0, 42.0)
+			play_btn.pivot_offset = play_btn.size * 0.5
+			UITheme.style_medieval_button(play_btn, 12)
+
+
+func _build_overwrite_confirm() -> void:
+	_overwrite_overlay = Control.new()
+	_overwrite_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overwrite_overlay.visible = false
+	_overwrite_overlay.z_index = 30
+	_overwrite_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cards_overlay.add_child(_overwrite_overlay)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.01, 0.01, 0.72)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_close_overwrite_confirm()
+	)
+	_overwrite_overlay.add_child(dim)
+
+	var box_w := 504.0
+	var box_h := 268.0
+	var box := Panel.new()
+	box.name = "OverwriteBox"
+	box.position = Vector2((960.0 - box_w) * 0.5, (540.0 - box_h) * 0.5)
+	box.size = Vector2(box_w, box_h)
+	box.pivot_offset = box.size * 0.5
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
+	_overwrite_overlay.add_child(box)
+
+	var ribbon := TextureRect.new()
+	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
+	ribbon.position = Vector2((box_w - 268.0) * 0.5, 16.0)
+	ribbon.size = Vector2(268.0, 44.0)
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(ribbon)
+
+	var title := Label.new()
+	title.text = "OVERWRITE SAVE?"
+	title.position = Vector2(0.0, 2.0)
+	title.size = Vector2(ribbon.size.x, 34.0)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", FONT_PIXEL)
+	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
+	title.add_theme_constant_override("outline_size", 4)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ribbon.add_child(title)
+
+	UITheme.add_panel_divider(box, Vector2((box_w - 200.0) * 0.5, 62.0), 200.0)
+
+	var inner := VBoxContainer.new()
+	inner.position = Vector2(52.0, 78.0)
+	inner.size = Vector2(box_w - 104.0, box_h - 122.0)
+	inner.add_theme_constant_override("separation", 14)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(inner)
+
+	var chamber := PanelContainer.new()
+	chamber.custom_minimum_size = Vector2(0.0, 76.0)
+	chamber.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	chamber.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chamber.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 8, 10))
+	inner.add_child(chamber)
+
+	_overwrite_body_lbl = Label.new()
+	_overwrite_body_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_overwrite_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_overwrite_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_overwrite_body_lbl.add_theme_font_override("font", FONT_CODEX)
+	_overwrite_body_lbl.add_theme_font_size_override("font_size", 12)
+	_overwrite_body_lbl.add_theme_color_override("font_color", COLOR_TEXT)
+	_overwrite_body_lbl.add_theme_constant_override("line_spacing", 3)
+	chamber.add_child(_overwrite_body_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 16)
+	inner.add_child(btn_row)
+
+	var ok_btn := Button.new()
+	ok_btn.text = "OVERWRITE"
+	ok_btn.custom_minimum_size = Vector2(190.0, 42.0)
+	ok_btn.size = ok_btn.custom_minimum_size
+	ok_btn.pivot_offset = ok_btn.custom_minimum_size * 0.5
+	UITheme.style_medieval_button(ok_btn, 11, Color(1.0, 0.72, 0.68))
+	_bind_button_anim(ok_btn, 1.04, 0.96)
+	ok_btn.pressed.connect(_confirm_overwrite_start)
+	btn_row.add_child(ok_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.text = "CANCEL"
+	cancel_btn.custom_minimum_size = Vector2(190.0, 42.0)
+	cancel_btn.size = cancel_btn.custom_minimum_size
+	cancel_btn.pivot_offset = cancel_btn.custom_minimum_size * 0.5
+	UITheme.style_medieval_button(cancel_btn, 11, Color(0.84, 0.82, 0.86))
+	_bind_button_anim(cancel_btn, 1.04, 0.96)
+	cancel_btn.pressed.connect(_close_overwrite_confirm)
+	btn_row.add_child(cancel_btn)
+
+
+func _on_new_game_requested(mode_id: String, card: Control) -> void:
+	if not GameConfig.has_saved_run(mode_id):
+		_start_mode(mode_id, card, {})
+		return
+	var summary := GameConfig.get_saved_run_summary(mode_id)
+	var old_mode := GameConfig.mode
+	GameConfig.mode = mode_id
+	var label := GameConfig.mode_label()
+	GameConfig.mode = old_mode
+	_pending_overwrite_mode = mode_id
+	_pending_overwrite_card = card
+	if _overwrite_body_lbl != null:
+		_overwrite_body_lbl.text = "Starting a new %s run will replace your saved Wave %d (%d G) progress. Continue?" % [
+			label,
+			int(summary.get("wave", 1)),
+			int(summary.get("gold", 0)),
+		]
+	if _overwrite_overlay != null:
+		_overwrite_overlay.visible = true
+		var obox := _overwrite_overlay.get_node_or_null("OverwriteBox") as Control
+		if obox != null:
+			obox.scale = Vector2(0.90, 0.90)
+			obox.modulate.a = 0.0
+			var otw := create_tween().set_parallel(true)
+			otw.set_ignore_time_scale(true)
+			otw.tween_property(obox, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			otw.tween_property(obox, "modulate:a", 1.0, 0.14)
+
+
+func _close_overwrite_confirm() -> void:
+	_pending_overwrite_mode = ""
+	_pending_overwrite_card = null
+	if _overwrite_overlay != null:
+		_overwrite_overlay.visible = false
+
+
+func _confirm_overwrite_start() -> void:
+	var mode_id := _pending_overwrite_mode
+	var card := _pending_overwrite_card
+	_close_overwrite_confirm()
+	if mode_id != "":
+		AudioManager.play("ui_click", 0.04, -3.0)
+		_start_mode(mode_id, card, {})
+
+
+func _load_saved_mode(mode_id: String, card: Control) -> void:
+	var loaded := GameConfig.load_run_state(mode_id)
+	if loaded.is_empty():
+		_refresh_mode_save_states()
+		_start_mode(mode_id, card, {})
+		return
+	_start_mode(mode_id, card, loaded)
+
+
 func _open_mode_cards() -> void:
 	if _view != TowerView.CARDS:
 		return
+	_close_overwrite_confirm()
 	_refresh_difficulty_buttons()
+	_refresh_mode_save_states()
 	TavernOverlaysScript._normalize_label_sizes.call_deferred(_cards_overlay)
 	AudioManager.play("ui_click", 0.04, -3.0)
 	_cards_overlay.visible = true
@@ -2349,7 +2605,7 @@ func _current_shop_items() -> Array:
 					"name": str(rel["name"]),
 					"tag": "WAVE RELIC",
 					"price": "%d G" % ShopPanelScript.RELIC_PRICE,
-					"icon": ShopPanelScript.RELIC_DIR + str(rel["file"]),
+					"icon": ShopPanelScript.resolve_relic_icon_path(str(rel["file"])),
 					"desc": str(rel["desc"]),
 				})
 			return out
@@ -2545,7 +2801,10 @@ func _on_down_back_pressed() -> void:
 		TowerView.BOOK:
 			_close_book()
 		TowerView.CARDS:
-			_close_mode_cards()
+			if _overwrite_overlay != null and _overwrite_overlay.visible:
+				_close_overwrite_confirm()
+			else:
+				_close_mode_cards()
 		TowerView.SHOP:
 			_close_shop()
 		TowerView.BLACKSMITH:
@@ -2568,7 +2827,7 @@ func _on_exit_pressed() -> void:
 	AudioManager.play("ui_click", 0.04, -3.0)
 	get_tree().quit()
 
-func _start_mode(mode: String, card: Control = null) -> void:
+func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = {}) -> void:
 	if _is_transitioning:
 		return
 	_is_transitioning = true
@@ -2576,6 +2835,14 @@ func _start_mode(mode: String, card: Control = null) -> void:
 		_tavern_hub.set_back_button_on_top(false)
 		_tavern_hub.set_back_button_visible(false)
 	GameConfig.mode = mode
+	if loaded_state.is_empty():
+		GameConfig.pending_loaded_run = {}
+		GameConfig.clear_saved_run(mode)
+	else:
+		GameConfig.pending_loaded_run = loaded_state.duplicate(true)
+		var saved_diff := str(loaded_state.get("difficulty", ""))
+		if saved_diff != "":
+			GameConfig.difficulty = saved_diff
 	AudioManager.play("draw_weapon", 0.04, -4.0)
 	var arena_path := "res://scenes/arena/main_arena.tscn"
 	var load_err := ResourceLoader.load_threaded_request(arena_path)
