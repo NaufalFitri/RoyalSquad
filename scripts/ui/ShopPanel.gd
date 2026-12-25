@@ -34,7 +34,7 @@ const CUBBY_NATIVE := [
 	Rect2(926.0, 316.0, 178.0, 130.0),
 ]
 const SPEECH_BOX_NATIVE := Rect2(46.0, 338.0, 286.0, 128.0)
-const DETAIL_BOX_NATIVE := Rect2(350.0, 576.0, 640.0, 104.0)
+const DETAIL_BOX_NATIVE := Rect2(346.0, 566.0, 648.0, 120.0)
 const REROLL_PLAQUE_NATIVE := Rect2(1038.0, 554.0, 228.0, 118.0)
 const LANTERN_NATIVE := [
 	Vector2(106.0, 596.0),
@@ -603,8 +603,8 @@ func _build_detail_plaque() -> void:
 
 	detail_title_label = Label.new()
 	detail_title_label.text = "SELECT A RELIC SHELF"
-	detail_title_label.position = Vector2(12.0, 6.0)
-	detail_title_label.size = Vector2(drect.size.x - 134.0, 18.0)
+	detail_title_label.position = Vector2(12.0, 5.0)
+	detail_title_label.size = Vector2(drect.size.x - 130.0, 16.0)
 	detail_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	detail_title_label.add_theme_font_override("font", FONT_TITLE)
 	detail_title_label.add_theme_font_size_override("font_size", 11)
@@ -614,7 +614,7 @@ func _build_detail_plaque() -> void:
 
 	detail_tag_label = Label.new()
 	detail_tag_label.text = "RELIC"
-	detail_tag_label.position = Vector2(12.0, 26.0)
+	detail_tag_label.position = Vector2(12.0, 24.0)
 	detail_tag_label.size = Vector2(96.0, 14.0)
 	detail_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail_tag_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -628,19 +628,21 @@ func _build_detail_plaque() -> void:
 
 	detail_desc_label = Label.new()
 	detail_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail_desc_label.position = Vector2(12.0, 26.0)
-	detail_desc_label.size = Vector2(drect.size.x - 134.0, drect.size.y - 32.0)
-	detail_desc_label.text = "Click a shelf above to inspect a relic, and press BUY or double-click it to purchase."
+	detail_desc_label.position = Vector2(12.0, 23.0)
+	detail_desc_label.size = Vector2(drect.size.x - 130.0, drect.size.y - 29.0)
+	detail_desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	detail_desc_label.clip_text = true
+	detail_desc_label.text = "Click a shelf above to inspect a relic, and press BUY RELIC or 160G to purchase."
 	detail_desc_label.add_theme_font_override("font", FONT_PIXEL_BODY)
-	detail_desc_label.add_theme_font_size_override("font_size", 9)
+	detail_desc_label.add_theme_font_size_override("font_size", 8)
 	detail_desc_label.add_theme_color_override("font_color", COLOR_TEXT)
-	detail_desc_label.add_theme_constant_override("line_spacing", 2)
+	detail_desc_label.add_theme_constant_override("line_spacing", 1)
 	detail_desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plaque.add_child(detail_desc_label)
 
 	buy_button = Button.new()
-	buy_button.position = Vector2(drect.size.x - 116.0, (drect.size.y - 40.0) * 0.5)
-	buy_button.size = Vector2(104.0, 40.0)
+	buy_button.position = Vector2(drect.size.x - 114.0, (drect.size.y - 40.0) * 0.5)
+	buy_button.size = Vector2(102.0, 40.0)
 	buy_button.text = "BUY RELIC"
 	UITheme.style_medieval_button(buy_button, 10, Color(0.95, 1.0, 0.85))
 	buy_button.pressed.connect(_on_buy_button_pressed)
@@ -812,7 +814,7 @@ func _update_detail_plaque() -> void:
 	else:
 		detail_title_label.text = "SELECT A RELIC SHELF"
 		detail_title_label.add_theme_color_override("font_color", COLOR_GOLD)
-		detail_desc_label.text = "Click a shelf above to inspect a relic, and press BUY or double-click it to purchase."
+		detail_desc_label.text = "Click a shelf above to inspect a relic, and press BUY RELIC or 160G to purchase."
 
 func _update_cards() -> void:
 	for i in range(OFFER_COUNT):
