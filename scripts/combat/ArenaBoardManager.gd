@@ -39,6 +39,7 @@ var _training_units_spawned: bool = false
 
 signal unit_selected(slot_index: int)
 signal unit_deselected
+signal unit_recall_requested(slot_index: int)
 signal unit_drag_started(slot_index: int)
 signal unit_drag_moved(slot_index: int, screen_pos: Vector2, in_deploy_zone: bool)
 signal unit_drag_ended(slot_index: int, screen_pos: Vector2)
@@ -365,6 +366,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not training_mode and event is InputEventMouseButton:
+		var rmb := event as InputEventMouseButton
+		if rmb.pressed and rmb.button_index == MOUSE_BUTTON_RIGHT and get_tree().get_first_node_in_group("modal_open") == null:
+			if get_viewport().gui_get_hovered_control() == null and (wave_spawner == null or not wave_spawner.is_wave_active):
+				var rclick_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * rmb.position
+				var occupied_r: Array[int] = []
+				for i in range(slot_cards.size()):
+					if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
+						occupied_r.append(i)
+				var hit_r := _find_best_slot_at(rclick_world, occupied_r, 36.0)
+				if hit_r != -1:
+					unit_recall_requested.emit(hit_r)
+					get_viewport().set_input_as_handled()
+					return
+
 	if select_mode_active and event is InputEventMouseMotion:
 		var m_hover := event as InputEventMouseMotion
 		if m_hover.position.y < ARENA_TABLE_Y_LIMIT and get_tree().get_first_node_in_group("modal_open") == null:
@@ -917,6 +933,8 @@ func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
 
 
 func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) -> bool:
+	if not training_mode:
+		GameConfig.discover_card(card)
 	_ensure_slot_capacity(target_slot)
 	slot_cards[target_slot] = card
 	_set_slot_home_position(target_slot, target_pos)
@@ -1378,6 +1396,8 @@ func _make_leaderboard_entry(slot_idx: int, card: CardData) -> Dictionary:
 		"rank": int(card.rank) if card != null else 2,
 		"evolution_tier": int(card.evolution_tier) if card != null else 1,
 		"is_joker": bool(card.is_joker) if card != null else false,
+		"is_moon_variant": card.is_moon_joker() if card != null else false,
+		"ascended_form": int(card.ascended_form) if card != null else int(CardData.AscendedForm.NONE),
 		"damage_dealt": 0.0,
 		"heal_done": 0.0,
 		"is_dead": false,
@@ -1414,8 +1434,12 @@ func _ensure_leaderboard_entry(unit: BaseUnit) -> Dictionary:
 	elif unit.card_data != null:
 		var entry: Dictionary = _wave_leaderboard_by_slot[sidx]
 		entry["card_name"] = unit.card_data.card_name
+		entry["rank"] = int(unit.card_data.rank)
 		entry["evolution_tier"] = unit.card_data.evolution_tier
 		entry["suit"] = int(unit.card_data.suit)
+		entry["is_joker"] = bool(unit.card_data.is_joker)
+		entry["is_moon_variant"] = unit.card_data.is_moon_joker()
+		entry["ascended_form"] = int(unit.card_data.ascended_form)
 	return _wave_leaderboard_by_slot[sidx]
 
 func record_unit_damage(unit: BaseUnit, amount: float) -> void:

@@ -13,11 +13,181 @@ var mode: String = MODE_NORMAL
 var difficulty: String = DIFF_NORMAL
 
 const TOOLTIP_FONT := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
+const DISCOVERY_SAVE_PATH := "user://discovered_cards.cfg"
+const RUN_SAVE_FMT := "user://save_run_%s.cfg"
 
 var _tooltip_theme: Theme = null
+var discovered_card_ids: Dictionary = {}
+var pending_loaded_run: Dictionary = {}
+
+
+static func get_run_save_path(mode_id: String) -> String:
+	var clean := mode_id if mode_id in [MODE_NORMAL, MODE_INFINITY, MODE_TOWER] else MODE_NORMAL
+	return RUN_SAVE_FMT % clean
+
+
+static func serialize_card(card: CardData) -> Dictionary:
+	if card == null:
+		return {}
+	return {
+		"card_name": card.card_name,
+		"suit": int(card.suit),
+		"rank": int(card.rank),
+		"is_joker": card.is_joker,
+		"is_moon_variant": card.is_moon_variant,
+		"evolution_tier": int(card.evolution_tier),
+		"exclude_from_fusion": card.exclude_from_fusion,
+		"ascended_form": int(card.ascended_form),
+		"is_fusion_locked": card.is_fusion_locked,
+		"highest_fusion_hand": int(card.highest_fusion_hand),
+		"bonus_hp": card.bonus_hp,
+		"bonus_atk": card.bonus_atk,
+		"inherited_suits": card.inherited_suits.duplicate(),
+		"merge_history": card.merge_history.duplicate(),
+		"combat_stance": int(card.combat_stance),
+		"has_order_point": card.has_order_point,
+		"order_target_x": card.order_target_pos.x,
+		"order_target_y": card.order_target_pos.y,
+	}
+
+
+static func deserialize_card(data: Dictionary) -> CardData:
+	if data.is_empty():
+		return null
+	var c := CardData.new()
+	c.card_name = str(data.get("card_name", "Wyvern"))
+	c.suit = int(data.get("suit", CardData.Suit.SPADE)) as CardData.Suit
+	c.rank = clampi(int(data.get("rank", 2)), 2, 14)
+	c.is_joker = bool(data.get("is_joker", false))
+	c.is_moon_variant = bool(data.get("is_moon_variant", false))
+	c.evolution_tier = maxi(1, int(data.get("evolution_tier", 1)))
+	c.exclude_from_fusion = bool(data.get("exclude_from_fusion", false))
+	c.ascended_form = int(data.get("ascended_form", CardData.AscendedForm.NONE)) as CardData.AscendedForm
+	c.is_fusion_locked = bool(data.get("is_fusion_locked", false))
+	c.highest_fusion_hand = int(data.get("highest_fusion_hand", 0))
+	c.bonus_hp = float(data.get("bonus_hp", 0.0))
+	c.bonus_atk = float(data.get("bonus_atk", 0.0))
+	c.inherited_suits.clear()
+	var inh: Variant = data.get("inherited_suits", [])
+	if inh is Array:
+		for s in inh:
+			c.inherited_suits.append(int(s))
+	c.merge_history.clear()
+	var hist: Variant = data.get("merge_history", [])
+	if hist is Array:
+		for h in hist:
+			c.merge_history.append(str(h))
+	c.combat_stance = int(data.get("combat_stance", 0))
+	c.has_order_point = bool(data.get("has_order_point", false))
+	c.order_target_pos = Vector2(float(data.get("order_target_x", 0.0)), float(data.get("order_target_y", 0.0)))
+	return c
+
+
+func has_saved_run(mode_id: String) -> bool:
+	var path := get_run_save_path(mode_id)
+	if not FileAccess.file_exists(path):
+		return false
+	var cfg := ConfigFile.new()
+	return cfg.load(path) == OK and cfg.has_section_key("run", "state")
+
+
+func get_saved_run_summary(mode_id: String) -> Dictionary:
+	var state := load_run_state(mode_id)
+	if state.is_empty():
+		return {}
+	return {
+		"exists": true,
+		"wave": int(state.get("display_wave", 1)),
+		"gold": int(state.get("chips", 0)),
+		"chips": int(state.get("chips", 0)),
+		"difficulty": str(state.get("difficulty", DIFF_NORMAL)),
+		"units_count": int(state.get("units_count", 0)),
+	}
+
+
+func save_run_state(mode_id: String, state: Dictionary) -> bool:
+	var cfg := ConfigFile.new()
+	cfg.set_value("run", "state", state)
+	return cfg.save(get_run_save_path(mode_id)) == OK
+
+
+func load_run_state(mode_id: String) -> Dictionary:
+	var path := get_run_save_path(mode_id)
+	if not FileAccess.file_exists(path):
+		return {}
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return {}
+	var raw: Variant = cfg.get_value("run", "state", {})
+	if raw is Dictionary:
+		return (raw as Dictionary).duplicate(true)
+	return {}
+
+
+func clear_saved_run(mode_id: String) -> void:
+	var path := get_run_save_path(mode_id)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func _ready() -> void:
 	ensure_tooltip_theme()
+	load_discovered_cards()
+
+
+static func get_card_discovery_id(card: CardData) -> String:
+	if card == null:
+		return ""
+	if card.ascended_form != CardData.AscendedForm.NONE:
+		if card.is_joker:
+			return "evo_%s_%d" % ["moon" if card.is_moon_joker() else "sun", int(card.ascended_form)]
+		return "evo_s%d_%d" % [int(card.suit), int(card.ascended_form)]
+	if card.is_joker:
+		return "joker_" + ("moon" if card.is_moon_joker() else "sun")
+	return "s%d_r%d" % [int(card.suit), int(card.rank)]
+
+
+func load_discovered_cards() -> void:
+	discovered_card_ids.clear()
+	var cfg := ConfigFile.new()
+	if cfg.load(DISCOVERY_SAVE_PATH) == OK:
+		var saved: Variant = cfg.get_value("cards", "discovered_ids", [])
+		if saved is Array:
+			for cid in saved:
+				var key := str(cid)
+				if key != "":
+					discovered_card_ids[key] = true
+
+
+func save_discovered_cards() -> void:
+	var cfg := ConfigFile.new()
+	var list: Array[String] = []
+	for k in discovered_card_ids.keys():
+		list.append(str(k))
+	list.sort()
+	cfg.set_value("cards", "discovered_ids", list)
+	cfg.save(DISCOVERY_SAVE_PATH)
+
+
+func discover_card(card: CardData) -> void:
+	var cid := get_card_discovery_id(card)
+	if cid == "":
+		return
+	var changed := false
+	if not discovered_card_ids.has(cid):
+		discovered_card_ids[cid] = true
+		changed = true
+	if card.ascended_form != CardData.AscendedForm.NONE:
+		var base_cid := "joker_" + ("moon" if card.is_moon_joker() else "sun") if card.is_joker else "s%d_r%d" % [int(card.suit), int(card.rank)]
+		if not discovered_card_ids.has(base_cid):
+			discovered_card_ids[base_cid] = true
+			changed = true
+	if changed:
+		save_discovered_cards()
+
+
+func is_card_discovered(card: CardData) -> bool:
+	var cid := get_card_discovery_id(card)
+	return cid != "" and discovered_card_ids.has(cid)
 
 
 func get_tooltip_theme() -> Theme:

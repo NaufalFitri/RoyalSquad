@@ -9,6 +9,7 @@ uniform vec2 enter_focus = vec2(0.5, 0.5);
 uniform float hover_book : hint_range(0.0, 1.0) = 0.0;
 uniform float hover_card : hint_range(0.0, 1.0) = 0.0;
 uniform float hover_board : hint_range(0.0, 1.0) = 0.0;
+uniform float hover_joker : hint_range(0.0, 1.0) = 0.0;
 
 const float LOOP_TAU = 6.28318530718;
 const vec2 ASPECT = vec2(1.7777778, 1.0);
@@ -178,6 +179,13 @@ void fragment() {
 		float board_rim = smoothstep(0.056, 0.072, board_d.x) * (1.0 - smoothstep(0.072, 0.084, board_d.x)) * (1.0 - smoothstep(0.180, 0.198, board_d.y))
 			+ smoothstep(0.160, 0.182, board_d.y) * (1.0 - smoothstep(0.182, 0.200, board_d.y)) * (1.0 - smoothstep(0.072, 0.084, board_d.x));
 		col += vec3(1.0, 0.84, 0.44) * (board_box * 0.18 + clamp(board_rim, 0.0, 1.0) * 0.48) * hover_board;
+	}
+	if (hover_joker > 0.001) {
+		vec2 joker_pos = vec2(0.735, 0.455);
+		float d_joker = dist_aspect(uv, joker_pos);
+		float joker_glow = exp(-d_joker * 7.5) * 0.36 + window_box * exp(-d_joker * 3.8) * 0.30;
+		col += vec3(0.68, 0.48, 1.0) * joker_glow * hover_joker;
+		col += vec3(1.0, 0.84, 0.42) * exp(-d_joker * 12.0) * 0.25 * hover_joker;
 	}
 
 	if (enter_blur > 0.001) {

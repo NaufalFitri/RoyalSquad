@@ -3,9 +3,11 @@ extends Control
 @export var panel_width: float = 360.0
 @export var slide_duration: float = 0.25
 
-const FONT_PIXEL: Font = preload("res://assets/fonts/LinLibertine_RB_G.ttf")
-const TEX_COMBO_BUTTON: Texture2D = preload("res://assets/sprites/HUD/combination_button.png")
-const TEX_COMBO_BG: Texture2D = preload("res://assets/sprites/ui/combination_bg.png")
+const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const FONT_PIXEL: Font = UITheme.FONT_DISPLAY
+const FONT_BODY: Font = UITheme.FONT_BODY
+const TEX_COMBO_BUTTON: Texture2D = preload("res://assets/sprites/HUD/combo_button_hd.png")
+const TEX_COMBO_BG: Texture2D = UITheme.TEX_FRAME_BG
 const TEX_FRAME: Texture2D = preload("res://assets/sprites/ui/cards/CardFrame.png")
 const BookmarkFlagBgScript := preload("res://scripts/ui/BookmarkFlagBg.gd")
 const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.68)
@@ -23,11 +25,11 @@ const SUIT_COLORS := {
 	"D": Color("#a82c38"),
 }
 
-const COLOR_TITLE := Color(1.0, 0.86, 0.45)
-const COLOR_NAME := Color(0.99, 0.94, 0.82)
+const COLOR_TITLE := UITheme.GOLD_TEXT
+const COLOR_NAME := UITheme.CREAM_TEXT
 const COLOR_CHANCE := Color(0.98, 0.80, 0.40)
-const COLOR_REWARD := Color(0.72, 0.92, 0.62)
-const COLOR_BORDER := Color(0.80, 0.62, 0.30, 0.95)
+const COLOR_REWARD := UITheme.GREEN_TEXT
+const COLOR_BORDER := UITheme.GOLD_BORDER
 
 # Format: "RANK:SUIT" — ordered highest to lowest
 const COMBINATIONS := [
@@ -175,10 +177,12 @@ func _build_ui() -> void:
 	_toggle_btn.pressed.connect(toggle_sidebar)
 	_toggle_btn.mouse_entered.connect(func():
 		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(_toggle_btn, "scale", Vector2(1.06, 1.06), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	)
 	_toggle_btn.mouse_exited.connect(func():
 		var tw := create_tween()
+		tw.set_ignore_time_scale(true)
 		tw.tween_property(_toggle_btn, "scale", Vector2(1.0, 1.0), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	)
 	_drawer.add_child(_toggle_btn)
@@ -239,13 +243,16 @@ func _build_ui() -> void:
 	title.add_theme_font_override("font", FONT_PIXEL)
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", COLOR_TITLE)
-	title.add_theme_color_override("font_outline_color", Color(0.16, 0.06, 0.22))
+	title.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	title.add_theme_constant_override("outline_size", 4)
 	vbox.add_child(title)
 
-	var divider := ColorRect.new()
-	divider.color = Color(0.80, 0.62, 0.30, 0.55)
-	divider.custom_minimum_size = Vector2(0, 1)
+	var divider := TextureRect.new()
+	divider.texture = UITheme.TEX_DIVIDER
+	divider.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	divider.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	divider.custom_minimum_size = Vector2(0, 10)
+	divider.modulate = Color(1.0, 0.92, 0.72, 0.88)
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(divider)
 
@@ -254,23 +261,7 @@ func _build_ui() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vbox.add_child(scroll)
-
-	var sbar := scroll.get_v_scroll_bar()
-	sbar.custom_minimum_size = Vector2(10, 0)
-	var ssb := StyleBoxFlat.new()
-	ssb.bg_color = Color(0.45, 0.32, 0.16, 0.12)
-	ssb.set_corner_radius_all(4)
-	var sgrab := StyleBoxFlat.new()
-	sgrab.bg_color = Color(0.55, 0.36, 0.14, 0.85)
-	sgrab.border_color = Color(0.82, 0.64, 0.28, 0.9)
-	sgrab.set_border_width_all(1)
-	sgrab.set_corner_radius_all(4)
-	var sgrabhi := sgrab.duplicate() as StyleBoxFlat
-	sgrabhi.bg_color = Color(0.68, 0.47, 0.18, 0.95)
-	sbar.add_theme_stylebox_override("scroll", ssb)
-	sbar.add_theme_stylebox_override("grabber", sgrab)
-	sbar.add_theme_stylebox_override("grabber_highlight", sgrabhi)
-	sbar.add_theme_stylebox_override("grabber_pressed", sgrabhi)
+	UITheme.style_scrollbar(scroll)
 
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -282,13 +273,13 @@ func _build_ui() -> void:
 
 func _create_combo_row(combo: Dictionary) -> Control:
 	var row_panel := PanelContainer.new()
-	var s := _make_panel_sb(Color(0.11, 0.08, 0.13, 0.90), Color(0.76, 0.58, 0.28, 0.88), 5, 1, 6)
+	var s := _make_panel_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 5, 1, 6)
 	s.content_margin_left = 7
 	s.content_margin_right = 7
 	row_panel.add_theme_stylebox_override("panel", s)
 	row_panel.pivot_offset = Vector2(0, 0)
 	row_panel.mouse_entered.connect(func():
-		var sh := _make_panel_sb(Color(0.09, 0.20, 0.23, 0.94), Color(0.45, 0.88, 0.96, 1.0), 5, 1, 6)
+		var sh := _make_panel_sb(UITheme.OAK_HOVER, UITheme.GOLD_BORDER_BRIGHT, 5, 1, 6)
 		sh.content_margin_left = 7
 		sh.content_margin_right = 7
 		row_panel.add_theme_stylebox_override("panel", sh)
@@ -339,14 +330,16 @@ func _create_combo_row(combo: Dictionary) -> Control:
 
 	var chance_lbl := Label.new()
 	chance_lbl.text = combo.get("chance", "")
+	chance_lbl.add_theme_font_override("font", FONT_BODY)
 	chance_lbl.add_theme_color_override("font_color", COLOR_CHANCE)
-	chance_lbl.add_theme_font_size_override("font_size", 8)
+	chance_lbl.add_theme_font_size_override("font_size", 9)
 	info_vbox.add_child(chance_lbl)
 
 	var reward_lbl := Label.new()
 	reward_lbl.text = combo["reward"]
+	reward_lbl.add_theme_font_override("font", FONT_BODY)
 	reward_lbl.add_theme_color_override("font_color", COLOR_REWARD)
-	reward_lbl.add_theme_font_size_override("font_size", 8)
+	reward_lbl.add_theme_font_size_override("font_size", 9)
 	reward_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vbox.add_child(reward_lbl)
 
@@ -370,8 +363,9 @@ func _create_mini_card(rank: String, suit: String, card_w: float, card_h: float)
 	rank_lbl.position = Vector2(6.5, 8.0)
 	rank_lbl.size = Vector2(18, 15)
 	rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rank_lbl.add_theme_font_override("font", FONT_PIXEL)
 	rank_lbl.add_theme_color_override("font_color", SUIT_COLORS.get(suit, Color.BLACK))
-	rank_lbl.add_theme_font_size_override("font_size", 9)
+	rank_lbl.add_theme_font_size_override("font_size", 10)
 	card.add_child(rank_lbl)
 
 	# Suit icon aligned cleanly underneath the rank
@@ -395,6 +389,7 @@ func toggle_sidebar() -> void:
 
 	# The Royal Codex takes the same right edge, so close it when the combos open.
 	if _is_open:
+		add_to_group("modal_open")
 		move_to_front()
 		sidebar_opened.emit()
 		var parent := get_parent()
@@ -402,11 +397,14 @@ func toggle_sidebar() -> void:
 			var codex = parent.get("codex_panel")
 			if codex != null and is_instance_valid(codex) and codex.visible:
 				codex.close()
+	else:
+		remove_from_group("modal_open")
 
 	var target_left := -panel_width if _is_open else 0.0
 	var target_right := 0.0 if _is_open else panel_width
 
 	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.set_ignore_time_scale(true)
 	_tween.set_parallel(true)
 	_tween.tween_property(_drawer, "offset_left", target_left, slide_duration)
 	_tween.tween_property(_drawer, "offset_right", target_right, slide_duration)
@@ -418,10 +416,12 @@ func toggle_sidebar() -> void:
 			_dim.visible = true
 			_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 			_dim_tween = create_tween()
+			_dim_tween.set_ignore_time_scale(true)
 			_dim_tween.tween_property(_dim, "color", DIM_COLOR, 0.20)
 		else:
 			_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_dim_tween = create_tween()
+			_dim_tween.set_ignore_time_scale(true)
 			_dim_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.18)
 			_dim_tween.tween_callback(func():
 				if not _is_open and is_instance_valid(_dim):

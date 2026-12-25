@@ -23,9 +23,9 @@ const TEX_ARCHER_TAVERN := preload("res://assets/sprites/ui/tavern/archer_tavern
 const TEX_SUN_JOKER_TAVERN := preload("res://assets/sprites/ui/tavern/sun_joker_tavern.png")
 const SHEET_GOLEM := preload("res://assets/sprites/units/golem_idle_sheet.png")
 
-const TEX_JOKER_IDLE := preload("res://assets/sprites/units/moon_joker_idle_sheet.png")
-const TEX_JOKER_SKILL := preload("res://assets/sprites/units/moon_joker_skill_sheet.png")
-const TEX_JOKER_DENY := preload("res://assets/sprites/units/moon_joker_deny_sheet.png")
+const TEX_JOKER_IDLE := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_idle_sheet.png")
+const TEX_JOKER_SKILL := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_skill_sheet.png")
+const TEX_JOKER_DENY := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_deny_sheet.png")
 
 const TEX_COUNTER_FG := preload("res://assets/sprites/ui/tavern/merchant_counter_fg.png")
 const TEX_HOT_BLADE := preload("res://assets/sprites/ui/tavern/anvil_hot_blade.png")
@@ -53,7 +53,7 @@ const STATIONS := {
 		"hit": Rect2(40.0, 148.0, 114.0, 232.0),
 		"badge": Vector2(98.0, 362.0),
 		"glow": Vector2(102.0, 288.0),
-		"glow_radius": 96.0,
+		"glow_radius": 58.0,
 		"glow_color": Color(1.0, 0.82, 0.42),
 		"pos": Vector2(0.0, -218.0),
 		"zoom": 1.9,
@@ -66,7 +66,7 @@ const STATIONS := {
 		"hit": Rect2(158.0, 200.0, 224.0, 184.0),
 		"badge": Vector2(298.0, 198.0),
 		"glow": Vector2(292.0, 270.0),
-		"glow_radius": 110.0,
+		"glow_radius": 66.0,
 		"glow_color": Color(1.0, 0.80, 0.44),
 		"pos": Vector2(-415.0, -315.0),
 		"zoom": 2.2,
@@ -79,7 +79,7 @@ const STATIONS := {
 		"hit": Rect2(220.0, 394.0, 168.0, 146.0),
 		"badge": Vector2(298.0, 514.0),
 		"glow": Vector2(296.0, 438.0),
-		"glow_radius": 62.0,
+		"glow_radius": 40.0,
 		"glow_color": Color(0.78, 0.86, 1.0),
 		"pos": Vector2(-320.4, -728.4),
 		"zoom": 2.4,
@@ -92,7 +92,7 @@ const STATIONS := {
 		"hit": Rect2(582.0, 172.0, 118.0, 96.0),
 		"badge": Vector2(637.0, 166.0),
 		"glow": Vector2(637.0, 232.0),
-		"glow_radius": 80.0,
+		"glow_radius": 48.0,
 		"glow_color": Color(1.0, 0.86, 0.48),
 		"pos": Vector2(-1558.4, -481.2),
 		"zoom": 3.2,
@@ -105,7 +105,7 @@ const STATIONS := {
 		"hit": Rect2(782.0, 134.0, 172.0, 216.0),
 		"badge": Vector2(858.0, 350.0),
 		"glow": Vector2(844.0, 278.0),
-		"glow_radius": 118.0,
+		"glow_radius": 70.0,
 		"glow_color": Color(1.0, 0.56, 0.22),
 		"pos": Vector2(-1248.0, -420.0),
 		"zoom": 2.3,
@@ -118,7 +118,7 @@ const STATIONS := {
 		"hit": Rect2(734.0, 384.0, 216.0, 152.0),
 		"badge": Vector2(840.0, 496.0),
 		"glow": Vector2(826.0, 420.0),
-		"glow_radius": 106.0,
+		"glow_radius": 62.0,
 		"glow_color": Color(1.0, 0.86, 0.46),
 		"pos": Vector2(-720.0, -405.0),
 		"zoom": 1.75,
@@ -131,7 +131,7 @@ const STATIONS := {
 		"hit": Rect2(436.0, 210.0, 88.0, 126.0),
 		"badge": Vector2(492.0, 196.0),
 		"glow": Vector2(492.0, 284.0),
-		"glow_radius": 102.0,
+		"glow_radius": 60.0,
 		"glow_color": Color(1.0, 0.58, 0.22),
 		"pos": Vector2(-799.2, -466.0),
 		"zoom": 2.6,
@@ -139,7 +139,6 @@ const STATIONS := {
 	},
 }
 const STATION_ORDER := ["entrance", "merchant", "guide_book", "notice_board", "blacksmith", "card_table", "fireplace"]
-const NAV_ORDER := ["entrance", "merchant", "blacksmith", "card_table", "guide_book", "notice_board", "fireplace"]
 
 var _stage: Control
 var _world: Control
@@ -165,8 +164,6 @@ var _on_arrived_cb: Callable = Callable()
 var _on_returned_cb: Callable = Callable()
 
 var _logo: TextureRect
-var _nav_bar: PanelContainer
-var _nav_buttons: Dictionary = {}
 var _settings_btn: Button
 var _back_btn: Button
 var _back_tw: Tween
@@ -233,8 +230,6 @@ func play_enter_from_outside() -> void:
 	_badges_layer.modulate.a = 0.0
 	if _logo != null:
 		_logo.modulate.a = 0.0
-	if _nav_bar != null:
-		_nav_bar.modulate.a = 0.0
 	if _settings_btn != null:
 		_settings_btn.modulate.a = 0.0
 	_start_camera_tween(Vector2.ZERO, 1.0, 0.72, func():
@@ -689,11 +684,11 @@ func _build_joker_sprite_frames() -> SpriteFrames:
 	sf.add_animation("idle")
 	sf.set_animation_loop("idle", true)
 	sf.set_animation_speed("idle", 10.0)
-	var iw: int = TEX_JOKER_IDLE.get_width() / 5
+	var iw: int = TEX_JOKER_IDLE.get_width() / 4
 	var ih: int = TEX_JOKER_IDLE.get_height() / 4
-	for i in range(17):
-		var col: int = i % 5
-		var row: int = i / 5
+	for i in range(16):
+		var col: int = i % 4
+		var row: int = i / 4
 		var atlas := AtlasTexture.new()
 		atlas.atlas = TEX_JOKER_IDLE
 		atlas.region = Rect2(col * iw, row * ih, iw, ih)
@@ -908,8 +903,8 @@ func _spawn_tavern_pose_character(char_name: String, tex: Texture2D, pos: Vector
 			return
 		AudioManager.play("ui_hover", 0.05, -15.0)
 		var tw := holder.create_tween().set_parallel(true)
-		tw.tween_property(holder, "scale", Vector2(1.06, 1.06), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_method(func(v: float): outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 1.0, 0.14)
+		tw.tween_property(holder, "scale", Vector2(1.025, 1.025), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(v: float): outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 0.78, 0.14)
 	)
 	holder.mouse_exited.connect(func():
 		var tw := holder.create_tween().set_parallel(true)
@@ -979,8 +974,8 @@ func _spawn_tavern_character(char_name: String, sheet: Texture2D, hframes: int, 
 			return
 		AudioManager.play("ui_hover", 0.05, -15.0)
 		var tw := holder.create_tween().set_parallel(true)
-		tw.tween_property(holder, "scale", Vector2(1.06, 1.06), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_method(func(v: float): outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 1.0, 0.14)
+		tw.tween_property(holder, "scale", Vector2(1.025, 1.025), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(v: float): outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 0.78, 0.14)
 	)
 	holder.mouse_exited.connect(func():
 		var tw := holder.create_tween().set_parallel(true)
@@ -1080,35 +1075,14 @@ func _set_hub_hotspots_enabled(enabled: bool) -> void:
 			btn.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 
 func _build_badges() -> void:
+	var empty_sb := StyleBoxEmpty.new()
 	for id in STATION_ORDER:
 		var st: Dictionary = STATIONS[id]
 		var is_play: bool = (id == "entrance")
-		var sb_idle := UITheme.make_box_sb(
-			UITheme.BURGUNDY_BG if is_play else Color(0.05, 0.032, 0.024, 0.88),
-			UITheme.GOLD_BORDER_BRIGHT if is_play else UITheme.GOLD_BORDER_SUBTLE,
-			2 if is_play else 1,
-			6 if is_play else 5,
-			1
-		)
-		sb_idle.content_margin_left = 12.0 if is_play else 9.0
-		sb_idle.content_margin_right = 12.0 if is_play else 9.0
-		sb_idle.content_margin_top = 5.0 if is_play else 3.0
-		sb_idle.content_margin_bottom = 5.0 if is_play else 3.0
-		var sb_hover := UITheme.make_box_sb(
-			Color(0.38, 0.10, 0.12, 0.98) if is_play else Color(0.14, 0.085, 0.045, 0.97),
-			UITheme.GOLD_BORDER_BRIGHT,
-			2,
-			6 if is_play else 5,
-			1
-		)
-		sb_hover.content_margin_left = sb_idle.content_margin_left
-		sb_hover.content_margin_right = sb_idle.content_margin_right
-		sb_hover.content_margin_top = sb_idle.content_margin_top
-		sb_hover.content_margin_bottom = sb_idle.content_margin_bottom
 
 		var badge := PanelContainer.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.add_theme_stylebox_override("panel", sb_idle)
+		badge.add_theme_stylebox_override("panel", empty_sb)
 		_badges_layer.add_child(badge)
 
 		var row := HBoxContainer.new()
@@ -1132,16 +1106,19 @@ func _build_badges() -> void:
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		lbl.add_theme_font_size_override("font_size", 12 if is_play else 10)
+		lbl.add_theme_font_size_override("font_size", 13 if is_play else 11)
 		lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT if is_play else UITheme.CREAM_TEXT)
 		lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-		lbl.add_theme_constant_override("outline_size", 3)
+		lbl.add_theme_constant_override("outline_size", 5)
+		lbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.92))
+		lbl.add_theme_constant_override("shadow_offset_x", 0)
+		lbl.add_theme_constant_override("shadow_offset_y", 2)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(lbl)
 
 		badge.reset_size()
 		badge.pivot_offset = badge.size * 0.5
-		_badge_nodes[id] = {"panel": badge, "label": lbl, "sb_idle": sb_idle, "sb_hover": sb_hover, "anchor": st["badge"], "hovered": false, "is_play": is_play}
+		_badge_nodes[id] = {"panel": badge, "label": lbl, "anchor": st["badge"], "hovered": false, "is_play": is_play}
 	_update_badges()
 
 func _update_badges() -> void:
@@ -1164,15 +1141,9 @@ func _style_badge(id: String, hovered: bool) -> void:
 	var is_play: bool = bool(entry.get("is_play", false))
 	if not is_instance_valid(badge) or not is_instance_valid(lbl):
 		return
-	badge.add_theme_stylebox_override("panel", entry["sb_hover"] if hovered else entry["sb_idle"])
 	lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT if (hovered or is_play) else UITheme.CREAM_TEXT)
 	var tw := badge.create_tween()
-	tw.tween_property(badge, "scale", Vector2(1.09, 1.09) if hovered else Vector2.ONE, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	if _nav_buttons.has(id):
-		var nav_btn: Button = _nav_buttons[id]
-		if is_instance_valid(nav_btn):
-			var ntw := nav_btn.create_tween()
-			ntw.tween_property(nav_btn, "scale", Vector2(1.06, 1.06) if hovered else Vector2.ONE, 0.12)
+	tw.tween_property(badge, "scale", Vector2(1.07, 1.07) if hovered else Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _tween_shader_hover(active_id: String) -> void:
 	if _bg_shader_mat == null:
@@ -1220,7 +1191,7 @@ func _set_hover_station(id: String, hovered: bool) -> void:
 		if _hover_glow_tw != null and _hover_glow_tw.is_valid():
 			_hover_glow_tw.kill()
 		_hover_glow_tw = _hover_glow.create_tween()
-		_hover_glow_tw.tween_property(_hover_glow, "modulate", Color(gc.r, gc.g, gc.b, 0.56), 0.16).from(Color(gc.r, gc.g, gc.b, _hover_glow.modulate.a))
+		_hover_glow_tw.tween_property(_hover_glow, "modulate", Color(gc.r, gc.g, gc.b, 0.18), 0.16).from(Color(gc.r, gc.g, gc.b, _hover_glow.modulate.a))
 	else:
 		if _hover_station != id:
 			return
@@ -1258,70 +1229,6 @@ func _build_chrome() -> void:
 	_logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_logo)
-
-	# Sleek Top Tavern Command Dock for clear 1-click navigation alongside world hotspots.
-	_nav_bar = PanelContainer.new()
-	_nav_bar.name = "TavernQuickNav"
-	_nav_bar.position = Vector2(142.0, 12.0)
-	_nav_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var nav_sb := UITheme.make_box_sb(Color(0.055, 0.036, 0.028, 0.90), UITheme.GOLD_BORDER_SUBTLE, 1, 8, 4)
-	nav_sb.content_margin_left = 6.0
-	nav_sb.content_margin_right = 6.0
-	nav_sb.content_margin_top = 4.0
-	nav_sb.content_margin_bottom = 4.0
-	_nav_bar.add_theme_stylebox_override("panel", nav_sb)
-	add_child(_nav_bar)
-
-	var nav_row := HBoxContainer.new()
-	nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	nav_row.add_theme_constant_override("separation", 5)
-	nav_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_nav_bar.add_child(nav_row)
-
-	for id in NAV_ORDER:
-		var st: Dictionary = STATIONS[id]
-		var is_play: bool = (id == "entrance")
-		var btn := Button.new()
-		btn.text = str(st.get("nav_label", st["label"]))
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.custom_minimum_size = Vector2(82.0 if is_play else 74.0, 28.0)
-		btn.pivot_offset = btn.custom_minimum_size * 0.5
-		btn.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		btn.add_theme_font_size_override("font_size", 10)
-		btn.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-		btn.add_theme_constant_override("outline_size", 3)
-		if is_play:
-			btn.icon = TEX_SWORDS
-			btn.expand_icon = true
-			btn.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-			btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.86))
-			btn.add_theme_color_override("font_pressed_color", UITheme.GOLD_TEXT)
-			btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.BURGUNDY_BG, UITheme.GOLD_BORDER_BRIGHT, 2, 5, 4))
-			btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.38, 0.10, 0.12, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 5, 4))
-			btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.22, 0.06, 0.08, 0.98), UITheme.GOLD_BORDER, 2, 5, 4))
-		else:
-			btn.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-			btn.add_theme_color_override("font_hover_color", UITheme.GOLD_TEXT)
-			btn.add_theme_color_override("font_pressed_color", UITheme.GOLD_TEXT)
-			btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 5, 4))
-			btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(UITheme.OAK_HOVER, UITheme.GOLD_BORDER_BRIGHT, 1, 5, 4))
-			btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER, 1, 5, 4))
-		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		var sid: String = id
-		btn.mouse_entered.connect(func(): _set_hover_station(sid, true))
-		btn.mouse_exited.connect(func(): _set_hover_station(sid, false))
-		btn.pressed.connect(func():
-			if not _can_use_hub():
-				return
-			AudioManager.play("ui_click", 0.05, -4.0)
-			station_activated.emit(sid)
-		)
-		nav_row.add_child(btn)
-		_nav_buttons[sid] = btn
-
-	_nav_bar.reset_size()
-	_nav_bar.position.x = 136.0 + (756.0 - _nav_bar.size.x) * 0.5
 
 	_settings_btn = Button.new()
 	_settings_btn.name = "SettingsButton"
@@ -1452,20 +1359,16 @@ func _tween_hub_chrome(show_hub: bool) -> void:
 		_chrome_tw.kill()
 	_chrome_tw = create_tween().set_parallel(true)
 	_chrome_tw.tween_property(_logo, "modulate:a", 1.0 if show_hub else 0.0, 0.2)
-	_chrome_tw.tween_property(_nav_bar, "modulate:a", 1.0 if show_hub else 0.0, 0.2)
 	_chrome_tw.tween_property(_settings_btn, "modulate:a", 1.0 if show_hub else 0.0, 0.2)
 	_chrome_tw.chain().tween_callback(func():
 		if is_instance_valid(_logo):
 			_logo.visible = show_hub
-		if is_instance_valid(_nav_bar):
-			_nav_bar.visible = show_hub
 		if is_instance_valid(_settings_btn):
 			_settings_btn.visible = show_hub
 			_settings_btn.mouse_filter = Control.MOUSE_FILTER_STOP if show_hub else Control.MOUSE_FILTER_IGNORE
 	)
 	if show_hub:
 		_logo.visible = true
-		_nav_bar.visible = true
 		_settings_btn.visible = true
 		_settings_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 

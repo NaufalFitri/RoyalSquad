@@ -9,6 +9,16 @@ const RES_SHIELD := preload("res://assets/sprites/ui/codex_sheet/res_shield.png"
 const RES_COINS := preload("res://assets/sprites/ui/codex_sheet/res_coins.png")
 const TEX_SEAL := preload("res://assets/sprites/ui/codex_sheet/shield.png")
 const TEX_FRAME := preload("res://assets/sprites/ui/cards/CardFrame.png")
+const TEX_CARD_BACK := preload("res://assets/sprites/ui/codex_sheet/card_back.png")
+
+const RARITY_TIERS := [
+	{"id": "common", "label": "COMMON", "color": Color(0.62, 0.66, 0.74)},
+	{"id": "uncommon", "label": "UNCOMMON", "color": Color(0.32, 0.85, 0.50)},
+	{"id": "rare", "label": "RARE", "color": Color(0.30, 0.68, 1.0)},
+	{"id": "epic", "label": "EPIC", "color": Color(0.76, 0.42, 1.0)},
+	{"id": "legendary", "label": "LEGENDARY", "color": Color(1.0, 0.82, 0.24)},
+	{"id": "mythic", "label": "MYTHIC", "color": Color(1.0, 0.36, 0.56)},
+]
 
 const SUIT_TEXTURES := {
 	"S": preload("res://assets/sprites/ui/cards/Spade.png"),
@@ -217,6 +227,54 @@ const HEARTH_HEROES := [
 		"skill_line": "Completes Any Poker Hand Combination",
 	},
 ]
+
+static func _card_rarity_info(c: CardData) -> Dictionary:
+	if c == null:
+		return RARITY_TIERS[0]
+	if c.ascended_form != CardData.AscendedForm.NONE:
+		match c.ascended_form:
+			CardData.AscendedForm.ROYAL_MONARCH:
+				return RARITY_TIERS[5] # Mythic
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+				return RARITY_TIERS[5] if c.is_joker else RARITY_TIERS[4] # Mythic Joker / Legendary
+			CardData.AscendedForm.GREATER_FLUSH, CardData.AscendedForm.FULL_HOUSE_PARAGON:
+				return RARITY_TIERS[4] if c.is_joker else RARITY_TIERS[3] # Legendary Joker / Epic
+			CardData.AscendedForm.STRAIGHT_AVATAR:
+				return RARITY_TIERS[4] if c.is_joker else RARITY_TIERS[2] # Legendary Joker / Rare
+	if c.is_joker:
+		return RARITY_TIERS[4] # Legendary
+	if c.rank >= 14:
+		return RARITY_TIERS[3] # Epic (Ace)
+	if c.rank >= 11:
+		return RARITY_TIERS[2] # Rare (J/Q/K)
+	if c.rank >= 7:
+		return RARITY_TIERS[1] # Uncommon (7-10)
+	return RARITY_TIERS[0] # Common (2-6)
+
+
+static func _evolution_portrait_texture(c: CardData) -> Texture2D:
+	if c == null or c.ascended_form == CardData.AscendedForm.NONE:
+		return null
+	var prefix := ""
+	match c.ascended_form:
+		CardData.AscendedForm.STRAIGHT_AVATAR:
+			prefix = "Ascend"
+		CardData.AscendedForm.GREATER_FLUSH:
+			prefix = "Greater"
+		CardData.AscendedForm.FULL_HOUSE_PARAGON:
+			prefix = "Paragon"
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			prefix = "Sovereign"
+		CardData.AscendedForm.ROYAL_MONARCH:
+			prefix = "Monarch"
+	if prefix == "":
+		return null
+	var pascal := ("MoonJoker" if c.is_moon_joker() else "SunJoker") if c.is_joker else str(SUIT_META.get(c.suit, {}).get("unit_pascal", "Wyvern"))
+	var path := "res://assets/sprites/units/%s%s.png" % [prefix, pascal]
+	if ResourceLoader.exists(path):
+		return _first_sheet_frame(load(path) as Texture2D)
+	return null
+
 
 static func _card_texture_path(suit: int, rank: int, is_joker: bool, card_name: String) -> String:
 	if is_joker:
@@ -702,21 +760,31 @@ class CardTablePanel extends Control:
 	const PANEL_H := 472.0
 
 	var _panel: Panel
+	var _header_lbl: Label
 	var _grid: GridContainer
 	var _filter_btns: Array[Button] = []
 	var _active_filter: int = -2 # -2 = ALL, -1 = JOKER, 0..3 = Suit
+	var _insp_frame: Panel
 	var _insp_tex: TextureRect
+	var _insp_q_lbl: Label
+	var _insp_rarity: Label
 	var _insp_name: Label
 	var _insp_role: Label
 	var _insp_skill: Label
 	var _insp_stats: Label
 	var _insp_note: Label
 	var _pool: Array[CardData] = []
+	var _selected_card: CardData = null
 
 	func _ready() -> void:
 		var parts := TavernOverlays._make_side_panel(self, Vector2(14.0, 34.0), Vector2(PANEL_W, PANEL_H), close)
 		_panel = parts["panel"]
-		TavernOverlays._add_ribbon_header(_panel, PANEL_W, "CARD TABLE · 54-CARD DECK", 320.0)
+		TavernOverlays._add_ribbon_header(_panel, PANEL_W, "CARD DECK", 320.0)
+		for lbl_node in _panel.find_children("*", "Label", true, false):
+			var l := lbl_node as Label
+			if l != null and l.text == "CARD DECK":
+				_header_lbl = l
+				break
 
 		# Emerald felt table surface
 		var felt := Panel.new()
@@ -726,7 +794,7 @@ class CardTablePanel extends Control:
 		_panel.add_child(felt)
 
 		var filters := [
-			{"id": -2, "label": "ALL 54"},
+			{"id": -2, "label": "ALL (84)"},
 			{"id": CardData.Suit.SPADE, "label": "WYVERN"},
 			{"id": CardData.Suit.HEART, "label": "PHOENIX"},
 			{"id": CardData.Suit.CLUB, "label": "GOLEM"},
@@ -749,10 +817,10 @@ class CardTablePanel extends Control:
 			_filter_btns.append(fbtn)
 
 		var sc := ScrollContainer.new()
-		sc.position = Vector2(10.0, 74.0)
+		sc.position = Vector2(10.0, 72.0)
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		sc.size = Vector2(326.0, 308.0)
+		sc.size = Vector2(326.0, 286.0)
 		felt.add_child(sc)
 		UITheme.style_scrollbar(sc)
 
@@ -762,6 +830,39 @@ class CardTablePanel extends Control:
 		_grid.add_theme_constant_override("v_separation", 8)
 		sc.add_child(_grid)
 
+		# Rarity Color Legend strip along bottom of felt
+		var legend := Panel.new()
+		legend.position = Vector2(10.0, 362.0)
+		legend.size = Vector2(326.0, 22.0)
+		legend.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 4))
+		felt.add_child(legend)
+
+		var leg_row := HBoxContainer.new()
+		leg_row.position = Vector2(6.0, 0.0)
+		leg_row.size = Vector2(314.0, 22.0)
+		leg_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		leg_row.add_theme_constant_override("separation", 6)
+		legend.add_child(leg_row)
+
+		var leg_short := ["COM", "UNC", "RARE", "EPIC", "LEG", "MYTH"]
+		for ri in range(TavernOverlays.RARITY_TIERS.size()):
+			var rinfo: Dictionary = TavernOverlays.RARITY_TIERS[ri]
+			var rcol: Color = rinfo["color"]
+			var item := HBoxContainer.new()
+			item.add_theme_constant_override("separation", 3)
+			var sw := ColorRect.new()
+			sw.custom_minimum_size = Vector2(7.0, 7.0)
+			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			sw.color = rcol
+			item.add_child(sw)
+			var rl := Label.new()
+			rl.text = leg_short[ri]
+			rl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+			rl.add_theme_font_size_override("font_size", 7)
+			rl.add_theme_color_override("font_color", rcol)
+			item.add_child(rl)
+			leg_row.add_child(item)
+
 		# Right-side Card Inspector
 		var insp := Panel.new()
 		insp.position = Vector2(372.0, 64.0)
@@ -769,32 +870,56 @@ class CardTablePanel extends Control:
 		insp.size = Vector2(220.0, 392.0)
 		_panel.add_child(insp)
 
-		var insp_frame := Panel.new()
-		insp_frame.position = Vector2(54.0, 14.0)
-		insp_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER, 1, 6))
-		insp_frame.size = Vector2(112.0, 154.0)
-		insp.add_child(insp_frame)
+		_insp_frame = Panel.new()
+		_insp_frame.position = Vector2(54.0, 12.0)
+		_insp_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER, 2, 6))
+		_insp_frame.size = Vector2(112.0, 146.0)
+		insp.add_child(_insp_frame)
 
 		_insp_tex = TextureRect.new()
 		_insp_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_insp_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_insp_tex.position = Vector2(8.0, 7.0)
 		_insp_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_insp_tex.size = Vector2(96.0, 140.0)
-		insp_frame.add_child(_insp_tex)
+		_insp_tex.size = Vector2(96.0, 132.0)
+		_insp_frame.add_child(_insp_tex)
+
+		_insp_q_lbl = Label.new()
+		_insp_q_lbl.text = "?"
+		_insp_q_lbl.position = Vector2.ZERO
+		_insp_q_lbl.size = _insp_frame.size
+		_insp_q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_insp_q_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_insp_q_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+		_insp_q_lbl.add_theme_font_size_override("font_size", 42)
+		_insp_q_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+		_insp_q_lbl.add_theme_constant_override("outline_size", 5)
+		_insp_q_lbl.visible = false
+		_insp_frame.add_child(_insp_q_lbl)
+
+		_insp_rarity = Label.new()
+		_insp_rarity.position = Vector2(8.0, 162.0)
+		_insp_rarity.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_insp_rarity.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+		_insp_rarity.add_theme_font_size_override("font_size", 8)
+		_insp_rarity.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+		_insp_rarity.set_meta("_wsize", Vector2(204.0, 14.0))
+		_insp_rarity.size = Vector2(204.0, 14.0)
+		insp.add_child(_insp_rarity)
 
 		_insp_name = Label.new()
-		_insp_name.position = Vector2(8.0, 176.0)
+		_insp_name.position = Vector2(8.0, 178.0)
 		_insp_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_insp_name.clip_text = true
 		_insp_name.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		_insp_name.add_theme_font_size_override("font_size", 12)
+		_insp_name.add_theme_font_size_override("font_size", 11)
 		_insp_name.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 		_insp_name.set_meta("_wsize", Vector2(204.0, 22.0))
 		_insp_name.size = Vector2(204.0, 22.0)
 		insp.add_child(_insp_name)
 
 		_insp_role = Label.new()
-		_insp_role.position = Vector2(8.0, 200.0)
+		_insp_role.position = Vector2(8.0, 202.0)
 		_insp_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_role.add_theme_font_override("font", UITheme.FONT_BODY)
 		_insp_role.add_theme_font_size_override("font_size", 11)
@@ -804,7 +929,7 @@ class CardTablePanel extends Control:
 		insp.add_child(_insp_role)
 
 		_insp_skill = Label.new()
-		_insp_skill.position = Vector2(8.0, 220.0)
+		_insp_skill.position = Vector2(8.0, 222.0)
 		_insp_skill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_skill.add_theme_font_override("font", UITheme.FONT_BODY)
 		_insp_skill.add_theme_font_size_override("font_size", 11)
@@ -814,8 +939,8 @@ class CardTablePanel extends Control:
 		insp.add_child(_insp_skill)
 
 		var stat_panel := Panel.new()
-		stat_panel.position = Vector2(12.0, 246.0)
-		stat_panel.size = Vector2(196.0, 62.0)
+		stat_panel.position = Vector2(12.0, 248.0)
+		stat_panel.size = Vector2(196.0, 60.0)
 		stat_panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		insp.add_child(stat_panel)
 
@@ -827,8 +952,8 @@ class CardTablePanel extends Control:
 		_insp_stats.add_theme_font_override("font", UITheme.FONT_BODY)
 		_insp_stats.add_theme_font_size_override("font_size", 10)
 		_insp_stats.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-		_insp_stats.set_meta("_wsize", Vector2(180.0, 52.0))
-		_insp_stats.size = Vector2(180.0, 52.0)
+		_insp_stats.set_meta("_wsize", Vector2(180.0, 50.0))
+		_insp_stats.size = Vector2(180.0, 50.0)
 		stat_panel.add_child(_insp_stats)
 
 		_insp_note = Label.new()
@@ -851,6 +976,14 @@ class CardTablePanel extends Control:
 		_pool.clear()
 		var rank_order := [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2]
 		var suits := [CardData.Suit.SPADE, CardData.Suit.HEART, CardData.Suit.CLUB, CardData.Suit.DIAMOND]
+		var evo_forms := [
+			{"form": CardData.AscendedForm.STRAIGHT_AVATAR, "tier": 3},
+			{"form": CardData.AscendedForm.GREATER_FLUSH, "tier": 4},
+			{"form": CardData.AscendedForm.FULL_HOUSE_PARAGON, "tier": 4},
+			{"form": CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, "tier": 6},
+			{"form": CardData.AscendedForm.ROYAL_MONARCH, "tier": 7},
+		]
+		# Base 54 playing cards
 		for r in rank_order:
 			for suit in suits:
 				var meta: Dictionary = TavernOverlays.SUIT_META[suit]
@@ -863,12 +996,44 @@ class CardTablePanel extends Control:
 				for jn in ["Sun Joker", "Moon Joker"]:
 					var j := CardData.new()
 					j.is_joker = true
+					j.is_moon_variant = (jn == "Moon Joker")
 					j.rank = 14
 					j.card_name = jn
 					_pool.append(j)
+		# Evolved / Ascended card forms for all 4 suits + 2 Jokers (30 forms)
+		for ef in evo_forms:
+			var f_val: CardData.AscendedForm = ef["form"]
+			var t_val: int = int(ef["tier"])
+			for suit in suits:
+				var ec := CardData.new()
+				ec.suit = suit
+				ec.rank = 14
+				ec.evolution_tier = t_val
+				ec.ascended_form = f_val
+				ec.card_name = CardData.get_creature_name_for(suit, f_val, false, false)
+				_pool.append(ec)
+			for is_moon in [false, true]:
+				var ej := CardData.new()
+				ej.is_joker = true
+				ej.is_moon_variant = is_moon
+				ej.rank = 14
+				ej.evolution_tier = t_val
+				ej.ascended_form = f_val
+				ej.card_name = CardData.get_creature_name_for(CardData.Suit.SPADE, f_val, true, is_moon)
+				_pool.append(ej)
+
+	func _update_header_count() -> void:
+		if _header_lbl == null:
+			return
+		var found := 0
+		for c in _pool:
+			if GameConfig.is_card_discovered(c):
+				found += 1
+		_header_lbl.text = "CARD DECK · %d / %d" % [found, _pool.size()]
 
 	func _set_filter(fid: int) -> void:
 		_active_filter = fid
+		_update_header_count()
 		for i in range(_filter_btns.size()):
 			var btn := _filter_btns[i]
 			var active: bool = false
@@ -895,25 +1060,81 @@ class CardTablePanel extends Control:
 				continue
 			if first_shown == null:
 				first_shown = c
+			var found := GameConfig.is_card_discovered(c)
+			var rinfo := TavernOverlays._card_rarity_info(c)
+			var rcol: Color = rinfo["color"]
+			var border_col := rcol if found else Color(rcol.r * 0.65, rcol.g * 0.65, rcol.b * 0.65, 0.85)
 			var btn := Button.new()
 			btn.custom_minimum_size = Vector2(71.0, 104.0)
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
-			btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(UITheme.OAK_HOVER, UITheme.GOLD_BORDER_BRIGHT, 2, 5))
-			btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_TEXT, 2, 5))
+			btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.OAK_DARK if found else UITheme.OAK_MUTED, border_col, 2 if found else 1, 5))
+			btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(UITheme.OAK_HOVER, rcol.lightened(0.22), 2, 5))
+			btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(UITheme.OAK_MID, rcol, 2, 5))
 			btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			var tex_path := TavernOverlays._card_texture_path(c.suit, c.rank, c.is_joker, c.card_name)
-			var tex := load(tex_path) as Texture2D
-			var tr := TextureRect.new()
-			tr.texture = tex
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.position = Vector2(5.0, 6.0)
-			tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tr.size = Vector2(61.0, 92.0)
-			btn.add_child(tr)
+
+			var rarity_bar := ColorRect.new()
+			rarity_bar.position = Vector2(4.0, 3.0)
+			rarity_bar.size = Vector2(63.0, 3.0)
+			rarity_bar.color = rcol if found else Color(rcol.r, rcol.g, rcol.b, 0.55)
+			rarity_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btn.add_child(rarity_bar)
+
+			if found:
+				var tex: Texture2D = null
+				if c.ascended_form != CardData.AscendedForm.NONE:
+					tex = TavernOverlays._evolution_portrait_texture(c)
+				else:
+					var tex_path := TavernOverlays._card_texture_path(c.suit, c.rank, c.is_joker, c.card_name)
+					tex = load(tex_path) as Texture2D
+				var tr := TextureRect.new()
+				tr.texture = tex
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				tr.position = Vector2(5.0, 8.0)
+				tr.size = Vector2(61.0, 88.0)
+				tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				btn.add_child(tr)
+				if c.ascended_form != CardData.AscendedForm.NONE:
+					var tier_lbl := Label.new()
+					tier_lbl.text = "★%d" % c.evolution_tier
+					tier_lbl.position = Vector2(4.0, 84.0)
+					tier_lbl.size = Vector2(63.0, 14.0)
+					tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					tier_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+					tier_lbl.add_theme_font_size_override("font_size", 8)
+					tier_lbl.add_theme_color_override("font_color", rcol.lightened(0.2))
+					tier_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+					tier_lbl.add_theme_constant_override("outline_size", 3)
+					tier_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					btn.add_child(tier_lbl)
+			else:
+				var back := TextureRect.new()
+				back.texture = TavernOverlays.TEX_CARD_BACK
+				back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				back.position = Vector2(7.0, 9.0)
+				back.size = Vector2(57.0, 86.0)
+				back.modulate = Color(0.55, 0.52, 0.60, 0.85)
+				back.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				btn.add_child(back)
+
+				var q := Label.new()
+				q.text = "?"
+				q.position = Vector2(0.0, 6.0)
+				q.size = Vector2(71.0, 92.0)
+				q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				q.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+				q.add_theme_font_size_override("font_size", 24)
+				q.add_theme_color_override("font_color", rcol.lightened(0.22))
+				q.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+				q.add_theme_constant_override("outline_size", 4)
+				q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				btn.add_child(q)
+
 			var card_ref := c
 			btn.pressed.connect(func():
 				AudioManager.play("ui_click", 0.05, -6.0)
@@ -927,6 +1148,54 @@ class CardTablePanel extends Control:
 			_inspect_card(first_shown)
 
 	func _inspect_card(c: CardData) -> void:
+		_selected_card = c
+		var found := GameConfig.is_card_discovered(c)
+		var rinfo := TavernOverlays._card_rarity_info(c)
+		var rcol: Color = rinfo["color"]
+		var rlabel: String = str(rinfo["label"])
+		_insp_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, rcol, 2, 6))
+		_insp_rarity.text = rlabel
+		_insp_rarity.add_theme_color_override("font_color", rcol.lightened(0.15))
+
+		if not found:
+			_insp_tex.texture = TavernOverlays.TEX_CARD_BACK
+			_insp_tex.modulate = Color(0.55, 0.52, 0.60, 0.85)
+			_insp_q_lbl.visible = true
+			_insp_q_lbl.add_theme_color_override("font_color", rcol.lightened(0.25))
+			_insp_name.text = "??? · UNDISCOVERED"
+			_insp_name.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+			_insp_role.text = "Not Found Yet"
+			_insp_skill.text = "Skill: ???"
+			_insp_stats.text = "HP: ???  ·  ATK: ???\nRarity: %s" % rlabel
+			if c.ascended_form != CardData.AscendedForm.NONE:
+				_insp_note.text = "Forge this evolved form via Poker Fusion in battle to unlock its entry."
+			else:
+				_insp_note.text = "Draw or summon this card in battle to reveal it in your deck."
+			return
+
+		_insp_tex.modulate = Color.WHITE
+		_insp_q_lbl.visible = false
+		_insp_name.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+		if c.ascended_form != CardData.AscendedForm.NONE:
+			_insp_tex.texture = TavernOverlays._evolution_portrait_texture(c)
+			_insp_name.text = "%s ★%d" % [c.card_name, c.evolution_tier]
+			if c.is_joker:
+				_insp_role.text = "Evolved Wildcard"
+				_insp_skill.text = "Skill: %s" % BaseUnit.get_card_skill_name(c)
+				_insp_stats.text = "Ascended Tier ★%d\nInherits Anchor & Synergy" % c.evolution_tier
+				_insp_note.text = "Forged by fusing a Joker into a high-tier Poker hand."
+			else:
+				var meta: Dictionary = TavernOverlays.SUIT_META[c.suit]
+				var tier_mult: float = 1.0 + float(c.evolution_tier - 1) * 0.45
+				var rank_mult: float = 1.0 + float(c.rank - 2) * 0.06
+				var hp_val: int = roundi(float(meta["hp"]) * rank_mult * tier_mult)
+				var atk_val: int = roundi(float(meta["atk"]) * rank_mult * tier_mult)
+				_insp_role.text = "%s (%s)" % [str(meta["role"]), str(meta["suit"]).capitalize()]
+				_insp_skill.text = "%s (%d Stam)" % [BaseUnit.get_card_skill_name(c), int(meta["stam"])]
+				_insp_stats.text = "HP: %d  ·  ATK: %d  (★%d)\nRange: %dpx  ·  Speed: %d" % [hp_val, atk_val, c.evolution_tier, int(meta["range"]), int(meta["speed"])]
+				_insp_note.text = "Forged via Poker Fusion in battle. Inherits %s stats from allies." % str(meta["faction"]).capitalize()
+			return
+
 		var tex_path := TavernOverlays._card_texture_path(c.suit, c.rank, c.is_joker, c.card_name)
 		_insp_tex.texture = load(tex_path) as Texture2D
 		if c.is_joker:
@@ -944,10 +1213,11 @@ class CardTablePanel extends Control:
 			_insp_role.text = "%s (%s)" % [str(meta["role"]), str(meta["suit"]).capitalize()]
 			_insp_skill.text = "%s (%d Stam)" % [BaseUnit.get_card_skill_name(c), int(meta["stam"])]
 			_insp_stats.text = "HP: %d  ·  ATK: %d  (%.2fx)\nRange: %dpx  ·  Speed: %d" % [hp_val, atk_val, rank_mult, int(meta["range"]), int(meta["speed"])]
-			_insp_note.text = "Starter deck begins with ranks 2–6 + Jokers; buy higher ranks during waves."
+			_insp_note.text = "Draw cards in battle and fuse matching hands into higher evolutions."
 
 	func open() -> void:
 		AudioManager.play("book_page", 0.05, -4.0)
+		_set_filter(_active_filter)
 		TavernOverlays._animate_side_open(self, _panel, -70.0)
 
 	func close() -> void:

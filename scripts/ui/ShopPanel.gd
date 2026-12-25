@@ -4,37 +4,48 @@ extends Control
 signal shop_opened
 signal shop_closed
 
+const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
 const TEX_SHOP := preload("res://assets/sprites/shop/shop_medieval.png")
-const TEX_MERCHANT := preload("res://assets/sprites/shop/merchant_medieval.png")
-const TEX_PANEL := preload("res://assets/sprites/ui/ui_panel_9patch.png")
+const TEX_SUN_SHEET := preload("res://assets/sprites/ui/tavern/sun_joker_disguised_idle_sheet.png")
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
+const TEX_CLOSE := UITheme.TEX_CLOSE_BTN
 const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/"
 const RELIC_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
-const FONT_SHOP := preload("res://assets/fonts/smallburg-Regular.ttf")
+const FONT_TITLE := preload("res://assets/fonts/medieval-pixel.ttf")
+const FONT_PIXEL_BODY := preload("res://assets/fonts/Silkscreen.ttf")
 
 const RELIC_PRICE := 160
 const REROLL_COST := 50
 const OFFER_COUNT := 3
 
-const SHOP_SCALE := 960.0 / 1344.0
-const VIEW_SCALE := 0.8
-const VIEW_OFFSET := Vector2((960.0 - 960.0 * VIEW_SCALE) * 0.5, (540.0 - 540.0 * VIEW_SCALE) * 0.5)
-const SLIDE_DISTANCE := 860.0
+const NATIVE_SIZE := Vector2(1344.0, 756.0)
+const PANEL_SIZE := Vector2(832.0, 468.0)
+const PANEL_HOME := Vector2((960.0 - PANEL_SIZE.x) * 0.5, (540.0 - PANEL_SIZE.y) * 0.5)
+const SLIDE_DISTANCE := 920.0
+const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.76)
 
-const SLOT_NATIVE := [
-	Rect2(478, 305, 186, 172),
-	Rect2(698, 305, 186, 172),
-	Rect2(920, 305, 186, 172),
+# Native pixel coordinates measured in shop_medieval.png (1344x756)
+const BOOTH_CLIP_NATIVE := Rect2(136.0, 118.0, 134.0, 176.0)
+const GOLD_PLAQUE_NATIVE := Rect2(488.0, 121.0, 164.0, 45.0)
+const OWNED_PLAQUE_NATIVE := Rect2(972.0, 110.0, 192.0, 42.0)
+const CUBBY_NATIVE := [
+	Rect2(478.0, 316.0, 176.0, 130.0),
+	Rect2(696.0, 316.0, 188.0, 130.0),
+	Rect2(926.0, 316.0, 178.0, 130.0),
 ]
-const REROLL_NATIVE := Rect2(1034, 558, 240, 96)
-const MERCHANT_NATIVE := Rect2(118.0, 144.0, 186.0, 186.0)
-const WINDOW_CLIP_NATIVE := Rect2(112.0, 128.0, 198.0, 168.0)
-const GOLD_NATIVE := Rect2(482, 122, 174, 42)
+const SPEECH_BOX_NATIVE := Rect2(46.0, 338.0, 286.0, 128.0)
+const DETAIL_BOX_NATIVE := Rect2(346.0, 566.0, 648.0, 120.0)
+const REROLL_PLAQUE_NATIVE := Rect2(1038.0, 554.0, 228.0, 118.0)
+const LANTERN_NATIVE := [
+	Vector2(106.0, 596.0),
+	Vector2(1260.0, 342.0),
+]
 
-const BUBBLE_RECT := Rect2(478, 48, 350, 68)
-const HINT_RECT := Rect2(200, 458, 480, 40)
-const TEX_CLOSE_MEDAL := preload("res://assets/sprites/ui/codex_close.png")
-const DIM_COLOR := Color(0.02, 0.01, 0.035, 0.8)
+const COLOR_GOLD := Color(1.0, 0.87, 0.46)
+const COLOR_TEXT := Color(0.98, 0.93, 0.80)
+const COLOR_SUN := Color(1.0, 0.74, 0.30)
+
+const SUN_JOKER_RELIC_ID := "sun_joker_relic"
 
 const RELICS := [
 	{
@@ -109,39 +120,75 @@ const RELICS := [
 		"file": "hourglass_of_tides.png",
 		"desc": "At the start of every 3rd wave, draw 2 extra cards and refresh all once-per-wave relic cooldowns.",
 	},
+	{
+		"id": SUN_JOKER_RELIC_ID,
+		"name": "Sun Joker",
+		"file": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_sun.png",
+		"desc": "Wild Joker Relic of radiant fortune. Sold by an ordinary bearded merchant with zero bells on him.",
+	},
 ]
 
-const GREETING := "Welcome, commander. Click a relic on the shelf and I will tell you its power."
-const BOUGHT_LINE := "A fine choice! May it serve you well."
-const NO_GOLD_LINE := "Not enough gold, friend. Come back with a fuller pouch."
-const REROLL_LINE := "New wares for you! Take a look."
-const REROLL_HINT := "Reroll all 3 relics for a new set. It costs 2 gold."
-const GONE_LINE := "That one is already gone, commander."
+const GREETING := "Welcome! Click a shelf to inspect, or click 160G / BUY to purchase."
+const BOUGHT_LINE := "Fine taste, commander! That relic is yours."
+const BOUGHT_SUN_JOKER_LINE := "Sold! Do not tell anyone where you got it—I mean, enjoy your unrelated card!"
+const NO_GOLD_LINE := "Not enough gold in your pouch, friend. Come back richer!"
+const REROLL_LINE := "Fresh wares hauled from the vault! Behold!"
+const REROLL_HINT := "Reroll all 3 shop shelves for %d gold." % REROLL_COST
+const GONE_LINE := "Already claimed! Look at a fresh shelf."
+const INSPECT_LINES := [
+	"Ah, %s! Double-click its shelf or press BUY for %d gold.",
+	"Finest quality: %s, gleaming for %d gold.",
+	"A shrewd pick! %s is yours for %d gold.",
+]
+const SUN_JOKER_DENIALS := [
+	"Sun Joker?! Never met him! Clearly my magnificent snowy beard proves I am a humble peddler.",
+	"Me in a crimson jester hat? Ridiculous! That is obviously my cousin Sunny McFool.",
+	"Ignore the glowing sun staff beside me. Purely for... roasting chestnuts.",
+	"Why would the Sun Joker sell his own relic for 160 gold? ...Buy it anyway, quick!",
+	"Ahem! Do not mind the mustache itching. Natural facial hair of a totally normal merchant.",
+]
+const MERCHANT_POKES := [
+	"Nothing to see here! Just an ordinary bearded relic vendor.",
+	"Hands off the beard! ...Err, it is attached with knightly honor.",
+	"Looking for bargains? Pay no attention to any golden bells.",
+]
 
 var wave_spawner: WaveSpawner
 var gold_label: Label
 var owned_label: Label
-var merchant: TextureRect
 var bubble_label: Label
+var detail_title_label: Label
+var detail_tag_label: Label
+var detail_desc_label: Label
 var buy_button: Button
-var buy_cost_icon: TextureRect
-var buy_cost_label: Label
 var reroll_button: Button
 var close_button: Button
 var _offer_cards: Array[PanelContainer] = []
+var _merchant_sprite: AnimatedSprite2D
+var _merchant_home_pos: Vector2 = Vector2.ZERO
+var _merchant_scale: float = 1.94
 
 var offers: Array[Dictionary] = []
 var owned_relic_ids: Array[String] = []
 var selected_offer: int = -1
+var hovered_offer: int = -1
 
 var _dim: ColorRect
-var _card_normal_sb: StyleBoxEmpty
-var _relic_outline_mat: ShaderMaterial
-var _buy_disabled_sb: StyleBoxFlat
 var _content: Control
+var _relic_outline_mat: ShaderMaterial
 var _slide_tween: Tween
 var _bubble_tween: Tween
-var _merchant_tween: Tween
+var _merchant_bounce_tw: Tween
+
+var _last_click_slot: int = -1
+var _last_click_time: int = 0
+var _deny_idx: int = 0
+var _poke_idx: int = 0
+
+static func resolve_relic_icon_path(file_val: String) -> String:
+	if file_val.begins_with("res://"):
+		return file_val
+	return RELIC_DIR + file_val
 
 func setup(spawner: WaveSpawner) -> void:
 	wave_spawner = spawner
@@ -150,11 +197,11 @@ func setup(spawner: WaveSpawner) -> void:
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	size = Vector2(960.0, 540.0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	z_index = 114
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	# Keep pixel art relics, sprites, icons, disguises, and pixel fonts razor-sharp.
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
@@ -169,23 +216,36 @@ func _ready() -> void:
 	add_child(_dim)
 
 	_content = Control.new()
-	_content.size = Vector2(960, 540)
-	_content.scale = Vector2(VIEW_SCALE, VIEW_SCALE)
-	_content.position = Vector2(VIEW_OFFSET.x - SLIDE_DISTANCE, VIEW_OFFSET.y)
-	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content.size = PANEL_SIZE
+	_content.position = Vector2(PANEL_HOME.x - SLIDE_DISTANCE, PANEL_HOME.y)
+	_content.pivot_offset = PANEL_SIZE * 0.5
+	_content.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_content)
 
 	_build_background()
-	_build_merchant()
+	_build_merchant_booth()
+	_build_atmosphere()
+	_build_header()
 	_build_relic_cards()
-	_build_reroll_hotspot()
-	_build_gold_label()
-	_build_dialogue_bubble()
-	_build_buy_button()
+	_build_merchant_dialogue()
+	_build_detail_plaque()
+	_build_action_row()
 	_build_close_button()
-	_build_hint()
 
-	_start_merchant_idle()
+func _native_to_panel(rect: Rect2) -> Rect2:
+	var scale_v := Vector2(PANEL_SIZE.x / NATIVE_SIZE.x, PANEL_SIZE.y / NATIVE_SIZE.y)
+	return Rect2(rect.position * scale_v, rect.size * scale_v)
+
+func _native_point(pt: Vector2) -> Vector2:
+	return Vector2(pt.x * (PANEL_SIZE.x / NATIVE_SIZE.x), pt.y * (PANEL_SIZE.y / NATIVE_SIZE.y))
+
+func _make_pill_sb(bg: Color, border: Color, border_w: int = 1, radius: int = 4) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	return sb
 
 func _build_background() -> void:
 	var bg := TextureRect.new()
@@ -193,55 +253,233 @@ func _build_background() -> void:
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.position = Vector2.ZERO
-	bg.size = Vector2(960, 540)
+	bg.size = PANEL_SIZE
+	# Only the high-res illustrated wooden frame uses linear filtering; foreground widgets stay crisp nearest.
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_content.add_child(bg)
 
-func _native_to_screen(native_rect: Rect2) -> Rect2:
-	return Rect2(native_rect.position * SHOP_SCALE, native_rect.size * SHOP_SCALE)
+func _build_sun_joker_frames() -> SpriteFrames:
+	var sf := SpriteFrames.new()
+	sf.add_animation("idle")
+	sf.set_animation_loop("idle", true)
+	sf.set_animation_speed("idle", 8.5)
+	var fw := TEX_SUN_SHEET.get_width() / 4
+	var fh := TEX_SUN_SHEET.get_height() / 4
+	for idx in range(16):
+		var col := idx % 4
+		var row := idx / 4
+		var atlas := AtlasTexture.new()
+		atlas.atlas = TEX_SUN_SHEET
+		atlas.region = Rect2(col * fw, row * fh, fw, fh)
+		sf.add_frame("idle", atlas)
+	return sf
 
-func _build_merchant() -> void:
-	var clip_rect := _native_to_screen(WINDOW_CLIP_NATIVE)
-	var clip := Control.new()
-	clip.position = clip_rect.position
-	clip.size = clip_rect.size
-	clip.clip_contents = true
-	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(clip)
+func _build_merchant_booth() -> void:
+	var clip_rect := _native_to_panel(BOOTH_CLIP_NATIVE)
+	var booth_clip := Control.new()
+	booth_clip.position = clip_rect.position
+	booth_clip.size = clip_rect.size
+	booth_clip.clip_contents = true
+	booth_clip.mouse_filter = Control.MOUSE_FILTER_STOP
+	booth_clip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	booth_clip.gui_input.connect(func(ev: InputEvent):
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			_on_merchant_clicked()
+	)
+	_content.add_child(booth_clip)
 
-	merchant = TextureRect.new()
-	merchant.texture = TEX_MERCHANT
-	merchant.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	merchant.stretch_mode = TextureRect.STRETCH_SCALE
-	var m_rect := _native_to_screen(MERCHANT_NATIVE)
-	merchant.position = m_rect.position - clip_rect.position
-	merchant.size = m_rect.size
-	merchant.modulate = Color(0.95, 0.92, 0.88, 1.0)
-	merchant.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	merchant.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clip.add_child(merchant)
+	_merchant_home_pos = Vector2(clip_rect.size.x * 0.50, clip_rect.size.y * 0.72)
+	_merchant_sprite = AnimatedSprite2D.new()
+	_merchant_sprite.name = "DisguisedSunJoker"
+	_merchant_sprite.sprite_frames = _build_sun_joker_frames()
+	_merchant_sprite.position = _merchant_home_pos
+	_merchant_sprite.scale = Vector2(_merchant_scale, _merchant_scale)
+	_merchant_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_merchant_sprite.play("idle")
+	booth_clip.add_child(_merchant_sprite)
+
+	var plaque_rect := _native_to_panel(Rect2(106.0, 293.0, 196.0, 28.0))
+	var speaker_pill := Panel.new()
+	speaker_pill.position = plaque_rect.position
+	speaker_pill.size = plaque_rect.size
+	speaker_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speaker_pill.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.BURGUNDY_BG, COLOR_GOLD, 1, 4))
+	_content.add_child(speaker_pill)
+
+	var merch_lbl := Label.new()
+	merch_lbl.text = "HUMBLE PEDDLER"
+	merch_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	merch_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	merch_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	merch_lbl.add_theme_font_override("font", FONT_TITLE)
+	merch_lbl.add_theme_font_size_override("font_size", 10)
+	merch_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+	merch_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02))
+	merch_lbl.add_theme_constant_override("outline_size", 2)
+	merch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speaker_pill.add_child(merch_lbl)
+
+func _bounce_merchant(tilt_deg: float = -7.0) -> void:
+	if _merchant_sprite == null or not is_instance_valid(_merchant_sprite):
+		return
+	if _merchant_bounce_tw != null and _merchant_bounce_tw.is_valid():
+		_merchant_bounce_tw.kill()
+	_merchant_sprite.position = _merchant_home_pos
+	_merchant_sprite.rotation = 0.0
+	_merchant_sprite.scale = Vector2(_merchant_scale, _merchant_scale)
+	_merchant_bounce_tw = create_tween()
+	_merchant_bounce_tw.set_ignore_time_scale(true)
+	_merchant_bounce_tw.set_parallel(true)
+	_merchant_bounce_tw.tween_property(_merchant_sprite, "position:y", _merchant_home_pos.y - 5.0, 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_merchant_bounce_tw.tween_property(_merchant_sprite, "rotation", deg_to_rad(tilt_deg), 0.08)
+	_merchant_bounce_tw.chain().set_parallel(true)
+	_merchant_bounce_tw.tween_property(_merchant_sprite, "position:y", _merchant_home_pos.y, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_merchant_bounce_tw.tween_property(_merchant_sprite, "rotation", 0.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func _on_merchant_clicked() -> void:
+	AudioManager.play("merchant_voice", 0.08, -4.0)
+	_bounce_merchant(-8.0 if _poke_idx % 2 == 0 else 8.0)
+	_set_bubble_text(MERCHANT_POKES[_poke_idx % MERCHANT_POKES.size()])
+	_poke_idx += 1
+
+func _make_glow_dot_texture() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
+	grad.add_point(0.45, Color(1.0, 1.0, 1.0, 0.45))
+	grad.set_color(grad.get_point_count() - 1, Color(1.0, 1.0, 1.0, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 16
+	tex.height = 16
+	return tex
+
+func _build_atmosphere() -> void:
+	var dot_tex := _make_glow_dot_texture()
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.78, 0.32, 0.0))
+	fade.add_point(0.3, Color(1.0, 0.78, 0.32, 0.40))
+	fade.set_color(fade.get_point_count() - 1, Color(1.0, 0.78, 0.32, 0.0))
+
+	for pt in LANTERN_NATIVE:
+		var motes := CPUParticles2D.new()
+		motes.texture = dot_tex
+		motes.position = _native_point(pt)
+		motes.amount = 6
+		motes.lifetime = 2.2
+		motes.preprocess = 2.2
+		motes.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+		motes.emission_sphere_radius = 12.0
+		motes.direction = Vector2(0.0, -1.0)
+		motes.spread = 32.0
+		motes.gravity = Vector2(0.0, -5.0)
+		motes.initial_velocity_min = 4.0
+		motes.initial_velocity_max = 10.0
+		motes.scale_amount_min = 0.12
+		motes.scale_amount_max = 0.22
+		motes.color_ramp = fade
+		_content.add_child(motes)
+
+func _build_header() -> void:
+	var gold_rect := _native_to_panel(GOLD_PLAQUE_NATIVE)
+	gold_label = Label.new()
+	var current_chips: int = wave_spawner.chips if wave_spawner != null else 0
+	gold_label.text = "%d GOLD" % current_chips
+	gold_label.position = gold_rect.position + Vector2(6.0, 0.0)
+	gold_label.size = gold_rect.size - Vector2(12.0, 0.0)
+	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	gold_label.add_theme_font_override("font", FONT_TITLE)
+	gold_label.add_theme_font_size_override("font_size", 12)
+	gold_label.add_theme_color_override("font_color", COLOR_GOLD)
+	gold_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+	gold_label.add_theme_constant_override("outline_size", 3)
+	gold_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content.add_child(gold_label)
+
+	var owned_rect := _native_to_panel(OWNED_PLAQUE_NATIVE)
+	var owned_pill := Panel.new()
+	owned_pill.position = owned_rect.position
+	owned_pill.size = owned_rect.size
+	owned_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	owned_pill.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 4))
+	_content.add_child(owned_pill)
+
+	owned_label = Label.new()
+	owned_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	owned_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	owned_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	owned_label.add_theme_font_override("font", FONT_TITLE)
+	owned_label.add_theme_font_size_override("font_size", 10)
+	owned_label.add_theme_color_override("font_color", COLOR_TEXT)
+	owned_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+	owned_label.add_theme_constant_override("outline_size", 2)
+	owned_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	owned_pill.add_child(owned_label)
+	_update_owned_label()
+
+func _build_merchant_dialogue() -> void:
+	var speech_rect := _native_to_panel(SPEECH_BOX_NATIVE)
+	var speech_panel := Panel.new()
+	speech_panel.position = speech_rect.position
+	speech_panel.size = speech_rect.size
+	speech_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speech_panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.075, 0.05, 0.94), UITheme.GOLD_BORDER, 2, 5))
+	_content.add_child(speech_panel)
+
+	bubble_label = Label.new()
+	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bubble_label.text = GREETING
+	bubble_label.position = Vector2(10.0, 8.0)
+	bubble_label.size = speech_rect.size - Vector2(20.0, 16.0)
+	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	bubble_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	bubble_label.add_theme_font_override("font", FONT_PIXEL_BODY)
+	bubble_label.add_theme_font_size_override("font_size", 8)
+	bubble_label.add_theme_color_override("font_color", COLOR_TEXT)
+	bubble_label.add_theme_constant_override("line_spacing", 3)
+	bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speech_panel.add_child(bubble_label)
+
+func _make_cubby_glow_sb(gone: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	if gone:
+		sb.bg_color = Color(0.02, 0.015, 0.03, 0.52)
+	else:
+		sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	sb.set_border_width_all(0)
+	sb.set_corner_radius_all(4)
+	return sb
 
 func _build_relic_cards() -> void:
-	_card_normal_sb = StyleBoxEmpty.new()
-	_card_normal_sb.set_content_margin_all(0)
 	_relic_outline_mat = ShaderMaterial.new()
 	_relic_outline_mat.shader = RELIC_OUTLINE_SHADER
-	_relic_outline_mat.set_shader_parameter("outline_color", Color(1.0, 0.84, 0.22, 1.0))
-	_relic_outline_mat.set_shader_parameter("outline_width", 6.0)
+	_relic_outline_mat.set_shader_parameter("outline_color", Color(1.0, 0.86, 0.28, 1.0))
+	_relic_outline_mat.set_shader_parameter("outline_width", 3.0)
+
+	var empty_sb := StyleBoxEmpty.new()
+	empty_sb.set_content_margin_all(0)
+
+	var card_w := 126.0
+	var card_h := 138.0
 
 	for i in range(OFFER_COUNT):
-		var rect := _native_to_screen(SLOT_NATIVE[i])
+		var cubby := _native_to_panel(CUBBY_NATIVE[i])
+		var cubby_cx := cubby.position.x + cubby.size.x * 0.5
+
 		var card := PanelContainer.new()
-		card.position = rect.position
-		card.size = rect.size
+		card.position = Vector2(cubby_cx - card_w * 0.5, cubby.position.y)
+		card.size = Vector2(card_w, card_h)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		card.add_theme_stylebox_override("panel", _card_normal_sb)
+		card.add_theme_stylebox_override("panel", empty_sb)
 		card.gui_input.connect(_on_card_gui_input.bind(i))
 		card.mouse_entered.connect(_on_card_mouse_entered.bind(i))
-		card.pivot_offset = rect.size * 0.5
-		card.mouse_entered.connect(func(): _tween_card(card, 1.04, -4.0))
-		card.mouse_exited.connect(func(): _tween_card(card, 1.0, 0.0))
+		card.mouse_exited.connect(_on_card_mouse_exited.bind(i))
 		_content.add_child(card)
 		_offer_cards.append(card)
 
@@ -250,193 +488,250 @@ func _build_relic_cards() -> void:
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(holder)
 
+		var glow_x := (card_w - cubby.size.x) * 0.5 + 3.0
+		var cubby_glow := Panel.new()
+		cubby_glow.name = "PlaqueGlow"
+		cubby_glow.position = Vector2(glow_x, 3.0)
+		cubby_glow.size = Vector2(cubby.size.x - 6.0, cubby.size.y - 8.0)
+		cubby_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cubby_glow.add_theme_stylebox_override("panel", _make_cubby_glow_sb(false))
+		holder.add_child(cubby_glow)
+
+		# 64x64 exact 128/2 pixel icon centered cleanly inside each wooden cubby.
 		var icon := TextureRect.new()
 		icon.name = "Icon"
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size = Vector2(74, 74)
-		icon.position = Vector2((rect.size.x - 74.0) * 0.5, (rect.size.y - 74.0) * 0.5 - 4.0)
+		icon.size = Vector2(64.0, 64.0)
+		icon.pivot_offset = icon.size * 0.5
+		var icon_home_y := (cubby.size.y - icon.size.y) * 0.5 - 3.0
+		icon.position = Vector2((card_w - icon.size.x) * 0.5, icon_home_y)
+		icon.set_meta("_home_y", icon_home_y)
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(icon)
 
-		var name_label := Label.new()
-		name_label.name = "Name"
-		name_label.position = Vector2(4.0, rect.size.y - 34.0)
-		name_label.size = Vector2(rect.size.x - 8.0, 30.0)
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		name_label.add_theme_font_override("font", FONT_SHOP)
-		name_label.add_theme_font_size_override("font_size", 9)
-		name_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
-		name_label.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
-		name_label.add_theme_constant_override("outline_size", 3)
-		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		holder.add_child(name_label)
-
 		var state_label := Label.new()
 		state_label.name = "State"
-		state_label.position = Vector2.ZERO
-		state_label.size = rect.size
+		state_label.position = Vector2(glow_x, 0.0)
+		state_label.size = Vector2(cubby.size.x - 6.0, cubby.size.y)
 		state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		state_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		state_label.add_theme_font_override("font", FONT_SHOP)
-		state_label.add_theme_font_size_override("font_size", 20)
-		state_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+		state_label.add_theme_font_override("font", FONT_TITLE)
+		state_label.add_theme_font_size_override("font_size", 12)
+		state_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.36))
 		state_label.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.02))
-		state_label.add_theme_constant_override("outline_size", 5)
+		state_label.add_theme_constant_override("outline_size", 4)
 		state_label.visible = false
 		state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(state_label)
 
+		var name_plaque := Panel.new()
+		name_plaque.name = "NamePlaque"
+		name_plaque.position = Vector2(-2.0, cubby.size.y + 3.0)
+		name_plaque.size = Vector2(card_w + 4.0, 28.0)
+		name_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 4))
+		holder.add_child(name_plaque)
 
-func _build_reroll_hotspot() -> void:
-	var rrect := _native_to_screen(REROLL_NATIVE)
-	var hotspot := PanelContainer.new()
-	hotspot.position = rrect.position
-	hotspot.size = rrect.size
-	hotspot.mouse_filter = Control.MOUSE_FILTER_STOP
-	hotspot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	hotspot.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	hotspot.tooltip_text = REROLL_HINT
-	hotspot.gui_input.connect(func(event): if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT: _on_reroll_pressed())
-	_content.add_child(hotspot)
+		var name_label := Label.new()
+		name_label.name = "Name"
+		name_label.position = Vector2(4.0, 2.0)
+		name_label.size = Vector2(card_w - 4.0, 24.0)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.add_theme_font_override("font", FONT_PIXEL_BODY)
+		name_label.add_theme_font_size_override("font_size", 8)
+		name_label.add_theme_color_override("font_color", COLOR_TEXT)
+		name_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+		name_label.add_theme_constant_override("outline_size", 2)
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_plaque.add_child(name_label)
 
-func _build_gold_label() -> void:
-	var gold_rect := _native_to_screen(GOLD_NATIVE)
-	gold_label = Label.new()
-	gold_label.text = "GOLD: %d" % wave_spawner.chips
-	gold_label.position = gold_rect.position
-	gold_label.size = gold_rect.size
-	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	gold_label.add_theme_font_override("font", FONT_SHOP)
-	gold_label.add_theme_font_size_override("font_size", 13)
-	gold_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
-	gold_label.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
-	gold_label.add_theme_constant_override("outline_size", 2)
-	gold_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(gold_label)
+		var price_btn := Button.new()
+		price_btn.name = "PricePill"
+		price_btn.position = Vector2((card_w - 78.0) * 0.5, cubby.size.y + 33.0)
+		price_btn.size = Vector2(78.0, 19.0)
+		price_btn.text = ""
+		price_btn.focus_mode = Control.FOCUS_NONE
+		price_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+		price_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		price_btn.tooltip_text = "Click to buy for %d gold" % RELIC_PRICE
+		var p_norm := _make_pill_sb(Color(0.14, 0.085, 0.045, 0.96), COLOR_GOLD, 1, 4)
+		var p_hov := _make_pill_sb(Color(0.28, 0.16, 0.07, 0.98), Color(1.0, 0.92, 0.50), 2, 4)
+		price_btn.add_theme_stylebox_override("normal", p_norm)
+		price_btn.add_theme_stylebox_override("hover", p_hov)
+		price_btn.add_theme_stylebox_override("pressed", p_hov)
+		price_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		price_btn.pressed.connect(_buy.bind(i))
+		holder.add_child(price_btn)
 
-	owned_label = Label.new()
-	owned_label.position = Vector2(gold_rect.position.x + gold_rect.size.x + 8.0, gold_rect.position.y)
-	owned_label.size = Vector2(110.0, gold_rect.size.y)
-	owned_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	owned_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	owned_label.add_theme_font_override("font", FONT_SHOP)
-	owned_label.add_theme_font_size_override("font_size", 11)
-	owned_label.add_theme_color_override("font_color", Color(0.98, 0.89, 0.65))
-	owned_label.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
-	owned_label.add_theme_constant_override("outline_size", 2)
-	owned_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(owned_label)
-	_update_owned_label()
+		var p_row := HBoxContainer.new()
+		p_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		p_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		p_row.add_theme_constant_override("separation", 4)
+		p_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		price_btn.add_child(p_row)
 
-func _build_dialogue_bubble() -> void:
-	var bubble_bg := Panel.new()
-	bubble_bg.position = BUBBLE_RECT.position
-	bubble_bg.size = BUBBLE_RECT.size
-	var bubble_sb := StyleBoxFlat.new()
-	bubble_sb.bg_color = Color(0.06, 0.035, 0.025, 0.88)
-	bubble_sb.border_color = Color(0.72, 0.56, 0.30, 0.95)
-	bubble_sb.set_border_width_all(2)
-	bubble_sb.set_corner_radius_all(8)
-	bubble_bg.add_theme_stylebox_override("panel", bubble_sb)
-	bubble_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(bubble_bg)
+		var p_coin := TextureRect.new()
+		p_coin.texture = TEX_COIN
+		p_coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		p_coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		p_coin.custom_minimum_size = Vector2(12.0, 12.0)
+		p_coin.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		p_coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p_row.add_child(p_coin)
 
-	bubble_label = Label.new()
-	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bubble_label.text = GREETING
-	bubble_label.position = BUBBLE_RECT.position + Vector2(12.0, 8.0)
-	bubble_label.size = BUBBLE_RECT.size - Vector2(24.0, 16.0)
-	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	bubble_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	bubble_label.add_theme_font_override("font", FONT_SHOP)
-	bubble_label.add_theme_font_size_override("font_size", 11)
-	bubble_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
-	bubble_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0))
-	bubble_label.add_theme_constant_override("outline_size", 2)
-	bubble_label.z_index = 6
-	bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(bubble_label)
+		var p_lbl := Label.new()
+		p_lbl.text = "%d G" % RELIC_PRICE
+		p_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		p_lbl.add_theme_font_override("font", FONT_PIXEL_BODY)
+		p_lbl.add_theme_font_size_override("font_size", 8)
+		p_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+		p_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p_row.add_child(p_lbl)
 
-func _make_button_sb(bg: Color, border: Color, right_margin: float = 8.0) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 8.0
-	sb.content_margin_right = right_margin
-	sb.content_margin_top = 2.0
-	sb.content_margin_bottom = 2.0
-	return sb
+func _build_detail_plaque() -> void:
+	var drect := _native_to_panel(DETAIL_BOX_NATIVE)
+	var plaque := Panel.new()
+	plaque.position = drect.position
+	plaque.size = drect.size
+	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.08, 0.05, 0.04, 0.96), UITheme.GOLD_BORDER, 2, 5))
+	_content.add_child(plaque)
 
-func _build_buy_button() -> void:
+	detail_title_label = Label.new()
+	detail_title_label.text = "SELECT A RELIC SHELF"
+	detail_title_label.position = Vector2(12.0, 5.0)
+	detail_title_label.size = Vector2(drect.size.x - 130.0, 16.0)
+	detail_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	detail_title_label.add_theme_font_override("font", FONT_TITLE)
+	detail_title_label.add_theme_font_size_override("font_size", 11)
+	detail_title_label.add_theme_color_override("font_color", COLOR_GOLD)
+	detail_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_child(detail_title_label)
+
+	detail_tag_label = Label.new()
+	detail_tag_label.text = "RELIC"
+	detail_tag_label.position = Vector2(12.0, 24.0)
+	detail_tag_label.size = Vector2(96.0, 14.0)
+	detail_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	detail_tag_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	detail_tag_label.add_theme_font_override("font", FONT_TITLE)
+	detail_tag_label.add_theme_font_size_override("font_size", 8)
+	detail_tag_label.add_theme_color_override("font_color", COLOR_TEXT)
+	detail_tag_label.add_theme_stylebox_override("normal", _make_pill_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 3))
+	detail_tag_label.visible = false
+	detail_tag_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_child(detail_tag_label)
+
+	detail_desc_label = Label.new()
+	detail_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_desc_label.position = Vector2(12.0, 23.0)
+	detail_desc_label.size = Vector2(drect.size.x - 130.0, drect.size.y - 29.0)
+	detail_desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	detail_desc_label.clip_text = true
+	detail_desc_label.text = "Click a shelf above to inspect a relic, and press BUY RELIC or 160G to purchase."
+	detail_desc_label.add_theme_font_override("font", FONT_PIXEL_BODY)
+	detail_desc_label.add_theme_font_size_override("font_size", 8)
+	detail_desc_label.add_theme_color_override("font_color", COLOR_TEXT)
+	detail_desc_label.add_theme_constant_override("line_spacing", 1)
+	detail_desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_child(detail_desc_label)
+
 	buy_button = Button.new()
-	buy_button.size = Vector2(190.0, 26.0)
-	buy_button.position = Vector2((_content.size.x - buy_button.size.x) * 0.5, 386.0)
-	buy_button.custom_minimum_size = buy_button.size
-	buy_button.text = "SELECT A RELIC"
-	buy_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	buy_button.focus_mode = Control.FOCUS_NONE
-	buy_button.add_theme_font_override("font", FONT_SHOP)
-	buy_button.add_theme_font_size_override("font_size", 11)
-	buy_button.add_theme_color_override("font_color", Color(1.0, 0.93, 0.7))
-	buy_button.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.85))
-	buy_button.add_theme_color_override("font_pressed_color", Color(1.0, 0.85, 0.4))
-	buy_button.add_theme_color_override("font_disabled_color", Color(0.62, 0.58, 0.5))
-	buy_button.add_theme_color_override("font_outline_color", Color(0.16, 0.08, 0.03))
-	buy_button.add_theme_constant_override("outline_size", 2)
-	buy_button.add_theme_stylebox_override("normal", _make_button_sb(Color(0.24, 0.13, 0.08, 0.95), Color(0.85, 0.68, 0.32), 36.0))
-	buy_button.add_theme_stylebox_override("hover", _make_button_sb(Color(0.34, 0.19, 0.10, 0.98), Color(1.0, 0.85, 0.45), 36.0))
-	buy_button.add_theme_stylebox_override("pressed", _make_button_sb(Color(0.18, 0.10, 0.06, 0.98), Color(0.7, 0.55, 0.25), 36.0))
-	_buy_disabled_sb = _make_button_sb(Color(0.20, 0.13, 0.09, 0.9), Color(0.5, 0.4, 0.28), 8.0)
-	buy_button.add_theme_stylebox_override("disabled", _buy_disabled_sb)
-	buy_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	buy_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	buy_button.mouse_filter = Control.MOUSE_FILTER_STOP
-	buy_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	buy_button.pressed.connect(_buy, false)
-	_content.add_child(buy_button)
+	buy_button.position = Vector2(drect.size.x - 114.0, (drect.size.y - 40.0) * 0.5)
+	buy_button.size = Vector2(102.0, 40.0)
+	buy_button.text = "BUY RELIC"
+	UITheme.style_medieval_button(buy_button, 10, Color(0.95, 1.0, 0.85))
+	buy_button.pressed.connect(_on_buy_button_pressed)
+	_bind_btn_anim(buy_button)
+	plaque.add_child(buy_button)
 
-	buy_cost_icon = TextureRect.new()
-	buy_cost_icon.texture = TEX_COIN
-	buy_cost_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	buy_cost_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	buy_cost_icon.size = Vector2(14, 14)
-	buy_cost_icon.position = Vector2(buy_button.size.x - 18.0, (buy_button.size.y - 14.0) * 0.5)
-	buy_cost_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buy_cost_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	buy_button.add_child(buy_cost_icon)
+func _bind_btn_anim(btn: Button) -> void:
+	btn.pivot_offset = btn.size * 0.5
+	btn.mouse_entered.connect(func():
+		if btn.disabled:
+			return
+		AudioManager.play("ui_hover", 0.05, -13.0)
+		var tw := btn.create_tween()
+		tw.set_ignore_time_scale(true)
+		tw.tween_property(btn, "scale", Vector2(1.04, 1.04), 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	)
+	btn.mouse_exited.connect(func():
+		var tw := btn.create_tween()
+		tw.set_ignore_time_scale(true)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	)
 
-	buy_cost_label = Label.new()
-	buy_cost_label.text = "%d" % RELIC_PRICE
-	buy_cost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	buy_cost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	buy_cost_label.size = Vector2(18.0, buy_button.size.y)
-	buy_cost_label.position = Vector2(buy_button.size.x - 40.0, 0.0)
-	buy_cost_label.add_theme_font_override("font", FONT_SHOP)
-	buy_cost_label.add_theme_font_size_override("font_size", 11)
-	buy_cost_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.6))
-	buy_cost_label.add_theme_color_override("font_outline_color", Color(0.16, 0.08, 0.03))
-	buy_cost_label.add_theme_constant_override("outline_size", 2)
-	buy_cost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buy_button.add_child(buy_cost_label)
+func _build_action_row() -> void:
+	var rrect := _native_to_panel(REROLL_PLAQUE_NATIVE)
+	reroll_button = Button.new()
+	reroll_button.position = rrect.position
+	reroll_button.size = rrect.size
+	reroll_button.text = ""
+	reroll_button.tooltip_text = REROLL_HINT
+	reroll_button.focus_mode = Control.FOCUS_NONE
+	reroll_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var empty_reroll_sb := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		reroll_button.add_theme_stylebox_override(st, empty_reroll_sb)
+	reroll_button.pressed.connect(_on_reroll_pressed)
+	_bind_btn_anim(reroll_button)
+	_content.add_child(reroll_button)
+
+	var cost_pill := Panel.new()
+	cost_pill.name = "CostPill"
+	cost_pill.position = Vector2((rrect.size.x - 128.0) * 0.5, rrect.size.y - 16.0)
+	cost_pill.size = Vector2(128.0, 20.0)
+	cost_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_pill.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, COLOR_GOLD, 1, 4))
+	reroll_button.add_child(cost_pill)
+	reroll_button.mouse_entered.connect(func():
+		if not reroll_button.disabled:
+			cost_pill.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_HOVER, Color(1.0, 0.94, 0.58), 2, 4))
+	)
+	reroll_button.mouse_exited.connect(func():
+		cost_pill.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, COLOR_GOLD, 1, 4))
+	)
+
+	var c_row := HBoxContainer.new()
+	c_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	c_row.add_theme_constant_override("separation", 4)
+	c_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_pill.add_child(c_row)
+
+	var coin := TextureRect.new()
+	coin.texture = TEX_COIN
+	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	coin.custom_minimum_size = Vector2(12.0, 12.0)
+	coin.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c_row.add_child(coin)
+
+	var lbl := Label.new()
+	lbl.text = "REROLL %dG" % REROLL_COST
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", FONT_PIXEL_BODY)
+	lbl.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_color_override("font_color", COLOR_GOLD)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c_row.add_child(lbl)
 
 func _build_close_button() -> void:
 	close_button = Button.new()
 	close_button.text = ""
-	close_button.icon = TEX_CLOSE_MEDAL
+	close_button.icon = TEX_CLOSE
 	close_button.expand_icon = true
-	# Seated on the shop frame's top-right corner ornament instead of floating above it.
-	close_button.position = Vector2(_content.size.x - 60.0, 74.0)
-	close_button.size = Vector2(48.0, 48.0)
+	close_button.position = Vector2(PANEL_SIZE.x - 42.0, 10.0)
+	close_button.size = Vector2(34.0, 34.0)
 	close_button.custom_minimum_size = close_button.size
 	close_button.pivot_offset = close_button.size * 0.5
 	close_button.focus_mode = Control.FOCUS_NONE
-	close_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	close_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	close_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	close_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	close_button.tooltip_text = "Close the shop (Esc)"
@@ -451,23 +746,8 @@ func _tween_close_scale(target: float) -> void:
 	if close_button == null or not is_instance_valid(close_button):
 		return
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	tw.tween_property(close_button, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-
-func _build_hint() -> void:
-	var hint := Label.new()
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.text = REROLL_HINT
-	hint.position = HINT_RECT.position
-	hint.size = HINT_RECT.size
-	hint.add_theme_font_override("font", FONT_SHOP)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 9)
-	hint.add_theme_color_override("font_color", Color(0.88, 0.82, 0.68))
-	hint.add_theme_color_override("font_outline_color", Color(0.05, 0.0, 0.05))
-	hint.add_theme_constant_override("outline_size", 1)
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.add_child(hint)
 
 func _refresh_offers() -> void:
 	var used_ids: Array[String] = []
@@ -489,6 +769,13 @@ func _refresh_offers() -> void:
 			used_ids.append(id_)
 			if chosen.size() == OFFER_COUNT:
 				break
+	if chosen.size() < OFFER_COUNT:
+		for entry in pool:
+			var id_: String = str(entry["id"])
+			if not chosen.any(func(c): return str(c.get("id", "")) == id_):
+				chosen.append(entry)
+				if chosen.size() == OFFER_COUNT:
+					break
 	for i in range(OFFER_COUNT):
 		if i < chosen.size():
 			offers.append(chosen[i])
@@ -500,14 +787,12 @@ func _refresh_offers() -> void:
 				"desc": "No wares available on this shelf.",
 			})
 	selected_offer = -1
+	hovered_offer = -1
 	_update_cards()
+	_update_detail_plaque()
 	_update_buttons()
 	if bubble_label != null:
-		if selected_offer == -1:
-			_set_bubble_text(GREETING)
-		else:
-			_set_bubble_text(str(offers[selected_offer].get("desc", "")))
-
+		_set_bubble_text(GREETING)
 
 func refresh_for_round() -> void:
 	_refresh_offers()
@@ -516,120 +801,185 @@ func _update_owned_label() -> void:
 	if owned_label != null and is_instance_valid(owned_label):
 		owned_label.text = "RELICS %d/%d" % [owned_relic_ids.size(), RELICS.size()]
 
+func _update_detail_plaque() -> void:
+	if detail_title_label == null or detail_desc_label == null:
+		return
+	var active_idx := hovered_offer if hovered_offer >= 0 else selected_offer
+	if active_idx >= 0 and active_idx < offers.size():
+		var offer := offers[active_idx]
+		var is_joker := str(offer.get("id", "")) == SUN_JOKER_RELIC_ID
+		detail_title_label.text = str(offer.get("name", "")).to_upper()
+		detail_title_label.add_theme_color_override("font_color", COLOR_SUN if is_joker else COLOR_GOLD)
+		detail_desc_label.text = str(offer.get("desc", ""))
+	else:
+		detail_title_label.text = "SELECT A RELIC SHELF"
+		detail_title_label.add_theme_color_override("font_color", COLOR_GOLD)
+		detail_desc_label.text = "Click a shelf above to inspect a relic, and press BUY RELIC or 160G to purchase."
+
 func _update_cards() -> void:
 	for i in range(OFFER_COUNT):
 		var card := _offer_cards[i]
-		if card == null:
+		if card == null or i >= offers.size():
 			continue
 		var offer := offers[i]
+		var cubby_glow: Panel = card.get_node_or_null("Holder/PlaqueGlow")
 		var icon: TextureRect = card.get_node_or_null("Holder/Icon")
-		var name_label: Label = card.get_node_or_null("Holder/Name")
+		var name_plaque: Panel = card.get_node_or_null("Holder/NamePlaque")
+		var name_label: Label = card.get_node_or_null("Holder/NamePlaque/Name")
+		var price_pill: Control = card.get_node_or_null("Holder/PricePill")
 		var state_label: Label = card.get_node_or_null("Holder/State")
+		var id_str := str(offer.get("id", ""))
 		var sold := bool(offer.get("sold", false))
-		var owned := owned_relic_ids.has(str(offer.get("id", "")))
+		var owned := owned_relic_ids.has(id_str)
 		var gone := sold or owned
+		var hovered := i == hovered_offer and not gone
 		var selected := i == selected_offer and not gone
 		if icon != null:
 			if offer.has("file") and offer["file"] != "":
-				var path := RELIC_DIR + str(offer["file"])
-				icon.texture = load(path) as Texture2D
+				icon.texture = load(resolve_relic_icon_path(str(offer["file"]))) as Texture2D
 			else:
 				icon.texture = null
-			icon.modulate = Color(0.4, 0.4, 0.45) if gone else Color.WHITE
-			icon.material = _relic_outline_mat if selected else null
+			icon.modulate = Color(0.35, 0.35, 0.42, 0.72) if gone else Color.WHITE
+			icon.material = _relic_outline_mat if (hovered or selected) else null
+		if cubby_glow != null:
+			cubby_glow.add_theme_stylebox_override("panel", _make_cubby_glow_sb(gone))
+		if name_plaque != null:
+			if gone:
+				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(Color(0.05, 0.04, 0.05, 0.85), Color(0.34, 0.28, 0.22, 0.65), 1, 4))
+			elif hovered or selected:
+				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_HOVER, COLOR_GOLD, 2, 4))
+			else:
+				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 4))
 		if name_label != null:
 			name_label.text = str(offer.get("name", ""))
 			if gone:
-				name_label.add_theme_color_override("font_color", Color(0.55, 0.55, 0.6))
-			elif selected:
-				name_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3))
+				name_label.add_theme_color_override("font_color", Color(0.54, 0.52, 0.58))
+			elif hovered or selected:
+				name_label.add_theme_color_override("font_color", COLOR_GOLD)
 			else:
-				name_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
+				name_label.add_theme_color_override("font_color", COLOR_TEXT)
+		if price_pill != null:
+			price_pill.visible = not gone
 		if state_label != null:
 			state_label.visible = gone
 			state_label.text = "OWNED" if owned else "SOLD"
-		card.add_theme_stylebox_override("panel", _card_normal_sb)
 
-func _select_offer(slot_index: int, play_sound: bool = false) -> void:
+func _say_sun_joker_denial() -> void:
+	var line := str(SUN_JOKER_DENIALS[_deny_idx % SUN_JOKER_DENIALS.size()])
+	_deny_idx += 1
+	_bounce_merchant(-8.0)
+	AudioManager.play("merchant_voice", 0.08, -4.0)
+	_set_bubble_text(line)
+
+func _inspect_offer(slot_index: int, play_sound: bool = false) -> void:
 	if slot_index < 0 or slot_index >= offers.size():
 		return
+	var changed := selected_offer != slot_index
 	selected_offer = slot_index
 	var offer := offers[slot_index]
-	_set_bubble_text(str(offer.get("desc", "")))
+	var id_str := str(offer.get("id", ""))
+	if changed:
+		var relic_name := str(offer.get("name", "this relic"))
+		var sold := bool(offer.get("sold", false))
+		var owned := owned_relic_ids.has(id_str)
+		if sold or owned:
+			_set_bubble_text(GONE_LINE)
+		elif id_str == SUN_JOKER_RELIC_ID:
+			_say_sun_joker_denial()
+		else:
+			var tmpl: String = INSPECT_LINES[slot_index % INSPECT_LINES.size()]
+			if tmpl.count("%") == 2:
+				_set_bubble_text(tmpl % [relic_name, RELIC_PRICE])
+			else:
+				_set_bubble_text(tmpl % relic_name)
 	if play_sound:
 		AudioManager.play("ui_click", 0.04, -5.0)
 	_update_cards()
+	_update_detail_plaque()
 	_update_buttons()
-
-var _last_click_slot: int = -1
-var _last_click_time: int = 0
 
 func _on_card_gui_input(event: InputEvent, slot_index: int) -> void:
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			var now := Time.get_ticks_msec()
-			if selected_offer == slot_index and _last_click_slot == slot_index and now - _last_click_time < 420:
-				_buy()
+			if event.double_click or (_last_click_slot == slot_index and now - _last_click_time < 450):
+				_buy(slot_index)
+				_last_click_slot = -1
+				_last_click_time = 0
 			else:
-				_select_offer(slot_index, true)
-			_last_click_slot = slot_index
-			_last_click_time = now
+				_inspect_offer(slot_index, true)
+				_last_click_slot = slot_index
+				_last_click_time = now
 
-func _buy() -> void:
-	if selected_offer < 0 or selected_offer >= offers.size():
+func _on_buy_button_pressed() -> void:
+	if selected_offer >= 0 and selected_offer < offers.size():
+		_buy(selected_offer)
+	else:
+		_set_bubble_text("Click a relic shelf first, commander!")
+
+func _buy(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= offers.size():
 		return
-	var offer := offers[selected_offer]
-	if bool(offer.get("sold", false)):
-		_set_bubble_text(GONE_LINE)
-		return
-	if owned_relic_ids.has(str(offer.get("id", ""))):
+	selected_offer = slot_index
+	var offer := offers[slot_index]
+	var id_str := str(offer.get("id", ""))
+	if bool(offer.get("sold", false)) or owned_relic_ids.has(id_str):
 		_set_bubble_text(GONE_LINE)
 		return
 	if wave_spawner == null or not wave_spawner.spend_chips(RELIC_PRICE):
 		_set_bubble_text(NO_GOLD_LINE)
 		return
-	offers[selected_offer]["sold"] = true
-	owned_relic_ids.append(str(offer.get("id", "")))
+	offers[slot_index]["sold"] = true
+	owned_relic_ids.append(id_str)
 	AudioManager.play("shop_purchase", 0.04, -3.0)
 	AudioManager.play("coins_clink", 0.06, -5.0)
 	_update_cards()
+	_update_detail_plaque()
 	_update_owned_label()
 	_update_buttons()
-	_set_bubble_text(BOUGHT_LINE)
+	if id_str == SUN_JOKER_RELIC_ID:
+		_bounce_merchant(9.0)
+		_set_bubble_text(BOUGHT_SUN_JOKER_LINE)
+	else:
+		_set_bubble_text(BOUGHT_LINE)
 
 func _update_buttons() -> void:
-	if buy_button == null:
-		return
-	var can_buy := false
-	if selected_offer >= 0 and selected_offer < offers.size():
-		var offer := offers[selected_offer]
-		var sold := bool(offer.get("sold", false))
-		var owned := owned_relic_ids.has(str(offer.get("id", "")))
-		can_buy = not sold and not owned
-	if can_buy:
-		buy_button.disabled = wave_spawner == null or wave_spawner.chips < RELIC_PRICE
-		buy_button.text = "BUY %s" % str(offers[selected_offer]["name"]).split(" ")[0].to_upper()
-	else:
-		buy_button.disabled = true
+	if reroll_button != null:
+		reroll_button.disabled = wave_spawner == null or wave_spawner.chips < REROLL_COST
+		var cost_pill := reroll_button.get_node_or_null("CostPill") as Control
+		if cost_pill != null:
+			cost_pill.modulate = Color(0.55, 0.55, 0.58, 0.85) if reroll_button.disabled else Color.WHITE
+	if buy_button != null:
+		var is_gone := false
 		if selected_offer >= 0 and selected_offer < offers.size():
 			var offer := offers[selected_offer]
-			if owned_relic_ids.has(str(offer.get("id", ""))):
-				buy_button.text = "OWNED"
-			elif bool(offer.get("sold", false)):
-				buy_button.text = "SOLD"
-			else:
-				buy_button.text = "SELECT A RELIC"
-		else:
-			buy_button.text = "SELECT A RELIC"
-	if buy_cost_icon != null:
-		buy_cost_icon.visible = can_buy
-	if buy_cost_label != null:
-		buy_cost_label.visible = can_buy
-	if _buy_disabled_sb != null:
-		_buy_disabled_sb.content_margin_right = 36.0 if can_buy else 8.0
+			var id_str := str(offer.get("id", ""))
+			is_gone = bool(offer.get("sold", false)) or owned_relic_ids.has(id_str) or id_str == ""
+		buy_button.disabled = is_gone
 
 func _on_card_mouse_entered(slot_index: int) -> void:
-	_select_offer(slot_index)
+	hovered_offer = slot_index
+	var card := _offer_cards[slot_index] if slot_index >= 0 and slot_index < _offer_cards.size() else null
+	if card != null:
+		var icon: Control = card.get_node_or_null("Holder/Icon")
+		if icon != null:
+			var offer := offers[slot_index] if slot_index < offers.size() else {}
+			var gone := bool(offer.get("sold", false)) or owned_relic_ids.has(str(offer.get("id", "")))
+			if not gone:
+				AudioManager.play("ui_hover", 0.05, -14.0)
+				_tween_icon(icon, 1.08, float(icon.get_meta("_home_y", icon.position.y)) - 3.0)
+	_inspect_offer(slot_index)
+
+func _on_card_mouse_exited(slot_index: int) -> void:
+	if hovered_offer == slot_index:
+		hovered_offer = -1
+	var card := _offer_cards[slot_index] if slot_index >= 0 and slot_index < _offer_cards.size() else null
+	if card != null:
+		var icon: Control = card.get_node_or_null("Holder/Icon")
+		if icon != null:
+			_tween_icon(icon, 1.0, float(icon.get_meta("_home_y", icon.position.y)))
+	_update_cards()
+	_update_detail_plaque()
 
 func _on_reroll_pressed() -> void:
 	if wave_spawner == null or not wave_spawner.spend_chips(REROLL_COST):
@@ -637,11 +987,13 @@ func _on_reroll_pressed() -> void:
 		return
 	AudioManager.play("shop_reroll", 0.06, -3.0)
 	AudioManager.play("coins_clink", 0.06, -6.0)
+	_bounce_merchant(-5.0)
 	_refresh_offers()
 	_set_bubble_text(REROLL_LINE)
 
 func _on_merge_executed(hand_name: String) -> void:
-	bubble_label.text = "FUSION EXECUTED: " + hand_name + "!"
+	if bubble_label != null:
+		bubble_label.text = "FUSION EXECUTED: " + hand_name + "!"
 	AudioManager.play("ui_click", 0.03, -10.0)
 
 func _close() -> void:
@@ -661,50 +1013,51 @@ func _set_bubble_text(text: String) -> void:
 		_bubble_tween.kill()
 	bubble_label.text = ""
 	_bubble_tween = create_tween()
+	_bubble_tween.set_ignore_time_scale(true)
 	for i in range(text.length()):
 		_bubble_tween.tween_callback(func():
 			if bubble_label != null and is_instance_valid(bubble_label):
 				bubble_label.text = text.substr(0, bubble_label.text.length() + 1)
 		)
-		_bubble_tween.tween_interval(0.016)
+		_bubble_tween.tween_interval(0.015)
 
-func _start_merchant_idle() -> void:
-	if merchant == null:
+func _tween_icon(icon: Control, scale_val: float, target_y: float) -> void:
+	if icon == null or not is_instance_valid(icon):
 		return
-	var base_y := merchant.position.y
-	if _merchant_tween != null and _merchant_tween.is_valid():
-		_merchant_tween.kill()
-	_merchant_tween = create_tween().set_loops()
-	_merchant_tween.tween_property(merchant, "position:y", base_y - 4.0, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_merchant_tween.tween_property(merchant, "position:y", base_y + 4.0, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-func _tween_card(card: Control, scale: float, _y_off: float) -> void:
-	if card == null or not is_instance_valid(card):
-		return
-	var tw := card.create_tween()
-	tw.tween_property(card, "scale", Vector2(scale, scale), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var tw := icon.create_tween().set_parallel(true)
+	tw.set_ignore_time_scale(true)
+	tw.tween_property(icon, "scale", Vector2(scale_val, scale_val), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(icon, "position:y", target_y, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func open() -> void:
 	if visible:
 		return
+	add_to_group("modal_open")
 	move_to_front()
 	visible = true
+	if offers.is_empty():
+		_refresh_offers()
 	selected_offer = -1
+	hovered_offer = -1
 	_update_cards()
+	_update_detail_plaque()
 	_update_owned_label()
 	_update_buttons()
+	if gold_label != null and wave_spawner != null:
+		gold_label.text = "%d GOLD" % wave_spawner.chips
 	if bubble_label != null:
 		_set_bubble_text(GREETING)
 	if _dim != null:
 		_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_content.position = VIEW_OFFSET - Vector2(SLIDE_DISTANCE, 0.0)
+	_content.position = Vector2(PANEL_HOME.x - SLIDE_DISTANCE, PANEL_HOME.y)
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
+	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
-	_slide_tween.tween_property(_content, "position", VIEW_OFFSET, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_slide_tween.tween_property(_content, "position", PANEL_HOME, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _dim != null:
-		_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.25)
+		_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.24)
 	AudioManager.play("shop_bell", 0.0, -3.0)
 	AudioManager.play("door_open", 0.04, -6.0)
 	shop_opened.emit()
@@ -712,15 +1065,18 @@ func open() -> void:
 func close() -> void:
 	if not visible:
 		return
+	hovered_offer = -1
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
+	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
-	_slide_tween.tween_property(_content, "position", VIEW_OFFSET - Vector2(SLIDE_DISTANCE, 0.0), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_slide_tween.tween_property(_content, "position", Vector2(PANEL_HOME.x - SLIDE_DISTANCE, PANEL_HOME.y), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	if _dim != null:
 		_slide_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.2)
 	_slide_tween.chain().tween_callback(func():
 		visible = false
+		remove_from_group("modal_open")
 		AudioManager.play("door_close", 0.04, -6.0)
 		AudioManager.play("shop_bell", 0.0, -4.0)
 		shop_closed.emit()
@@ -728,5 +1084,5 @@ func close() -> void:
 
 func _on_chips_changed(new_chips: int) -> void:
 	if gold_label != null:
-		gold_label.text = "GOLD: %d" % new_chips
+		gold_label.text = "%d GOLD" % new_chips
 		_update_buttons()

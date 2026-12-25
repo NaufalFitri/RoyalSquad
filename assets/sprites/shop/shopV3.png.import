@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3rmb1655s2ul"
-path="res://.godot/imported/back_down_btn.png-3bbadde89b708fd1ef66bfc4b5bdaa8b.ctex"
+uid="uid://cl6ore32pv5s0"
+path="res://.godot/imported/shopV3.png-0076e473ca07a6aa04a482ccb29a850f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/ui/menu/back_down_btn.png"
-dest_files=["res://.godot/imported/back_down_btn.png-3bbadde89b708fd1ef66bfc4b5bdaa8b.ctex"]
+source_file="res://assets/sprites/shop/shopV3.png"
+dest_files=["res://.godot/imported/shopV3.png-0076e473ca07a6aa04a482ccb29a850f.ctex"]
 
 [params]
 

@@ -89,6 +89,13 @@ const PREP_TRACKS_NORMAL := [
 ]
 const PREP_TRACK_DEFAULT := preload("res://assets/audio/Background_song/song1.mp3")
 const BATTLE_TRACK := preload("res://assets/audio/Background_song/battle_song1.mp3")
+const MUSIC_PLAYLIST := [
+	{"name": "Medieval Kingdoms", "stream": preload("res://assets/audio/Background_song/blendertimer-medieval-kingdoms-598387.mp3")},
+	{"name": "Kiravale", "stream": preload("res://assets/audio/Background_song/kiravale-medieval-music-593694.mp3")},
+	{"name": "Medieval Waltz", "stream": preload("res://assets/audio/Background_song/tunetank-medieval-waltz-music-412748.mp3")},
+	{"name": "Royal Tavern", "stream": preload("res://assets/audio/Background_song/song1.mp3")},
+	{"name": "Battle March", "stream": preload("res://assets/audio/Background_song/battle_song1.mp3")},
+]
 var MUSIC_TRACKS := {}
 const MUSIC_LEVEL_DB := {"prep": -6.0, "battle": -4.0}
 const MUSIC_TRIM_DB := -4.0
@@ -151,6 +158,7 @@ var _last_play_ms := {}
 var _music_players := {}
 var _music_tweens := {}
 var _music_mode := ""
+var _selected_song_idx: int = -1
 var _ambient_players := {}
 var _ambient_tweens := {}
 var _ambient_mode := ""
@@ -166,16 +174,23 @@ func _ready() -> void:
 	# Pick the prep track for this session.
 	var cfg := ConfigFile.new()
 	var prep_stream: AudioStream = PREP_TRACK_DEFAULT
-	if GameConfig.mode == GameConfig.MODE_NORMAL:
+	if cfg.load(SETTINGS_PATH) == OK:
+		_selected_song_idx = int(cfg.get_value("music", "selected_song_idx", -1))
+	if _selected_song_idx >= 0 and _selected_song_idx < MUSIC_PLAYLIST.size():
+		prep_stream = MUSIC_PLAYLIST[_selected_song_idx]["stream"]
+	elif GameConfig.mode == GameConfig.MODE_NORMAL:
 		var idx := 0
 		if cfg.load(SETTINGS_PATH) == OK:
 			idx = int(cfg.get_value("music", "prep_track_index", 0))
 		idx = posmod(idx, PREP_TRACKS_NORMAL.size())
 		prep_stream = PREP_TRACKS_NORMAL[idx]
+		_selected_song_idx = idx
 		cfg.set_value("music", "prep_track_index", (idx + 1) % PREP_TRACKS_NORMAL.size())
 		cfg.save(SETTINGS_PATH)
+	else:
+		_selected_song_idx = 3
 	MUSIC_TRACKS["prep"] = prep_stream
-	MUSIC_TRACKS["battle"] = BATTLE_TRACK
+	MUSIC_TRACKS["battle"] = MUSIC_PLAYLIST[_selected_song_idx]["stream"] if (_selected_song_idx >= 0 and _selected_song_idx < MUSIC_PLAYLIST.size() and cfg.has_section_key("music", "selected_song_idx")) else BATTLE_TRACK
 	for key in MUSIC_TRACKS.keys():
 		var mp := AudioStreamPlayer.new()
 		mp.bus = BUS_MUSIC
@@ -311,6 +326,42 @@ func set_music_mode(mode: String) -> void:
 func stop_music() -> void:
 	set_music_mode("")
 
+
+func get_current_song_name() -> String:
+	if _music_mode == "battle" and _selected_song_idx < 0:
+		return "Battle March"
+	var idx := clampi(_selected_song_idx, 0, MUSIC_PLAYLIST.size() - 1)
+	return str(MUSIC_PLAYLIST[idx]["name"])
+
+
+func next_song() -> String:
+	if _selected_song_idx < 0 or _selected_song_idx >= MUSIC_PLAYLIST.size():
+		_selected_song_idx = 0
+	else:
+		_selected_song_idx = (_selected_song_idx + 1) % MUSIC_PLAYLIST.size()
+	var entry: Dictionary = MUSIC_PLAYLIST[_selected_song_idx]
+	var base_stream: AudioStream = entry["stream"]
+	var target_mode := _music_mode if _music_mode != "" else "prep"
+	for key in _music_players.keys():
+		var mp: AudioStreamPlayer = _music_players[key]
+		if mp == null:
+			continue
+		var track := base_stream.duplicate() if (base_stream is AudioStreamMP3 or base_stream is AudioStreamOggVorbis or base_stream is AudioStreamWAV) else base_stream
+		if track is AudioStreamMP3 or track is AudioStreamOggVorbis or track is AudioStreamWAV:
+			track.set("loop", true)
+		mp.stream = track
+		if key == target_mode:
+			mp.volume_db = SILENT_DB
+			mp.play()
+			_fade_music(key, float(MUSIC_LEVEL_DB.get(key, -6.0)), 0.7, false)
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("music", "selected_song_idx", _selected_song_idx)
+	cfg.save(SETTINGS_PATH)
+	settings_changed.emit()
+	return str(entry["name"])
+
+
 func _fade_music(key: String, target_db: float, dur: float, stop_after: bool) -> void:
 	var p: AudioStreamPlayer = _music_players.get(key)
 	if p == null:
@@ -319,6 +370,7 @@ func _fade_music(key: String, target_db: float, dur: float, stop_after: bool) ->
 	if old != null and old.is_valid():
 		old.kill()
 	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
 	tw.tween_property(p, "volume_db", target_db, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if stop_after:
 		tw.tween_callback(p.stop)
