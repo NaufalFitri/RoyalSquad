@@ -44,6 +44,7 @@ const SUIT_SHEET_SLUG := {
 
 @export var arena_min: Vector2 = Vector2(30.0, 75.0)
 @export var arena_max: Vector2 = Vector2(930.0, 465.0)
+var assigned_gate_id: String = ""
 
 const FUSION_OUTLINE_SHADER := preload("res://shaders/fusion_outline.gdshader")
 const PHOENIX_HEAL_AURA_SHEET := preload("res://assets/sprites/vfx/phoenix_heal_aura.png")
@@ -57,6 +58,7 @@ const IMPACT_BURST_VFX_SHEET := preload("res://assets/sprites/vfx/impact_burst_v
 const ATTACK_SYNC_META_PATH := "res://assets/sprites/attack_sync_meta.json"
 static var _unit_attack_sync_cache: Dictionary = {}
 static var _sprite_frames_cache: Dictionary = {}
+static var _death_frames_cache: Dictionary = {}
 static var _phoenix_aura_shader: Shader = null
 static var _wing_wind_frames: SpriteFrames = null
 const ASCENDED_NOVA_VFX_SHEET := preload("res://assets/sprites/vfx/ascended_nova_vfx.png")
@@ -210,6 +212,7 @@ var _level_label: Label
 var _hp_bar: PixelHealthBar
 var _shadow_poly: Polygon2D
 var _foot_ground_offset: Vector2 = Vector2(0.0, 14.0)
+var _measured_head_y: float = -28.0
 var _shadow_base_rx: float = 13.0
 static var _unit_foot_cache: Dictionary = {}
 var _wave_signals_bound: bool = false
@@ -239,6 +242,7 @@ var stance: CombatStance = CombatStance.ATTACK
 var has_order_point: bool = false
 var order_target_pos: Vector2 = Vector2.ZERO
 var _order_move_timer: float = 0.0
+var _order_gate_id: String = ""
 var is_tactical_selected: bool = false
 var _damage_reduction: float = 0.0
 var _dr_timer: float = 0.0
@@ -274,7 +278,14 @@ var _wing_wind_timer: float = 0.0
 var _idle_hysteresis: float = 0.0
 var _defense_back_dir: Vector2 = Vector2(-1.0, 0.0)
 var _defense_repositioning: bool = false
+var _prop_slide_sign: float = 1.0
+var _prop_unstick_timer: float = 0.0
+var _prop_unstick_dir: Vector2 = Vector2.ZERO
+var _prop_stall_time: float = 0.0
 var _skill_tweens: Array[Tween] = []
+var _cached_board: Node = null
+var _cached_map_node: Node = null
+var _last_order_draw_pos: Vector2 = Vector2.INF
 
 var ring_state: String = "normal" # "normal", "hand", "fusion", "off"
 var _rank_badge: PanelContainer
@@ -297,11 +308,26 @@ const STAR_SYM_PATH := "res://assets/sprites/ui/cards/star.png"
 const ROYAL_LABEL_TEX := preload("res://assets/sprites/ui/royal_unit_label.png")
 const FONT_ROYAL := preload("res://assets/fonts/Silkscreen.ttf")
 
-func _clamp_to_arena(pos: Vector2, allow_tower: bool = false) -> Vector2:
-	var clamped := Vector2(
-		clampf(pos.x, arena_min.x, arena_max.x),
-		clampf(pos.y, arena_min.y, arena_max.y)
-	)
+func _push_outside_props(pos: Vector2, extra_pad: float = 14.0) -> Vector2:
+	var out := pos
+	for obs in get_tree().get_nodes_in_group("map_obstacles"):
+		if not (obs is Node2D) or not is_instance_valid(obs):
+			continue
+		var obs_node := obs as Node2D
+		var min_r := float(obs_node.get_meta("obstacle_radius", 10.0)) + extra_pad
+		var diff := out - obs_node.global_position
+		if absf(diff.x) > min_r or absf(diff.y) > min_r:
+			continue
+		var d2 := diff.length_squared()
+		if d2 < min_r * min_r:
+			var d := sqrt(d2)
+			var push_dir := diff / d if d > 0.01 else Vector2.RIGHT
+			out = obs_node.global_position + push_dir * min_r
+	return out
+
+
+func _push_outside_obstacles(pos: Vector2, allow_tower: bool = false) -> Vector2:
+	var clamped := pos
 	if not allow_tower and is_inside_tree():
 		var tower := get_tree().get_first_node_in_group("tower")
 		if tower != null and is_instance_valid(tower) and tower.has_method("push_outside_tower"):
@@ -309,7 +335,80 @@ func _clamp_to_arena(pos: Vector2, allow_tower: bool = false) -> Vector2:
 		var fountain := get_tree().get_first_node_in_group("heart_fountain")
 		if fountain != null and is_instance_valid(fountain) and fountain.has_method("push_outside_fountain"):
 			clamped = fountain.push_outside_fountain(clamped, 4.0)
+		var castle := get_tree().get_first_node_in_group("royal_castle")
+		if castle != null and is_instance_valid(castle) and castle.has_method("push_outside_castle"):
+			clamped = castle.push_outside_castle(clamped, 8.0)
+		if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+			_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+		var map_node := _cached_map_node
+		if map_node != null and map_node.has_method("push_outside_moat"):
+			clamped = map_node.push_outside_moat(clamped, 10.0)
+		clamped = _push_outside_props(clamped, 13.0)
 	return clamped
+
+
+func _get_map_bounds() -> Rect2:
+	var b := Rect2(72.0, 56.0, 816.0, 396.0)
+	if is_inside_tree():
+		if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+			_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+		var map_node := _cached_map_node
+		if map_node != null:
+			if map_node.has_method("get_playable_unit_bounds"):
+				b = map_node.get_playable_unit_bounds()
+			elif map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_world_bounds"):
+				var wb: Rect2 = map_node.get_world_bounds()
+				b = Rect2(wb.position + Vector2(24.0, 24.0), wb.size - Vector2(48.0, 48.0))
+	return b
+
+
+func _clamp_to_full_map(pos: Vector2, allow_tower: bool = false) -> Vector2:
+	var wb := _get_map_bounds()
+	var min_b := wb.position
+	var max_b := wb.end
+	var clamped := Vector2(clampf(pos.x, min_b.x, max_b.x), clampf(pos.y, min_b.y, max_b.y))
+	clamped = _push_outside_obstacles(clamped, allow_tower)
+	return Vector2(clampf(clamped.x, min_b.x, max_b.x), clampf(clamped.y, min_b.y, max_b.y))
+
+
+func _is_on_own_gate_path(pos: Vector2, max_dist: float = 92.0) -> bool:
+	if is_training_unit or not is_inside_tree():
+		return false
+	if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+		_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+	var map_node := _cached_map_node
+	if map_node == null or not map_node.has_method("is_point_on_gate_path"):
+		return false
+	if assigned_gate_id == "sw_gate" and pos.x > 1195.0:
+		return false
+	if assigned_gate_id == "se_gate" and pos.x < 1205.0:
+		return false
+	return bool(map_node.call("is_point_on_gate_path", pos, assigned_gate_id, max_dist))
+
+
+func _clamp_to_arena(pos: Vector2, allow_tower: bool = false) -> Vector2:
+	if (has_order_point and not is_training_unit) or _is_on_own_gate_path(pos):
+		return _clamp_to_full_map(pos, allow_tower)
+	var wb := _get_map_bounds()
+	var min_x := maxf(arena_min.x, wb.position.x)
+	var max_x := minf(arena_max.x, wb.end.x)
+	var min_y := maxf(arena_min.y, wb.position.y)
+	var max_y := minf(arena_max.y, wb.end.y)
+	var clamped := Vector2(
+		clampf(pos.x, min_x, maxf(min_x, max_x)),
+		clampf(pos.y, min_y, maxf(min_y, max_y))
+	)
+	clamped = _push_outside_obstacles(clamped, allow_tower)
+	return Vector2(
+		clampf(clamped.x, min_x, maxf(min_x, max_x)),
+		clampf(clamped.y, min_y, maxf(min_y, max_y))
+	)
+
+
+func set_assigned_gate(gate_id: String, s_min: Vector2, s_max: Vector2) -> void:
+	assigned_gate_id = gate_id
+	arena_min = s_min
+	arena_max = s_max
 
 func set_tower_stationed(stationed: bool, perch_pos: Vector2 = Vector2.ZERO) -> void:
 	stationed_on_tower = stationed
@@ -322,7 +421,7 @@ func set_tower_stationed(stationed: bool, perch_pos: Vector2 = Vector2.ZERO) -> 
 		if perch_pos != Vector2.ZERO:
 			snap_to_pedestal(perch_pos)
 	else:
-		collision_mask = 1
+		collision_mask = 9
 		if col_shape != null:
 			col_shape.set_deferred("disabled", false)
 		z_index = 0
@@ -365,6 +464,7 @@ func _setup_interaction_area() -> void:
 
 func _ready() -> void:
 	add_to_group("player_units")
+	_prop_slide_sign = 1.0 if (get_instance_id() % 2 == 0) else -1.0
 	attack_timer.timeout.connect(_on_attack_timer_timeout)
 	input_pickable = false
 	_setup_interaction_area()
@@ -408,9 +508,10 @@ static func _measure_unit_foot_metrics(cache_key: String, sf: SpriteFrames, fall
 	if tex_samples.is_empty() and fallback_tex != null:
 		tex_samples.append(fallback_tex)
 	if tex_samples.is_empty():
-		return { "foot_cx": 0.0, "foot_y": 14.0, "span": 26.0 }
+		return { "foot_cx": 0.0, "foot_y": 14.0, "head_y": -28.0, "span": 26.0 }
 	var sheet_img_cache: Dictionary = {}
 	var max_bottom := -1
+	var min_top := 99999
 	var fw_ref := 64
 	var fh_ref := 64
 	var sum_x := 0.0
@@ -451,6 +552,15 @@ static func _measure_unit_foot_metrics(cache_key: String, sf: SpriteFrames, fall
 		if frame_bot < 0:
 			continue
 		max_bottom = maxi(max_bottom, frame_bot + 1)
+		for y in range(frame_bot + 1):
+			var top_has := false
+			for x in range(fw):
+				if img.get_pixel(ox + x, oy + y).a > 0.12:
+					top_has = true
+					break
+			if top_has:
+				min_top = mini(min_top, y)
+				break
 		var f_min_x := fw
 		var f_max_x := -1
 		# Flying sprites have dangling tails at the bottom; use full-body centroid for horizontal alignment.
@@ -467,10 +577,11 @@ static func _measure_unit_foot_metrics(cache_key: String, sf: SpriteFrames, fall
 			sum_span += float(f_max_x - f_min_x + 1)
 			span_frames += 1
 	var foot_y := (float(max_bottom) - float(fh_ref) * 0.5 + sprite_offset.y) if max_bottom >= 0 else 14.0
+	var head_y := (float(min_top) - float(fh_ref) * 0.5 + sprite_offset.y) if min_top < fh_ref else -28.0
 	var raw_cx := ((sum_x / float(count_x)) - float(fw_ref) * 0.5) if count_x > 0 else 0.0
 	var foot_cx := clampf(raw_cx, -3.5, 3.5) if is_flyer else clampf(raw_cx, -6.0, 6.0)
 	var span := (sum_span / float(span_frames)) if span_frames > 0 else 26.0
-	var res := { "foot_cx": foot_cx, "foot_y": foot_y, "span": span }
+	var res := { "foot_cx": foot_cx, "foot_y": foot_y, "head_y": head_y, "span": span }
 	_unit_foot_cache[cache_key] = res
 	return res
 
@@ -734,9 +845,12 @@ func _get_separation_force(group_name: String, min_dist: float = 44.0) -> Vector
 		if other.get("is_dead") == true or other.get("stationed_on_tower") == true:
 			continue
 		var diff: Vector2 = global_position - other.global_position
+		if absf(diff.x) > min_dist or absf(diff.y) > min_dist:
+			continue
 		var iso_diff := Vector2(diff.x, diff.y * 1.45)
-		var d := iso_diff.length()
-		if d > 0.01 and d < min_dist:
+		var d2 := iso_diff.length_squared()
+		if d2 > 0.0001 and d2 < min_dist * min_dist:
+			var d := sqrt(d2)
 			push += diff.normalized() * ((min_dist - d) / min_dist)
 	return push
 
@@ -765,12 +879,12 @@ func _update_fusion_visuals() -> void:
 		return
 
 	var hand_rank := _resolve_visual_hand_rank()
-	var show_outline := is_hovered or hand_rank > 0 or card_data.evolution_tier > 1
+	var show_outline := is_hovered or is_tactical_selected or hand_rank > 0 or card_data.evolution_tier > 1
 	var outline_col := Color(0.25, 0.85, 1.0, 1.0)
 	var outline_col_b := Color(0.88, 0.28, 1.0, 1.0)
 	var outline_mode := 0
 
-	if is_hovered:
+	if is_hovered or is_tactical_selected:
 		outline_col = Color.WHITE
 		outline_mode = 0
 	elif hand_rank >= 9 or card_data.ascended_form == CardData.AscendedForm.ROYAL_MONARCH:
@@ -967,7 +1081,8 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			anim_sprite.visible = false
 		sprite.visible = true
 
-	hp = max_hp
+	var hp_ratio := clampf(data.spawn_hp_ratio, 0.05, 1.0)
+	hp = maxf(1.0, max_hp * hp_ratio)
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp, true)
 	
@@ -984,6 +1099,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	if is_fly:
 		measured_fy = maxf(measured_fy, 13.0)
 	_foot_ground_offset = Vector2(float(foot_m.get("foot_cx", 0.0)), measured_fy)
+	_measured_head_y = float(foot_m.get("head_y", -28.0))
 	var shadow_rx := clampf(float(foot_m.get("span", 26.0)) * 0.44, 11.5, 18.0)
 	if data.suit == CardData.Suit.CLUB:
 		shadow_rx = maxf(shadow_rx, 15.5)
@@ -1047,10 +1163,10 @@ func _resolve_idle_frames(data: CardData) -> SpriteFrames:
 		var j_idle_path := "res://assets/sprites/units/%s_idle_sheet.png" % j_slug
 		if ResourceLoader.exists(j_idle_path):
 			var j_tex := load(j_idle_path) as Texture2D
-			sf = _build_sheet_frames(j_tex, 3, 3, 9, 9.5)
+			sf = _build_horizontal_or_grid_idle(j_tex, 8.0)
 		else:
 			var joker_sheet: Texture2D = MOON_JOKER_IDLE_SHEET if data.is_moon_joker() else SUN_JOKER_IDLE_SHEET
-			sf = _build_sheet_frames(joker_sheet, 5, 4, 17, 10.0)
+			sf = _build_horizontal_or_grid_idle(joker_sheet, 8.0)
 	elif data.ascended_form != CardData.AscendedForm.NONE:
 		var form_prefix: String = ASCENDED_FORM_PREFIX.get(data.ascended_form, "")
 		var suit_slug: String = SUIT_SHEET_SLUG.get(data.suit, "")
@@ -1058,15 +1174,11 @@ func _resolve_idle_frames(data: CardData) -> SpriteFrames:
 			var sheet_path := "res://assets/sprites/units/%s_%s_idle_sheet.png" % [form_prefix, suit_slug]
 			if ResourceLoader.exists(sheet_path):
 				var tex := load(sheet_path) as Texture2D
-				sf = _build_sheet_frames(tex, 3, 3, 9, 9.0)
+				sf = _build_horizontal_or_grid_idle(tex, 8.0)
 	else:
 		var base_sheet: Texture2D = BASE_IDLE_SHEETS.get(data.suit)
 		if base_sheet != null:
-			if data.suit == CardData.Suit.DIAMOND or data.suit == CardData.Suit.CLUB:
-				sf = _build_sheet_frames(base_sheet, 3, 3, 9, 9.5)
-			else:
-				var fps := 12.0 if (data.suit == CardData.Suit.SPADE or data.suit == CardData.Suit.HEART) else 10.0
-				sf = _build_sheet_frames(base_sheet, 5, 4, 17, fps)
+			sf = _build_horizontal_or_grid_idle(base_sheet, 8.5)
 
 	if sf == null:
 		return null
@@ -1241,11 +1353,20 @@ func _set_visual_modulate(col: Color) -> void:
 	if anim_sprite:
 		anim_sprite.modulate = col
 
+func _build_horizontal_or_grid_idle(tex: Texture2D, fps: float = 8.0) -> SpriteFrames:
+	if tex == null:
+		return null
+	if tex.get_width() >= tex.get_height() * 2:
+		var cols := clampi(int(round(float(tex.get_width()) / maxf(1.0, float(tex.get_height())))), 1, 16)
+		return _build_sheet_frames(tex, cols, 1, cols, fps)
+	return _build_sheet_frames(tex, 3, 3, 9, fps)
+
+
 func _get_sheet_frame(tex: Texture2D, hframes: int = 4, vframes: int = 4, index: int = 0) -> Texture2D:
 	if tex == null:
 		return null
-	# If it's already a small 64x64 single sprite, return it as-is!
-	if tex.get_width() <= 64 and tex.get_height() <= 64:
+	# Single medieval unit sprites up to 128x128 return un-sliced; 4x4 sheets (256x256+) extract cell index.
+	if tex.get_width() <= 128 and tex.get_height() <= 128:
 		return tex
 	var frame_w := int(tex.get_width() / hframes)
 	var frame_h := int(tex.get_height() / vframes)
@@ -1301,6 +1422,7 @@ func set_tactical_selected(selected: bool) -> void:
 	if is_tactical_selected == selected:
 		return
 	is_tactical_selected = selected
+	_update_fusion_visuals()
 	queue_redraw()
 
 
@@ -1311,9 +1433,29 @@ func set_combat_stance(new_stance: CombatStance) -> void:
 	queue_redraw()
 
 
+func _get_order_walk_duration(target_pos: Vector2) -> float:
+	var dist := global_position.distance_to(target_pos)
+	var eff_spd := maxf(45.0, move_speed * 0.85)
+	return clampf(dist / eff_spd + 1.6, ORDER_MOVE_DURATION, 15.0)
+
+
 func set_order_target(pos: Vector2) -> void:
-	order_target_pos = _clamp_to_arena(pos)
+	order_target_pos = _clamp_to_full_map(pos)
 	has_order_point = true
+	var prev_gate := assigned_gate_id
+	_order_gate_id = ""
+	if is_inside_tree() and not is_training_unit:
+		var board := get_tree().get_first_node_in_group("board_manager")
+		if board != null and board.has_method("get_gate_for_world_pos"):
+			var dest_gate: Dictionary = board.get_gate_for_world_pos(order_target_pos)
+			if not dest_gate.is_empty():
+				_order_gate_id = str(dest_gate.get("id", ""))
+				if _order_gate_id != "":
+					assigned_gate_id = _order_gate_id
+					arena_min = dest_gate.get("sector_min", arena_min)
+					arena_max = dest_gate.get("sector_max", arena_max)
+	if (_order_gate_id != "" and _order_gate_id != prev_gate) or _find_nearest_enemy() == null:
+		_order_move_timer = _get_order_walk_duration(order_target_pos)
 	if card_data != null:
 		card_data.has_order_point = true
 		card_data.order_target_pos = order_target_pos
@@ -1324,6 +1466,7 @@ func clear_order_target() -> void:
 	has_order_point = false
 	order_target_pos = Vector2.ZERO
 	_order_move_timer = 0.0
+	_order_gate_id = ""
 	if card_data != null:
 		card_data.has_order_point = false
 		card_data.order_target_pos = Vector2.ZERO
@@ -1336,7 +1479,7 @@ func is_post_kill_order_active() -> bool:
 
 func _on_unit_killed_enemy() -> void:
 	if has_order_point:
-		_order_move_timer = ORDER_MOVE_DURATION
+		_order_move_timer = _get_order_walk_duration(order_target_pos)
 
 
 func apply_run_buffs(buffs: Dictionary) -> void:
@@ -1491,12 +1634,17 @@ func _physics_process(delta: float) -> void:
 	
 	var ally_sep := _get_separation_force("player_units", 54.0) * 1.65
 	var enemy_sep := _get_separation_force("enemies", 32.0) * 0.90
-	var final_dir := (desired_move_dir + ally_sep + enemy_sep).limit_length(1.0)
+	var prop_avoid := _get_prop_avoidance_force(desired_move_dir)
+	var unstick_bias := _prop_unstick_dir * 1.25 if _prop_unstick_timer > 0.0 else Vector2.ZERO
+	_prop_unstick_timer = maxf(0.0, _prop_unstick_timer - delta)
+	var final_dir := (desired_move_dir + ally_sep + enemy_sep + prop_avoid + unstick_bias).limit_length(1.0)
 	var iso_velocity := Vector2(final_dir.x, final_dir.y * 0.5) * move_speed
 	velocity = iso_velocity
 	move_and_slide()
+	_update_prop_slide_recovery(delta)
 	global_position = _clamp_to_arena(global_position)
-	if has_order_point:
+	if has_order_point and global_position.distance_squared_to(_last_order_draw_pos) > 0.25:
+		_last_order_draw_pos = global_position
 		queue_redraw()
 	
 	if absf(desired_move_dir.x) > 0.24 and _action_anim == "":
@@ -1527,12 +1675,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _is_high_flyer() -> bool:
-	if card_data == null or card_data.is_joker:
-		return false
-	if card_data.suit != CardData.Suit.SPADE and card_data.suit != CardData.Suit.HEART:
-		return false
-	# Legged evolutions stay grounded; base Wyvern/Phoenix and Monarch flyers soar high.
-	return card_data.ascended_form == CardData.AscendedForm.NONE or card_data.ascended_form == CardData.AscendedForm.ROYAL_MONARCH
+	return false
 
 
 func _update_wyvern_flight_visual(is_flying: bool, move_dir: Vector2, delta: float) -> void:
@@ -1560,9 +1703,10 @@ func _update_wyvern_flight_visual(is_flying: bool, move_dir: Vector2, delta: flo
 func _is_combat_active() -> bool:
 	if is_training_unit:
 		return true
-	var board := get_tree().get_first_node_in_group("board_manager")
-	if board and board.get("wave_spawner") != null:
-		return board.wave_spawner.is_wave_active
+	if _cached_board == null or not is_instance_valid(_cached_board):
+		_cached_board = get_tree().get_first_node_in_group("board_manager")
+	if _cached_board and _cached_board.get("wave_spawner") != null:
+		return _cached_board.wave_spawner.is_wave_active
 	return true
 
 func _try_perform_attack() -> bool:
@@ -1618,8 +1762,8 @@ func _apply_synced_unit_heal(ally_id: int) -> void:
 		board.add_squad_stamina(5.0)
 	if not is_training_unit:
 		AudioManager.play("hand_synergy", 0.12, -8.0)
-	_flash_attack_lunge(injured.global_position, Color(0.4, 1.0, 0.6))
-	_spawn_projectile_vfx(PROJECTILE_ORB_VFX_SHEET, global_position + Vector2(0.0, -14.0), injured.global_position + Vector2(0.0, -12.0), Color(0.55, 1.35, 0.75), 0.72, 3, 3, 8, 0.12)
+	_flash_attack_lunge(global_position + Vector2(0.0, -5.0), Color(0.75, 1.25, 0.72))
+	_spawn_healing_ember_vfx(injured)
 	if ai_controller and ai_controller.has_method("reward_heal"):
 		ai_controller.reward_heal()
 
@@ -1696,19 +1840,22 @@ func _get_defense_backline_context(delta: float = 0.016) -> Dictionary:
 	for node in get_tree().get_nodes_in_group("player_units"):
 		if node is BaseUnit and node != self:
 			var ally := node as BaseUnit
+			if not is_training_unit and assigned_gate_id != "" and ally.assigned_gate_id != "" and ally.assigned_gate_id != assigned_gate_id:
+				continue
 			if not ally.is_dead and ally.stance == CombatStance.ATTACK:
 				atk_center += ally.global_position
 				atk_count += 1
-	var frontline := (atk_center / float(atk_count)) if atk_count > 0 else Vector2(480.0, 248.0)
+	var gate_mid := (arena_min + arena_max) * 0.5
+	var frontline := (atk_center / float(atk_count)) if atk_count > 0 else global_position
 
-	# Aggregate proximity-weighted threat direction across ALL nearby enemies so
+	# Aggregate proximity-weighted threat direction across ALL nearby gate-relevant enemies so
 	# enemies on multiple sides never snap back_dir by 180 deg every frame.
 	var threat_vec := Vector2.ZERO
 	var total_weight := 0.0
 	var nearest_threat: Node2D = null
 	var nearest_d := INF
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e is Node2D and is_instance_valid(e):
+		if e is Node2D and _is_enemy_visible_to_units(e):
 			var d := frontline.distance_to(e.global_position)
 			if d < nearest_d:
 				nearest_d = d
@@ -1724,8 +1871,8 @@ func _get_defense_backline_context(delta: float = 0.016) -> Dictionary:
 	if total_weight > 0.0 and threat_vec.length() >= total_weight * 0.14:
 		desired_back = (-threat_vec).normalized()
 	elif atk_count > 0:
-		# Balanced multi-side pressure: bias gently toward arena center rather than oscillating.
-		var to_center := Vector2(480.0, 248.0) - frontline
+		# Balanced multi-side pressure: bias gently toward gate sector center rather than oscillating.
+		var to_center := gate_mid - frontline
 		if to_center.length() > 12.0:
 			desired_back = to_center.normalized()
 
@@ -1737,16 +1884,33 @@ func _get_defense_backline_context(delta: float = 0.016) -> Dictionary:
 	return { "atk_count": atk_count, "frontline": frontline, "threat": nearest_threat, "back_dir": _defense_back_dir }
 
 
+func _get_order_steer_dir(target_pos: Vector2) -> Vector2:
+	# Route around the central castle moat apron when marching across gates.
+	var crossing_sw_to_se := global_position.x < 1185.0 and target_pos.x > 1215.0
+	var crossing_se_to_sw := global_position.x > 1215.0 and target_pos.x < 1185.0
+	if (crossing_sw_to_se or crossing_se_to_sw) and global_position.y < 595.0:
+		var skirt_x := 1200.0 if absf(global_position.x - 1200.0) > 95.0 else target_pos.x
+		var waypoint := Vector2(skirt_x, 624.0)
+		var to_wp := waypoint - global_position
+		if to_wp.length() > 6.0:
+			return to_wp.normalized()
+	var to_ord := target_pos - global_position
+	return to_ord.normalized() if to_ord.length() > 0.5 else Vector2.ZERO
+
+
 func _apply_stance_and_order_steering(delta: float) -> void:
-	if is_post_kill_order_active():
-		_order_move_timer -= delta
-		var to_ord := order_target_pos - global_position
-		if to_ord.length() <= 14.0:
-			_order_move_timer = 0.0
-			desired_move_dir = Vector2.ZERO
-		else:
-			desired_move_dir = to_ord.normalized()
-		return
+	if has_order_point:
+		var dist_ord := global_position.distance_to(order_target_pos)
+		if dist_ord <= 22.0:
+			clear_order_target()
+		elif _order_move_timer > 0.0:
+			_order_move_timer -= delta
+			desired_move_dir = _get_order_steer_dir(order_target_pos)
+			return
+		elif _find_nearest_enemy() == null:
+			# Idle with an active map order: march straight to the ordered rally point.
+			desired_move_dir = _get_order_steer_dir(order_target_pos)
+			return
 
 	if stance == CombatStance.DEFENSE:
 		var ctx := _get_defense_backline_context(delta)
@@ -1819,15 +1983,19 @@ func take_damage(amount: float) -> bool:
 		_skill_pending_card = null
 		if _attack_hit_tween and _attack_hit_tween.is_valid():
 			_attack_hit_tween.kill()
+		is_dead = true
+		set_collision_layer_value(2, false)
+		remove_from_group("player_units")
 		if not is_training_unit:
 			AudioManager.play("enemy_die", 0.12, -3.0)
+			var corpse := _spawn_fallen_corpse()
+			var board := get_tree().get_first_node_in_group("board_manager")
+			if board != null and corpse != null and board.has_method("register_fallen_corpse"):
+				board.call("register_fallen_corpse", slot_index, corpse)
 		unit_died.emit()
 		if is_training_unit:
-			is_dead = true
 			_respawn_timer = TRAINING_RESPAWN_DELAY
 			visible = false
-			set_collision_layer_value(2, false)
-			remove_from_group("player_units")
 			if ai_controller:
 				ai_controller.reward -= 2.0 # Extra death penalty so it values survival!
 				ai_controller.done = true
@@ -1850,6 +2018,196 @@ func take_damage(amount: float) -> bool:
 	if anim_sprite:
 		tween.tween_property(anim_sprite, "modulate", base_color, 0.08)
 	return false
+
+
+func _spawn_fallen_corpse() -> Node2D:
+	if is_training_unit or not is_inside_tree():
+		return null
+	var host: Node = _resolve_ground_vfx_layer()
+	if host == null:
+		host = get_parent()
+	if host == null:
+		return null
+
+	var corpse_tex: Texture2D = null
+	var use_anim := anim_sprite != null and is_instance_valid(anim_sprite) and anim_sprite.visible and anim_sprite.sprite_frames != null
+	if use_anim:
+		if anim_sprite.sprite_frames.has_animation("idle") and anim_sprite.sprite_frames.get_frame_count("idle") > 0:
+			corpse_tex = anim_sprite.sprite_frames.get_frame_texture("idle", 0)
+		elif anim_sprite.sprite_frames.has_animation(anim_sprite.animation) and anim_sprite.sprite_frames.get_frame_count(anim_sprite.animation) > 0:
+			corpse_tex = anim_sprite.sprite_frames.get_frame_texture(anim_sprite.animation, anim_sprite.frame)
+	if corpse_tex == null and sprite != null and is_instance_valid(sprite):
+		corpse_tex = sprite.texture
+	if corpse_tex == null:
+		return null
+
+	var corpse := Node2D.new()
+	corpse.name = "FallenCorpse_%d" % slot_index
+	corpse.add_to_group("fallen_corpses")
+	corpse.global_position = global_position
+	var tier_f := clampf(float(card_data.evolution_tier - 1), 0.0, 6.0) if card_data != null else 0.0
+	corpse.scale = Vector2.ONE * ARENA_ACTOR_SCALE * (1.0 + tier_f * 0.04)
+	corpse.z_index = 0
+	corpse.set_meta("slot_index", slot_index)
+	host.add_child(corpse)
+
+	var foot_c := _get_signed_foot_center()
+	var sh_poly := Polygon2D.new()
+	if _shadow_poly != null and is_instance_valid(_shadow_poly) and not _shadow_poly.polygon.is_empty():
+		sh_poly.polygon = _shadow_poly.polygon
+		sh_poly.scale = _shadow_poly.scale
+	else:
+		var pts := PackedVector2Array()
+		for i in range(16):
+			var a := float(i) / 16.0 * TAU
+			pts.append(Vector2(cos(a) * 14.0, sin(a) * 6.5))
+		sh_poly.polygon = pts
+	sh_poly.color = Color(0.02, 0.02, 0.04, 0.36)
+	sh_poly.position = foot_c
+	corpse.add_child(sh_poly)
+
+	var death_sheet := _resolve_action_sheet(card_data, "death") if card_data != null else null
+	if death_sheet != null and death_sheet.resource_path.ends_with("_death_sheet.png"):
+		var death_spr := AnimatedSprite2D.new()
+		death_spr.name = "DeathSprite"
+		death_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		death_spr.sprite_frames = _get_or_build_death_frames(death_sheet)
+		death_spr.flip_h = _is_visually_flipped()
+		if sprite != null and is_instance_valid(sprite):
+			death_spr.centered = sprite.centered
+			death_spr.offset = sprite.offset
+			death_spr.scale = anim_sprite.scale if use_anim else sprite.scale
+			death_spr.position = sprite.position
+		death_spr.modulate = Color(1.45, 0.55, 0.55, 1.0)
+		corpse.add_child(death_spr)
+		death_spr.play("death")
+
+		var hit_tw := corpse.create_tween()
+		hit_tw.tween_property(death_spr, "modulate", Color(0.86, 0.82, 0.86, 0.96), 0.40).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		var sh_tw := corpse.create_tween().set_parallel(true)
+		sh_tw.tween_property(sh_poly, "scale", Vector2(1.45, 0.82), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		sh_tw.tween_property(sh_poly, "color:a", 0.30, 0.55)
+		var dust_tw := corpse.create_tween()
+		dust_tw.tween_interval(0.38)
+		dust_tw.tween_callback(Callable(BaseUnit, "_spawn_corpse_dust_burst").bind(corpse, foot_c, Color(0.76, 0.72, 0.64), 6, 16.0))
+		corpse.set_meta("pixellab_death", true)
+		corpse.set_meta("death_archetype", "pixellab")
+		return corpse
+
+	var pivot_pos := Vector2(foot_c.x, foot_c.y - 6.0)
+	var body_pivot := Node2D.new()
+	body_pivot.position = pivot_pos
+	corpse.add_child(body_pivot)
+
+	var spr_copy := Sprite2D.new()
+	spr_copy.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr_copy.texture = corpse_tex
+	spr_copy.flip_h = _is_visually_flipped()
+	if sprite != null and is_instance_valid(sprite):
+		spr_copy.centered = sprite.centered
+		spr_copy.offset = sprite.offset
+		spr_copy.scale = anim_sprite.scale if use_anim else sprite.scale
+		var vis_pos := anim_sprite.position if use_anim else sprite.position
+		spr_copy.position = vis_pos - pivot_pos
+		spr_copy.rotation = anim_sprite.rotation if use_anim else sprite.rotation
+	else:
+		spr_copy.position = -pivot_pos
+	spr_copy.modulate = Color(1.7, 0.45, 0.45, 1.0)
+	body_pivot.add_child(spr_copy)
+
+	_play_corpse_fall_animation(corpse, body_pivot, spr_copy, sh_poly, foot_c)
+	return corpse
+
+
+static func _get_or_build_death_frames(sheet: Texture2D) -> SpriteFrames:
+	var key := sheet.resource_path if sheet.resource_path != "" else str(sheet.get_rid())
+	if _death_frames_cache.has(key):
+		return _death_frames_cache[key]
+	var sf := SpriteFrames.new()
+	var cols := clampi(int(round(float(sheet.get_width()) / maxf(1.0, float(sheet.get_height())))), 1, 16)
+	_add_sheet_animation_to(sf, "death", sheet, cols, 1, cols, 12.0, false)
+	_death_frames_cache[key] = sf
+	return sf
+
+
+func _play_corpse_fall_animation(corpse: Node2D, body_pivot: Node2D, spr_copy: Sprite2D, sh_poly: Polygon2D, foot_c: Vector2) -> void:
+	var flipped := spr_copy.flip_h
+	var fall_dir := -1.0 if flipped else 1.0
+	var is_joker := card_data != null and card_data.is_joker
+	var suit_val := int(card_data.suit) if card_data != null else int(CardData.Suit.SPADE)
+	var is_moon := card_data != null and card_data.is_moon_joker()
+	var rest_tint := Color(0.70, 0.66, 0.72, 0.94)
+
+	var hit_tw := corpse.create_tween()
+	hit_tw.tween_property(spr_copy, "modulate", rest_tint, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	var sh_tw := corpse.create_tween()
+	sh_tw.tween_property(sh_poly, "scale", Vector2(1.38, 0.80), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	var tw := corpse.create_tween()
+	var base_py := body_pivot.position.y
+	var base_px := body_pivot.position.x
+	if is_joker:
+		corpse.set_meta("death_archetype", "joker")
+		var burst_col := Color(0.65, 0.42, 1.0) if is_moon else Color(1.0, 0.84, 0.35)
+		tw.tween_property(body_pivot, "rotation", -fall_dir * 0.28, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(body_pivot, "position", Vector2(base_px - fall_dir * 4.0, base_py - 2.0), 0.11)
+		tw.tween_property(body_pivot, "rotation", fall_dir * 1.56, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(body_pivot, "position", Vector2(base_px + fall_dir * 4.0, base_py + 7.0), 0.25)
+		tw.parallel().tween_property(body_pivot, "scale", Vector2(1.04, 0.92), 0.25)
+		tw.tween_callback(Callable(BaseUnit, "_spawn_corpse_dust_burst").bind(corpse, foot_c, burst_col, 7, 18.0))
+	elif suit_val == CardData.Suit.HEART:
+		corpse.set_meta("death_archetype", "heart")
+		tw.tween_property(body_pivot, "scale", Vector2(1.06, 0.76), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(body_pivot, "position:y", base_py + 3.5, 0.13)
+		tw.tween_property(body_pivot, "rotation", fall_dir * 1.46, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(body_pivot, "position", Vector2(base_px + fall_dir * 3.0, base_py + 7.0), 0.24)
+		tw.parallel().tween_property(body_pivot, "scale", Vector2(1.02, 0.90), 0.24)
+		tw.tween_callback(Callable(BaseUnit, "_spawn_corpse_dust_burst").bind(corpse, foot_c, Color(1.0, 0.80, 0.36), 6, 15.0))
+	elif suit_val == CardData.Suit.CLUB:
+		corpse.set_meta("death_archetype", "club")
+		tw.tween_property(body_pivot, "rotation", -fall_dir * 0.20, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(body_pivot, "position:x", base_px - fall_dir * 3.0, 0.10)
+		tw.tween_property(body_pivot, "rotation", fall_dir * 1.57, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(body_pivot, "position", Vector2(base_px + fall_dir * 5.0, base_py + 8.5), 0.20)
+		tw.parallel().tween_property(body_pivot, "scale", Vector2(1.08, 0.90), 0.20)
+		tw.tween_callback(Callable(BaseUnit, "_spawn_corpse_dust_burst").bind(corpse, foot_c, Color(0.76, 0.70, 0.58), 8, 22.0))
+		tw.tween_property(body_pivot, "position:y", base_py + 5.5, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(body_pivot, "position:y", base_py + 8.5, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	elif suit_val == CardData.Suit.DIAMOND:
+		corpse.set_meta("death_archetype", "diamond")
+		tw.tween_property(body_pivot, "position", Vector2(base_px - fall_dir * 7.0, base_py - 2.5), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(body_pivot, "rotation", -fall_dir * 0.35, 0.10)
+		tw.tween_property(body_pivot, "rotation", -fall_dir * 1.50, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(body_pivot, "position", Vector2(base_px - fall_dir * 11.0, base_py + 7.5), 0.22)
+		tw.parallel().tween_property(body_pivot, "scale", Vector2(1.03, 0.92), 0.22)
+		tw.tween_callback(Callable(BaseUnit, "_spawn_corpse_dust_burst").bind(corpse, foot_c + Vector2(-fall_dir * 8.0, 0.0), Color(0.66, 0.78, 0.54), 6, 17.0))
+	else:
+		corpse.set_meta("death_archetype", "spade")
+		tw.tween_property(body_pivot, "rotation", -fall_dir * 0.22, 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(body_pivot, "position", Vector2(base_px - fall_dir * 5.0, base_py - 2.0), 0.08)
+		tw.tween_property(body_pivot, "rotation", fall_dir * 1.52, 0.21).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(body_pivot, "position", Vector2(base_px + fall_dir * 4.0, base_py + 7.0), 0.21)
+		tw.parallel().tween_property(body_pivot, "scale", Vector2(1.04, 0.92), 0.21)
+		tw.tween_callback(Callable(BaseUnit, "_spawn_corpse_dust_burst").bind(corpse, foot_c, Color(0.56, 0.38, 0.80), 7, 18.0))
+
+
+static func _spawn_corpse_dust_burst(corpse: Node2D, local_center: Vector2, col: Color, count: int, spread: float) -> void:
+	if corpse == null or not is_instance_valid(corpse):
+		return
+	for i in range(count):
+		var ang := (float(i) / float(maxi(1, count))) * TAU + randf_range(-0.3, 0.3)
+		var dist := randf_range(spread * 0.45, spread)
+		var speck := ColorRect.new()
+		speck.size = Vector2(3.0, 3.0) if (i % 2 == 0) else Vector2(2.0, 2.0)
+		speck.position = local_center - speck.size * 0.5 + Vector2(randf_range(-4.0, 4.0), randf_range(-2.0, 2.0))
+		speck.color = Color(col.r, col.g, col.b, 0.88)
+		corpse.add_child(speck)
+		var end_pos := speck.position + Vector2(cos(ang) * dist, sin(ang) * (dist * 0.5) - randf_range(2.0, 7.0))
+		var p_tw := corpse.create_tween().set_parallel(true)
+		p_tw.tween_property(speck, "position", end_pos, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		p_tw.tween_property(speck, "modulate:a", 0.0, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		p_tw.chain().tween_callback(speck.queue_free)
 
 func revive_at(pos: Vector2) -> void:
 	is_dead = false
@@ -1885,10 +2243,10 @@ func revive_at(pos: Vector2) -> void:
 		
 # Add this helper in BaseUnit.gd:
 func _align_head_ui() -> void:
-	var top_y := -20.0
-	if sprite and sprite.texture:
+	var top_y := sprite.position.y + _measured_head_y * absf(sprite.scale.y)
+	if _measured_head_y >= -4.0 and sprite and sprite.texture:
 		var tex_h := sprite.texture.get_height() * absf(sprite.scale.y)
-		top_y = sprite.position.y - (tex_h * 0.5 if sprite.centered else tex_h)
+		top_y = sprite.position.y + sprite.offset.y - (tex_h * 0.5 if sprite.centered else tex_h)
 
 	if _hp_bar:
 		_hp_bar.position = Vector2(0.0, top_y - 9.0) # 2px gap right above the sprite's head
@@ -1898,7 +2256,7 @@ func _align_head_ui() -> void:
 	if _rank_badge:
 		var badge_size := _rank_badge.get_combined_minimum_size()
 		_rank_badge.size = badge_size
-		_rank_badge.position = Vector2(-badge_size.x * 0.5, top_y - badge_size.y - 16.0)
+		_rank_badge.position = Vector2(-badge_size.x * 0.5, top_y - badge_size.y - 12.0)
 		
 func _respawn_training_unit() -> void:
 	var spawn_pos := _clamp_to_arena(Vector2(480.0, 260.0))
@@ -2007,16 +2365,98 @@ func snap_to_pedestal(pos: Vector2) -> void:
 		sprite.position = Vector2.ZERO
 	if anim_sprite:
 		anim_sprite.position = Vector2.ZERO
-	hp = max_hp
+	var ratio := clampf(card_data.spawn_hp_ratio, 0.05, 1.0) if card_data != null else 1.0
+	hp = maxf(1.0, max_hp * ratio)
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp, true)
 		
 # 4. Update reset_units_to_pedestals() in ArenaBoardManager.gd:
 
+func _get_prop_avoidance_force(move_dir: Vector2) -> Vector2:
+	if not is_inside_tree():
+		return Vector2.ZERO
+	var steer := Vector2.ZERO
+	var is_moving_intent := move_dir.length() > 0.1
+	for obs in get_tree().get_nodes_in_group("map_obstacles"):
+		if not (obs is Node2D) or not is_instance_valid(obs):
+			continue
+		var obs_node := obs as Node2D
+		var obs_r := float(obs_node.get_meta("obstacle_radius", 10.0))
+		var clear_r := obs_r + (22.0 if is_moving_intent else 13.0)
+		var diff := global_position - obs_node.global_position
+		if absf(diff.x) > clear_r or absf(diff.y) > clear_r:
+			continue
+		var iso_d2 := diff.x * diff.x + (diff.y * 1.45) * (diff.y * 1.45)
+		if iso_d2 > 0.0001 and iso_d2 < clear_r * clear_r:
+			var iso_d := sqrt(iso_d2)
+			var away := diff.normalized()
+			var strength := (clear_r - iso_d) / clear_r
+			steer += away * strength * 1.45
+			if move_dir.length() > 0.1 and move_dir.dot(-away) > 0.05:
+				var tang := Vector2(-away.y, away.x)
+				var side := tang.dot(move_dir)
+				if absf(side) < 0.18:
+					tang *= _prop_slide_sign
+				elif side < 0.0:
+					tang = -tang
+				steer += tang * (0.95 + strength * 0.85)
+	return steer
+
+
+func _update_prop_slide_recovery(delta: float) -> void:
+	if desired_move_dir.length() <= 0.18:
+		_prop_stall_time = 0.0
+		return
+	var hit_normal := Vector2.ZERO
+	var hit_static := false
+	for ci in range(get_slide_collision_count()):
+		var col := get_slide_collision(ci)
+		if col == null:
+			continue
+		var collider := col.get_collider()
+		if collider is Node and ((collider as Node).is_in_group("map_prop_bodies") or collider is StaticBody2D):
+			hit_static = true
+			hit_normal = col.get_normal()
+			break
+	if hit_static and get_real_velocity().length() < move_speed * 0.42:
+		_prop_stall_time += delta
+		var tang := Vector2(-hit_normal.y, hit_normal.x)
+		var side := tang.dot(desired_move_dir)
+		if absf(side) < 0.18:
+			tang *= _prop_slide_sign
+		elif side < 0.0:
+			tang = -tang
+		if _prop_stall_time > 0.35:
+			_prop_slide_sign = -_prop_slide_sign
+			_prop_stall_time = 0.0
+			tang = -tang
+		_prop_unstick_dir = (tang + hit_normal * 0.35).normalized()
+		_prop_unstick_timer = 0.28
+	else:
+		_prop_stall_time = maxf(0.0, _prop_stall_time - delta * 2.0)
+
+
+func _is_enemy_visible_to_units(enemy: Node) -> bool:
+	if enemy == null or not is_instance_valid(enemy):
+		return false
+	if enemy.get("is_dead") == true:
+		return false
+	if not is_training_unit and enemy.get("has_entered_frame") == false:
+		return false
+	if not is_training_unit and assigned_gate_id != "":
+		var e_gate := str(enemy.get("target_gate_id")) if enemy.get("target_gate_id") != null else ""
+		if e_gate != "" and e_gate != assigned_gate_id:
+			var near_self := enemy is Node2D and global_position.distance_to((enemy as Node2D).global_position) <= 135.0
+			var ordered_there := has_order_point and _order_gate_id == e_gate
+			if not near_self and not ordered_there:
+				return false
+	return true
+
+
 func _get_nearest_enemy_distance() -> float:
 	var min_dist := INF
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy):
+		if not _is_enemy_visible_to_units(enemy):
 			continue
 		var d := global_position.distance_to(enemy.global_position)
 		if d < min_dist:
@@ -2141,7 +2581,7 @@ func _trigger_ascended_skill(form: CardData.AscendedForm) -> int:
 func _collect_enemies_in_range(max_range: float) -> Array[Node2D]:
 	var out: Array[Node2D] = []
 	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node2D and is_instance_valid(node) and global_position.distance_to(node.global_position) <= max_range:
+		if node is Node2D and _is_enemy_visible_to_units(node) and global_position.distance_to(node.global_position) <= max_range:
 			out.append(node as Node2D)
 	return out
 
@@ -2279,6 +2719,8 @@ func _skill_evo_wyvern(tier_idx: int, form: CardData.AscendedForm) -> int:
 		CardData.AscendedForm.ROYAL_MONARCH:
 			# Eclipse Execution: Meteor void slashes on densest enemy cluster + Eclipse Frenzy (speed, atk rate, lifesteal).
 			var center := _find_densest_enemy_center(260.0, 75.0)
+			if center == Vector2.ZERO:
+				return 0
 			_spawn_sheet_vfx(VFX_SHADOW_SLASH, center, 9, 1, 9, 16.0, Vector2.ZERO, Vector2.ONE * 1.95, true, Color(0.95, 0.6, 1.4))
 			_spawn_vfx_ring(center, 92.0, Color(0.72, 0.35, 1.0, 0.32))
 			for en in _collect_enemies_in_range(280.0):
@@ -2386,7 +2828,7 @@ func _find_nearest_enemy_from(pos: Vector2, max_r: float) -> Node2D:
 	var best: Node2D = null
 	var best_d := max_r
 	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node2D and is_instance_valid(node):
+		if node is Node2D and _is_enemy_visible_to_units(node):
 			var d := pos.distance_to(node.global_position)
 			if d < best_d:
 				best_d = d
@@ -2886,6 +3328,7 @@ func _skill_solar_pulse() -> int:
 				# Only count meaningful heals (ally missing at least 10% HP)
 				if missing_ratio >= 0.10:
 					ally.heal(heal_amount, self)
+					_spawn_healing_ember_vfx(ally)
 					healed_count += 1
 					# Extra credit for saving critically low-HP allies (<50% HP)
 					urgency_bonus += 0.45 if missing_ratio > 0.50 else 0.0
@@ -2966,6 +3409,99 @@ func _skill_piercing_volley() -> int:
 			ai_controller.reward_skill_whiff(0.6)
 			
 	return hit_count
+
+func _spawn_healing_ember_vfx(target_unit: Node2D) -> void:
+	if is_training_unit or not is_inside_tree():
+		return
+	var anim := AnimatedSprite2D.new()
+	anim.set_meta("heal_ember_vfx", true)
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anim.sprite_frames = _get_heal_ember_frames()
+	anim.z_index = 6
+	anim.offset = Vector2(0.0, -22.0)
+	var parent_target: Node = target_unit if (target_unit != null and is_instance_valid(target_unit)) else get_parent()
+	if parent_target == null:
+		return
+	if parent_target != target_unit:
+		anim.global_position = target_unit.global_position if (target_unit != null and is_instance_valid(target_unit)) else global_position
+	parent_target.add_child(anim)
+	anim.play("embers")
+	anim.animation_finished.connect(func():
+		if is_instance_valid(anim):
+			anim.queue_free()
+	)
+
+
+static var _heal_ember_frames: SpriteFrames = null
+
+
+static func _get_heal_ember_frames() -> SpriteFrames:
+	if _heal_ember_frames != null:
+		return _heal_ember_frames
+	var sf := SpriteFrames.new()
+	sf.add_animation("embers")
+	sf.set_animation_speed("embers", 13.0)
+	sf.set_animation_loop("embers", false)
+	var w := 48
+	var h := 56
+	# Rising smoke wisps + glowing golden/emerald healing embers
+	var wisp_specs := [
+		[-7.0, 44.0, 14.0, 3.8, 0.0],
+		[6.0, 46.0, 10.0, 3.5, 1.9],
+		[0.0, 48.0, 20.0, 4.2, 3.4],
+	]
+	var spark_specs := [
+		[-11.0, 45.0, 12.0, 0.0, true],
+		[10.0, 47.0, 9.0, 1.2, false],
+		[-4.0, 49.0, 5.0, 2.3, true],
+		[5.0, 44.0, 15.0, 3.7, false],
+		[-14.0, 41.0, 18.0, 4.6, false],
+		[13.0, 40.0, 16.0, 5.2, true],
+		[1.0, 42.0, 8.0, 2.8, false],
+	]
+	for f in range(10):
+		var t := float(f) / 9.0
+		var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+		var wisp_fade := clampf(sin(t * PI) * 1.15, 0.0, 0.92)
+		for sp in wisp_specs:
+			var bx := 24.0 + float(sp[0]) + sin(t * 5.2 + float(sp[4])) * 3.8
+			var by := lerpf(float(sp[1]), float(sp[2]), t)
+			var rad := float(sp[3]) * lerpf(0.85, 1.35, t)
+			var r_i := int(ceil(rad + 1.0))
+			for dy in range(-r_i, r_i + 1):
+				for dx in range(-r_i, r_i + 1):
+					var d := sqrt(float(dx * dx + dy * dy))
+					if d > rad + 0.5:
+						continue
+					var px := int(round(bx)) + dx
+					var py := int(round(by)) + dy
+					if px < 0 or px >= w or py < 0 or py >= h:
+						continue
+					var col := Color(0.92, 1.0, 0.88, wisp_fade * 0.72) if d <= rad * 0.62 else Color(0.32, 0.72, 0.44, wisp_fade * 0.52)
+					var cur := img.get_pixel(px, py)
+					if col.a > cur.a:
+						img.set_pixel(px, py, col)
+		for em in spark_specs:
+			var et := clampf(t * 1.12 - float(em[3]) * 0.03, 0.0, 1.0)
+			if et <= 0.0 or et >= 1.0:
+				continue
+			var sx := int(round(24.0 + float(em[0]) + sin(et * 6.0 + float(em[3])) * 2.5))
+			var sy := int(round(lerpf(float(em[1]), float(em[2]), et)))
+			var glow_a := clampf(sin(et * PI) * 1.25, 0.0, 1.0)
+			var core := Color(1.0, 0.98, 0.68, glow_a) if bool(em[4]) else Color(0.68, 1.0, 0.78, glow_a)
+			var halo := Color(0.98, 0.78, 0.25, glow_a * 0.78) if bool(em[4]) else Color(0.28, 0.88, 0.48, glow_a * 0.78)
+			for oy in range(-1, 2):
+				for ox in range(-1, 2):
+					if absi(ox) + absi(oy) > 1:
+						continue
+					var px := sx + ox
+					var py := sy + oy
+					if px >= 0 and px < w and py >= 0 and py < h:
+						img.set_pixel(px, py, core if (ox == 0 and oy == 0) else halo)
+		sf.add_frame("embers", ImageTexture.create_from_image(img))
+	_heal_ember_frames = sf
+	return _heal_ember_frames
+
 
 func _spawn_phoenix_heal_vfx(center: Vector2, radius: float) -> void:
 	# Dedicated 2:1 isometric golden aura rendered softly on GroundVFX behind all units,
@@ -3391,6 +3927,8 @@ func _find_nearest_enemy() -> Node2D:
 	var nearest: Node2D = null
 	var best_dist := INF
 	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not _is_enemy_visible_to_units(enemy):
+			continue
 		var d := global_position.distance_to(enemy.global_position)
 		if d < best_dist:
 			best_dist = d
@@ -3405,7 +3943,7 @@ func _find_priority_enemy() -> Node2D:
 	var best: Node2D = nearest
 	var best_score := INF
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if not is_instance_valid(enemy):
+		if not _is_enemy_visible_to_units(enemy):
 			continue
 		var d := global_position.distance_to(enemy.global_position)
 		if d > attack_range + 45.0:
@@ -3424,6 +3962,8 @@ func _find_lowest_hp_ally() -> BaseUnit:
 	for node in get_tree().get_nodes_in_group("player_units"):
 		if node is BaseUnit and node != self:
 			var ally := node as BaseUnit
+			if not is_training_unit and assigned_gate_id != "" and ally.assigned_gate_id != "" and ally.assigned_gate_id != assigned_gate_id:
+				continue
 			var ratio: float = ally.hp / maxf(1.0, ally.max_hp)
 			if ratio < lowest_ratio:
 				lowest_ratio = ratio

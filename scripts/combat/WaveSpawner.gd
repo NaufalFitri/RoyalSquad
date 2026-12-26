@@ -3,6 +3,7 @@ class_name WaveSpawner
 extends Node
 
 const HeartFountainScript := preload("res://scripts/combat/HeartFountain.gd")
+const RoyalCastleScript := preload("res://scripts/combat/RoyalCastle.gd")
 
 signal wave_changed(current_wave: int, max_waves: int)
 signal chips_changed(new_chips: int)
@@ -11,6 +12,9 @@ signal combat_phase_started(active_wave: int)
 signal wave_cleared(cleared_wave: int)
 signal enemy_count_changed(alive_count: int, dead_count: int, spawned_total: int)
 signal boss_buff_choice_requested(cleared_wave: int)
+signal threatened_gates_changed(gate_ids: Array[String])
+signal threatened_branches_changed(branches_map: Dictionary)
+signal castle_damaged(current_hp: float, max_hp: float, gate_id: String)
 signal tower_destroyed
 signal heart_fountain_destroyed
 
@@ -27,6 +31,10 @@ var tower: RoyalTower = null
 var tower_lost: bool = false
 var heart_fountain: HeartFountainScript = null
 var heart_fountain_lost: bool = false
+var royal_castle: RoyalCastleScript = null
+var castle_lost: bool = false
+var threatened_gate_ids: Array[String] = []
+var threatened_branches: Dictionary = {}
 
 var _enemies_to_spawn: int = 0
 var _elite_quota: int = 0
@@ -41,6 +49,7 @@ func _emit_enemy_count() -> void:
 
 func _ready() -> void:
 	add_to_group("wave_spawner")
+	BaseEnemy.prewarm_assets()
 	if board_manager and board_manager.training_mode:
 		current_wave = 1
 		is_wave_active = true
@@ -49,18 +58,19 @@ func _ready() -> void:
 		# Read the mode chosen on the main menu.
 		match GameConfig.mode:
 			GameConfig.MODE_INFINITY:
-				max_waves = 99999
-				_spawn_heart_fountain()
+				max_waves = -1
+				_spawn_royal_castle()
 			GameConfig.MODE_TOWER:
 				max_waves = 10
 				_spawn_royal_tower()
 			_:
 				max_waves = 10
-				_spawn_heart_fountain()
+				_spawn_royal_castle()
 		# Normal player mode: start in Prep Phase before Wave 1
 		chips = starting_chips
 		chips_changed.emit(chips)
 		wave_changed.emit(1, max_waves)
+		_pick_wave_gates.call_deferred(1)
 		prep_phase_started.emit(1)
 
 
@@ -89,6 +99,122 @@ func _spawn_heart_fountain() -> void:
 	enemies_container.add_child(heart_fountain)
 
 
+func _spawn_royal_castle() -> void:
+	if enemies_container == null or (royal_castle != null and is_instance_valid(royal_castle)):
+		return
+	royal_castle = RoyalCastleScript.new()
+	royal_castle.position = ArenaMapGenerator.CASTLE_CENTER
+	royal_castle.castle_destroyed.connect(_on_royal_castle_destroyed)
+	royal_castle.castle_damaged.connect(func(cur: float, mx: float, gid: String): castle_damaged.emit(cur, mx, gid))
+	enemies_container.add_child(royal_castle)
+
+
+func _on_royal_castle_destroyed() -> void:
+	castle_lost = true
+	is_wave_active = false
+	_enemies_to_spawn = 0
+	heart_fountain_destroyed.emit()
+
+
+func _pick_wave_gates(next_wave: int) -> void:
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node == null or not map_node.has_method("get_gate_configs"):
+		return
+	var gates: Array = map_node.get_gate_configs()
+	if gates.is_empty():
+		return
+
+	var prev := threatened_gate_ids.duplicate()
+	var candidates: Array[String] = []
+	for g in gates:
+		candidates.append(str(g.get("id", "")))
+	candidates.shuffle()
+
+	var chosen: Array[String] = []
+	var desired_count := 1
+	if next_wave <= 2:
+		desired_count = 1
+	elif next_wave <= 4:
+		desired_count = 1 if randf() < 0.35 else 2
+	elif is_boss_wave(next_wave):
+		desired_count = 1 if next_wave <= 10 else 2
+	else:
+		var max_c := mini(candidates.size(), 3 if GameConfig.mode == GameConfig.MODE_INFINITY else 2)
+		desired_count = randi_range(1, maxi(1, max_c))
+
+	if desired_count == 1 and candidates.size() >= 2 and prev.size() == 1 and candidates[0] == prev[0] and randf() < 0.72:
+		chosen.append(candidates[1])
+	else:
+		for i in range(mini(desired_count, candidates.size())):
+			chosen.append(candidates[i])
+
+	threatened_gate_ids = chosen
+	threatened_branches.clear()
+	for gid in threatened_gate_ids:
+		var g_cfg: Dictionary = map_node.get_gate_by_id(gid)
+		var br_list: Array = g_cfg.get("branches", [])
+		if br_list.size() >= 2:
+			# Multi-branch wave: sometimes send enemies from only 1 branch, sometimes from both branches.
+			var active_b: Array[int] = []
+			if randf() < 0.55:
+				active_b.append(randi() % br_list.size())
+			else:
+				for bi in range(br_list.size()):
+					active_b.append(bi)
+			threatened_branches[gid] = active_b
+		else:
+			threatened_branches[gid] = [0]
+	threatened_gates_changed.emit(threatened_gate_ids.duplicate())
+	threatened_branches_changed.emit(threatened_branches.duplicate(true))
+
+
+func restore_threat_state(saved_gates: Variant, saved_branches: Variant, fallback_wave: int = 1) -> void:
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	var valid_gates: Dictionary = {}
+	if map_node != null and map_node.has_method("get_gate_configs"):
+		for g in map_node.get_gate_configs():
+			var gid := str(g.get("id", ""))
+			if gid != "":
+				valid_gates[gid] = g
+
+	var restored_gates: Array[String] = []
+	if saved_gates is Array:
+		for raw_gid in saved_gates:
+			var gid := str(raw_gid)
+			if gid == "" or (not valid_gates.is_empty() and not valid_gates.has(gid)):
+				continue
+			if not restored_gates.has(gid):
+				restored_gates.append(gid)
+
+	if restored_gates.is_empty():
+		_pick_wave_gates(maxi(1, fallback_wave))
+		return
+
+	var restored_branches: Dictionary = {}
+	for gid in restored_gates:
+		var br_count := 1
+		if valid_gates.has(gid):
+			var br_list: Array = (valid_gates[gid] as Dictionary).get("branches", [])
+			br_count = maxi(1, br_list.size())
+		var active_b: Array[int] = []
+		if saved_branches is Dictionary and (saved_branches as Dictionary).has(gid):
+			var raw_list: Variant = (saved_branches as Dictionary).get(gid)
+			if raw_list is Array:
+				for raw_bi in raw_list:
+					var bi := clampi(int(raw_bi), 0, br_count - 1)
+					if not active_b.has(bi):
+						active_b.append(bi)
+		if active_b.is_empty():
+			for bi in range(br_count):
+				active_b.append(bi)
+		restored_branches[gid] = active_b
+
+	threatened_gate_ids = restored_gates
+	threatened_branches = restored_branches
+	threatened_gates_changed.emit(threatened_gate_ids.duplicate())
+	threatened_branches_changed.emit(threatened_branches.duplicate(true))
+
+
 func _on_heart_fountain_destroyed() -> void:
 	heart_fountain_lost = true
 	is_wave_active = false
@@ -101,7 +227,7 @@ func _process(delta: float) -> void:
 		_process_training_spawns(delta)
 		return
 
-	if tower_lost or heart_fountain_lost or not is_wave_active:
+	if tower_lost or heart_fountain_lost or castle_lost or not is_wave_active:
 		return
 
 	if _enemies_to_spawn > 0:
@@ -113,9 +239,16 @@ func _process(delta: float) -> void:
 	elif get_tree().get_nodes_in_group("enemies").is_empty():
 		_finish_current_wave()
 
+func is_endless_mode() -> bool:
+	return GameConfig.mode == GameConfig.MODE_INFINITY or max_waves <= 0
+
+
 func start_next_wave() -> bool:
-	if is_wave_active or current_wave >= max_waves:
+	if is_wave_active or (not is_endless_mode() and current_wave >= max_waves):
 		return false
+	if board_manager != null and not board_manager.training_mode:
+		if board_manager.get_deployed_unit_count() > board_manager.get_max_deployed_units():
+			return false
 	current_wave += 1
 	is_wave_active = true
 	alive_enemy_count = 0
@@ -157,15 +290,24 @@ func _finish_current_wave() -> void:
 	wave_cleared.emit(current_wave)
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	AudioManager.play("coin_bag", 0.06, -4.0)
-	if current_wave < max_waves:
-		if GameConfig.mode == GameConfig.MODE_INFINITY and current_wave > 0 and current_wave % 10 == 0:
-			var map_node := get_tree().get_first_node_in_group("arena_map")
-			if map_node and map_node.has_method("generate_map"):
+	if is_endless_mode() or current_wave < max_waves:
+		var next_wave := current_wave + 1
+		var map_node := get_tree().get_first_node_in_group("arena_map")
+		if map_node and map_node.has_method("generate_map"):
+			var is_castle := map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
+			if is_castle:
+				if GameConfig.mode == GameConfig.MODE_INFINITY:
+					var cur_tier: int = int(map_node.get_branch_tier()) if map_node.has_method("get_branch_tier") else 1
+					var want_tier := clampi(1 + int(current_wave / 10), 1, 2)
+					if want_tier > cur_tier:
+						map_node.generate_map(0, want_tier)
+			elif GameConfig.mode == GameConfig.MODE_INFINITY and current_wave > 0 and current_wave % 10 == 0:
 				var cur_paths: int = int(map_node.get_path_count()) if map_node.has_method("get_path_count") else 2
 				var next_paths: int = clampi(maxi(cur_paths + 1, 2 + int(current_wave / 10)), 2, 6)
 				map_node.generate_map(0, next_paths)
-		wave_changed.emit(current_wave + 1, max_waves)
-		prep_phase_started.emit(current_wave + 1)
+		_pick_wave_gates(next_wave)
+		wave_changed.emit(next_wave, max_waves)
+		prep_phase_started.emit(next_wave)
 		if is_boss_wave(current_wave):
 			boss_buff_choice_requested.emit(current_wave)
 
@@ -191,34 +333,79 @@ func _spawn_one_enemy() -> void:
 	if map_node != null and map_node.has_method("get_enemy_spawn_points"):
 		path_spawns = map_node.get_enemy_spawn_points()
 
-	if not path_spawns.is_empty():
+	var in_training := board_manager != null and board_manager.training_mode
+	var assigned_gate_id := ""
+	var assigned_branch_idx := 0
+	var chosen_branch_pts: Array = []
+	var chosen_bridge_outer := Vector2.ZERO
+	var chosen_gate_anchor := Vector2.ZERO
+	var is_castle_map := map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
+	if in_training:
+		var edge := randi() % 4
+		match edge:
+			0:
+				enemy.global_position = Vector2(890.0, randf_range(115.0, 425.0))
+			1:
+				enemy.global_position = Vector2(70.0, randf_range(115.0, 425.0))
+			2:
+				enemy.global_position = Vector2(randf_range(110.0, 850.0), 95.0)
+			3:
+				enemy.global_position = Vector2(randf_range(110.0, 850.0), 440.0)
+	elif is_castle_map:
+		if threatened_gate_ids.is_empty():
+			_pick_wave_gates(maxi(1, current_wave))
+		if not threatened_gate_ids.is_empty():
+			assigned_gate_id = threatened_gate_ids[randi() % threatened_gate_ids.size()]
+			var gate_cfg: Dictionary = map_node.get_gate_by_id(assigned_gate_id)
+			var branches: Array = gate_cfg.get("branches", [])
+			var active_br_indices: Array = threatened_branches.get(assigned_gate_id, [])
+			if active_br_indices.is_empty() and not branches.is_empty():
+				active_br_indices = [0]
+			assigned_branch_idx = clampi(int(active_br_indices[randi() % active_br_indices.size()]) if not active_br_indices.is_empty() else 0, 0, maxi(0, branches.size() - 1))
+			var chosen_branch: Dictionary = branches[assigned_branch_idx] if not branches.is_empty() else {}
+			var base_pt: Vector2 = chosen_branch.get("spawn_pos", gate_cfg.get("spawn_pos", ArenaMapGenerator.CASTLE_CENTER + Vector2(-960.0, 325.0)))
+			var jitter := Vector2(randf_range(-14.0, 14.0), randf_range(-10.0, 10.0))
+			enemy.global_position = base_pt + jitter
+			chosen_branch_pts = chosen_branch.get("road_pts", [])
+			chosen_bridge_outer = gate_cfg.get("bridge_outer", Vector2.ZERO)
+			chosen_gate_anchor = gate_cfg.get("gate_anchor", Vector2.ZERO)
+	elif not path_spawns.is_empty():
 		var base_pt: Vector2 = path_spawns[randi() % path_spawns.size()]
 		var jitter := Vector2(randf_range(-12.0, 12.0), randf_range(-8.0, 8.0))
 		enemy.global_position = Vector2(
-			clampf(base_pt.x + jitter.x, 30.0, 930.0),
-			clampf(base_pt.y + jitter.y, 75.0, 465.0)
+			clampf(base_pt.x + jitter.x, -210.0, 1170.0),
+			clampf(base_pt.y + jitter.y, -95.0, 630.0)
 		)
 	else:
-		# Fallback if no procedural map exists
+		# Fallback outside the visible combat HUD frame
 		var edge := randi() % 4
 		match edge:
 			0: # Right
-				enemy.global_position = Vector2(924.0, randf_range(90.0, 450.0))
+				enemy.global_position = Vector2(1058.0, randf_range(120.0, 410.0))
 			1: # Left
-				enemy.global_position = Vector2(36.0, randf_range(90.0, 450.0))
+				enemy.global_position = Vector2(-98.0, randf_range(120.0, 410.0))
 			2: # Top
-				enemy.global_position = Vector2(randf_range(50.0, 910.0), 82.0)
+				enemy.global_position = Vector2(randf_range(185.0, 775.0), -18.0)
 			3: # Bottom
-				enemy.global_position = Vector2(randf_range(50.0, 910.0), 456.0)
+				enemy.global_position = Vector2(randf_range(185.0, 775.0), 594.0)
 
 	enemies_container.add_child(enemy)
+	enemy.target_gate_id = assigned_gate_id
+	enemy.target_branch_index = assigned_branch_idx
+	if not chosen_branch_pts.is_empty() or chosen_bridge_outer != Vector2.ZERO:
+		enemy.set_approach_path(chosen_branch_pts, chosen_bridge_outer, chosen_gate_anchor)
 	var wave_scale := (1.0 + (current_wave - 1) * 0.22) * GameConfig.enemy_scale()
 	var boss_cycle := maxi(1, int(current_wave / 10))
 	var type := BaseEnemy.EnemyType.GOBLIN
 	if is_boss_wave(current_wave):
 		type = BaseEnemy.EnemyType.BOSS_OVERLORD
 	elif is_elite_wave(current_wave) and _elite_quota > 0 and (_enemies_to_spawn <= _elite_quota or randf() < 0.30):
-		type = BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT
+		var elite_pool: Array[BaseEnemy.EnemyType] = [
+			BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT,
+			BaseEnemy.EnemyType.ELITE_GOBLIN_WARBOSS,
+			BaseEnemy.EnemyType.ELITE_SIEGE_OGRE,
+		]
+		type = elite_pool[randi() % elite_pool.size()]
 		_elite_quota -= 1
 	else:
 		var roll := randf()
@@ -227,6 +414,7 @@ func _spawn_one_enemy() -> void:
 		elif current_wave >= 2 and roll < 0.48:
 			type = BaseEnemy.EnemyType.SKELETON_KNIGHT
 	enemy.setup(type, wave_scale, boss_cycle)
+	enemy.has_entered_frame = in_training
 	alive_enemy_count += 1
 	wave_spawned_count += 1
 	var death_tracked := [false]
@@ -248,9 +436,23 @@ func _spawn_one_enemy() -> void:
 
 func _process_training_spawns(delta: float) -> void:
 	_spawn_timer -= delta
-	if _spawn_timer <= 0.0 and get_tree().get_nodes_in_group("enemies").size() < 5:
-		_spawn_timer = 1.1
-		_spawn_one_enemy()
+	var cur_count := get_tree().get_nodes_in_group("enemies").size()
+	if _spawn_timer <= 0.0 and cur_count < 8:
+		_spawn_timer = 1.15
+		# Spawn tight 3-enemy packs ~45% of the time so agents experience real crowd pressure.
+		var pack_size := 3 if (cur_count <= 4 and randf() < 0.45) else 1
+		var anchor_x := 890.0 if randf() < 0.5 else 70.0
+		var anchor_y := randf_range(135.0, 405.0)
+		if randf() < 0.5:
+			anchor_x = randf_range(140.0, 820.0)
+			anchor_y = 95.0 if randf() < 0.5 else 435.0
+		for pi in range(pack_size):
+			_spawn_one_enemy()
+			var enemies_now := get_tree().get_nodes_in_group("enemies")
+			if pack_size > 1 and not enemies_now.is_empty():
+				var last_e := enemies_now[enemies_now.size() - 1] as Node2D
+				if last_e != null and is_instance_valid(last_e):
+					last_e.global_position = Vector2(anchor_x + randf_range(-24.0, 24.0), anchor_y + randf_range(-16.0, 16.0))
 
 func reset_for_training() -> void:
 	current_wave = randi_range(1, 4)

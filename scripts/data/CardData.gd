@@ -3,7 +3,7 @@ extends Resource
 
 enum Suit { SPADE, HEART, CLUB, DIAMOND }
 
-@export var card_name: String = "Shadow Wyvern"
+@export var card_name: String = "Footpad"
 @export var suit: Suit = Suit.SPADE
 @export_range(2, 14) var rank: int = 2 # 11=Jack, 12=Queen, 13=King, 14=Ace
 @export var is_joker: bool = false
@@ -22,6 +22,7 @@ enum AscendedForm { NONE, STRAIGHT_AVATAR, GREATER_FLUSH, FULL_HOUSE_PARAGON, ST
 # MUST be @export so CardData.duplicate() preserves them across multiple fusions!
 @export var bonus_hp: float = 0.0
 @export var bonus_atk: float = 0.0
+@export var spawn_hp_ratio: float = 1.0
 @export var inherited_suits: Array[int] = []
 @export var merge_history: Array[String] = []
 @export var combat_stance: int = 0 # 0 = ATTACK, 1 = DEFENSE
@@ -40,55 +41,55 @@ static func get_creature_name_for(suit_val: int, form_val: AscendedForm, joker_f
 	if joker_flag:
 		match form_val:
 			AscendedForm.STRAIGHT_AVATAR:
-				return "Ascended Lunar Trickster" if moon_flag else "Ascended Sun Jester"
+				return "Cloaked Hermit" if moon_flag else "Royal Squire"
 			AscendedForm.GREATER_FLUSH:
-				return "Greater Eclipse Jester" if moon_flag else "Greater Flame Fool"
+				return "Tower Mage" if moon_flag else "Merchant Baron"
 			AscendedForm.FULL_HOUSE_PARAGON:
-				return "Paragon Umbral Harlequin" if moon_flag else "Paragon Dawn Harlequin"
+				return "Court Astrologer" if moon_flag else "Fur-Mantled Duke"
 			AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
-				return "Sovereign Nightfall Fool" if moon_flag else "Sovereign Helios Jester"
+				return "Royal Archwizard" if moon_flag else "Grand Marshal"
 			AscendedForm.ROYAL_MONARCH:
-				return "Monarch Eclipse Clown" if moon_flag else "Monarch Astral Sun"
+				return "Warlock Regent" if moon_flag else "Sovereign King"
 			_:
-				return "Moon Joker" if moon_flag else "Sun Joker"
+				return "Apprentice Seer" if moon_flag else "Court Jester"
 	match form_val:
 		AscendedForm.STRAIGHT_AVATAR:
 			match suit_val:
-				Suit.SPADE: return "Ascended Obsidian Dragon"
-				Suit.HEART: return "Ascended Sun Griffin"
-				Suit.CLUB: return "Ascended Runic Sentinel"
-				Suit.DIAMOND: return "Ascended Frost Ranger"
+				Suit.SPADE: return "Forest Rogue"
+				Suit.HEART: return "Abbey Friar"
+				Suit.CLUB: return "Town Halberdier"
+				Suit.DIAMOND: return "Forester Bowman"
 		AscendedForm.GREATER_FLUSH:
 			match suit_val:
-				Suit.SPADE: return "Greater Void Leviathan"
-				Suit.HEART: return "Greater Emerald Qilin"
-				Suit.CLUB: return "Greater Brass Minotaur"
-				Suit.DIAMOND: return "Greater Astral Huntsman"
+				Suit.SPADE: return "Witch Hunter"
+				Suit.HEART: return "Battle Cleric"
+				Suit.CLUB: return "Brigandine Guard"
+				Suit.DIAMOND: return "Elven Ranger"
 		AscendedForm.FULL_HOUSE_PARAGON:
 			match suit_val:
-				Suit.SPADE: return "Paragon Mantis Reaper"
-				Suit.HEART: return "Paragon Sun Peacock"
-				Suit.CLUB: return "Paragon Elder Treant"
-				Suit.DIAMOND: return "Paragon Spellbow"
+				Suit.SPADE: return "Executioner"
+				Suit.HEART: return "Court Minstrel"
+				Suit.CLUB: return "Highland Berserker"
+				Suit.DIAMOND: return "Siege Arbalest"
 		AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			match suit_val:
-				Suit.SPADE: return "Sovereign Astral Chimera"
-				Suit.HEART: return "Sovereign Solar Seraph"
-				Suit.CLUB: return "Sovereign Magma Titan"
-				Suit.DIAMOND: return "Sovereign Valkyrie Archer"
+				Suit.SPADE: return "Shadow Brigand"
+				Suit.HEART: return "Knight Hospitaller"
+				Suit.CLUB: return "Crusader Knight"
+				Suit.DIAMOND: return "Royal Yeoman"
 		AscendedForm.ROYAL_MONARCH:
 			match suit_val:
-				Suit.SPADE: return "Monarch Void Bahamut"
-				Suit.HEART: return "Monarch Cosmic Garuda"
-				Suit.CLUB: return "Monarch Celestial Atlas"
-				Suit.DIAMOND: return "Monarch Crown Sniper"
+				Suit.SPADE: return "Black Knight"
+				Suit.HEART: return "High Prelate"
+				Suit.CLUB: return "Royal Lancer"
+				Suit.DIAMOND: return "Longbow Captain"
 		_:
 			match suit_val:
-				Suit.SPADE: return "Wyvern"
-				Suit.HEART: return "Phoenix"
-				Suit.CLUB: return "Golem"
-				Suit.DIAMOND: return "Archer"
-	return "Wyvern"
+				Suit.SPADE: return "Footpad"
+				Suit.HEART: return "Herbalist Monk"
+				Suit.CLUB: return "Militia Woodsman"
+				Suit.DIAMOND: return "Village Hunter"
+	return "Footpad"
 
 func get_rank_label() -> String:
 	if is_joker:

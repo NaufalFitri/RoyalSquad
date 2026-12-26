@@ -256,7 +256,7 @@ func _ready() -> void:
 	game_box.add_child(reset_btn)
 	reset_btn.set_deferred("size", Vector2(136.0, 22.0))
 
-	var gy := 35.0
+	var gy := 42.0
 	var toggles := [
 		{"id": "auto_start", "label": "AUTO-START WAVES"},
 		{"id": "minimap", "label": "SHOW MINIMAP"},
@@ -332,6 +332,7 @@ func _ready() -> void:
 	_panel.add_child(note)
 
 	_quit_btn = Button.new()
+	_quit_btn.name = "QuitGameButton"
 	_quit_btn.text = "EXIT GAME"
 	_quit_btn.position = Vector2((PANEL_SIZE.x - 320.0) * 0.5, 444.0)
 	_quit_btn.size = Vector2(320.0, 34.0)

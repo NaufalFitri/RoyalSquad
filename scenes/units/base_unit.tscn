@@ -9,6 +9,7 @@ radius = 11.0
 
 [node name="BaseUnit" type="CharacterBody2D" unique_id=1212550216]
 collision_layer = 2
+collision_mask = 9
 script = ExtResource("1_w2718")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1431847754]

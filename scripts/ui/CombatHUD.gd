@@ -43,9 +43,18 @@ const TEX_HUD_FRAME := preload("res://assets/sprites/shop/HUD.png")
 const TEX_CLOSE_MEDAL := UITheme.TEX_CLOSE_BTN
 const FONT_HUD := UITheme.FONT_DISPLAY
 const FONT_BODY := UITheme.FONT_BODY
-const TEX_BORDER_DECK_PLAQUE := preload("res://assets/sprites/ui/border_deck_plaque.png")
-const TEX_BORDER_SELECT_PANEL := preload("res://assets/sprites/ui/border_select_panel.png")
-const TEX_BORDER_INSPECT_SLOT := preload("res://assets/sprites/ui/border_inspect_slot.png")
+const TEX_BORDER_DECK_PLAQUE := preload("res://assets/sprites/ui/ui_nb_plaque_wide.png")
+const TEX_BORDER_SELECT_PANEL := preload("res://assets/sprites/ui/ui_nb_unit_modes_panel.png")
+const TEX_BORDER_INSPECT_SLOT := preload("res://assets/sprites/ui/ui_nb_inspect_slot.png")
+const TEX_NB_UNIT_MODES_BTN := preload("res://assets/sprites/ui/ui_nb_unit_modes_btn.png")
+const TEX_NB_GATE_BTN_LEFT := preload("res://assets/sprites/ui/ui_nb_gate_btn_left.png")
+const TEX_NB_GATE_BTN_RIGHT := preload("res://assets/sprites/ui/ui_nb_gate_btn_right.png")
+const TEX_ENEMY_GATE_FLAG := preload("res://assets/sprites/ui/enemy_gate_flag.png")
+const TEX_NB_BUFF_MODAL := preload("res://assets/sprites/ui/ui_nb_buff_modal.png")
+const TEX_NB_BUFF_CARD := preload("res://assets/sprites/ui/ui_nb_buff_card.png")
+const TEX_NB_BUFF_PILL := preload("res://assets/sprites/ui/ui_nb_buff_pill.png")
+const TEX_NB_SPEED_BTN := preload("res://assets/sprites/ui/ui_nb_speed_btn.png")
+const TEX_NB_HAND_BAR := preload("res://assets/sprites/ui/ui_nb_hand_bar.png")
 const TEX_STAMINA_LIGHTNING := preload("res://assets/sprites/ui/stamina_lightning.png")
 
 const HUD_WAVE_TYPE_RECT := Rect2(89, 41, 115, 24)
@@ -136,12 +145,55 @@ const ARENA_WORLD := Rect2(20.0, 68.0, 920.0, 404.0)
 class _MinimapDotsLayer extends Control:
 	var unit_pts: PackedVector2Array = PackedVector2Array()
 	var enemy_pts: PackedVector2Array = PackedVector2Array()
+	var gate_markers: Array[Dictionary] = []
+	var cam_box: Rect2 = Rect2()
+	var castle_box: Rect2 = Rect2()
+	var is_castle_mode: bool = false
 
 	func _draw() -> void:
+		if is_castle_mode:
+			if castle_box.size.x > 1.0:
+				draw_rect(castle_box.grow(2.0), Color(0.14, 0.38, 0.56, 0.72), true)
+				draw_rect(castle_box, Color(0.62, 0.60, 0.58, 0.95), true)
+				draw_rect(castle_box, Color(0.95, 0.80, 0.36, 0.9), false, 1.0)
+			for gm in gate_markers:
+				var gp: Vector2 = gm.get("pos", Vector2.ZERO)
+				var is_active: bool = bool(gm.get("active", false))
+				var is_attacked: bool = bool(gm.get("attacked", false))
+				var is_threat: bool = bool(gm.get("threatened", false))
+				var col := Color(0.98, 0.25, 0.24) if is_attacked else (Color(1.0, 0.72, 0.24) if is_threat else Color(0.48, 0.88, 0.54))
+				var sz := 4.4 if (is_active or is_attacked) else 3.4
+				draw_rect(Rect2(gp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
+				if is_active:
+					draw_rect(Rect2(gp - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), Color(1.0, 0.96, 0.68), false, 1.0)
+			if cam_box.size.x > 1.0:
+				draw_rect(cam_box, Color(1.0, 1.0, 1.0, 0.58), false, 1.0)
 		for p in unit_pts:
 			draw_rect(Rect2(p - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), Color(0.3, 0.7, 1.0))
 		for p in enemy_pts:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(1.0, 0.3, 0.3))
+
+var _castle_hp_panel: PanelContainer = null
+var _castle_hp_fill: ColorRect = null
+var _castle_hp_lbl: Label = null
+var _side_gate_left_btn: Button = null
+var _side_gate_right_btn: Button = null
+var _side_left_label: Label = null
+var _side_right_label: Label = null
+var _side_left_alert: Label = null
+var _side_right_alert: Label = null
+var _side_left_enemy_flag: TextureButton = null
+var _side_left_enemy_flag_b1: TextureButton = null
+var _side_right_enemy_flag: TextureButton = null
+var _side_right_enemy_flag_b1: TextureButton = null
+var _torch_flame_rect: ColorRect = null
+var _torch_halo_rect: ColorRect = null
+var _torch_flame_mat: ShaderMaterial = null
+var _torch_halo_mat: ShaderMaterial = null
+var _enemy_flag_fade_tween: Tween = null
+var _last_flag_xform: Transform2D = Transform2D()
+var _threatened_gate_ids: Array[String] = []
+var _threatened_branches: Dictionary = {}
 var _low_hp_vignette: ColorRect
 var discovered_cards: Array = []
 var auto_start_enabled: bool = false
@@ -206,6 +258,8 @@ var _drag_swap_slot: int = -1
 var _hovered_idx: int = -1
 var _dragging_idx: int = -1
 var _drag_offset: Vector2 = Vector2.ZERO
+var _error_toast_lbl: Label = null
+var _error_toast_tween: Tween = null
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _did_drag_move: bool = false
 
@@ -222,7 +276,7 @@ uniform float fill_ratio : hint_range(0.0, 1.0) = 1.0;
 
 void fragment() {
 	float segs = 10.0;
-	float skewed_x = UV.x - UV.y * 0.03;
+	float skewed_x = UV.x;
 	float cell_f = fract(skewed_x * segs);
 	float is_divider = step(cell_f, 0.09) + step(0.96, cell_f);
 	float is_border = step(UV.y, 0.09) + step(0.91, UV.y) + step(UV.x, 0.015) + step(0.985, UV.x);
@@ -270,7 +324,40 @@ var _shuffling: bool = false
 var _deck_draw_count: int = 0
 var _pending_draws: int = 0
 var _shuffle_on_table_in: bool = false
+var _needs_initial_hand_deal: bool = false
+var _initial_deal_running: bool = false
+var _in_flight_deals: Array[Dictionary] = []
+const CARD_COMBO_SHEEN_SHADER := """
+shader_type canvas_item;
+
+varying vec4 v_mod;
+
+uniform float sheen_strength : hint_range(0.0, 2.0) = 0.0;
+uniform float sheen_speed : hint_range(0.1, 3.0) = 0.68;
+uniform float phase_offset : hint_range(0.0, 6.28) = 0.0;
+
+void vertex() {
+	v_mod = COLOR;
+}
+
+void fragment() {
+	vec4 tex = texture(TEXTURE, UV);
+	vec4 col = tex * v_mod;
+	if (sheen_strength > 0.01 && tex.a > 0.05) {
+		float sweep = fract(TIME * sheen_speed + phase_offset) * 1.95 - 0.35;
+		float coord = UV.y * 0.86 + UV.x * 0.32;
+		float d = abs(coord - sweep);
+		float core = exp(-pow(d / 0.048, 2.0));
+		float halo = smoothstep(0.15, 0.0, d);
+		float gleam = (core * 0.72 + halo * 0.24) * sheen_strength;
+		col.rgb += vec3(1.0, 0.99, 0.94) * gleam * v_mod.a;
+	}
+	COLOR = col;
+}
+"""
+
 var _card_mat: ShaderMaterial
+var _combo_sheen_shader: Shader = null
 var _card_box_size: Vector2 = Vector2.ZERO
 var _shuffle_cards: Array[TextureRect] = []
 
@@ -286,6 +373,13 @@ var _white_tex: ImageTexture
 
 var hud_frame: TextureRect
 var _orb_dim: ColorRect
+var _orb_fx_rect: ColorRect = null
+var _orb_fx_mat: ShaderMaterial = null
+var _orb_hover_amt: float = 0.0
+var _orb_click_amt: float = 0.0
+var _orb_click_elapsed: float = 1.0
+var _orb_hover_tween: Tween = null
+var _orb_pulse_scale: float = 1.0
 var _table_offset: Vector2 = Vector2.ZERO
 var _table_home: Vector2 = Vector2.ZERO
 var _draw_home: Vector2 = Vector2.ZERO
@@ -326,14 +420,16 @@ var _merge_combo_outline: Panel = null
 var _unit_drag_hover_hand_idx: int = -1
 
 var _dragging_prev_x: float = 0.0
-var _select_mode_btn: Button = null
-var _select_options_panel: PanelContainer = null
+var _tactical_map_scroll: Control = null
+var _tactical_scroll_tex: TextureRect = null
+var _tactical_scroll_content: Control = null
+var _tactical_scroll_tween: Tween = null
+var _tactical_scroll_closing: bool = false
 var _atk_mode_btn: Button = null
 var _def_mode_btn: Button = null
 var _order_mode_btn: Button = null
 var _order_clear_btn: Button = null
-var _select_all_btn: Button = null
-var _select_clear_btn: Button = null
+var _move_gate_btn: Button = null
 var _tactics_status_lbl: Label = null
 var _active_tactical_tool: String = ""
 var _order_unit_slot: int = -1 # -1 = selected units (or all if none), >=0 = specific unit slot
@@ -345,9 +441,11 @@ var _inspector_combo_scroll: ScrollContainer = null
 var _inspector_combo_list_lbl: Label = null
 var _hand_status_panel: PanelContainer = null
 var _stamina_panel: PanelContainer = null
-var _stamina_home: Vector2 = Vector2(376.0, 346.0)
-var _hand_home: Vector2 = Vector2(300.0, 388.0)
-var _hand_status_home: Vector2 = Vector2(316.0, 498.0)
+var _stamina_home: Vector2 = Vector2(376.0, 332.0)
+var _speed_home: Vector2 = Vector2(656.0, 365.0)
+var _speed_down_pos: Vector2 = Vector2(702.0, 434.0)
+var _hand_home: Vector2 = Vector2(300.0, 368.0)
+var _hand_status_home: Vector2 = Vector2(320.0, 480.0)
 var _merge_banner: Control = null
 var _merge_banner_title: Label = null
 var _merge_banner_sub: Label = null
@@ -426,7 +524,13 @@ func _ready() -> void:
 	board_manager.unit_drag_ended.connect(_on_unit_drag_ended)
 	board_manager.unit_tactical_clicked.connect(func(_s): _refresh_tactics_dock())
 	board_manager.arena_point_clicked.connect(_on_tactical_arena_point_clicked)
-	board_manager.tactical_selection_changed.connect(func(_slots): _refresh_tactics_dock())
+	board_manager.tactical_selection_changed.connect(func(slots: Array):
+		_refresh_tactics_dock()
+		if slots.is_empty():
+			_close_tactical_map_scroll()
+	)
+	board_manager.tactical_scroll_requested.connect(_open_tactical_map_scroll)
+	board_manager.tactical_scroll_closed.connect(_close_tactical_map_scroll)
 	board_manager.stamina_changed.connect(func(cur: float, max_s: float):
 		var ratio := clampf(cur / maxf(1.0, max_s), 0.0, 1.0)
 		if stamina_bar:
@@ -446,21 +550,23 @@ func _ready() -> void:
 	_refresh_hand_poker_state()
 
 	wave_spawner.wave_changed.connect(func(w, m):
-		var mode_txt := ""
-		if GameConfig.mode == GameConfig.MODE_INFINITY:
-			mode_txt = "  -  INFINITY"
-		elif GameConfig.mode == GameConfig.MODE_TOWER:
-			mode_txt = "  -  TOWER"
-		else:
-			mode_txt = "  -  " + GameConfig.difficulty_label()
-		if m > 1000:
-			wave_label.text = "WAVE %d%s" % [w, mode_txt]
-		else:
-			wave_label.text = "WAVE %d/%d%s" % [w, m, mode_txt]
+		_update_wave_label(w, m)
 		_update_wave_type_label(w)
 	)
 	wave_spawner.tower_destroyed.connect(func(): _show_defeat.call_deferred("The royal tower has fallen."))
-	wave_spawner.heart_fountain_destroyed.connect(func(): _show_defeat.call_deferred("No defenders remained. The Heart Fountain was destroyed!"))
+	wave_spawner.heart_fountain_destroyed.connect(func():
+		var map_node := get_tree().get_first_node_in_group("arena_map")
+		var is_castle := map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
+		_show_defeat.call_deferred("The Royal Castle has fallen!" if is_castle else "No defenders remained. The Heart Fountain was destroyed!")
+	)
+	wave_spawner.threatened_gates_changed.connect(_on_threatened_gates_changed)
+	if wave_spawner.has_signal("threatened_branches_changed"):
+		wave_spawner.threatened_branches_changed.connect(func(bm_map: Dictionary):
+			_threatened_branches = bm_map.duplicate(true)
+			_refresh_castle_siege_hud()
+		)
+	wave_spawner.castle_damaged.connect(_on_castle_hp_updated)
+	board_manager.active_gate_changed.connect(func(_idx, _info): _refresh_castle_siege_hud())
 	wave_spawner.chips_changed.connect(func(c):
 		chips_label.text = "GOLD: %d" % c
 		codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), c)
@@ -474,7 +580,7 @@ func _ready() -> void:
 		else:
 			show_wave_banner("WAVE %d CLEARED  +%d G" % [w, clear_bonus], Color(0.55, 1.0, 0.65), 2.2)
 		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 342.0), "+%d G" % clear_bonus, Color(1.0, 0.85, 0.3), true)
-		if wave_spawner != null and w >= wave_spawner.max_waves:
+		if wave_spawner != null and (not wave_spawner.has_method("is_endless_mode") or not bool(wave_spawner.is_endless_mode())) and w >= wave_spawner.max_waves:
 			_show_victory.call_deferred(w)
 	)
 	chips_label.text = "GOLD: %d" % wave_spawner.chips
@@ -483,6 +589,7 @@ func _ready() -> void:
 	wave_spawner.combat_phase_started.connect(_on_combat_phase_started)
 	wave_spawner.boss_buff_choice_requested.connect(_on_boss_buff_choice_requested)
 	wave_spawner.enemy_count_changed.connect(_on_enemy_count_changed)
+	wave_spawner.enemy_count_changed.connect(func(_a, _d, _s): _refresh_castle_siege_hud())
 	_on_enemy_count_changed(wave_spawner.alive_enemy_count, wave_spawner.wave_dead_count, wave_spawner.wave_spawned_count)
 
 	fusion_button.disabled = true
@@ -491,8 +598,11 @@ func _ready() -> void:
 	GameConfig.pending_loaded_run = {}
 	var has_loaded := not loaded_run.is_empty() and str(loaded_run.get("mode", GameConfig.mode)) == GameConfig.mode
 	if not has_loaded:
-		for i in range(MAX_HAND_SIZE):
-			_draw_one_card(true)
+		if board_manager != null and board_manager.training_mode:
+			for i in range(MAX_HAND_SIZE):
+				_draw_one_card(true)
+		else:
+			_needs_initial_hand_deal = true
 	_setup_wave_banner()
 	_setup_victory_overlay()
 	_setup_prep_timer()
@@ -504,13 +614,24 @@ func _ready() -> void:
 	else:
 		_on_prep_phase_started.call_deferred(1)
 
+func _is_mobile() -> bool:
+	return GameConfig != null and GameConfig.is_mobile_layout()
+
+
+func _get_hand_card_size() -> Vector2:
+	return Vector2(78.0, 117.0) if _is_mobile() else Vector2(66.0, 99.0)
+
+
 func _setup_stamina_bar() -> void:
+	var is_mob := _is_mobile()
+	var stam_size := Vector2(216.0, 28.0) if is_mob else Vector2(196.0, 26.0)
+	_stamina_home = Vector2(716.0 - stam_size.x * 0.5, 78.0)
 	_stamina_panel = PanelContainer.new()
 	_stamina_panel.position = _stamina_home
-	_stamina_panel.size = Vector2(208.0, 26.0)
-	_stamina_panel.z_index = 6
+	_stamina_panel.size = stam_size
+	_stamina_panel.z_index = 14
 	_stamina_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stamina_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 7.0, 3.0, 8.0, 3.0))
+	_stamina_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 14.0, 6.0, 14.0, 6.0, 5.0, 3.0, 5.0, 3.0))
 	add_child(_stamina_panel)
 
 	var row := HBoxContainer.new()
@@ -1103,7 +1224,8 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 				_close_inspector()
 			return
 
-	if screen_pos.y >= ARENA_DROP_Y_LIMIT or not board_manager.is_in_deploy_zone(world_pos):
+	var is_group_move := board_manager != null and board_manager.last_drag_was_group
+	if screen_pos.y >= ARENA_DROP_Y_LIMIT or (not is_group_move and not board_manager.is_in_deploy_zone(world_pos)):
 		if hand.size() >= MAX_HAND_SIZE:
 			hand_status_label.text = "HAND FULL (5/5)!"
 			return
@@ -1149,106 +1271,93 @@ func _make_ornate_sb(tex: Texture2D, ml: float, mt: float, mr: float, mb: float,
 	return sb
 
 
+func _make_nb_full_sb(tex: Texture2D, cl: float, ct: float, cr: float, cb: float, mod: Color = Color.WHITE) -> StyleBoxTexture:
+	return _make_ornate_sb(tex, 0.0, 0.0, 0.0, 0.0, cl, ct, cr, cb, mod)
+
+
+func _make_nb_wide_plaque_sb(cl: float = 10.0, ct: float = 3.0, cr: float = 10.0, cb: float = 3.0, mod: Color = Color.WHITE) -> StyleBoxTexture:
+	return _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 42.0, 12.0, 42.0, 12.0, cl, ct, cr, cb, mod)
+
+
+func _make_nb_buff_pill_sb(cl: float = 12.0, ct: float = 3.0, cr: float = 12.0, cb: float = 3.0, mod: Color = Color.WHITE) -> StyleBoxTexture:
+	return _make_ornate_sb(TEX_NB_BUFF_PILL, 20.0, 10.0, 20.0, 10.0, cl, ct, cr, cb, mod)
+
+
 func _setup_tooltip_theme() -> void:
 	GameConfig.ensure_tooltip_theme()
 	var tt: Theme = GameConfig.get_tooltip_theme()
-	for ctrl in [hand_container, draw_button, fusion_button, sell_zone_panel, _select_mode_btn, _select_options_panel, _inspect_drop_slot, _inspector_skill_box]:
+	for ctrl in [hand_container, draw_button, fusion_button, sell_zone_panel, _tactical_map_scroll, _inspect_drop_slot, _inspector_skill_box]:
 		if ctrl != null and is_instance_valid(ctrl):
 			ctrl.theme = tt
 
 
 func _setup_tactics_dock() -> void:
-	_select_mode_btn = Button.new()
-	_select_mode_btn.z_index = 96
-	_select_mode_btn.focus_mode = Control.FOCUS_NONE
-	_select_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_select_mode_btn.tooltip_text = "Toggle Unit Modes: drag a box or click units to set Attack, Defense, or Order"
-	_select_mode_btn.theme = GameConfig.get_tooltip_theme()
-	_select_mode_btn.add_theme_font_override("font", FONT_HUD)
-	_select_mode_btn.add_theme_font_size_override("font_size", 9)
-	_select_mode_btn.clip_text = true
-	_select_mode_btn.text = "UNIT MODES"
-	_select_mode_btn.position = Vector2(8.0, 212.0)
-	_select_mode_btn.custom_minimum_size = Vector2(114.0, 28.0)
-	_select_mode_btn.size = Vector2(114.0, 28.0)
-	_select_mode_btn.pressed.connect(_on_select_mode_pressed)
-	add_child(_select_mode_btn)
+	_ensure_scroll_frames()
+	var is_mob := _is_mobile()
+	var scr_sz := Vector2(148.0, 182.0) if is_mob else Vector2(124.0, 154.0)
+	var btn_h := 26.0 if is_mob else 22.0
+	var f_sz := 10 if is_mob else 8
+	_tactical_map_scroll = Control.new()
+	_tactical_map_scroll.size = scr_sz
+	_tactical_map_scroll.pivot_offset = scr_sz * 0.5
+	_tactical_map_scroll.z_index = 104
+	_tactical_map_scroll.visible = false
+	_tactical_map_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tactical_map_scroll.theme = GameConfig.get_tooltip_theme()
+	add_child(_tactical_map_scroll)
 
-	_select_options_panel = PanelContainer.new()
-	_select_options_panel.position = Vector2(8.0, 244.0)
-	_select_options_panel.size = Vector2(120.0, 174.0)
-	_select_options_panel.z_index = 95
-	_select_options_panel.visible = false
-	_select_options_panel.theme = GameConfig.get_tooltip_theme()
-	_select_options_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 12.0, 12.0, 12.0, 12.0, 9.0, 9.0, 9.0, 9.0))
-	add_child(_select_options_panel)
+	_tactical_scroll_tex = TextureRect.new()
+	_tactical_scroll_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tactical_scroll_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_tactical_scroll_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	_tactical_scroll_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_tactical_scroll_tex.texture = _get_inspector_blank_scroll_tex()
+	_tactical_scroll_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tactical_map_scroll.add_child(_tactical_scroll_tex)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 20 if is_mob else 18)
+	margin.add_theme_constant_override("margin_top", 24 if is_mob else 21)
+	margin.add_theme_constant_override("margin_right", 20 if is_mob else 18)
+	margin.add_theme_constant_override("margin_bottom", 22 if is_mob else 20)
+	margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	_tactical_map_scroll.add_child(margin)
+	_tactical_scroll_content = margin
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	_select_options_panel.add_child(vb)
+	vb.add_theme_constant_override("separation", 5 if is_mob else 4)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	margin.add_child(vb)
 
 	_tactics_status_lbl = Label.new()
-	_tactics_status_lbl.text = "SELECTED: 0"
+	_tactics_status_lbl.text = "1 UNIT"
 	_tactics_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_tactics_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tactics_status_lbl.clip_text = true
 	_tactics_status_lbl.add_theme_font_override("font", FONT_HUD)
-	_tactics_status_lbl.add_theme_font_size_override("font_size", 8)
-	_tactics_status_lbl.add_theme_color_override("font_color", Color(0.55, 0.98, 0.72))
+	_tactics_status_lbl.add_theme_font_size_override("font_size", f_sz)
+	_tactics_status_lbl.add_theme_color_override("font_color", Color(0.20, 0.11, 0.05))
 	vb.add_child(_tactics_status_lbl)
 
-	var sel_row := HBoxContainer.new()
-	sel_row.add_theme_constant_override("separation", 3)
-	vb.add_child(sel_row)
-
-	_select_all_btn = Button.new()
-	_select_all_btn.text = "ALL"
-	_select_all_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_select_all_btn.custom_minimum_size = Vector2(0.0, 18.0)
-	_select_all_btn.focus_mode = Control.FOCUS_NONE
-	_select_all_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_select_all_btn.add_theme_font_override("font", FONT_HUD)
-	_select_all_btn.add_theme_font_size_override("font_size", 7)
-	_select_all_btn.pressed.connect(func():
-		if board_manager != null:
-			board_manager.select_all_deployed()
-		AudioManager.play("ui_click", 0.04, -5.0)
-	)
-	sel_row.add_child(_select_all_btn)
-
-	_select_clear_btn = Button.new()
-	_select_clear_btn.text = "NONE"
-	_select_clear_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_select_clear_btn.custom_minimum_size = Vector2(0.0, 18.0)
-	_select_clear_btn.focus_mode = Control.FOCUS_NONE
-	_select_clear_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_select_clear_btn.add_theme_font_override("font", FONT_HUD)
-	_select_clear_btn.add_theme_font_size_override("font_size", 7)
-	_select_clear_btn.pressed.connect(func():
-		if board_manager != null:
-			board_manager.clear_tactical_selection()
-		AudioManager.play("ui_click", 0.04, -5.0)
-	)
-	sel_row.add_child(_select_clear_btn)
-
 	_atk_mode_btn = Button.new()
-	_atk_mode_btn.text = "ATTACK MODE"
-	_atk_mode_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_atk_mode_btn.text = "ATTACK"
+	_atk_mode_btn.custom_minimum_size = Vector2(0.0, btn_h)
 	_atk_mode_btn.focus_mode = Control.FOCUS_NONE
 	_atk_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_atk_mode_btn.tooltip_text = "Assign Attack Mode to selected units (rush enemy frontline)"
+	_atk_mode_btn.tooltip_text = "Assign Attack Mode to selected units (rush frontline)"
 	_atk_mode_btn.add_theme_font_override("font", FONT_HUD)
-	_atk_mode_btn.add_theme_font_size_override("font_size", 8)
+	_atk_mode_btn.add_theme_font_size_override("font_size", f_sz)
 	_atk_mode_btn.pressed.connect(func(): _apply_stance_to_selection(BaseUnit.CombatStance.ATTACK))
 	vb.add_child(_atk_mode_btn)
 
 	_def_mode_btn = Button.new()
-	_def_mode_btn.text = "DEFENSE MODE"
-	_def_mode_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_def_mode_btn.text = "DEFENSE"
+	_def_mode_btn.custom_minimum_size = Vector2(0.0, btn_h)
 	_def_mode_btn.focus_mode = Control.FOCUS_NONE
 	_def_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_def_mode_btn.tooltip_text = "Assign Defense Mode to selected units (stay behind frontline)"
 	_def_mode_btn.add_theme_font_override("font", FONT_HUD)
-	_def_mode_btn.add_theme_font_size_override("font_size", 8)
+	_def_mode_btn.add_theme_font_size_override("font_size", f_sz)
 	_def_mode_btn.pressed.connect(func(): _apply_stance_to_selection(BaseUnit.CombatStance.DEFENSE))
 	vb.add_child(_def_mode_btn)
 
@@ -1259,29 +1368,47 @@ func _setup_tactics_dock() -> void:
 	_order_mode_btn = Button.new()
 	_order_mode_btn.text = "ORDER"
 	_order_mode_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_order_mode_btn.custom_minimum_size = Vector2(0.0, 24.0)
+	_order_mode_btn.custom_minimum_size = Vector2(0.0, btn_h)
 	_order_mode_btn.focus_mode = Control.FOCUS_NONE
 	_order_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_order_mode_btn.tooltip_text = "Click then point anywhere in the arena for post-kill movement"
+	_order_mode_btn.tooltip_text = "Click then point anywhere in the arena for post-kill rally"
 	_order_mode_btn.add_theme_font_override("font", FONT_HUD)
-	_order_mode_btn.add_theme_font_size_override("font_size", 8)
+	_order_mode_btn.add_theme_font_size_override("font_size", f_sz)
 	_order_mode_btn.pressed.connect(func(): _toggle_tactical_tool("order"))
 	ord_row.add_child(_order_mode_btn)
 
 	_order_clear_btn = Button.new()
 	_order_clear_btn.text = "CLR"
-	_order_clear_btn.custom_minimum_size = Vector2(30.0, 24.0)
+	_order_clear_btn.custom_minimum_size = Vector2(34.0 if is_mob else 28.0, btn_h)
 	_order_clear_btn.focus_mode = Control.FOCUS_NONE
 	_order_clear_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_order_clear_btn.tooltip_text = "Clear rally orders on selected units"
 	_order_clear_btn.add_theme_font_override("font", FONT_HUD)
-	_order_clear_btn.add_theme_font_size_override("font_size", 7)
+	_order_clear_btn.add_theme_font_size_override("font_size", f_sz - 1)
 	_order_clear_btn.pressed.connect(func():
 		if board_manager != null:
 			board_manager.clear_selected_orders()
+		AudioManager.play("ui_click", 0.04, -5.0)
 		_set_tactical_pick_mode("")
 	)
 	ord_row.add_child(_order_clear_btn)
+
+	_move_gate_btn = Button.new()
+	_move_gate_btn.text = "MOVE HERE"
+	_move_gate_btn.custom_minimum_size = Vector2(0.0, 24.0 if is_mob else 20.0)
+	_move_gate_btn.focus_mode = Control.FOCUS_NONE
+	_move_gate_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_move_gate_btn.tooltip_text = "Reposition selected units into the active gate placement arc"
+	_move_gate_btn.add_theme_font_override("font", FONT_HUD)
+	_move_gate_btn.add_theme_font_size_override("font_size", f_sz - 1)
+	_move_gate_btn.pressed.connect(func():
+		if board_manager != null and is_prep_phase:
+			board_manager.relocate_selected_to_active_gate()
+			AudioManager.play("ui_click", 0.06, -3.0)
+			_update_tactical_scroll_position(true)
+			_refresh_tactics_dock()
+	)
+	vb.add_child(_move_gate_btn)
 
 	_style_tactics_buttons()
 	_refresh_tactics_dock()
@@ -1291,102 +1418,165 @@ func _make_tactic_btn_sb(bg: Color, border: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
 	sb.set_content_margin_all(2)
 	return sb
 
 
-func _on_select_mode_pressed() -> void:
-	if board_manager == null:
+func _set_tactical_scroll_unroll_frame(idx: int) -> void:
+	if is_instance_valid(_tactical_scroll_tex) and idx >= 0 and idx < _scroll_unroll_frames.size():
+		_tactical_scroll_tex.texture = _scroll_unroll_frames[idx]
+
+
+func _set_tactical_scroll_rollup_frame(idx: int) -> void:
+	if is_instance_valid(_tactical_scroll_tex) and idx >= 0 and idx < _scroll_rollup_frames.size():
+		_tactical_scroll_tex.texture = _scroll_rollup_frames[idx]
+
+
+func _open_tactical_map_scroll(_slots: Array = []) -> void:
+	if _tactical_map_scroll == null or not is_instance_valid(_tactical_map_scroll):
 		return
-	var next := not board_manager.select_mode_active
-	board_manager.set_select_mode(next)
-	_active_tactical_tool = ""
-	AudioManager.play("ui_click", 0.04, -4.0)
-	_style_tactics_buttons()
+	if board_manager == null or board_manager.selected_tactical_slots.is_empty():
+		_close_tactical_map_scroll()
+		return
+	_ensure_scroll_frames()
 	_refresh_tactics_dock()
+	_update_tactical_scroll_position(true)
+
+	var already_open := _tactical_map_scroll.visible and not _tactical_scroll_closing
+	_tactical_scroll_closing = false
+	if _tactical_scroll_tween and _tactical_scroll_tween.is_valid():
+		_tactical_scroll_tween.kill()
+
+	_tactical_map_scroll.visible = true
+	if already_open or _scroll_unroll_frames.is_empty():
+		if _tactical_scroll_tex != null:
+			_tactical_scroll_tex.texture = _get_inspector_blank_scroll_tex()
+		if _tactical_scroll_content != null:
+			_tactical_scroll_content.modulate = Color.WHITE
+		return
+
+	if _tactical_scroll_content != null:
+		_tactical_scroll_content.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_tactical_scroll_tex.texture = _scroll_unroll_frames[0]
+	AudioManager.play("card_flip", 0.05, -4.0)
+	_tactical_scroll_tween = create_tween()
+	var step := 0.015
+	for i in range(_scroll_unroll_frames.size()):
+		_tactical_scroll_tween.tween_callback(_set_tactical_scroll_unroll_frame.bind(i)).set_delay(step if i > 0 else 0.0)
+	if _tactical_scroll_content != null:
+		_tactical_scroll_tween.tween_property(_tactical_scroll_content, "modulate:a", 1.0, 0.07)
+
+
+func _close_tactical_map_scroll() -> void:
+	if _tactical_map_scroll == null or not is_instance_valid(_tactical_map_scroll):
+		return
+	if not _tactical_map_scroll.visible or _tactical_scroll_closing:
+		return
+	if _tactical_scroll_tween and _tactical_scroll_tween.is_valid():
+		_tactical_scroll_tween.kill()
+	_ensure_scroll_frames()
+	if _tactical_scroll_content != null:
+		_tactical_scroll_content.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	if _scroll_rollup_frames.is_empty() or _tactical_scroll_tex == null:
+		_tactical_scroll_closing = false
+		_tactical_map_scroll.visible = false
+		return
+	_tactical_scroll_closing = true
+	_tactical_scroll_tex.texture = _scroll_rollup_frames[0]
+	_tactical_scroll_tween = create_tween()
+	var step := 0.012
+	for i in range(_scroll_rollup_frames.size()):
+		_tactical_scroll_tween.tween_callback(_set_tactical_scroll_rollup_frame.bind(i)).set_delay(step if i > 0 else 0.0)
+	_tactical_scroll_tween.tween_callback(func():
+		_tactical_scroll_closing = false
+		if is_instance_valid(_tactical_map_scroll):
+			_tactical_map_scroll.visible = false
+	)
+
+
+func _update_tactical_scroll_position(snap: bool = false) -> void:
+	if _tactical_map_scroll == null or not is_instance_valid(_tactical_map_scroll) or board_manager == null:
+		return
+	var anchor := board_manager.get_selected_units_anchor_screen()
+	if anchor.x < -1000.0:
+		_close_tactical_map_scroll()
+		return
+	var max_y := (ARENA_DROP_Y_LIMIT if is_prep_phase else 486.0) - _tactical_map_scroll.size.y - 6.0
+	var target := Vector2(
+		clampf(anchor.x, 130.0, 960.0 - _tactical_map_scroll.size.x - 14.0),
+		clampf(anchor.y, 62.0, max_y)
+	)
+	if snap:
+		_tactical_map_scroll.position = target
+	else:
+		_tactical_map_scroll.position = _tactical_map_scroll.position.lerp(target, 0.35)
 
 
 func _apply_stance_to_selection(new_stance: int) -> void:
-	if board_manager == null:
+	if board_manager == null or board_manager.selected_tactical_slots.is_empty():
 		return
-	var brush := "attack" if new_stance == BaseUnit.CombatStance.ATTACK else "defense"
 	AudioManager.play("ui_click", 0.05, -3.0)
-	if not board_manager.selected_tactical_slots.is_empty():
-		board_manager.set_selected_stance(new_stance)
-		board_manager.clear_tactical_selection()
-		board_manager.set_tactical_brush(brush)
-	else:
-		var next_brush := "select" if board_manager.tactical_brush == brush else brush
-		board_manager.set_tactical_brush(next_brush)
-	_active_tactical_tool = board_manager.tactical_brush if board_manager.tactical_brush != "select" else ""
+	board_manager.set_selected_stance(new_stance)
+	board_manager.set_tactical_brush("select")
+	_active_tactical_tool = ""
 	_refresh_tactics_dock()
 
 
 func _style_tactics_buttons() -> void:
-	var sel_on := board_manager != null and board_manager.select_mode_active
+	var sel_slots: Array[int] = board_manager.selected_tactical_slots if board_manager != null else []
 	var brush := board_manager.tactical_brush if board_manager != null else "select"
-	if _select_mode_btn != null:
-		_select_mode_btn.text = "SELECTING" if sel_on else "UNIT MODES"
-		var norm_tint := Color(0.68, 1.20, 0.85)
-		var font_col := Color(0.85, 1.0, 0.88)
-		match brush:
-			"attack":
-				norm_tint = Color(1.30, 0.62, 0.62)
-				font_col = Color(1.0, 0.78, 0.75)
-			"defense":
-				norm_tint = Color(0.62, 0.92, 1.32)
-				font_col = Color(0.76, 0.94, 1.0)
-			"order":
-				norm_tint = Color(0.58, 1.28, 1.25)
-				font_col = Color(0.74, 1.0, 0.98)
-		if not sel_on:
-			norm_tint = Color.WHITE
-			font_col = Color(1.0, 0.90, 0.55)
-		var hov_tint := Color(norm_tint.r * 1.10, norm_tint.g * 1.10, norm_tint.b * 1.10) if sel_on else Color(1.16, 1.12, 1.04)
-		_select_mode_btn.add_theme_stylebox_override("normal", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 10.0, 8.0, 10.0, 8.0, 6.0, 4.0, 6.0, 4.0, norm_tint))
-		_select_mode_btn.add_theme_stylebox_override("hover", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 10.0, 8.0, 10.0, 8.0, 6.0, 4.0, 6.0, 4.0, hov_tint))
-		_select_mode_btn.add_theme_stylebox_override("pressed", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 10.0, 8.0, 10.0, 8.0, 6.0, 4.0, 6.0, 4.0, Color(1.25, 1.25, 1.15)))
-		_select_mode_btn.add_theme_color_override("font_color", font_col)
-		_select_mode_btn.size = Vector2(114.0, 28.0)
-	if _select_options_panel != null:
-		_select_options_panel.visible = sel_on
-	for btn in [_select_all_btn, _select_clear_btn]:
-		if btn != null:
-			btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.14, 0.13, 0.16), Color(0.42, 0.42, 0.52)))
-			btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.22, 0.20, 0.26), Color(0.68, 0.68, 0.82)))
-			btn.add_theme_color_override("font_color", Color(0.90, 0.92, 0.98))
+	var atk_count := 0
+	var def_count := 0
+	if board_manager != null:
+		for s in sel_slots:
+			if s >= 0 and s < board_manager.slot_cards.size() and board_manager.slot_cards[s] != null:
+				if board_manager.slot_cards[s].combat_stance == BaseUnit.CombatStance.DEFENSE:
+					def_count += 1
+				else:
+					atk_count += 1
 	if _atk_mode_btn != null:
-		var atk_on := sel_on and brush == "attack"
-		_atk_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.56, 0.14, 0.13) if atk_on else Color(0.32, 0.12, 0.11), Color(1.0, 0.36, 0.34) if atk_on else Color(0.95, 0.60, 0.30)))
-		_atk_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.58, 0.18, 0.14), Color(1.0, 0.65, 0.55)))
-		_atk_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.64, 0.20, 0.15), Color.WHITE))
-		_atk_mode_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.65))
+		var atk_active := atk_count > 0 and def_count == 0
+		var bg := Color(0.68, 0.16, 0.14, 0.96) if atk_active else Color(0.45, 0.14, 0.13, 0.88)
+		var bd := Color(1.0, 0.42, 0.36) if atk_active else Color(0.55, 0.22, 0.18)
+		_atk_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(bg, bd))
+		_atk_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.76, 0.22, 0.18, 0.98), Color(1.0, 0.56, 0.44)))
+		_atk_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.50, 0.12, 0.10, 0.98), bd))
+		_atk_mode_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
 	if _def_mode_btn != null:
-		var def_on := sel_on and brush == "defense"
-		_def_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.14, 0.36, 0.62) if def_on else Color(0.10, 0.22, 0.38), Color(0.45, 0.88, 1.0) if def_on else Color(0.40, 0.82, 1.0)))
-		_def_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.18, 0.42, 0.68), Color(0.65, 0.95, 1.0)))
-		_def_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.22, 0.48, 0.74), Color.WHITE))
-		_def_mode_btn.add_theme_color_override("font_color", Color(0.76, 0.94, 1.0))
+		var def_active := def_count > 0 and atk_count == 0
+		var bg := Color(0.14, 0.34, 0.62, 0.96) if def_active else Color(0.13, 0.24, 0.42, 0.88)
+		var bd := Color(0.42, 0.78, 1.0) if def_active else Color(0.24, 0.40, 0.58)
+		_def_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(bg, bd))
+		_def_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.20, 0.44, 0.74, 0.98), Color(0.56, 0.88, 1.0)))
+		_def_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.10, 0.22, 0.44, 0.98), bd))
+		_def_mode_btn.add_theme_color_override("font_color", Color(0.84, 0.95, 1.0))
 	if _order_mode_btn != null:
-		var ord_on := sel_on and brush == "order"
-		_order_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.10, 0.46, 0.44) if ord_on else Color(0.09, 0.20, 0.20), Color(0.32, 1.0, 0.94) if ord_on else Color(0.28, 0.66, 0.60)))
-		_order_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.14, 0.46, 0.42), Color(0.55, 1.0, 0.92)))
-		_order_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.18, 0.52, 0.48), Color.WHITE))
-		_order_mode_btn.add_theme_color_override("font_color", Color(0.72, 1.0, 0.94))
+		var ord_on := brush == "order"
+		var bg := Color(0.10, 0.48, 0.46, 0.98) if ord_on else Color(0.14, 0.34, 0.34, 0.88)
+		var bd := Color(0.32, 0.98, 0.92) if ord_on else Color(0.24, 0.52, 0.50)
+		_order_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(bg, bd))
+		_order_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.16, 0.56, 0.54, 0.98), Color(0.48, 1.0, 0.96)))
+		_order_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.08, 0.34, 0.34, 0.98), bd))
+		_order_mode_btn.add_theme_color_override("font_color", Color(0.82, 1.0, 0.96))
 	if _order_clear_btn != null:
-		_order_clear_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.18, 0.14, 0.14), Color(0.50, 0.40, 0.35)))
-		_order_clear_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.28, 0.18, 0.18), Color(0.75, 0.55, 0.45)))
-		_order_clear_btn.add_theme_color_override("font_color", Color(0.92, 0.85, 0.78))
+		_order_clear_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.28, 0.20, 0.16, 0.90), Color(0.48, 0.34, 0.24)))
+		_order_clear_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.38, 0.28, 0.22, 0.96), Color(0.68, 0.50, 0.34)))
+		_order_clear_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.22, 0.14, 0.10, 0.96), Color(0.48, 0.34, 0.24)))
+		_order_clear_btn.add_theme_color_override("font_color", Color(0.95, 0.86, 0.72))
+	if _move_gate_btn != null:
+		_move_gate_btn.visible = is_prep_phase
+		_move_gate_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.36, 0.26, 0.12, 0.94), Color(0.74, 0.56, 0.26)))
+		_move_gate_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.48, 0.36, 0.16, 0.98), Color(0.94, 0.74, 0.36)))
+		_move_gate_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.28, 0.20, 0.08, 0.98), Color(0.74, 0.56, 0.26)))
+		_move_gate_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
 
 
 func _toggle_tactical_tool(tool_name: String) -> void:
 	AudioManager.play("ui_click", 0.04, -4.0)
 	if board_manager == null:
 		return
-	if not board_manager.select_mode_active:
-		board_manager.set_select_mode(true)
 	var next_brush := "select" if board_manager.tactical_brush == tool_name else tool_name
 	_set_tactical_pick_mode(next_brush if next_brush != "select" else "")
 
@@ -1403,13 +1593,11 @@ func _on_tactical_arena_point_clicked(world_pos: Vector2) -> void:
 		return
 	if not board_manager.selected_tactical_slots.is_empty():
 		board_manager.set_selected_order(world_pos)
-		board_manager.clear_tactical_selection()
 	elif _order_unit_slot >= 0 and _order_unit_slot < board_manager.slot_cards.size() and board_manager.slot_cards[_order_unit_slot] != null:
 		board_manager.set_slot_order(_order_unit_slot, world_pos)
 	else:
 		board_manager.set_all_order(world_pos)
 	AudioManager.play("ui_click", 0.05, -3.0)
-	# Keep Selection Mode open after assigning an order; return brush to green Select.
 	_set_tactical_pick_mode("")
 	_refresh_tactics_dock()
 
@@ -1420,63 +1608,74 @@ func _refresh_tactics_dock() -> void:
 		return
 	var brush := board_manager.tactical_brush
 	var sel_n := board_manager.selected_tactical_slots.size()
-	match brush:
-		"attack":
-			_tactics_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42))
-			_tactics_status_lbl.text = "RED ATTACK: DRAG/CLICK"
-		"defense":
-			_tactics_status_lbl.add_theme_color_override("font_color", Color(0.45, 0.80, 1.0))
-			_tactics_status_lbl.text = "BLUE DEFENSE: DRAG/CLICK"
-		"order":
-			_tactics_status_lbl.add_theme_color_override("font_color", Color(0.38, 1.0, 0.96))
-			_tactics_status_lbl.text = "POINT ARENA TARGET" if sel_n > 0 else "CYAN ORDER: SELECT UNITS"
-		_:
-			_tactics_status_lbl.add_theme_color_override("font_color", Color(0.55, 0.98, 0.72))
-			if sel_n > 0:
-				_tactics_status_lbl.text = "SELECTED: %d UNIT%s" % [sel_n, "S" if sel_n != 1 else ""]
-			else:
-				_tactics_status_lbl.text = "DRAG BOX OR CLICK"
+	if brush == "order":
+		_tactics_status_lbl.add_theme_color_override("font_color", Color(0.06, 0.36, 0.36))
+		_tactics_status_lbl.text = "CLICK TARGET"
+	elif sel_n == 1:
+		var s0: int = board_manager.selected_tactical_slots[0]
+		var cname := "UNIT"
+		if s0 >= 0 and s0 < board_manager.slot_cards.size() and board_manager.slot_cards[s0] != null:
+			cname = board_manager._get_suit_unit_name(board_manager.slot_cards[s0].suit).to_upper()
+		_tactics_status_lbl.add_theme_color_override("font_color", Color(0.20, 0.11, 0.05))
+		_tactics_status_lbl.text = cname
+	elif sel_n > 1:
+		_tactics_status_lbl.add_theme_color_override("font_color", Color(0.20, 0.11, 0.05))
+		_tactics_status_lbl.text = "%d UNITS" % sel_n
+	else:
+		_tactics_status_lbl.add_theme_color_override("font_color", Color(0.20, 0.11, 0.05))
+		_tactics_status_lbl.text = "TACTICS"
 
 
 func _setup_boss_buff_modal() -> void:
 	_boss_buff_overlay = Control.new()
+	_boss_buff_overlay.name = "BossBuffOverlay"
 	_boss_buff_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_boss_buff_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_boss_buff_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	_boss_buff_overlay.visible = false
-	_boss_buff_overlay.z_index = 180
+	_boss_buff_overlay.z_index = 220
 	add_child(_boss_buff_overlay)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.78)
+	dim.color = Color(0.01, 0.005, 0.02, 0.80)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_boss_buff_overlay.add_child(dim)
 
-	var frame := Panel.new()
-	frame.size = Vector2(580.0, 290.0)
-	frame.position = Vector2((960.0 - 580.0) * 0.5, (540.0 - 290.0) * 0.5)
-	var fsb := StyleBoxFlat.new()
-	fsb.bg_color = Color(0.11, 0.07, 0.16, 0.98)
-	fsb.border_color = Color(0.96, 0.78, 0.32, 1.0)
-	fsb.set_border_width_all(3)
-	fsb.set_corner_radius_all(12)
-	frame.add_theme_stylebox_override("panel", fsb)
+	var is_mob := _is_mobile()
+	var frame_sz := Vector2(640.0, 348.0) if is_mob else Vector2(580.0, 316.0)
+	var frame := Control.new()
+	frame.size = frame_sz
+	frame.position = Vector2((960.0 - frame_sz.x) * 0.5, (540.0 - frame_sz.y) * 0.5)
+	frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	_boss_buff_overlay.add_child(frame)
 
+	var frame_bg := TextureRect.new()
+	frame_bg.texture = TEX_NB_BUFF_MODAL
+	frame_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame_bg.stretch_mode = TextureRect.STRETCH_SCALE
+	frame_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	frame_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(frame_bg)
+
 	_boss_buff_title = Label.new()
-	_boss_buff_title.text = "BOSS DEFEATED — CHOOSE A BLESSING"
-	_boss_buff_title.position = Vector2(0.0, 14.0)
-	_boss_buff_title.size = Vector2(frame.size.x, 34.0)
+	_boss_buff_title.text = "BOSS SLAIN — CHOOSE A BLESSING"
+	_boss_buff_title.position = Vector2(28.0, 26.0)
+	_boss_buff_title.size = Vector2(frame_sz.x - 56.0, 30.0)
 	_boss_buff_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_buff_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_boss_buff_title.add_theme_font_override("font", FONT_HUD)
-	_boss_buff_title.add_theme_font_size_override("font_size", 18)
-	_boss_buff_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
+	_boss_buff_title.add_theme_font_size_override("font_size", 18 if is_mob else 16)
+	_boss_buff_title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
+	_boss_buff_title.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.02))
+	_boss_buff_title.add_theme_constant_override("outline_size", 4)
+	_boss_buff_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(_boss_buff_title)
 
 	_boss_buff_cards_row = HBoxContainer.new()
-	_boss_buff_cards_row.position = Vector2(20.0, 62.0)
-	_boss_buff_cards_row.size = Vector2(frame.size.x - 40.0, 206.0)
+	_boss_buff_cards_row.position = Vector2(24.0, 66.0)
+	_boss_buff_cards_row.size = Vector2(frame_sz.x - 48.0, frame_sz.y - 92.0)
 	_boss_buff_cards_row.add_theme_constant_override("separation", 14)
 	_boss_buff_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	frame.add_child(_boss_buff_cards_row)
@@ -1784,6 +1983,20 @@ func try_execute_board_fusion(slot_index: int) -> void:
 func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 	if _boss_buff_overlay == null or _boss_buff_cards_row == null:
 		return
+	_close_inspector()
+	_close_tactical_map_scroll()
+	_close_combo_sidebar()
+	_close_leaderboard_sidebar()
+	if codex_panel != null and codex_panel.visible:
+		codex_panel.close()
+	if shop_panel != null and shop_panel.visible:
+		shop_panel.close()
+	if settings_panel != null and settings_panel.visible:
+		settings_panel.close()
+	if is_selecting_hand_fusion:
+		_cancel_hand_fusion_selection()
+	_close_fusion_confirm_modal()
+
 	for ch in _boss_buff_cards_row.get_children():
 		ch.queue_free()
 
@@ -1792,40 +2005,46 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 	var picks: Array = pool.slice(0, 3)
 
 	if _boss_buff_title != null:
-		_boss_buff_title.text = "WAVE %d BOSS SLAIN — PICK 1 BUFF" % cleared_wave
+		_boss_buff_title.text = "WAVE %d BOSS SLAIN — CHOOSE 1 BLESSING" % cleared_wave
+
+	var is_mob := _is_mobile()
+	var card_sz := Vector2(186.0, 224.0) if is_mob else Vector2(168.0, 204.0)
 
 	for b_info in picks:
 		var card_btn := Button.new()
-		card_btn.custom_minimum_size = Vector2(166.0, 198.0)
+		card_btn.custom_minimum_size = card_sz
+		card_btn.size = card_sz
+		card_btn.pivot_offset = card_sz * 0.5
 		card_btn.focus_mode = Control.FOCUS_NONE
 		card_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var card_sb := StyleBoxFlat.new()
-		card_sb.bg_color = Color(0.16, 0.12, 0.24, 0.98)
-		card_sb.border_color = Color(0.92, 0.72, 0.28, 1.0)
-		card_sb.set_border_width_all(2)
-		card_sb.set_corner_radius_all(8)
-		var hover_sb := card_sb.duplicate()
-		hover_sb.bg_color = Color(0.24, 0.18, 0.34, 1.0)
-		hover_sb.border_color = Color(0.55, 0.96, 1.0, 1.0)
+		var card_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 18.0, 24.0, 18.0, 20.0, Color.WHITE)
+		var hover_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 18.0, 24.0, 18.0, 20.0, Color(1.18, 1.14, 1.24))
+		var press_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 18.0, 24.0, 18.0, 20.0, Color(0.90, 0.88, 0.96))
 		card_btn.add_theme_stylebox_override("normal", card_sb)
 		card_btn.add_theme_stylebox_override("hover", hover_sb)
-		card_btn.add_theme_stylebox_override("pressed", hover_sb)
+		card_btn.add_theme_stylebox_override("pressed", press_sb)
 		card_btn.text = ""
 
 		var vb := VBoxContainer.new()
-		vb.position = Vector2(10.0, 16.0)
-		vb.size = Vector2(146.0, 168.0)
-		vb.add_theme_constant_override("separation", 10)
+		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		vb.add_theme_constant_override("separation", 8)
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_btn.add_child(vb)
+
+		var pad_top := Control.new()
+		pad_top.custom_minimum_size = Vector2(0.0, 12.0)
+		pad_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(pad_top)
 
 		var t_lbl := Label.new()
 		t_lbl.text = str(b_info["title"])
 		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t_lbl.add_theme_font_override("font", FONT_HUD)
-		t_lbl.add_theme_font_size_override("font_size", 11)
-		t_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
+		t_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 11)
+		t_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
+		t_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+		t_lbl.add_theme_constant_override("outline_size", 3)
 		t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(t_lbl)
 
@@ -1835,17 +2054,20 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 		d_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		d_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d_lbl.add_theme_font_size_override("font_size", 9)
-		d_lbl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.96))
+		d_lbl.add_theme_font_override("font", FONT_BODY)
+		d_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 10)
+		d_lbl.add_theme_color_override("font_color", Color(0.94, 0.92, 0.98))
 		d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(d_lbl)
 
 		var s_lbl := Label.new()
-		s_lbl.text = "[SELECT]"
+		s_lbl.text = "CHOOSE"
 		s_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		s_lbl.add_theme_font_override("font", FONT_HUD)
-		s_lbl.add_theme_font_size_override("font_size", 9)
+		s_lbl.add_theme_font_size_override("font_size", 10 if is_mob else 9)
 		s_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+		s_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.08))
+		s_lbl.add_theme_constant_override("outline_size", 3)
 		s_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(s_lbl)
 
@@ -1854,12 +2076,19 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 		card_btn.pressed.connect(func(): _pick_boss_buff(bid, btitle))
 		_boss_buff_cards_row.add_child(card_btn)
 
+	if not _boss_buff_overlay.is_in_group("modal_open"):
+		_boss_buff_overlay.add_to_group("modal_open")
 	_boss_buff_overlay.visible = true
+	_boss_buff_overlay.move_to_front()
+	get_tree().paused = true
 
 
 func _pick_boss_buff(buff_id: String, buff_title: String) -> void:
 	if _boss_buff_overlay != null:
+		if _boss_buff_overlay.is_in_group("modal_open"):
+			_boss_buff_overlay.remove_from_group("modal_open")
 		_boss_buff_overlay.visible = false
+	get_tree().paused = false
 	if board_manager != null:
 		board_manager.apply_run_buff(buff_id)
 	if buff_id == "royal_treasury":
@@ -2109,6 +2338,7 @@ func _on_unit_selected(slot_index: int) -> void:
 	var now := Time.get_ticks_msec()
 	if slot_index == _selected_slot and inspector_panel.visible and not _inspector_closing and now - _last_inspector_select_ms < 180:
 		return
+	_close_tactical_map_scroll()
 	_last_inspector_select_ms = now
 	_selected_slot = slot_index
 	_inspected_card = null
@@ -2238,7 +2468,7 @@ func _format_unit_stats_text(card: CardData, unit: BaseUnit, role: String) -> Di
 	else:
 		var est := _estimate_card_base_stats(card)
 		full_hp = est.x
-		cur_hp = est.x
+		cur_hp = maxf(1.0, est.x * clampf(card.spawn_hp_ratio, 0.05, 1.0))
 		atk_val = est.y
 		atk_spd = 1.35 if card.is_joker else (1.8 if card.suit == CardData.Suit.SPADE else (1.1 if card.suit == CardData.Suit.CLUB else 1.3))
 		rng_val = 95.0 if card.is_joker else (140.0 if card.suit == CardData.Suit.DIAMOND else (85.0 if card.suit == CardData.Suit.HEART else 42.0))
@@ -2737,10 +2967,10 @@ func _setup_extra_ui() -> void:
 
 	_deck_badge_panel = PanelContainer.new()
 	_deck_badge_panel.position = Vector2(-4.0, -24.0)
-	_deck_badge_panel.size = Vector2(114.0, 24.0)
+	_deck_badge_panel.size = Vector2(132.0 if _is_mobile() else 114.0, 28.0 if _is_mobile() else 24.0)
 	_deck_badge_panel.z_index = 8
 	_deck_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_deck_badge_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 8.0, 4.0, 8.0, 4.0))
+	_deck_badge_panel.add_theme_stylebox_override("panel", _make_nb_wide_plaque_sb(8.0, 3.0, 8.0, 3.0))
 	draw_button.add_child(_deck_badge_panel)
 
 	deck_count_label = Label.new()
@@ -2749,7 +2979,7 @@ func _setup_extra_ui() -> void:
 	deck_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	deck_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	deck_count_label.add_theme_font_override("font", FONT_HUD)
-	deck_count_label.add_theme_font_size_override("font_size", 11)
+	deck_count_label.add_theme_font_size_override("font_size", 12 if _is_mobile() else 11)
 	deck_count_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
 	deck_count_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01))
 	deck_count_label.add_theme_constant_override("outline_size", 3)
@@ -2847,6 +3077,7 @@ func _setup_hud_frame() -> void:
 	hud_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_frame.z_index = 0
 	add_child(hud_frame)
+	_setup_hud_torch_fx()
 
 	$TopBar.visible = false
 	_place_label_in_rect(wave_label, HUD_WAVE_RECT, 11, Color(1.0, 0.93, 0.78))
@@ -2858,8 +3089,11 @@ func _setup_hud_frame() -> void:
 		add_child(wave_type_label)
 	_place_label_in_rect(wave_type_label, HUD_WAVE_TYPE_RECT, 10, Color(0.92, 0.90, 0.82))
 	var init_wave := 1
+	var init_max := 10
 	if wave_spawner != null:
 		init_wave = maxi(1, wave_spawner.current_wave if wave_spawner.is_wave_active else wave_spawner.current_wave + 1)
+		init_max = wave_spawner.max_waves
+	_update_wave_label(init_wave, init_max)
 	_update_wave_type_label(init_wave)
 	if enemy_feed_label == null or not is_instance_valid(enemy_feed_label):
 		enemy_feed_label = Label.new()
@@ -2873,15 +3107,24 @@ func _setup_hud_frame() -> void:
 	else:
 		_on_enemy_count_changed(0, 0, 0)
 	_setup_run_buffs_bar()
+	_setup_castle_siege_hud()
 
+	var is_mob := _is_mobile()
+	_hand_home = Vector2(290.0, 344.0) if is_mob else Vector2(300.0, 368.0)
+	_hand_status_home = Vector2(302.0, 474.0) if is_mob else Vector2(320.0, 480.0)
+	var hs_size := Vector2(356.0, 32.0) if is_mob else Vector2(320.0, 28.0)
+	var hs_font := 12 if is_mob else 11
 	if _hand_status_panel == null or not is_instance_valid(_hand_status_panel):
 		_hand_status_panel = PanelContainer.new()
 		_hand_status_panel.position = _hand_status_home
-		_hand_status_panel.size = Vector2(328.0, 22.0)
-		_hand_status_panel.z_index = 12
+		_hand_status_panel.size = hs_size
+		_hand_status_panel.z_index = 15
 		_hand_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_hand_status_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 8.0, 2.0, 8.0, 2.0))
+		_hand_status_panel.add_theme_stylebox_override("panel", _make_nb_full_sb(TEX_NB_HAND_BAR, 14.0, 3.0, 14.0, 3.0))
 		add_child(_hand_status_panel)
+	else:
+		_hand_status_panel.position = _hand_status_home
+		_hand_status_panel.size = hs_size
 	if hand_status_label.get_parent() != _hand_status_panel:
 		hand_status_label.reparent(_hand_status_panel)
 	hand_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2889,20 +3132,21 @@ func _setup_hud_frame() -> void:
 	hand_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hand_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hand_status_label.add_theme_font_override("font", FONT_HUD)
-	hand_status_label.add_theme_font_size_override("font_size", 10)
-	hand_status_label.add_theme_color_override("font_color", Color(0.96, 0.9, 0.8))
-	hand_status_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
-	hand_status_label.add_theme_constant_override("outline_size", 2)
+	hand_status_label.add_theme_font_size_override("font_size", hs_font)
+	hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	hand_status_label.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
+	hand_status_label.add_theme_constant_override("outline_size", 3)
 	hand_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_status_label.clip_text = true
 	hand_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
+	var hc_size := Vector2(380.0, 128.0) if is_mob else Vector2(360.0, 114.0)
 	if hand_container.get_parent() != self:
 		hand_container.reparent(self)
 	hand_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	hand_container.position = _hand_home
-	hand_container.size = Vector2(360.0, 114.0)
-	hand_container.custom_minimum_size = Vector2(360.0, 114.0)
+	hand_container.size = hc_size
+	hand_container.custom_minimum_size = hc_size
 	hand_container.z_index = 5
 
 	if start_wave_button.get_parent() != self:
@@ -2921,23 +3165,115 @@ func _setup_hud_frame() -> void:
 	_orb_dim.color = Color(0.0, 0.05, 0.1, 0.6)
 	_orb_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	start_wave_button.add_child(_orb_dim)
+	_setup_start_orb_fx()
 	start_wave_button.mouse_entered.connect(func():
-		pass
+		if start_wave_button.disabled or not is_prep_phase:
+			return
+		AudioManager.play("ui_hover", 0.04, -14.0)
+		_tween_orb_hover(1.0, 0.16)
 	)
 	start_wave_button.mouse_exited.connect(func():
-		pass
+		_tween_orb_hover(0.0, 0.22)
 	)
 
-	shop_button.position = HUD_SHOP_RECT.position
-	shop_button.size = HUD_SHOP_RECT.size
 	shop_button.icon = null
 	shop_button.text = ""
 	shop_button.focus_mode = Control.FOCUS_NONE
-	shop_button.pivot_offset = Vector2(0.0, HUD_SHOP_RECT.size.y * 0.5)
 	shop_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	shop_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	shop_button.mouse_entered.connect(func(): _tween_button_scale(shop_button, 1.06))
 	shop_button.mouse_exited.connect(func(): _tween_button_scale(shop_button, 1.0))
+
+func _setup_start_orb_fx() -> void:
+	if _orb_fx_rect != null and is_instance_valid(_orb_fx_rect):
+		_orb_fx_rect.queue_free()
+	var orb_sh := Shader.new()
+	orb_sh.code = """
+shader_type canvas_item;
+render_mode blend_add;
+
+uniform float time_sec = 0.0;
+uniform float prep_active = 1.0;
+uniform float hover_amt = 0.0;
+uniform float click_amt = 0.0;
+
+void fragment() {
+	vec2 d = (UV - vec2(0.5, 0.49)) * vec2(1.0, 0.95);
+	float dist = length(d) * 2.0; // 0 center, ~0.76 orb glass rim, 1.0 outer halo
+	float ang = atan(d.y, d.x);
+
+	// Keep the central "START WAVE" lettering crisp by biasing swirl & glow toward the crystal perimeter
+	float text_safe = smoothstep(0.24, 0.64, dist);
+	float inside = smoothstep(0.84, 0.60, dist);
+	float swirl_a = 0.5 + 0.5 * sin(ang * 3.0 - time_sec * (2.4 + hover_amt * 3.8) + dist * 7.0);
+	float swirl_b = 0.5 + 0.5 * cos(ang * 5.0 + time_sec * (2.8 + hover_amt * 2.2) - dist * 5.0);
+	float breath = 0.55 + 0.45 * sin(time_sec * 2.6);
+
+	float amb = inside * text_safe * (0.05 + 0.06 * breath + 0.05 * swirl_a) * prep_active;
+	float hov_swirl = inside * text_safe * hover_amt * (0.14 + 0.28 * swirl_a * swirl_b);
+
+	// Crisp glowing cyan-gold arcane ring along the crystal edge + rotating sparkle glints
+	float rim = exp(-pow((dist - 0.77) * 20.0, 2.0)) * (0.14 * breath * prep_active + hover_amt * 0.62);
+	float outer_halo = exp(-pow((dist - 0.86) * 10.0, 2.0)) * hover_amt * 0.28;
+	float glint = pow(max(0.0, sin(ang * 4.0 + time_sec * 4.4)), 8.0) * rim * (0.45 + hover_amt * 1.1);
+	float opp_glint = pow(max(0.0, cos(ang * 6.0 - time_sec * 3.6)), 10.0) * hover_amt * rim * 0.75;
+
+	// Click activation: crisp expanding shockwave ring + 8 radial starburst rays (click_amt: 1.0 -> 0.0)
+	float progress = 1.0 - click_amt;
+	float wave_r = mix(0.22, 1.05, progress);
+	float shock = exp(-pow((dist - wave_r) * 16.0, 2.0)) * click_amt * 0.95;
+	float wave_r2 = mix(0.10, 0.86, clamp(progress * 1.25, 0.0, 1.0));
+	float shock2 = exp(-pow((dist - wave_r2) * 20.0, 2.0)) * click_amt * 0.60;
+	float rays = pow(max(0.0, cos(ang * 8.0 + progress * 1.4)), 6.0) * smoothstep(0.18, 0.45, dist) * smoothstep(1.06, 0.62, dist) * click_amt * 0.75;
+
+	float total = clamp(amb + hov_swirl + rim + outer_halo + glint + opp_glint + shock + shock2 + rays, 0.0, 1.0);
+	if (total <= 0.005) {
+		discard;
+	}
+	vec3 cyan_col = vec3(0.26, 0.88, 1.0);
+	vec3 gold_col = vec3(1.0, 0.86, 0.36);
+	vec3 col = mix(cyan_col, gold_col, clamp(rim * 0.85 + glint * 1.2 + shock * 0.75 + rays * 0.9, 0.0, 1.0));
+	COLOR = vec4(col, total);
+}
+"""
+	_orb_fx_rect = ColorRect.new()
+	_orb_fx_rect.name = "StartOrbFX"
+	_orb_fx_rect.position = Vector2(421.0, -2.0)
+	_orb_fx_rect.size = Vector2(120.0, 114.0)
+	_orb_fx_rect.pivot_offset = Vector2(60.0, 55.0)
+	_orb_fx_rect.color = Color.WHITE
+	_orb_fx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_orb_fx_rect.z_index = 2
+	_orb_fx_mat = ShaderMaterial.new()
+	_orb_fx_mat.shader = orb_sh
+	_orb_fx_mat.set_shader_parameter("time_sec", 0.01)
+	_orb_fx_mat.set_shader_parameter("prep_active", 1.0 if is_prep_phase else 0.0)
+	_orb_fx_mat.set_shader_parameter("hover_amt", 0.0)
+	_orb_fx_mat.set_shader_parameter("click_amt", 0.0)
+	_orb_fx_rect.material = _orb_fx_mat
+	add_child(_orb_fx_rect)
+
+
+func _tween_orb_hover(target: float, dur: float) -> void:
+	if _orb_hover_tween != null and _orb_hover_tween.is_valid():
+		_orb_hover_tween.kill()
+	var start_v := _orb_hover_amt
+	_orb_hover_tween = create_tween()
+	_orb_hover_tween.set_ignore_time_scale(true)
+	_orb_hover_tween.tween_method(func(v: float):
+		_orb_hover_amt = v
+		if _orb_fx_mat != null:
+			_orb_fx_mat.set_shader_parameter("hover_amt", v)
+	, start_v, target, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _trigger_orb_click_fx() -> void:
+	_orb_click_elapsed = 0.0
+	_orb_click_amt = 1.0
+	_orb_pulse_scale = 0.90
+	if _orb_fx_mat != null:
+		_orb_fx_mat.set_shader_parameter("click_amt", 1.0)
+
 
 func _place_label_in_rect(lbl: Label, rect: Rect2, font_size: int, color: Color) -> void:
 	if lbl.get_parent() != self:
@@ -2954,6 +3290,22 @@ func _place_label_in_rect(lbl: Label, rect: Rect2, font_size: int, color: Color)
 	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 	lbl.add_theme_constant_override("outline_size", 2)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _update_wave_label(w: int, m: int) -> void:
+	if wave_label == null or not is_instance_valid(wave_label):
+		return
+	var mode_txt := ""
+	if GameConfig.mode == GameConfig.MODE_INFINITY:
+		mode_txt = "  -  INFINITY"
+	elif GameConfig.mode == GameConfig.MODE_TOWER:
+		mode_txt = "  -  TOWER"
+	else:
+		mode_txt = "  -  " + GameConfig.difficulty_label()
+	if GameConfig.mode == GameConfig.MODE_INFINITY or m <= 0 or m > 1000:
+		wave_label.text = "WAVE %d%s" % [maxi(1, w), mode_txt]
+	else:
+		wave_label.text = "WAVE %d/%d%s" % [maxi(1, w), m, mode_txt]
+
 
 func _update_wave_type_label(wave_num: int) -> void:
 	if wave_type_label == null or not is_instance_valid(wave_type_label):
@@ -2983,10 +3335,10 @@ func _setup_run_buffs_bar() -> void:
 		return
 	_run_buffs_bar = HBoxContainer.new()
 	_run_buffs_bar.name = "RunBuffsBar"
-	_run_buffs_bar.position = Vector2(548.0, 5.0)
-	_run_buffs_bar.size = Vector2(348.0, 24.0)
-	_run_buffs_bar.alignment = BoxContainer.ALIGNMENT_END
-	_run_buffs_bar.add_theme_constant_override("separation", 4)
+	_run_buffs_bar.position = Vector2(566.0, 109.0)
+	_run_buffs_bar.size = Vector2(300.0, 24.0)
+	_run_buffs_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_run_buffs_bar.add_theme_constant_override("separation", 5)
 	_run_buffs_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_run_buffs_bar.z_index = 25
 	_run_buffs_bar.visible = false
@@ -3021,16 +3373,16 @@ func _refresh_run_buffs_ui() -> void:
 		if i >= 4 and order.size() > 4:
 			var rem := order.size() - 4
 			var extra_pill := PanelContainer.new()
-			extra_pill.custom_minimum_size = Vector2(34.0, 22.0)
+			extra_pill.custom_minimum_size = Vector2(38.0, 24.0)
 			extra_pill.theme = GameConfig.get_tooltip_theme()
 			extra_pill.mouse_filter = Control.MOUSE_FILTER_STOP
-			extra_pill.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 8.0, 5.0, 8.0, 5.0, 6.0, 2.0, 6.0, 2.0, Color(1.06, 0.96, 0.72)))
+			extra_pill.add_theme_stylebox_override("panel", _make_nb_buff_pill_sb(9.0, 3.0, 9.0, 3.0, Color(1.06, 0.98, 0.80)))
 			var tip_lines: Array[String] = []
 			for j in range(4, order.size()):
 				var obid := order[j]
 				var ob: Dictionary = desc_by_id.get(obid, {})
 				var cnt_j := int(counts[obid])
-				tip_lines.append("%s%s: %s" % [str(ob.get("title", obid)), (" ×%d" % cnt_j) if cnt_j > 1 else "", str(ob.get("desc", "")).replace("\n", " ")])
+				tip_lines.append("%s%s: %s" % [str(ob.get("title", obid)), (" x%d" % cnt_j) if cnt_j > 1 else "", str(ob.get("desc", "")).replace("\n", " ")])
 			extra_pill.tooltip_text = "\n".join(tip_lines)
 			var elbl := Label.new()
 			elbl.text = "+%d" % rem
@@ -3048,15 +3400,15 @@ func _refresh_run_buffs_ui() -> void:
 		var meta: Dictionary = BUFF_BADGE_META.get(bid, { "short": bid.to_upper(), "color": Color(1.0, 0.90, 0.55) })
 		var binfo: Dictionary = desc_by_id.get(bid, {})
 		var pill := PanelContainer.new()
-		pill.custom_minimum_size = Vector2(0.0, 22.0)
+		pill.custom_minimum_size = Vector2(0.0, 24.0)
 		pill.theme = GameConfig.get_tooltip_theme()
 		pill.mouse_filter = Control.MOUSE_FILTER_STOP
-		pill.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 8.0, 5.0, 8.0, 5.0, 7.0, 2.0, 7.0, 2.0, Color(1.08, 0.96, 0.72)))
+		pill.add_theme_stylebox_override("panel", _make_nb_buff_pill_sb(12.0, 3.0, 12.0, 3.0, Color(1.06, 0.98, 0.82)))
 		var title_s := str(binfo.get("title", bid))
 		var desc_s := str(binfo.get("desc", "")).replace("\n", " ")
 		pill.tooltip_text = "%s%s\n%s" % [title_s, (" (x%d)" % cnt) if cnt > 1 else "", desc_s]
 		var lbl := Label.new()
-		lbl.text = "%s%s" % [str(meta["short"]), (" ×%d" % cnt) if cnt > 1 else ""]
+		lbl.text = "%s%s" % [str(meta["short"]), (" x%d" % cnt) if cnt > 1 else ""]
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", FONT_HUD)
@@ -3242,9 +3594,10 @@ func _place_table_integrations() -> void:
 	draw_button.custom_minimum_size = card_box.size
 	draw_button.pivot_offset = card_box.size * 0.5
 	if _deck_badge_panel != null and is_instance_valid(_deck_badge_panel):
-		var bw := maxf(card_box.size.x + 14.0, 118.0)
-		_deck_badge_panel.position = Vector2((card_box.size.x - bw) * 0.5, -26.0)
-		_deck_badge_panel.size = Vector2(bw, 24.0)
+		var bw := maxf(card_box.size.x + (24.0 if _is_mobile() else 14.0), 134.0 if _is_mobile() else 118.0)
+		var bh := 28.0 if _is_mobile() else 24.0
+		_deck_badge_panel.position = Vector2((card_box.size.x - bw) * 0.5, -bh - 2.0)
+		_deck_badge_panel.size = Vector2(bw, bh)
 	draw_button.rotation = 0.0
 	draw_button.clip_contents = false
 	draw_stack.position = Vector2.ZERO
@@ -3290,16 +3643,143 @@ func _place_table_integrations() -> void:
 		if child is Label:
 			child.position = Vector2.ZERO
 			child.size = sell_zone_panel.size
+	_sync_speed_button_home()
+
+
+func _sync_speed_button_home() -> void:
+	if fusion_button == null or sell_zone_panel == null:
+		return
+	var is_mob := _is_mobile()
+	var btn_sz := speed_button.size if (speed_button != null and is_instance_valid(speed_button)) else (Vector2(52.0, 28.0) if is_mob else Vector2(46.0, 26.0))
+	var f := Vector2(table_rect.size.x / TABLE_NATIVE.x, table_rect.size.y / TABLE_NATIVE.y) if (table_rect != null and is_instance_valid(table_rect)) else Vector2(TABLE_SCREEN_W / TABLE_NATIVE.x, (TABLE_SCREEN_W * (TABLE_NATIVE.y / TABLE_NATIVE.x) + 32.0) / TABLE_NATIVE.y)
+	var m_pts := _quad_to_screen(TABLE_MERGE_QUAD, f, _table_home)
+	var s_pts := _quad_to_screen(TABLE_SELL_QUAD, f, _table_home)
+	var merge_top_cx := (float(m_pts[0].x) + float(m_pts[1].x)) * 0.5
+	var sell_top_cx := (float(s_pts[0].x) + float(s_pts[1].x)) * 0.5
+	var between_cx := (merge_top_cx + sell_top_cx) * 0.5
+	var table_rim_y := _table_home.y + 504.0 * f.y
+	_speed_home = Vector2(between_cx - btn_sz.x * 0.5, table_rim_y - btn_sz.y - 8.0)
+	_speed_down_pos = Vector2(702.0 - (3.0 if is_mob else 0.0), 434.0)
+	if speed_button != null and is_instance_valid(speed_button):
+		var k := clampf(_table_offset.y / 90.0, 0.0, 1.0)
+		speed_button.position = _speed_home if is_prep_phase else _speed_home.lerp(_speed_down_pos, k)
+
+
+func _setup_hud_torch_fx() -> void:
+	for old_t in [_torch_halo_rect, _torch_flame_rect]:
+		if old_t != null and is_instance_valid(old_t):
+			old_t.queue_free()
+	var flame_shader := Shader.new()
+	flame_shader.code = """
+shader_type canvas_item;
+render_mode blend_add;
+
+uniform float time_sec = 0.0;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+	           mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+void fragment() {
+	vec2 puv = floor(UV * vec2(22.0, 38.0)) / vec2(22.0, 38.0);
+	float t = floor(time_sec * 14.0) / 14.0;
+	float sway = sin(t * 9.0 + puv.y * 6.5) * 0.14 * (1.0 - puv.y);
+	float dx = (puv.x - 0.5 + sway) / mix(0.16, 0.44, puv.y);
+	float dy = (1.0 - puv.y);
+	float n = vnoise(vec2(puv.x * 5.5, puv.y * 6.0 + t * 5.8));
+	float tongue = 1.0 - abs(dx) - dy * 0.72 + (n - 0.5) * 0.52;
+	float flame = smoothstep(0.12, 0.46, tongue) * smoothstep(0.0, 0.18, puv.y) * smoothstep(1.0, 0.80, puv.y);
+
+	// Rising glowing pixel sparks
+	float spark = 0.0;
+	for (int i = 0; i < 3; i++) {
+		float fi = float(i);
+		float st = fract(time_sec * 1.15 + fi * 0.37);
+		vec2 sp = vec2(0.5 + sin(fi * 4.1 + st * 6.0) * 0.22, 0.78 - st * 0.74);
+		float sd = length((puv - sp) * vec2(1.0, 1.7));
+		if (sd < 0.075) {
+			spark = max(spark, sin(st * 3.14159) * 0.95);
+		}
+	}
+
+	float val = clamp(flame + spark, 0.0, 1.0);
+	if (val <= 0.02) {
+		discard;
+	}
+	vec3 core = vec3(1.0, 0.95, 0.58);
+	vec3 mid_c = vec3(1.0, 0.52, 0.12);
+	vec3 edge_c = vec3(0.92, 0.18, 0.04);
+	vec3 col = val > 0.68 ? mix(mid_c, core, (val - 0.68) / 0.32) : mix(edge_c, mid_c, val / 0.68);
+	COLOR = vec4(col, val * 0.92);
+}
+"""
+	var halo_shader := Shader.new()
+	halo_shader.code = """
+shader_type canvas_item;
+render_mode blend_add;
+
+uniform float time_sec = 0.0;
+
+void fragment() {
+	vec2 d = (UV - vec2(0.5, 0.52)) * vec2(1.15, 0.82);
+	float dist = length(d);
+	float flick = 0.80 + 0.14 * sin(time_sec * 11.3) + 0.06 * sin(time_sec * 23.7);
+	float rad = clamp(1.0 - dist * 2.0, 0.0, 1.0);
+	float glow = pow(rad, 2.2) * 0.36 * flick;
+	if (glow <= 0.005) {
+		discard;
+	}
+	COLOR = vec4(1.0, 0.48, 0.12, glow);
+}
+"""
+	_torch_halo_rect = ColorRect.new()
+	_torch_halo_rect.position = Vector2(-14.0, 166.0)
+	_torch_halo_rect.size = Vector2(92.0, 134.0)
+	_torch_halo_rect.color = Color.WHITE
+	_torch_halo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_torch_halo_rect.z_index = 2
+	_torch_halo_mat = ShaderMaterial.new()
+	_torch_halo_mat.shader = halo_shader
+	_torch_halo_mat.set_shader_parameter("time_sec", 0.01)
+	_torch_halo_rect.material = _torch_halo_mat
+	add_child(_torch_halo_rect)
+
+	_torch_flame_rect = ColorRect.new()
+	_torch_flame_rect.position = Vector2(18.0, 206.0)
+	_torch_flame_rect.size = Vector2(24.0, 44.0)
+	_torch_flame_rect.color = Color.WHITE
+	_torch_flame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_torch_flame_rect.z_index = 2
+	_torch_flame_mat = ShaderMaterial.new()
+	_torch_flame_mat.shader = flame_shader
+	_torch_flame_mat.set_shader_parameter("time_sec", 0.01)
+	_torch_flame_rect.material = _torch_flame_mat
+	add_child(_torch_flame_rect)
 
 func _setup_shop_sidebar() -> void:
-	var panel_sb := _make_pixel_stylebox(TEX_PANEL, 4)
+	var is_mob := _is_mobile()
+	var btn_w := 88.0 if is_mob else 74.0
+	var btn_h := 74.0 if is_mob else 64.0
+	var notch_d := 10.0 if is_mob else 8.0
+	var top_y := 127.0 if is_mob else 135.0
 
 	shop_button = Button.new()
 	shop_button.z_index = 100
 	shop_button.text = ""
 	shop_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	shop_button.position = HUD_SHOP_RECT.position
-	shop_button.size = HUD_SHOP_RECT.size
+	shop_button.position = Vector2(0.0, top_y)
+	shop_button.size = Vector2(btn_w, btn_h)
+	shop_button.pivot_offset = Vector2(0.0, btn_h * 0.5)
 	shop_button.tooltip_text = "Shop"
 	var shop_empty_sb := StyleBoxEmpty.new()
 	shop_button.add_theme_stylebox_override("normal", shop_empty_sb)
@@ -3308,17 +3788,20 @@ func _setup_shop_sidebar() -> void:
 	shop_button.add_theme_stylebox_override("focus", shop_empty_sb)
 	var shop_flag := BookmarkFlagBgScript.new()
 	shop_flag.attach_side = "left"
+	shop_flag.notch_depth = notch_d
 	shop_flag.ribbon_color = Color(0.32, 0.14, 0.36, 0.96)
 	shop_flag.inner_color = Color(0.46, 0.24, 0.50, 0.92)
 	shop_flag.border_color = Color(0.94, 0.76, 0.34, 0.98)
 	shop_button.add_child(shop_flag)
+	var center_x := (4.0 + (btn_w - notch_d - 4.0)) * 0.5
+	var icon_sz := 48.0 if is_mob else 42.0
 	var shop_icon := TextureRect.new()
 	shop_icon.texture = TEX_SHOP_BUTTON
 	shop_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shop_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	shop_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	shop_icon.position = Vector2(8.0, 8.0)
-	shop_icon.size = Vector2(56.0, 56.0)
+	shop_icon.position = Vector2(roundf(center_x - icon_sz * 0.5), (btn_h - icon_sz) * 0.5)
+	shop_icon.size = Vector2(icon_sz, icon_sz)
 	shop_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shop_button.add_child(shop_icon)
 	shop_button.pressed.connect(_on_shop_button_pressed)
@@ -3343,6 +3826,8 @@ func _on_shop_button_pressed() -> void:
 		shop_panel.open()
 
 func _on_shop_opened() -> void:
+	if _initial_deal_running:
+		_finish_initial_hand_deal_immediately()
 	_set_table_shown(false)
 
 func _on_shop_closed() -> void:
@@ -3368,13 +3853,19 @@ func _tween_button_scale(btn: Button, target: float) -> void:
 	tw.tween_property(btn, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _setup_codex_sidebar() -> void:
+	var is_mob := _is_mobile()
+	var btn_w := 92.0 if is_mob else 78.0
+	var btn_h := 80.0 if is_mob else 70.0
+	var notch_d := 10.0 if is_mob else 8.0
+	var top_y := 89.0 if is_mob else 97.0
+
 	codex_button = Button.new()
 	codex_button.z_index = 100
 	codex_button.text = ""
 	codex_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	codex_button.position = HUD_CODEX_RECT.position
-	codex_button.size = HUD_CODEX_RECT.size
-	codex_button.pivot_offset = Vector2(HUD_CODEX_RECT.size.x, HUD_CODEX_RECT.size.y * 0.5)
+	codex_button.position = Vector2(960.0 - btn_w, top_y)
+	codex_button.size = Vector2(btn_w, btn_h)
+	codex_button.pivot_offset = Vector2(btn_w, btn_h * 0.5)
 	codex_button.tooltip_text = "Royal Codex"
 	codex_button.focus_mode = Control.FOCUS_NONE
 	codex_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -3385,36 +3876,42 @@ func _setup_codex_sidebar() -> void:
 
 	var codex_flag := BookmarkFlagBgScript.new()
 	codex_flag.attach_side = "right"
+	codex_flag.notch_depth = notch_d
 	codex_flag.ribbon_color = Color(0.14, 0.22, 0.38, 0.96)
 	codex_flag.inner_color = Color(0.24, 0.36, 0.54, 0.92)
 	codex_flag.border_color = Color(0.94, 0.76, 0.34, 0.98)
 	codex_button.add_child(codex_flag)
 
+	var center_x := ((notch_d + 4.0) + (btn_w - 4.0)) * 0.5
+	var icon_sz := 42.0 if is_mob else 36.0
+	var icon_x := roundf(center_x - icon_sz * 0.5)
+	var icon_y := 12.0 if is_mob else 10.0
 	var icon := TextureRect.new()
 	icon.texture = TEX_CODEX_BUTTON
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	icon.position = Vector2(22.0, 4.0)
-	icon.size = Vector2(46.0, 44.0)
+	icon.position = Vector2(icon_x, icon_y)
+	icon.size = Vector2(icon_sz, icon_sz)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	codex_button.add_child(icon)
 
+	var lbl_w := btn_w - notch_d - 6.0
 	var lbl := Label.new()
 	lbl.name = "CodexLbl"
-	lbl.text = "CODEX"
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_HUD)
-	lbl.add_theme_font_size_override("font_size", 9)
+	lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	lbl.add_theme_constant_override("outline_size", 3)
-	lbl.size = Vector2(64.0, 16.0)
-	lbl.position = Vector2(15.0, 50.0)
-	lbl.resized.connect(func(): lbl.position.x = 15.0 + (64.0 - lbl.size.x) * 0.5)
+	lbl.text = "CODEX"
+	lbl.clip_text = true
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	codex_button.add_child(lbl)
+	lbl.size = Vector2(lbl_w, 14.0)
+	lbl.position = Vector2(roundf(center_x - lbl_w * 0.5), icon_y + icon_sz + 1.0)
 
 	codex_button.mouse_entered.connect(func(): _tween_button_scale(codex_button, 1.06))
 	codex_button.mouse_exited.connect(func(): _tween_button_scale(codex_button, 1.0))
@@ -3470,13 +3967,15 @@ func _on_codex_button_pressed() -> void:
 		codex_panel.open()
 
 func _setup_settings_sidebar() -> void:
+	var is_mob := _is_mobile()
+	var s_rect := Rect2(904.0, 2.0, 52.0, 52.0) if is_mob else HUD_SETTINGS_RECT
 	settings_button = Button.new()
 	settings_button.z_index = 100
 	settings_button.text = ""
 	settings_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	settings_button.position = HUD_SETTINGS_RECT.position
-	settings_button.size = HUD_SETTINGS_RECT.size
-	settings_button.pivot_offset = HUD_SETTINGS_RECT.size * 0.5
+	settings_button.position = s_rect.position
+	settings_button.size = s_rect.size
+	settings_button.pivot_offset = s_rect.size * 0.5
 	settings_button.tooltip_text = "Settings"
 	settings_button.focus_mode = Control.FOCUS_NONE
 	settings_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -3489,7 +3988,7 @@ func _setup_settings_sidebar() -> void:
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	icon.position = Vector2(2.0, 2.0)
-	icon.size = Vector2(42.0, 42.0)
+	icon.size = s_rect.size - Vector2(4.0, 4.0)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	settings_button.add_child(icon)
 
@@ -3510,7 +4009,7 @@ func _setup_settings_sidebar() -> void:
 	)
 	settings_panel.quit_game_requested.connect(func():
 		Engine.time_scale = 1.0
-		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+		GameConfig.transition_to_scene("res://scenes/ui/main_menu.tscn", 0.28, 0.38)
 	)
 
 
@@ -3521,27 +4020,31 @@ func _exit_tree() -> void:
 func _setup_speed_button() -> void:
 	if speed_button != null and is_instance_valid(speed_button):
 		return
+	var is_mob := _is_mobile()
+	_speed_home = Vector2(656.0, 365.0)
+	_speed_down_pos = Vector2(702.0 - (3.0 if is_mob else 0.0), 434.0)
 	speed_button = Button.new()
 	speed_button.name = "GameSpeedButton"
-	speed_button.position = Vector2(360.0, 2.0)
-	speed_button.size = Vector2(56.0, 22.0)
+	speed_button.position = _speed_home
+	speed_button.size = Vector2(52.0, 28.0) if is_mob else Vector2(46.0, 26.0)
 	speed_button.pivot_offset = speed_button.size * 0.5
 	speed_button.focus_mode = Control.FOCUS_NONE
 	speed_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	speed_button.z_index = 25
+	speed_button.z_index = 14
 	speed_button.theme = GameConfig.get_tooltip_theme()
 	speed_button.add_theme_font_override("font", FONT_HUD)
-	speed_button.add_theme_font_size_override("font_size", 11)
+	speed_button.add_theme_font_size_override("font_size", 12 if is_mob else 11)
 	speed_button.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 	speed_button.add_theme_constant_override("outline_size", 2)
-	speed_button.add_theme_stylebox_override("normal", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 6.0, 2.0, 6.0, 2.0))
-	speed_button.add_theme_stylebox_override("hover", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 6.0, 2.0, 6.0, 2.0, Color(1.18, 1.12, 0.96)))
-	speed_button.add_theme_stylebox_override("pressed", _make_ornate_sb(TEX_BORDER_DECK_PLAQUE, 10.0, 6.0, 10.0, 6.0, 6.0, 2.0, 6.0, 2.0, Color(0.90, 0.85, 0.78)))
+	speed_button.add_theme_stylebox_override("normal", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0))
+	speed_button.add_theme_stylebox_override("hover", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(1.18, 1.12, 0.96)))
+	speed_button.add_theme_stylebox_override("pressed", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(0.88, 0.84, 0.76)))
 	speed_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	speed_button.mouse_entered.connect(func(): _tween_button_scale(speed_button, 1.07))
 	speed_button.mouse_exited.connect(func(): _tween_button_scale(speed_button, 1.0))
 	speed_button.pressed.connect(cycle_game_speed)
 	add_child(speed_button)
+	_sync_speed_button_home()
 	_speed_index = 0
 	_apply_speed_ui()
 
@@ -3571,7 +4074,7 @@ func _apply_speed_ui() -> void:
 	if speed_button == null or not is_instance_valid(speed_button):
 		return
 	var cur := int(round(GAME_SPEED_LEVELS[_speed_index]))
-	speed_button.text = ">> %dX" % cur if cur > 1 else "%dX" % cur
+	speed_button.text = "%dX" % cur
 	var col := Color(0.96, 0.92, 0.80)
 	match cur:
 		2: col = Color(1.0, 0.88, 0.36)
@@ -3618,6 +4121,42 @@ func show_wave_banner(text: String, color: Color = Color(1.0, 0.92, 0.45), dur: 
 	wave_banner_tween.tween_callback(func():
 		if is_instance_valid(wave_banner):
 			wave_banner.visible = false
+	)
+
+
+func _show_split_second_error(msg: String) -> void:
+	if _error_toast_lbl == null or not is_instance_valid(_error_toast_lbl):
+		_error_toast_lbl = Label.new()
+		_error_toast_lbl.name = "SplitSecondErrorToast"
+		_error_toast_lbl.position = Vector2(180.0, 148.0)
+		_error_toast_lbl.size = Vector2(600.0, 38.0)
+		_error_toast_lbl.pivot_offset = Vector2(300.0, 19.0)
+		_error_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_error_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_error_toast_lbl.z_index = 148
+		_error_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_error_toast_lbl.add_theme_font_override("font", FONT_HUD)
+		_error_toast_lbl.add_theme_font_size_override("font_size", 18 if _is_mobile() else 16)
+		_error_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.34, 0.30))
+		_error_toast_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.01, 0.02, 0.96))
+		_error_toast_lbl.add_theme_constant_override("outline_size", 5)
+		_error_toast_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.72))
+		_error_toast_lbl.add_theme_constant_override("shadow_offset_y", 2)
+		add_child(_error_toast_lbl)
+	_error_toast_lbl.text = msg
+	_error_toast_lbl.visible = true
+	_error_toast_lbl.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	_error_toast_lbl.scale = Vector2(1.12, 1.12)
+	if _error_toast_tween != null and _error_toast_tween.is_valid():
+		_error_toast_tween.kill()
+	_error_toast_tween = create_tween()
+	_error_toast_tween.set_ignore_time_scale(true)
+	_error_toast_tween.tween_property(_error_toast_lbl, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_error_toast_tween.tween_interval(0.38)
+	_error_toast_tween.tween_property(_error_toast_lbl, "modulate:a", 0.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_error_toast_tween.tween_callback(func():
+		if is_instance_valid(_error_toast_lbl):
+			_error_toast_lbl.visible = false
 	)
 
 
@@ -3842,7 +4381,7 @@ func _setup_victory_overlay() -> void:
 	menu_btn.mouse_exited.connect(func(): _tween_button_scale(menu_btn, 1.0))
 	menu_btn.pressed.connect(func():
 		Engine.time_scale = 1.0
-		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+		GameConfig.transition_to_scene("res://scenes/ui/main_menu.tscn", 0.28, 0.38)
 	)
 	panel.add_child(menu_btn)
 
@@ -3958,8 +4497,10 @@ func _setup_minimap() -> void:
 	minimap = Control.new()
 	minimap.position = Vector2(850.0, 472.0)
 	minimap.size = Vector2(100.0, 56.0)
-	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
+	minimap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	minimap.z_index = 5
+	minimap.gui_input.connect(_on_minimap_gui_input)
 	add_child(minimap)
 
 	var frame := Panel.new()
@@ -4001,25 +4542,526 @@ func _setup_minimap() -> void:
 	_minimap_dots.z_index = 2
 	minimap.add_child(_minimap_dots)
 
+func _setup_castle_siege_hud() -> void:
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	var is_castle := map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
+	if not is_castle:
+		return
+
+	for old_n in [_castle_hp_panel, _side_gate_left_btn, _side_gate_right_btn, _side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]:
+		if old_n != null and is_instance_valid(old_n):
+			old_n.queue_free()
+	_castle_hp_panel = null
+	_side_gate_left_btn = null
+	_side_gate_right_btn = null
+	_side_left_enemy_flag = null
+	_side_left_enemy_flag_b1 = null
+	_side_right_enemy_flag = null
+	_side_right_enemy_flag_b1 = null
+
+	# Top-left Royal Castle HP bar centered cleanly below UNDERLINGS and WAVE plaques
+	var is_mob_c := _is_mobile()
+	var castle_w := 216.0 if is_mob_c else 196.0
+	var castle_h := 28.0 if is_mob_c else 26.0
+	_castle_hp_panel = PanelContainer.new()
+	_castle_hp_panel.position = Vector2(248.0 - castle_w * 0.5, 78.0)
+	_castle_hp_panel.size = Vector2(castle_w, castle_h)
+	_castle_hp_panel.z_index = 14
+	_castle_hp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_castle_hp_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 14.0, 6.0, 14.0, 6.0, 5.0, 5.0, 5.0, 5.0))
+	add_child(_castle_hp_panel)
+
+	var bar_wrap := Panel.new()
+	bar_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var track_sb := StyleBoxFlat.new()
+	track_sb.bg_color = Color(0.08, 0.05, 0.09, 0.96)
+	track_sb.border_color = Color(0.55, 0.44, 0.22, 0.90)
+	track_sb.set_border_width_all(1)
+	bar_wrap.add_theme_stylebox_override("panel", track_sb)
+	_castle_hp_panel.add_child(bar_wrap)
+
+	_castle_hp_fill = ColorRect.new()
+	_castle_hp_fill.position = Vector2(1.0, 1.0)
+	_castle_hp_fill.size = Vector2(176.0, 14.0)
+	_castle_hp_fill.color = Color(0.28, 0.78, 0.94, 0.95)
+	_castle_hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_wrap.add_child(_castle_hp_fill)
+	bar_wrap.resized.connect(func():
+		if wave_spawner != null and wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle):
+			_on_castle_hp_updated(wave_spawner.royal_castle.hp, wave_spawner.royal_castle.max_hp, "")
+	)
+
+	_castle_hp_lbl = Label.new()
+	_castle_hp_lbl.text = "CASTLE 500/500"
+	_castle_hp_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_castle_hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_castle_hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_castle_hp_lbl.add_theme_font_override("font", FONT_HUD)
+	_castle_hp_lbl.add_theme_font_size_override("font_size", 10)
+	_castle_hp_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
+	_castle_hp_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+	_castle_hp_lbl.add_theme_constant_override("outline_size", 3)
+	_castle_hp_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_wrap.add_child(_castle_hp_lbl)
+
+	# Side Gate-Switch Buttons centered-middle-left / centered-middle-right inside friend HUD
+	var is_mob := _is_mobile()
+	var g_sz := Vector2(114.0, 42.0) if is_mob else Vector2(96.0, 34.0)
+	var bm_w := 92.0 if is_mob else 78.0
+	var g_y := 218.0 if is_mob else 228.0
+	var g_font := 11 if is_mob else 9
+	var alert_font := 22 if is_mob else 19
+	var flag_sz := 42.0 if is_mob else 34.0
+	var left_btn_x := 64.0
+	var right_btn_x := 960.0 - bm_w - g_sz.x - 6.0
+
+	_side_gate_left_btn = Button.new()
+	_side_gate_left_btn.text = ""
+	_side_gate_left_btn.position = Vector2(left_btn_x, g_y)
+	_side_gate_left_btn.custom_minimum_size = g_sz
+	_side_gate_left_btn.size = g_sz
+	_side_gate_left_btn.z_index = 14
+	_side_gate_left_btn.focus_mode = Control.FOCUS_NONE
+	_side_gate_left_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_side_gate_left_btn.tooltip_text = "Switch to Left Gate (Q)"
+	_side_gate_left_btn.add_theme_stylebox_override("normal", _make_nb_full_sb(TEX_NB_GATE_BTN_LEFT, 14.0, 4.0, 14.0, 4.0))
+	_side_gate_left_btn.add_theme_stylebox_override("hover", _make_nb_full_sb(TEX_NB_GATE_BTN_LEFT, 14.0, 4.0, 14.0, 4.0, Color(1.16, 1.12, 0.98)))
+	_side_gate_left_btn.add_theme_stylebox_override("pressed", _make_nb_full_sb(TEX_NB_GATE_BTN_LEFT, 14.0, 4.0, 14.0, 4.0, Color(0.86, 0.82, 0.74)))
+	_side_gate_left_btn.pressed.connect(func():
+		if board_manager != null:
+			board_manager.select_gate(0)
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_refresh_castle_siege_hud()
+	)
+	add_child(_side_gate_left_btn)
+
+	_side_left_label = Label.new()
+	_side_left_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_side_left_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_side_left_label.add_theme_font_override("font", FONT_HUD)
+	_side_left_label.add_theme_font_size_override("font_size", g_font)
+	_side_left_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.72))
+	_side_left_label.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	_side_left_label.add_theme_constant_override("outline_size", 3)
+	_side_left_label.text = "SW GATE"
+	_side_left_label.clip_text = true
+	_side_left_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side_gate_left_btn.add_child(_side_left_label)
+	_side_left_label.position = Vector2(22.0, 0.0)
+	_side_left_label.size = Vector2(g_sz.x - 30.0, g_sz.y)
+
+	_side_left_enemy_flag = _make_enemy_flag_btn(0, flag_sz, false, Vector2(left_btn_x + (g_sz.x - flag_sz) * 0.5, g_y - flag_sz - 2.0))
+	_side_left_enemy_flag_b1 = _make_enemy_flag_btn(0, flag_sz, false, Vector2(left_btn_x + g_sz.x * 0.5 + 4.0, g_y - flag_sz - 2.0))
+
+	_side_left_alert = Label.new()
+	_side_left_alert.text = "!"
+	_side_left_alert.position = Vector2(g_sz.x - 24.0, 1.0)
+	_side_left_alert.size = Vector2(20.0, g_sz.y - 2.0)
+	_side_left_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_side_left_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_side_left_alert.add_theme_font_override("font", FONT_HUD)
+	_side_left_alert.add_theme_font_size_override("font_size", alert_font)
+	_side_left_alert.add_theme_color_override("font_color", Color(1.0, 0.24, 0.20))
+	_side_left_alert.add_theme_color_override("font_outline_color", Color(0.10, 0.02, 0.02))
+	_side_left_alert.add_theme_constant_override("outline_size", 4)
+	_side_left_alert.visible = false
+	_side_gate_left_btn.add_child(_side_left_alert)
+
+	_side_gate_right_btn = Button.new()
+	_side_gate_right_btn.text = ""
+	_side_gate_right_btn.position = Vector2(right_btn_x, g_y)
+	_side_gate_right_btn.custom_minimum_size = g_sz
+	_side_gate_right_btn.size = g_sz
+	_side_gate_right_btn.z_index = 14
+	_side_gate_right_btn.focus_mode = Control.FOCUS_NONE
+	_side_gate_right_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_side_gate_right_btn.tooltip_text = "Switch to Right Gate (E / Tab)"
+	_side_gate_right_btn.add_theme_stylebox_override("normal", _make_nb_full_sb(TEX_NB_GATE_BTN_RIGHT, 14.0, 4.0, 14.0, 4.0))
+	_side_gate_right_btn.add_theme_stylebox_override("hover", _make_nb_full_sb(TEX_NB_GATE_BTN_RIGHT, 14.0, 4.0, 14.0, 4.0, Color(1.16, 1.12, 0.98)))
+	_side_gate_right_btn.add_theme_stylebox_override("pressed", _make_nb_full_sb(TEX_NB_GATE_BTN_RIGHT, 14.0, 4.0, 14.0, 4.0, Color(0.86, 0.82, 0.74)))
+	_side_gate_right_btn.pressed.connect(func():
+		if board_manager != null:
+			board_manager.select_gate(1)
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_refresh_castle_siege_hud()
+	)
+	add_child(_side_gate_right_btn)
+
+	_side_right_label = Label.new()
+	_side_right_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_side_right_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_side_right_label.add_theme_font_override("font", FONT_HUD)
+	_side_right_label.add_theme_font_size_override("font_size", g_font)
+	_side_right_label.add_theme_color_override("font_color", Color(1.0, 0.93, 0.72))
+	_side_right_label.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	_side_right_label.add_theme_constant_override("outline_size", 3)
+	_side_right_label.text = "SE GATE"
+	_side_right_label.clip_text = true
+	_side_right_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side_gate_right_btn.add_child(_side_right_label)
+	_side_right_label.position = Vector2(8.0, 0.0)
+	_side_right_label.size = Vector2(g_sz.x - 30.0, g_sz.y)
+
+	_side_right_enemy_flag = _make_enemy_flag_btn(1, flag_sz, true, Vector2(right_btn_x + (g_sz.x - flag_sz) * 0.5, g_y - flag_sz - 2.0))
+	_side_right_enemy_flag_b1 = _make_enemy_flag_btn(1, flag_sz, true, Vector2(right_btn_x - flag_sz * 0.4, g_y - flag_sz - 2.0))
+
+	_side_right_alert = Label.new()
+	_side_right_alert.text = "!"
+	_side_right_alert.position = Vector2(4.0, 1.0)
+	_side_right_alert.size = Vector2(20.0, g_sz.y - 2.0)
+	_side_right_alert.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_side_right_alert.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_side_right_alert.add_theme_font_override("font", FONT_HUD)
+	_side_right_alert.add_theme_font_size_override("font_size", alert_font)
+	_side_right_alert.add_theme_color_override("font_color", Color(1.0, 0.24, 0.20))
+	_side_right_alert.add_theme_color_override("font_outline_color", Color(0.10, 0.02, 0.02))
+	_side_right_alert.add_theme_constant_override("outline_size", 4)
+	_side_right_alert.visible = false
+	_side_gate_right_btn.add_child(_side_right_alert)
+
+	if wave_spawner != null:
+		_threatened_gate_ids = wave_spawner.threatened_gate_ids.duplicate()
+		if "threatened_branches" in wave_spawner:
+			_threatened_branches = wave_spawner.threatened_branches.duplicate(true)
+		if wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle):
+			_on_castle_hp_updated(wave_spawner.royal_castle.hp, wave_spawner.royal_castle.max_hp, "")
+	_refresh_castle_siege_hud()
+
+
+func _make_enemy_flag_btn(gate_idx: int, flag_sz: float, flip: bool, init_pos: Vector2) -> TextureButton:
+	var btn := TextureButton.new()
+	btn.texture_normal = TEX_ENEMY_GATE_FLAG
+	btn.flip_h = flip
+	btn.ignore_texture_size = true
+	btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	btn.position = init_pos
+	btn.size = Vector2(flag_sz, flag_sz)
+	btn.pivot_offset = Vector2(flag_sz * 0.5, flag_sz)
+	btn.z_index = 15
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.visible = false
+	btn.pressed.connect(func():
+		if board_manager != null:
+			board_manager.select_gate(gate_idx)
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_refresh_castle_siege_hud()
+	)
+	add_child(btn)
+	return btn
+
+
+func _on_castle_hp_updated(cur_hp: float, max_hp: float, _gate_id: String) -> void:
+	if _castle_hp_fill != null and is_instance_valid(_castle_hp_fill):
+		var ratio := clampf(cur_hp / maxf(1.0, max_hp), 0.0, 1.0)
+		var p := _castle_hp_fill.get_parent() as Control
+		var bar_w := maxf(40.0, p.size.x - 2.0) if p != null else 176.0
+		var bar_h := maxf(8.0, p.size.y - 2.0) if p != null else 14.0
+		_castle_hp_fill.position = Vector2(1.0, 1.0)
+		_castle_hp_fill.size = Vector2(bar_w * ratio, bar_h)
+		_castle_hp_fill.color = Color(0.95, 0.28, 0.26, 0.95) if ratio <= 0.30 else (Color(0.96, 0.72, 0.28, 0.95) if ratio <= 0.60 else Color(0.28, 0.78, 0.94, 0.95))
+	if _castle_hp_lbl != null and is_instance_valid(_castle_hp_lbl):
+		_castle_hp_lbl.text = "CASTLE %d/%d" % [roundi(cur_hp), roundi(max_hp)]
+
+
+func _on_threatened_gates_changed(gate_ids: Array[String]) -> void:
+	_threatened_gate_ids = gate_ids.duplicate()
+	_refresh_castle_siege_hud()
+	var is_initial_wave := wave_spawner == null or wave_spawner.current_wave <= 0
+	if is_initial_wave and is_prep_phase and not _threatened_gate_ids.is_empty() and board_manager != null:
+		var active_g := board_manager.get_active_gate_config()
+		var cur_id := str(active_g.get("id", ""))
+		if not _threatened_gate_ids.has(cur_id):
+			var map_node := get_tree().get_first_node_in_group("arena_map")
+			if map_node != null and map_node.has_method("get_gate_configs"):
+				var gates: Array = map_node.get_gate_configs()
+				for i in range(gates.size()):
+					if str(gates[i].get("id", "")) == _threatened_gate_ids[0]:
+						board_manager.select_gate(i)
+						break
+	_update_minimap(true)
+
+
+func _refresh_castle_siege_hud() -> void:
+	if not is_inside_tree() or board_manager == null or _side_gate_left_btn == null or not is_instance_valid(_side_gate_left_btn):
+		return
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node == null or not map_node.has_method("get_gate_configs"):
+		return
+	var gates: Array = map_node.get_gate_configs()
+	if gates.is_empty():
+		return
+	var idx := clampi(board_manager.active_gate_index, 0, gates.size() - 1)
+	var left_gid := str(gates[0].get("id", "sw_gate")) if gates.size() > 0 else "sw_gate"
+	var right_gid := str(gates[1].get("id", "se_gate")) if gates.size() > 1 else "se_gate"
+	var sw_branches_on: Array = [false, false]
+	var se_branches_on: Array = [false, false]
+	var sw_cnt := mini(2, (gates[0].get("branches", []) as Array).size()) if gates.size() > 0 else 1
+	var se_cnt := mini(2, (gates[1].get("branches", []) as Array).size()) if gates.size() > 1 else 1
+	if not is_prep_phase:
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(e):
+				var eg := str(e.get("target_gate_id"))
+				var eb := clampi(int(e.get("target_branch_index")) if e.get("target_branch_index") != null else 0, 0, 1)
+				if eg == left_gid:
+					sw_branches_on[mini(eb, sw_cnt - 1)] = true
+				elif eg == right_gid:
+					se_branches_on[mini(eb, se_cnt - 1)] = true
+		if wave_spawner != null and wave_spawner.is_wave_active and int(wave_spawner.get("_enemies_to_spawn")) > 0:
+			for gid_key in [left_gid, right_gid]:
+				if not _threatened_gate_ids.has(gid_key):
+					continue
+				var brs: Array = _threatened_branches.get(gid_key, [0])
+				if brs.is_empty():
+					brs = [0]
+				for bi in brs:
+					var cbi := clampi(int(bi), 0, 1)
+					if gid_key == left_gid:
+						sw_branches_on[mini(cbi, sw_cnt - 1)] = true
+					else:
+						se_branches_on[mini(cbi, se_cnt - 1)] = true
+	else:
+		if _threatened_gate_ids.has(left_gid):
+			var lbrs: Array = _threatened_branches.get(left_gid, [])
+			if lbrs.is_empty():
+				sw_branches_on[0] = true
+			else:
+				for bi in lbrs:
+					sw_branches_on[clampi(int(bi), 0, sw_cnt - 1)] = true
+		if _threatened_gate_ids.has(right_gid):
+			var rbrs: Array = _threatened_branches.get(right_gid, [])
+			if rbrs.is_empty():
+				se_branches_on[0] = true
+			else:
+				for bi in rbrs:
+					se_branches_on[clampi(int(bi), 0, se_cnt - 1)] = true
+
+	var sw_threat: bool = sw_branches_on[0] or sw_branches_on[1]
+	var se_threat: bool = se_branches_on[0] or se_branches_on[1]
+	var left_alert_on := is_prep_phase and (idx != 0 and sw_threat)
+	var right_alert_on := is_prep_phase and (idx == 0 and se_threat)
+
+	if _side_gate_left_btn != null:
+		_side_gate_left_btn.visible = is_prep_phase and (gates.size() > 1 and idx != 0)
+	if _side_gate_right_btn != null:
+		_side_gate_right_btn.visible = is_prep_phase and (gates.size() > 1 and idx == 0)
+	if _side_left_alert != null:
+		_side_left_alert.visible = left_alert_on
+	if _side_right_alert != null:
+		_side_right_alert.visible = right_alert_on
+	if _side_left_label != null and _side_gate_left_btn != null:
+		var l_sz := _side_gate_left_btn.size
+		_side_left_label.position = Vector2(22.0, 0.0)
+		_side_left_label.size = Vector2(l_sz.x - 44.0, l_sz.y) if left_alert_on else Vector2(l_sz.x - 30.0, l_sz.y)
+	if _side_right_label != null and _side_gate_right_btn != null:
+		var r_sz := _side_gate_right_btn.size
+		_side_right_label.position = Vector2(22.0, 0.0) if right_alert_on else Vector2(8.0, 0.0)
+		_side_right_label.size = Vector2(r_sz.x - 44.0, r_sz.y) if right_alert_on else Vector2(r_sz.x - 30.0, r_sz.y)
+	var flag_nodes := [_side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]
+	var flag_states := [sw_branches_on[0], sw_branches_on[1] and sw_cnt >= 2, se_branches_on[0], se_branches_on[1] and se_cnt >= 2]
+	if is_prep_phase:
+		if _enemy_flag_fade_tween != null and _enemy_flag_fade_tween.is_valid():
+			_enemy_flag_fade_tween.kill()
+		for fi in range(flag_nodes.size()):
+			var fl := flag_nodes[fi] as TextureButton
+			if fl != null:
+				fl.modulate.a = 1.0
+				fl.visible = bool(flag_states[fi])
+		_update_enemy_flag_positions()
+	elif _enemy_flag_fade_tween == null or not _enemy_flag_fade_tween.is_valid():
+		for fl in flag_nodes:
+			if fl != null:
+				(fl as TextureButton).visible = false
+
+
+func _fade_out_enemy_flags() -> void:
+	if _enemy_flag_fade_tween != null and _enemy_flag_fade_tween.is_valid():
+		_enemy_flag_fade_tween.kill()
+	var targets: Array[TextureButton] = []
+	for fl in [_side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]:
+		if fl != null and fl.visible:
+			targets.append(fl)
+	if targets.is_empty():
+		return
+	_enemy_flag_fade_tween = create_tween().set_parallel(true)
+	_enemy_flag_fade_tween.set_ignore_time_scale(true)
+	for fl in targets:
+		_enemy_flag_fade_tween.tween_property(fl, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_enemy_flag_fade_tween.chain().tween_callback(func():
+		for fl in targets:
+			if is_instance_valid(fl):
+				fl.visible = false
+				fl.modulate.a = 1.0
+	)
+
+
+func _update_enemy_flag_positions() -> void:
+	if not is_inside_tree():
+		return
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node == null or not map_node.has_method("get_gate_configs"):
+		return
+	var gates: Array = map_node.get_gate_configs()
+	if gates.is_empty():
+		return
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var xform := vp.get_canvas_transform()
+	var is_mob := _is_mobile()
+	var bm_w := 92.0 if is_mob else 78.0
+	var flag_sz := 42.0 if is_mob else 34.0
+	var left_edge_x := 64.0
+	var right_edge_x := 960.0 - bm_w - 14.0
+	var min_y := 74.0
+	var max_y := 348.0
+	var bottom_edge_y := 350.0 if is_prep_phase else 458.0
+
+	var gate_flag_pairs := [
+		[_side_left_enemy_flag, _side_left_enemy_flag_b1],
+		[_side_right_enemy_flag, _side_right_enemy_flag_b1],
+	]
+	for gate_idx in range(mini(2, gates.size())):
+		var g: Dictionary = gates[gate_idx]
+		var branches: Array = g.get("branches", [])
+		var pair: Array = gate_flag_pairs[gate_idx]
+		var edge_x := left_edge_x if gate_idx == 0 else right_edge_x
+		for bi in range(mini(2, branches.size())):
+			var flag := pair[bi] as TextureButton
+			if flag == null or not is_instance_valid(flag) or not flag.visible:
+				continue
+			var road_pts: Array = (branches[bi] as Dictionary).get("road_pts", [])
+			if road_pts.size() < 2:
+				continue
+			var road_screen := Vector2.ZERO
+			var found := false
+			var outer_seg_end := maxi(1, road_pts.size() - 3)
+			# 1. Check left/right HUD border intersection first, then bottom HUD border for lower branches.
+			for pi in range(outer_seg_end):
+				var sa: Vector2 = xform * (road_pts[pi] as Vector2)
+				var sb: Vector2 = xform * (road_pts[pi + 1] as Vector2)
+				if (sa.x - edge_x) * (sb.x - edge_x) <= 0.0 and absf(sb.x - sa.x) > 0.5:
+					var t := clampf((edge_x - sa.x) / (sb.x - sa.x), 0.0, 1.0)
+					var iy := lerpf(sa.y, sb.y, t)
+					if iy >= min_y and iy <= bottom_edge_y:
+						road_screen = Vector2(edge_x, clampf(iy, min_y, max_y))
+						found = true
+						break
+			if not found:
+				for pi in range(outer_seg_end):
+					var sa: Vector2 = xform * (road_pts[pi] as Vector2)
+					var sb: Vector2 = xform * (road_pts[pi + 1] as Vector2)
+					if (sa.y - bottom_edge_y) * (sb.y - bottom_edge_y) <= 0.0 and absf(sb.y - sa.y) > 0.5:
+						var t := clampf((bottom_edge_y - sa.y) / (sb.y - sa.y), 0.0, 1.0)
+						var ix := lerpf(sa.x, sb.x, t)
+						if ix >= left_edge_x and ix <= right_edge_x:
+							road_screen = Vector2(ix, bottom_edge_y)
+							found = true
+							break
+			if found:
+				var target_x := clampf(road_screen.x - (flag_sz * 0.25 if gate_idx == 0 else flag_sz * 0.75), left_edge_x - 2.0, right_edge_x - flag_sz + 8.0)
+				var target_y := clampf(road_screen.y - flag_sz * 0.88, min_y - flag_sz * 0.5, bottom_edge_y - flag_sz * 0.75)
+				flag.position = Vector2(target_x, target_y)
+			else:
+				var g_btn := _side_gate_left_btn if gate_idx == 0 else _side_gate_right_btn
+				if g_btn != null and is_instance_valid(g_btn):
+					var x_off := 0.0 if bi == 0 else (flag_sz * 0.9 if gate_idx == 0 else -flag_sz * 0.9)
+					flag.position = Vector2(g_btn.position.x + (g_btn.size.x - flag_sz) * 0.5 + x_off, g_btn.position.y - flag_sz - 2.0)
+
+
+func _on_minimap_gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node == null or not map_node.has_method("is_castle_siege_map") or not bool(map_node.is_castle_siege_map()):
+		return
+	var bounds: Rect2 = map_node.get_world_bounds()
+	var uv := Vector2(clampf(mb.position.x / maxf(1.0, minimap.size.x), 0.0, 1.0), clampf(mb.position.y / maxf(1.0, minimap.size.y), 0.0, 1.0))
+	var click_world := bounds.position + Vector2(uv.x * bounds.size.x, uv.y * bounds.size.y)
+	var gates: Array = map_node.get_gate_configs()
+	if gates.is_empty() or board_manager == null:
+		return
+	var best_idx := 0
+	var best_d := INF
+	for i in range(gates.size()):
+		var pc: Vector2 = gates[i].get("plaza_center", Vector2.ZERO)
+		var d := click_world.distance_to(pc)
+		if d < best_d:
+			best_d = d
+			best_idx = i
+	board_manager.select_gate(best_idx)
+	AudioManager.play("ui_click", 0.04, -5.0)
+	_refresh_castle_siege_hud()
+	minimap.accept_event()
+
+
 func _update_minimap(force: bool = false) -> void:
 	if _minimap_dots == null or not is_instance_valid(_minimap_dots) or (minimap != null and not minimap.visible):
 		return
 	var dots_layer := _minimap_dots as _MinimapDotsLayer
 	if dots_layer == null:
 		return
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	var is_castle := map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
+	var world_rect: Rect2 = map_node.get_world_bounds() if (is_castle and map_node.has_method("get_world_bounds")) else ARENA_WORLD
+	dots_layer.is_castle_mode = is_castle
+
 	var u_pts := PackedVector2Array()
 	if board_manager != null:
 		for u in board_manager.slot_units:
 			if u != null and is_instance_valid(u):
 				var p: Vector2 = u.global_position
-				u_pts.append(Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y))
+				u_pts.append(Vector2((p.x - world_rect.position.x) / world_rect.size.x * minimap.size.x, (p.y - world_rect.position.y) / world_rect.size.y * minimap.size.y))
 	var e_pts := PackedVector2Array()
+	var attacked_gates := {}
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if is_instance_valid(e):
 			var p: Vector2 = e.global_position
-			e_pts.append(Vector2((p.x - ARENA_WORLD.position.x) / ARENA_WORLD.size.x * minimap.size.x, (p.y - ARENA_WORLD.position.y) / ARENA_WORLD.size.y * minimap.size.y))
-	if not force and u_pts == dots_layer.unit_pts and e_pts == dots_layer.enemy_pts:
+			e_pts.append(Vector2((p.x - world_rect.position.x) / world_rect.size.x * minimap.size.x, (p.y - world_rect.position.y) / world_rect.size.y * minimap.size.y))
+			var eg := str(e.get("target_gate_id"))
+			if eg != "":
+				attacked_gates[eg] = true
+
+	if is_castle and map_node != null and map_node.has_method("get_gate_configs"):
+		var cc: Vector2 = map_node.get_castle_center()
+		var c_min := cc - Vector2(180.0, 110.0)
+		var c_max := cc + Vector2(180.0, 110.0)
+		dots_layer.castle_box = Rect2(
+			Vector2((c_min.x - world_rect.position.x) / world_rect.size.x * minimap.size.x, (c_min.y - world_rect.position.y) / world_rect.size.y * minimap.size.y),
+			Vector2((c_max.x - c_min.x) / world_rect.size.x * minimap.size.x, (c_max.y - c_min.y) / world_rect.size.y * minimap.size.y)
+		)
+		var gm_arr: Array[Dictionary] = []
+		var gates: Array = map_node.get_gate_configs()
+		var active_idx := board_manager.active_gate_index if board_manager != null else 0
+		for gi in range(gates.size()):
+			var g: Dictionary = gates[gi]
+			var gid := str(g.get("id", ""))
+			var gp: Vector2 = g.get("plaza_center", cc)
+			var mp := Vector2((gp.x - world_rect.position.x) / world_rect.size.x * minimap.size.x, (gp.y - world_rect.position.y) / world_rect.size.y * minimap.size.y)
+			gm_arr.append({
+				"pos": mp,
+				"active": gi == active_idx,
+				"threatened": _threatened_gate_ids.has(gid),
+				"attacked": attacked_gates.has(gid),
+			})
+		dots_layer.gate_markers = gm_arr
+		var cam := get_viewport().get_camera_2d()
+		if cam != null:
+			var half_w := (get_viewport().get_visible_rect().size * 0.5) / Vector2(maxf(0.01, cam.zoom.x), maxf(0.01, cam.zoom.y))
+			var cam_tl := cam.get_screen_center_position() - half_w
+			var cam_size := half_w * 2.0
+			dots_layer.cam_box = Rect2(
+				Vector2((cam_tl.x - world_rect.position.x) / world_rect.size.x * minimap.size.x, (cam_tl.y - world_rect.position.y) / world_rect.size.y * minimap.size.y),
+				Vector2(cam_size.x / world_rect.size.x * minimap.size.x, cam_size.y / world_rect.size.y * minimap.size.y)
+			)
+		_refresh_castle_siege_hud()
+	elif not force and u_pts == dots_layer.unit_pts and e_pts == dots_layer.enemy_pts:
 		return
+
 	dots_layer.unit_pts = u_pts
 	dots_layer.enemy_pts = e_pts
 	dots_layer.queue_redraw()
@@ -4120,14 +5162,21 @@ func export_run_state() -> Dictionary:
 	var serialized_homes: Array = []
 	var unit_count := 0
 	if board_manager != null:
+		var fallen_map: Dictionary = board_manager.get("_fallen_slots") if board_manager.get("_fallen_slots") is Dictionary else {}
 		for i in range(board_manager.slot_cards.size()):
 			var sc: CardData = board_manager.slot_cards[i]
+			var hp_pos: Vector2 = board_manager._get_slot_home_position(i)
+			if sc == null and fallen_map.has(i):
+				var f_info: Variant = fallen_map.get(i)
+				if f_info is Dictionary:
+					sc = (f_info as Dictionary).get("card") as CardData
+					if (f_info as Dictionary).has("home"):
+						hp_pos = (f_info as Dictionary).get("home")
 			if sc != null:
 				serialized_slots.append(GameConfig.serialize_card(sc))
 				unit_count += 1
 			else:
 				serialized_slots.append({})
-			var hp_pos: Vector2 = board_manager._get_slot_home_position(i)
 			serialized_homes.append([hp_pos.x, hp_pos.y])
 	var state := {
 		"mode": GameConfig.mode,
@@ -4147,7 +5196,18 @@ func export_run_state() -> Dictionary:
 		"discovered_cards": discovered_cards.duplicate(),
 		"speed_index": _speed_index,
 	}
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node != null:
+		if map_node.has_method("get_branch_tier"):
+			state["map_branch_tier"] = int(map_node.get_branch_tier())
+		if map_node.has_method("get_path_count"):
+			state["map_path_count"] = int(map_node.get_path_count())
 	if wave_spawner != null:
+		state["threatened_gate_ids"] = wave_spawner.threatened_gate_ids.duplicate()
+		state["threatened_branches"] = wave_spawner.threatened_branches.duplicate(true)
+		if wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle):
+			state["castle_hp"] = wave_spawner.royal_castle.hp
+			state["castle_max_hp"] = wave_spawner.royal_castle.max_hp
 		if wave_spawner.tower != null and is_instance_valid(wave_spawner.tower):
 			state["tower_hp"] = wave_spawner.tower.hp
 			state["tower_max_hp"] = wave_spawner.tower.max_hp
@@ -4168,6 +5228,11 @@ func _restore_loaded_run(state: Dictionary) -> void:
 		wave_spawner.is_wave_active = false
 		wave_spawner.chips = saved_chips
 		wave_spawner.chips_changed.emit(wave_spawner.chips)
+		if wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle) and state.has("castle_hp"):
+			wave_spawner.royal_castle.max_hp = float(state.get("castle_max_hp", wave_spawner.royal_castle.max_hp))
+			wave_spawner.royal_castle.hp = clampf(float(state.get("castle_hp", wave_spawner.royal_castle.max_hp)), 1.0, wave_spawner.royal_castle.max_hp)
+			wave_spawner.royal_castle._update_bar()
+			_on_castle_hp_updated(wave_spawner.royal_castle.hp, wave_spawner.royal_castle.max_hp, "")
 		if wave_spawner.tower != null and is_instance_valid(wave_spawner.tower) and state.has("tower_hp"):
 			wave_spawner.tower.max_hp = float(state.get("tower_max_hp", wave_spawner.tower.max_hp))
 			wave_spawner.tower.hp = clampf(float(state.get("tower_hp", wave_spawner.tower.max_hp)), 1.0, wave_spawner.tower.max_hp)
@@ -4176,11 +5241,26 @@ func _restore_loaded_run(state: Dictionary) -> void:
 			wave_spawner.heart_fountain.max_hp = float(state.get("fountain_max_hp", wave_spawner.heart_fountain.max_hp))
 			wave_spawner.heart_fountain.hp = clampf(float(state.get("fountain_hp", wave_spawner.heart_fountain.max_hp)), 1.0, wave_spawner.heart_fountain.max_hp)
 			wave_spawner.heart_fountain._update_bar()
-		if GameConfig.mode == GameConfig.MODE_INFINITY and completed_wave >= 10:
-			var map_node := get_tree().get_first_node_in_group("arena_map")
-			if map_node != null and map_node.has_method("generate_map"):
-				var paths := clampi(2 + int(completed_wave / 10), 2, 6)
-				map_node.generate_map(0, paths)
+		var map_node := get_tree().get_first_node_in_group("arena_map")
+		if map_node != null and map_node.has_method("generate_map"):
+			var is_c := map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
+			if is_c:
+				var saved_tier := int(state.get("map_branch_tier", 0))
+				if saved_tier <= 0:
+					saved_tier = clampi(1 + int(completed_wave / 10), 1, 2) if GameConfig.mode == GameConfig.MODE_INFINITY else 1
+				map_node.generate_map(0, saved_tier)
+			elif GameConfig.mode == GameConfig.MODE_INFINITY:
+				var saved_paths := int(state.get("map_path_count", 0))
+				if saved_paths <= 0:
+					saved_paths = clampi(2 + int(completed_wave / 10), 2, 6)
+				map_node.generate_map(0, saved_paths)
+		if wave_spawner.has_method("restore_threat_state"):
+			wave_spawner.restore_threat_state(state.get("threatened_gate_ids", []), state.get("threatened_branches", {}), completed_wave + 1)
+		_threatened_gate_ids = wave_spawner.threatened_gate_ids.duplicate()
+		if "threatened_branches" in wave_spawner:
+			_threatened_branches = wave_spawner.threatened_branches.duplicate(true)
+		if map_node != null and map_node.has_method("update_threatened_paths"):
+			map_node.update_threatened_paths(_threatened_gate_ids, _threatened_branches, true)
 		wave_spawner.wave_changed.emit(completed_wave + 1, wave_spawner.max_waves)
 
 	if board_manager != null:
@@ -4251,6 +5331,9 @@ func _restore_loaded_run(state: Dictionary) -> void:
 	var spd_idx := clampi(int(state.get("speed_index", 0)), 0, GAME_SPEED_LEVELS.size() - 1)
 	set_game_speed(GAME_SPEED_LEVELS[spd_idx])
 	_on_prep_phase_started(completed_wave + 1)
+	var cam := get_parent().get_node_or_null("Camera2D") if get_parent() != null else null
+	if cam != null and cam.has_method("_on_prep_phase_started"):
+		cam.call("_on_prep_phase_started", completed_wave + 1)
 	current_draw_cost = maxi(30, saved_draw_cost)
 	_update_draw_button_text()
 	_refresh_run_buffs_ui()
@@ -4316,6 +5399,7 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	_update_wave_type_label(next_wave)
 	_set_all_unit_badges_visible(true)
 	_refresh_tactics_dock()
+	_refresh_castle_siege_hud()
 	_rebuild_hand_ui()
 
 func _on_combat_phase_started(active_wave: int) -> void:
@@ -4335,6 +5419,7 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	else:
 		show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
 	_refresh_hand_poker_state()
+	_finish_initial_hand_deal_immediately()
 	_shuffle_on_table_in = false
 	_pending_draws = 0
 	if _deck_anim_tween and _deck_anim_tween.is_valid():
@@ -4355,6 +5440,8 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	_update_draw_button_text()
 	_set_all_unit_badges_visible(false)
 	_refresh_tactics_dock()
+	_fade_out_enemy_flags()
+	_refresh_castle_siege_hud()
 	_rebuild_hand_ui()
 
 func _set_all_unit_badges_visible(show: bool) -> void:
@@ -4379,11 +5466,14 @@ func _apply_table_offset(offset: Vector2) -> void:
 	var max_drop: float = maxf(1.0, table_rect.size.y + 40.0) if (table_rect and is_instance_valid(table_rect)) else 460.0
 	var t := clampf(offset.y / max_drop, 0.0, 1.0)
 	if _stamina_panel and is_instance_valid(_stamina_panel):
-		_stamina_panel.position = _stamina_home + Vector2(0.0, lerpf(0.0, 28.0, t))
+		_stamina_panel.position = _stamina_home
+	if speed_button and is_instance_valid(speed_button):
+		var k := clampf(offset.y / 90.0, 0.0, 1.0)
+		speed_button.position = _speed_home.lerp(_speed_down_pos, k)
 	if hand_container and is_instance_valid(hand_container):
 		hand_container.position = _hand_home + Vector2(0.0, lerpf(0.0, 12.0, t))
 	if _hand_status_panel and is_instance_valid(_hand_status_panel):
-		_hand_status_panel.position = _hand_status_home + Vector2(0.0, lerpf(0.0, 14.0, t))
+		_hand_status_panel.position = _hand_status_home + Vector2(0.0, lerpf(0.0, 20.0, t))
 
 func _set_table_shown(shown: bool, instant: bool = false) -> void:
 	if table_rect == null or not is_instance_valid(table_rect):
@@ -4394,15 +5484,25 @@ func _set_table_shown(shown: bool, instant: bool = false) -> void:
 	if instant:
 		_apply_table_offset(target)
 		return
-	AudioManager.play("card_flip", 0.05, -7.0)
+	var entry_delay := 0.18 if (shown and _needs_initial_hand_deal) else 0.0
 	table_tween = create_tween()
 	table_tween.set_ignore_time_scale(true)
+	if entry_delay > 0.0:
+		table_tween.tween_interval(entry_delay)
+	table_tween.tween_callback(func(): AudioManager.play("card_flip", 0.05, -7.0))
 	table_tween.tween_method(_apply_table_offset, _table_offset, target, 0.42 if shown else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if shown else Tween.EASE_IN)
 	if shown:
 		table_tween.tween_callback(func():
 			if _shuffle_on_table_in and is_prep_phase and (shop_panel == null or not shop_panel.visible):
 				_shuffle_on_table_in = false
-				_play_deck_shuffle(Callable(), false)
+				var on_shuffle_done := Callable()
+				if _needs_initial_hand_deal:
+					_needs_initial_hand_deal = false
+					on_shuffle_done = Callable(self, "_start_initial_hand_deal")
+				_play_deck_shuffle(on_shuffle_done, false)
+			elif _needs_initial_hand_deal and is_prep_phase:
+				_needs_initial_hand_deal = false
+				_start_initial_hand_deal()
 		)
 
 func _animate_table_in() -> void:
@@ -4412,8 +5512,17 @@ func _animate_table_out() -> void:
 	_set_table_shown(false)
 
 func _on_start_wave_pressed() -> void:
+	if board_manager != null and not board_manager.training_mode:
+		var deployed := board_manager.get_deployed_unit_count()
+		var max_units := board_manager.get_max_deployed_units()
+		if deployed > max_units:
+			AudioManager.play("ui_click", 0.04, -6.0)
+			_show_split_second_error("UNITS OVERLOADED (%d/%d)! RECALL OR SELL A UNIT" % [deployed, max_units])
+			return
 	if wave_spawner.start_next_wave():
 		AudioManager.play("ui_click", 0.04, -2.0)
+		_trigger_orb_click_fx()
+		_tween_orb_hover(0.0, 0.20)
 		if _orb_dim:
 			_orb_dim.visible = false
 			_orb_dim.color = Color(0.0, 0.05, 0.1, 0.6)
@@ -4442,10 +5551,10 @@ func _on_unit_recall_requested(slot_index: int) -> void:
 func _build_starter_deck() -> void:
 	deck.clear()
 	var suit_names := {
-		CardData.Suit.SPADE: "Wyvern",
-		CardData.Suit.HEART: "Phoenix",
-		CardData.Suit.CLUB: "Golem",
-		CardData.Suit.DIAMOND: "Archer"
+		CardData.Suit.SPADE: "Footpad",
+		CardData.Suit.HEART: "Herbalist Monk",
+		CardData.Suit.CLUB: "Militia Woodsman",
+		CardData.Suit.DIAMOND: "Village Hunter"
 	}
 	for suit in suit_names.keys():
 		for rank in range(2, 15):
@@ -4479,9 +5588,10 @@ func _build_starter_deck() -> void:
 
 
 func _setup_inspect_drop_slot() -> void:
+	var is_mob := _is_mobile()
 	_inspect_drop_slot = PanelContainer.new()
-	_inspect_drop_slot.position = Vector2(34.0, 444.0)
-	_inspect_drop_slot.size = Vector2(70.0, 88.0)
+	_inspect_drop_slot.position = Vector2(26.0, 428.0) if is_mob else Vector2(34.0, 444.0)
+	_inspect_drop_slot.size = Vector2(84.0, 102.0) if is_mob else Vector2(70.0, 88.0)
 	_inspect_drop_slot.z_index = 106
 	_inspect_drop_slot.tooltip_text = "Drop a card or unit here to hold & inspect (drag back to hand or close scroll to return)"
 	_inspect_drop_slot.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -4497,7 +5607,7 @@ func _setup_inspect_drop_slot() -> void:
 	_inspect_drop_slot.add_child(vb)
 
 	_inspect_slot_thumb = TextureRect.new()
-	_inspect_slot_thumb.custom_minimum_size = Vector2(40.0, 56.0)
+	_inspect_slot_thumb.custom_minimum_size = Vector2(48.0, 68.0) if is_mob else Vector2(40.0, 56.0)
 	_inspect_slot_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_inspect_slot_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_inspect_slot_thumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -4508,7 +5618,7 @@ func _setup_inspect_drop_slot() -> void:
 	_inspect_slot_lbl.text = "INSPECT"
 	_inspect_slot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inspect_slot_lbl.add_theme_font_override("font", FONT_HUD)
-	_inspect_slot_lbl.add_theme_font_size_override("font_size", 7)
+	_inspect_slot_lbl.add_theme_font_size_override("font_size", 8 if is_mob else 7)
 	_inspect_slot_lbl.add_theme_color_override("font_color", Color(0.95, 0.86, 0.56))
 	_inspect_slot_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
 	_inspect_slot_lbl.add_theme_constant_override("outline_size", 2)
@@ -4521,7 +5631,7 @@ func _set_inspect_slot_hover(hovered: bool) -> void:
 	if _inspect_drop_slot == null or not is_instance_valid(_inspect_drop_slot):
 		return
 	var tint := Color(0.70, 1.25, 1.35) if hovered else Color.WHITE
-	_inspect_drop_slot.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_INSPECT_SLOT, 14.0, 14.0, 14.0, 14.0, 7.0, 6.0, 7.0, 9.0, tint))
+	_inspect_drop_slot.add_theme_stylebox_override("panel", _make_nb_full_sb(TEX_BORDER_INSPECT_SLOT, 8.0, 8.0, 8.0, 8.0, tint))
 
 
 func _refresh_inspect_slot_thumb() -> void:
@@ -4620,8 +5730,8 @@ func _on_inspect_slot_gui_input(event: InputEvent) -> void:
 			_inspect_drag_preview.texture = _get_card_texture(_inspect_slot_card)
 			_inspect_drag_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			_inspect_drag_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			_inspect_drag_preview.size = Vector2(66.0, 99.0)
-			_inspect_drag_preview.pivot_offset = Vector2(33.0, 49.5)
+			_inspect_drag_preview.size = _get_hand_card_size()
+			_inspect_drag_preview.pivot_offset = _inspect_drag_preview.size * 0.5
 			_inspect_drag_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			_inspect_drag_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_inspect_drag_preview.z_index = 220
@@ -4754,7 +5864,7 @@ func _draw_one_card(free_draw: bool = false) -> void:
 	if hand.size() + reserved_slot + _pending_draws >= MAX_HAND_SIZE:
 		return
 	if not free_draw:
-		if not is_prep_phase:
+		if not is_prep_phase or _needs_initial_hand_deal or _initial_deal_running:
 			return
 		if not wave_spawner.spend_chips(current_draw_cost):
 			hand_status_label.text = "NEED %dG TO DRAW!" % current_draw_cost
@@ -4762,7 +5872,6 @@ func _draw_one_card(free_draw: bool = false) -> void:
 		current_draw_cost = _get_next_draw_cost(current_draw_cost)
 		_pending_draws += 1
 		AudioManager.play("bag_handle", 0.06, -5.0)
-		AudioManager.play("card_flip", 0.05, -2.0)
 
 	if deck.is_empty():
 		_update_draw_button_text()
@@ -4776,26 +5885,28 @@ func _draw_one_card(free_draw: bool = false) -> void:
 		_update_draw_stack()
 
 func _get_hand_slot_transform(idx: int, count: int, is_hovered: bool, in_combo: bool) -> Dictionary:
-	var card_size := Vector2(66.0, 99.0)
+	var is_mob := _is_mobile()
+	var card_size := _get_hand_card_size()
 	var center_x := hand_container.size.x * 0.5
 	var base_y := 6.0
-	var spacing_x := 56.0
+	var spacing_x := 64.0 if is_mob else 56.0
 	var t := 0.0 if count <= 1 else (float(idx) / float(count - 1)) * 2.0 - 1.0
 	var target_x := center_x + (t * spacing_x * (count - 1) * 0.5) - (card_size.x * 0.5)
 	var arch_y := t * t * 3.5
 	var lift_y := 0.0
 	if is_hovered:
-		lift_y = 16.0 if is_prep_phase else 4.0
+		lift_y = (18.0 if is_mob else 16.0) if is_prep_phase else 4.0
 	elif in_combo:
 		lift_y = 8.0
 	var target_y := base_y + (0.0 if is_hovered else arch_y) - lift_y
 	var target_rot := 0.0 if is_hovered else (t * 3.0)
-	var target_scale := Vector2(1.06, 1.06) if is_hovered else Vector2.ONE
+	var hover_sc := 1.10 if is_mob else 1.06
+	var target_scale := Vector2(hover_sc, hover_sc) if is_hovered else Vector2.ONE
 	return { "pos": Vector2(target_x, target_y), "rot": target_rot, "scale": target_scale }
 
 
 func _create_hand_card_node(card: CardData, start_local_pos: Vector2, start_scale: Vector2 = Vector2.ONE, start_rot: float = 0.0) -> TextureRect:
-	var card_size := Vector2(66, 99)
+	var card_size := _get_hand_card_size()
 	var card_node := TextureRect.new()
 	card_node.set_meta("card_ref", card)
 	card_node.texture = _get_card_texture(card)
@@ -4809,6 +5920,13 @@ func _create_hand_card_node(card: CardData, start_local_pos: Vector2, start_scal
 	card_node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
 	card_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	card_node.mouse_filter = Control.MOUSE_FILTER_STOP
+	if _combo_sheen_shader == null:
+		_combo_sheen_shader = Shader.new()
+		_combo_sheen_shader.code = CARD_COMBO_SHEEN_SHADER
+	var sheen_mat := ShaderMaterial.new()
+	sheen_mat.shader = _combo_sheen_shader
+	sheen_mat.set_shader_parameter("sheen_strength", 0.0)
+	card_node.material = sheen_mat
 	_configure_hand_card_node(card_node, card, card_size)
 	hand_container.add_child(card_node)
 	card_node.mouse_entered.connect(func():
@@ -4823,11 +5941,73 @@ func _create_hand_card_node(card: CardData, start_local_pos: Vector2, start_scal
 	return card_node
 
 
-func _deal_one_card(instant: bool = false) -> void:
+func _start_initial_hand_deal() -> void:
+	if _initial_deal_running:
+		return
+	if not is_prep_phase or (board_manager != null and board_manager.training_mode):
+		_finish_initial_hand_deal_immediately()
+		return
+	if hand.size() >= MAX_HAND_SIZE:
+		return
+	_initial_deal_running = true
+	_update_draw_button_text()
+	_deal_next_initial_card()
+
+
+func _deal_next_initial_card() -> void:
+	if not _initial_deal_running:
+		return
+	if not is_prep_phase:
+		_finish_initial_hand_deal_immediately()
+		return
+	if hand.size() >= MAX_HAND_SIZE:
+		_initial_deal_running = false
+		_deck_draw_count = 0
+		_update_draw_button_text()
+		return
+	_pending_draws += 1
+	_update_draw_button_text()
+	_deal_one_card(false, func():
+		if _initial_deal_running and is_prep_phase and hand.size() < MAX_HAND_SIZE:
+			_deal_next_initial_card()
+		else:
+			_initial_deal_running = false
+			_deck_draw_count = 0
+			_update_draw_button_text()
+	, 0.095, 0.115)
+
+
+func _finish_initial_hand_deal_immediately() -> void:
+	var was_pending := _needs_initial_hand_deal or _initial_deal_running
+	_needs_initial_hand_deal = false
+	_initial_deal_running = false
+	for entry in _in_flight_deals:
+		var tw: Tween = entry.get("tween")
+		if tw != null and tw.is_valid():
+			tw.kill()
+		var fc: Control = entry.get("node")
+		if fc != null and is_instance_valid(fc):
+			fc.queue_free()
+		var card_obj: CardData = entry.get("card")
+		if card_obj != null and hand.size() < MAX_HAND_SIZE:
+			hand.append(card_obj)
+	_in_flight_deals.clear()
+	_pending_draws = 0
+	if was_pending:
+		while hand.size() < MAX_HAND_SIZE:
+			_deal_one_card(true)
+		_deck_draw_count = 0
+	_rebuild_hand_ui()
+	_update_draw_button_text()
+
+
+func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), step_flip: float = 0.11, step_land: float = 0.13) -> void:
 	if hand.size() >= MAX_HAND_SIZE:
 		if not instant:
 			_pending_draws = maxi(0, _pending_draws - 1)
 			_update_draw_button_text()
+		if on_landed.is_valid():
+			on_landed.call()
 		return
 	if deck.is_empty():
 		_build_starter_deck()
@@ -4844,9 +6024,11 @@ func _deal_one_card(instant: bool = false) -> void:
 		hand.append(card)
 		_update_draw_button_text()
 		_rebuild_hand_ui()
+		if on_landed.is_valid():
+			on_landed.call()
 		return
 
-	var card_size := Vector2(66.0, 99.0)
+	var card_size := _get_hand_card_size()
 	var fly_card := TextureRect.new()
 	fly_card.texture = TEX_DRAW_CARD
 	fly_card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -4872,19 +6054,23 @@ func _deal_one_card(instant: bool = false) -> void:
 
 	var tw := create_tween()
 	tw.set_ignore_time_scale(true)
+	var flight_entry := {"node": fly_card, "card": card, "tween": tw}
+	_in_flight_deals.append(flight_entry)
 	tw.set_parallel(true)
-	tw.tween_property(fly_card, "global_position", mid_global, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(fly_card, "scale", Vector2(0.05, 1.12), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(fly_card, "rotation_degrees", -4.0, 0.11)
+	tw.tween_property(fly_card, "global_position", mid_global, step_flip).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly_card, "scale", Vector2(0.05, 1.12), step_flip).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(fly_card, "rotation_degrees", -4.0, step_flip)
 	tw.chain().tween_callback(func():
 		if is_instance_valid(fly_card):
 			fly_card.texture = front_tex
+		AudioManager.play("card_flip", 0.08, -4.0)
 	)
 	tw.set_parallel(true)
-	tw.tween_property(fly_card, "global_position", target_global, 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(fly_card, "scale", Vector2(1.04, 1.04), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(fly_card, "rotation_degrees", target_rot, 0.13).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly_card, "global_position", target_global, step_land).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly_card, "scale", Vector2(1.04, 1.04), step_land).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fly_card, "rotation_degrees", target_rot, step_land).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(func():
+		_in_flight_deals.erase(flight_entry)
 		_pending_draws = maxi(0, _pending_draws - 1)
 		var final_local_pos := fly_card.global_position - hand_container.global_position if is_instance_valid(fly_card) else target_local
 		var final_rot := fly_card.rotation_degrees if is_instance_valid(fly_card) else target_rot
@@ -4896,6 +6082,8 @@ func _deal_one_card(instant: bool = false) -> void:
 		_update_draw_button_text()
 		if deck.is_empty():
 			_play_deck_shuffle(Callable(), true)
+		if on_landed.is_valid():
+			on_landed.call()
 	)
 
 func _configure_hand_card_node(card_node: TextureRect, card: CardData, card_size: Vector2) -> void:
@@ -4947,7 +6135,7 @@ func _append_single_card_node(card: CardData, start_local_pos: Vector2, start_ro
 
 func _update_draw_button_text() -> void:
 	var reserved_slot := 1 if (_inspect_slot_card != null and _inspect_slot_source == -1) else 0
-	var enabled := is_prep_phase and (hand.size() + reserved_slot + _pending_draws) < MAX_HAND_SIZE and not _shuffling
+	var enabled := is_prep_phase and not _needs_initial_hand_deal and not _initial_deal_running and (hand.size() + reserved_slot + _pending_draws) < MAX_HAND_SIZE and not _shuffling
 	draw_button.disabled = not enabled
 	draw_button.modulate = Color.WHITE if enabled else Color(0.93, 0.93, 0.96, 1.0)
 	draw_button.tooltip_text = "Draw a card (%dG)  [Resets next wave]" % current_draw_cost
@@ -4958,6 +6146,8 @@ func _update_draw_button_text() -> void:
 	_update_draw_stack()
 
 func _input(event: InputEvent) -> void:
+	if _boss_buff_overlay != null and _boss_buff_overlay.visible:
+		return
 	if _fusion_confirm_overlay != null and _fusion_confirm_overlay.visible:
 		return
 	if not is_selecting_hand_fusion:
@@ -4976,6 +6166,22 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _boss_buff_overlay != null and _boss_buff_overlay.visible:
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and get_tree().get_first_node_in_group("modal_open") == null:
+		var kc: int = (event as InputEventKey).keycode
+		if _side_gate_left_btn != null and is_instance_valid(_side_gate_left_btn) and board_manager != null:
+			if kc == KEY_Q:
+				board_manager.prev_gate()
+				AudioManager.play("ui_click", 0.04, -5.0)
+				_refresh_castle_siege_hud()
+				return
+			elif kc == KEY_E or kc == KEY_TAB:
+				board_manager.next_gate()
+				AudioManager.play("ui_click", 0.04, -5.0)
+				_refresh_castle_siege_hud()
+				return
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT:
 		if mb.pressed:
@@ -5001,7 +6207,7 @@ func _rebuild_hand_ui() -> void:
 		if not (child in card_nodes):
 			child.queue_free()
 
-	var card_size := Vector2(66, 99)
+	var card_size := _get_hand_card_size()
 	var new_nodes: Array[Control] = []
 	var count := hand.size()
 	for i in range(count):
@@ -5038,15 +6244,49 @@ func _rebuild_hand_ui() -> void:
 	_refresh_hand_poker_state()
 
 func _process(delta: float) -> void:
+	for fl in [_side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]:
+		if fl != null and fl.visible:
+			var cur_xf := get_viewport().get_canvas_transform()
+			if cur_xf != _last_flag_xform:
+				_last_flag_xform = cur_xf
+				_update_enemy_flag_positions()
+			break
+	var torch_t := float(Time.get_ticks_msec()) * 0.001
+	if _torch_flame_mat != null:
+		_torch_flame_mat.set_shader_parameter("time_sec", torch_t)
+	if _torch_halo_mat != null:
+		_torch_halo_mat.set_shader_parameter("time_sec", torch_t)
 	var ui_delta := delta / maxf(Engine.time_scale, 0.01)
+	if _orb_click_elapsed < 0.56:
+		_orb_click_elapsed += minf(ui_delta, 0.05)
+		var click_p := clampf(_orb_click_elapsed / 0.56, 0.0, 1.0)
+		_orb_click_amt = (1.0 - click_p) * (1.0 - click_p)
+		if click_p < 0.25:
+			_orb_pulse_scale = lerpf(0.90, 1.09, sin((click_p / 0.25) * PI * 0.5))
+		elif click_p < 0.70:
+			var k := (click_p - 0.25) / 0.45
+			_orb_pulse_scale = lerpf(1.09, 1.0, k * k * (3.0 - 2.0 * k))
+		else:
+			_orb_pulse_scale = 1.0
+		if _orb_fx_mat != null:
+			_orb_fx_mat.set_shader_parameter("click_amt", _orb_click_amt)
+	elif _orb_click_amt > 0.0 or _orb_pulse_scale != 1.0:
+		_orb_click_amt = 0.0
+		_orb_pulse_scale = 1.0
+		if _orb_fx_mat != null:
+			_orb_fx_mat.set_shader_parameter("click_amt", 0.0)
+	if _orb_fx_mat != null:
+		_orb_fx_mat.set_shader_parameter("time_sec", torch_t)
+		_orb_fx_mat.set_shader_parameter("prep_active", 1.0 if is_prep_phase else 0.0)
 	var count := card_nodes.size()
 	var combo_indices: Array = current_hand_result.get("slot_indices", [])
 	var has_combo := is_prep_phase and int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE
 	var pos_k := 1.0 - exp(-18.0 * ui_delta)
 	var rot_k := 1.0 - exp(-16.0 * ui_delta)
 	var scale_k := 1.0 - exp(-20.0 * ui_delta)
-	if count > 0:
-		var card_size := Vector2(66, 99)
+	var table_offscreen := (not is_prep_phase and table_rect != null and _table_offset.y >= table_rect.size.y + 30.0)
+	if count > 0 and not table_offscreen:
+		var card_size := _get_hand_card_size()
 
 		for i in range(count):
 			var node := card_nodes[i]
@@ -5059,12 +6299,15 @@ func _process(delta: float) -> void:
 			if i == _unit_drag_hover_hand_idx:
 				target_mod = Color(1.25, 1.20, 0.72, 1.0)
 			elif is_selecting_hand_fusion and has_combo:
-				target_mod = Color.WHITE if in_combo else Color(0.68, 0.68, 0.72, 1.0)
+				if not in_combo:
+					target_mod = Color(0.62, 0.62, 0.68, 1.0)
 			elif is_excluded:
 				target_mod = Color(0.55, 0.55, 0.62, 0.92)
-			elif in_combo:
-				target_mod = Color(1.06, 1.04, 0.96, 1.0)
 			node.modulate = node.modulate.lerp(target_mod, pos_k)
+			if node.material is ShaderMaterial:
+				var sm := node.material as ShaderMaterial
+				sm.set_shader_parameter("sheen_strength", 1.0 if (in_combo and not is_excluded) else 0.0)
+				sm.set_shader_parameter("phase_offset", float(i) * 0.04)
 
 			if i == _dragging_idx:
 				var mouse_pos := get_viewport().get_mouse_position()
@@ -5091,13 +6334,20 @@ func _process(delta: float) -> void:
 			node.z_index = 25 if is_hovered else (12 + i if in_combo else i)
 	_update_merge_combo_outline(combo_indices, has_combo)
 
+	if _tactical_map_scroll != null and is_instance_valid(_tactical_map_scroll) and _tactical_map_scroll.visible and not _tactical_scroll_closing:
+		_update_tactical_scroll_position(false)
+
 	if is_prep_phase and start_wave_button != null and is_instance_valid(start_wave_button):
 		_orb_pulse_t += ui_delta
-		var sc := 1.0 + 0.04 * sin(_orb_pulse_t * 2.2)
+		var sc := (1.0 + 0.03 * sin(_orb_pulse_t * 2.4) + 0.05 * _orb_hover_amt) * _orb_pulse_scale
 		start_wave_button.scale = Vector2(sc, sc)
+		if _orb_fx_rect != null and is_instance_valid(_orb_fx_rect):
+			_orb_fx_rect.scale = Vector2(sc, sc)
 	else:
 		if start_wave_button != null and is_instance_valid(start_wave_button):
-			start_wave_button.scale = Vector2.ONE
+			start_wave_button.scale = Vector2(_orb_pulse_scale, _orb_pulse_scale)
+		if _orb_fx_rect != null and is_instance_valid(_orb_fx_rect):
+			_orb_fx_rect.scale = Vector2(_orb_pulse_scale, _orb_pulse_scale)
 
 	if is_prep_phase and _prep_timer_active and auto_start_enabled:
 		prep_countdown -= ui_delta
@@ -5417,8 +6667,10 @@ func _play_deck_shuffle(on_done: Callable, rebuild_deck: bool = true) -> void:
 		_deck_anim_tween.kill()
 	_clear_shuffle_cards()
 
+	# Authentic Riffle & Arch Bridge Cascade Shuffle (12 cards: 6 Left half, 6 Right half)
 	var card_sz := _card_box_size if _card_box_size != Vector2.ZERO else draw_stack.size
-	for i in range(6):
+	var total_cards := 12
+	for i in range(total_cards):
 		var c := TextureRect.new()
 		c.texture = TEX_HUD_DECK
 		c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -5430,47 +6682,63 @@ func _play_deck_shuffle(on_done: Callable, rebuild_deck: bool = true) -> void:
 		if _card_mat != null:
 			c.material = _card_mat
 		c.z_index = 2 + i
-		var side := -1.0 if (i % 2 == 0) else 1.0
-		c.position = Vector2(side * 4.0, -3.0)
-		c.rotation_degrees = side * 3.0
+		c.position = Vector2(0.0, -float(i) * 0.4)
+		c.rotation_degrees = 0.0
+		c.scale = Vector2(0.94, 0.94)
 		c.modulate = Color(1.0, 1.0, 1.0, 0.0)
 		draw_stack.add_child(c)
 		_shuffle_cards.append(c)
 
 	_deck_anim_tween = create_tween()
 	_deck_anim_tween.set_ignore_time_scale(true)
-	# Split into two piles quickly, then drop pairs simultaneously in fast succession.
-	for i in range(_shuffle_cards.size()):
+	# Phase 1: Split deck cleanly into two arched halves held out left & right
+	for i in range(total_cards):
 		var c := _shuffle_cards[i]
-		var side := -1.0 if (i % 2 == 0) else 1.0
-		var tier := float(int(i / 2))
-		var split_pos := Vector2(side * (16.0 + tier * 2.5), -9.0 - tier * 2.5)
+		var is_left := (i % 2 == 0)
+		var side := -1.0 if is_left else 1.0
+		var stack_idx := float(int(i / 2))
+		var half_pos := Vector2(side * (24.0 + stack_idx * 0.8), -8.0 - stack_idx * 1.1)
 		if i == 0:
-			_deck_anim_tween.tween_property(c, "modulate:a", 0.95, 0.05)
+			_deck_anim_tween.tween_property(c, "modulate:a", 0.98, 0.12)
 		else:
-			_deck_anim_tween.parallel().tween_property(c, "modulate:a", 0.95, 0.05)
-		_deck_anim_tween.parallel().tween_property(c, "position", split_pos, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_deck_anim_tween.parallel().tween_property(c, "rotation_degrees", side * 6.0, 0.07)
+			_deck_anim_tween.parallel().tween_property(c, "modulate:a", 0.98, 0.12)
+		_deck_anim_tween.parallel().tween_property(c, "position", half_pos, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_deck_anim_tween.parallel().tween_property(c, "rotation_degrees", side * 14.0, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
-	_deck_anim_tween.tween_callback(func(): AudioManager.play("card_flip", 0.10, -5.0))
-	for pair_idx in range(3):
-		var left_c := _shuffle_cards[pair_idx * 2]
-		var right_c := _shuffle_cards[pair_idx * 2 + 1]
-		var drop_y := -float(pair_idx) * 0.8
-		var delay_s := 0.03 * float(pair_idx)
-		if pair_idx == 0:
-			_deck_anim_tween.tween_property(left_c, "position", Vector2(0.0, drop_y), 0.065).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	# Phase 2: Alternating L/R riffle arcing inward into a curved interlocked bridge
+	_deck_anim_tween.tween_callback(func(): AudioManager.play("card_flip", 0.10, -4.0))
+	for i in range(total_cards):
+		var c := _shuffle_cards[i]
+		var is_left := (i % 2 == 0)
+		var side := -1.0 if is_left else 1.0
+		var d_s := 0.052 * float(i)
+		var arch_t := float(i) / float(total_cards - 1)
+		var peak_pos := Vector2(side * 5.0, -24.0 - sin(arch_t * PI) * 8.0)
+		var bridge_pos := Vector2(side * 2.0, -14.0 + (1.0 - absf(arch_t - 0.5) * 2.0) * -4.0)
+		if i == 0:
+			_deck_anim_tween.tween_property(c, "position", peak_pos, 0.165).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		else:
-			_deck_anim_tween.parallel().tween_property(left_c, "position", Vector2(0.0, drop_y), 0.065).set_delay(delay_s).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_deck_anim_tween.parallel().tween_property(left_c, "rotation_degrees", 0.0, 0.065).set_delay(delay_s)
-		_deck_anim_tween.parallel().tween_property(left_c, "modulate:a", 0.0, 0.04).set_delay(delay_s + 0.035)
-		_deck_anim_tween.parallel().tween_property(right_c, "position", Vector2(0.0, drop_y), 0.065).set_delay(delay_s + 0.015).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_deck_anim_tween.parallel().tween_property(right_c, "rotation_degrees", 0.0, 0.065).set_delay(delay_s + 0.015)
-		_deck_anim_tween.parallel().tween_property(right_c, "modulate:a", 0.0, 0.04).set_delay(delay_s + 0.05)
+			_deck_anim_tween.parallel().tween_property(c, "position", peak_pos, 0.165).set_delay(d_s).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_deck_anim_tween.parallel().tween_property(c, "rotation_degrees", -side * 5.0, 0.165).set_delay(d_s)
+		_deck_anim_tween.parallel().tween_property(c, "position", bridge_pos, 0.165).set_delay(d_s + 0.155).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_deck_anim_tween.parallel().tween_property(c, "rotation_degrees", 0.0, 0.165).set_delay(d_s + 0.155)
+		if i % 3 == 0:
+			_deck_anim_tween.parallel().tween_callback(func(): AudioManager.play("card_flip", 0.15, -7.0)).set_delay(d_s + 0.04)
 
-	_deck_anim_tween.tween_callback(func(): AudioManager.play("card_flip", 0.12, -6.0))
-	_deck_anim_tween.tween_property(draw_stack, "scale", Vector2(1.05, 0.95), 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_deck_anim_tween.tween_property(draw_stack, "scale", Vector2.ONE, 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Phase 3: Bridge waterfall cascade dropping cleanly straight down onto deck
+	for i in range(total_cards):
+		var c := _shuffle_cards[i]
+		var cd := 0.032 * float(i)
+		var rest_pos := Vector2(0.0, -float(i) * 0.4)
+		if i == 0:
+			_deck_anim_tween.tween_property(c, "position", rest_pos, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		else:
+			_deck_anim_tween.parallel().tween_property(c, "position", rest_pos, 0.18).set_delay(cd).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_deck_anim_tween.parallel().tween_property(c, "modulate:a", 0.0, 0.11).set_delay(cd + 0.12)
+
+	_deck_anim_tween.tween_callback(func(): AudioManager.play("card_flip", 0.08, -5.0))
+	_deck_anim_tween.tween_property(draw_stack, "scale", Vector2(1.06, 0.94), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_deck_anim_tween.tween_property(draw_stack, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_deck_anim_tween.tween_callback(func():
 		_clear_shuffle_cards()
 		for layer in draw_layers:
@@ -5539,7 +6807,7 @@ func _update_merge_combo_outline(combo_indices: Array, has_combo: bool) -> void:
 	if not is_selecting_hand_fusion or not has_combo or combo_indices.size() < 2 or card_nodes.is_empty():
 		_merge_combo_outline.visible = false
 		return
-	var card_size := Vector2(66.0, 99.0)
+	var card_size := _get_hand_card_size()
 	var min_p := Vector2(INF, INF)
 	var max_p := Vector2(-INF, -INF)
 	var valid := false
@@ -5732,7 +7000,7 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 	for r_idx in to_remove:
 		hand.remove_at(r_idx)
 
-	_play_card_cast(fx_pos, Vector2(66.0, 99.0), result_card)
+	_play_card_cast(fx_pos, _get_hand_card_size(), result_card)
 	GameConfig.discover_card(result_card)
 	AudioManager.play("magic_ui_2", 0.04, -3.0)
 	if result_card.ascended_form != CardData.AscendedForm.NONE:
@@ -5762,11 +7030,15 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 			hand_status_label.text = "MERGE MODE: CLICK CARD TO FUSE %s" % hand_name
 		else:
 			hand_status_label.text = "MERGE MODE ON (CLICK MERGE TO EXIT)"
+	elif deployed > max_units:
+		hand_status_label.text = "HAND: %s  |  OVERLOADED %d/%d!" % [hand_name, deployed, max_units]
 	else:
 		hand_status_label.text = "HAND: %s  |  UNITS %d/%d" % [hand_name, deployed, max_units]
 	var hcol := UITheme.SUBTLE_TEXT
 	if is_selecting_hand_fusion:
 		hcol = Color(0.45, 0.98, 1.0)
+	elif deployed > max_units:
+		hcol = Color(1.0, 0.34, 0.32)
 	elif ht >= int(PokerEvaluator.HandType.STRAIGHT_FLUSH):
 		hcol = UITheme.GOLD_TEXT
 	elif ht >= int(PokerEvaluator.HandType.STRAIGHT):

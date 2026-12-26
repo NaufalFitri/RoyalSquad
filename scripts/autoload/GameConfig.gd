@@ -73,6 +73,7 @@ static func serialize_card(card: CardData) -> Dictionary:
 		"highest_fusion_hand": int(card.highest_fusion_hand),
 		"bonus_hp": card.bonus_hp,
 		"bonus_atk": card.bonus_atk,
+		"spawn_hp_ratio": card.spawn_hp_ratio,
 		"inherited_suits": card.inherited_suits.duplicate(),
 		"merge_history": card.merge_history.duplicate(),
 		"combat_stance": int(card.combat_stance),
@@ -98,6 +99,7 @@ static func deserialize_card(data: Dictionary) -> CardData:
 	c.highest_fusion_hand = int(data.get("highest_fusion_hand", 0))
 	c.bonus_hp = float(data.get("bonus_hp", 0.0))
 	c.bonus_atk = float(data.get("bonus_atk", 0.0))
+	c.spawn_hp_ratio = clampf(float(data.get("spawn_hp_ratio", 1.0)), 0.05, 1.0)
 	c.inherited_suits.clear()
 	var inh: Variant = data.get("inherited_suits", [])
 	if inh is Array:
@@ -470,3 +472,77 @@ func mode_label() -> String:
 		MODE_TOWER:
 			return "PROTECT THE TOWER"
 	return "NORMAL"
+
+var _transition_layer: CanvasLayer = null
+var _transition_veil: ColorRect = null
+var _transition_running: bool = false
+
+func _ensure_transition_veil() -> void:
+	if _transition_layer != null and is_instance_valid(_transition_layer) and _transition_veil != null and is_instance_valid(_transition_veil):
+		return
+	_transition_layer = CanvasLayer.new()
+	_transition_layer.name = "SceneTransitionLayer"
+	_transition_layer.layer = 128
+	add_child(_transition_layer)
+
+	_transition_veil = ColorRect.new()
+	_transition_veil.name = "TransitionVeil"
+	_transition_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_transition_veil.color = Color(0.024, 0.016, 0.032, 0.0)
+	_transition_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_transition_veil.visible = false
+	_transition_layer.add_child(_transition_veil)
+
+func transition_to_scene(target: Variant, fade_out_s: float = 0.34, fade_in_s: float = 0.52) -> void:
+	var tree := get_tree()
+	if tree == null or _transition_running:
+		return
+	_transition_running = true
+	_ensure_transition_veil()
+	_transition_veil.visible = true
+	_transition_veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	_transition_veil.color.a = 0.0
+
+	if fade_out_s > 0.0:
+		var out_tw := create_tween()
+		out_tw.tween_property(_transition_veil, "color:a", 1.0, fade_out_s).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		await out_tw.finished
+	else:
+		_transition_veil.color.a = 1.0
+
+	tree = get_tree()
+	if tree == null or not is_instance_valid(self):
+		return
+	if target is PackedScene:
+		tree.change_scene_to_packed(target as PackedScene)
+	else:
+		tree.change_scene_to_file(str(target))
+
+	# Wait for the new scene's _ready() and deferred setup to complete behind the veil.
+	for _i in range(2):
+		tree = get_tree()
+		if tree == null or not is_instance_valid(self):
+			return
+		await tree.process_frame
+
+	if is_instance_valid(_transition_veil):
+		_transition_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if fade_in_s > 0.0 and is_instance_valid(_transition_veil):
+		var in_tw := create_tween()
+		in_tw.tween_property(_transition_veil, "color:a", 0.0, fade_in_s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		await in_tw.finished
+
+	if is_instance_valid(_transition_veil):
+		_transition_veil.color.a = 0.0
+		_transition_veil.visible = false
+		_transition_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_transition_running = false
+
+var mobile_layout_override: int = -1 # -1 = auto-detect mobile OS, 0 = force PC, 1 = force mobile
+
+func is_mobile_layout() -> bool:
+	if mobile_layout_override == 0:
+		return false
+	if mobile_layout_override == 1:
+		return true
+	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")

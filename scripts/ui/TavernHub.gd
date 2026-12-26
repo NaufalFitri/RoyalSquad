@@ -1024,11 +1024,14 @@ func _trigger_character_quote(char_name: String) -> void:
 		_show_speech_bubble(quote_anchor, "%s: %s" % [char_name, line])
 
 func play_character_quote(char_name: String) -> void:
-	if _squad_holders.has(char_name):
-		var info: Dictionary = _squad_holders[char_name]
+	var key := char_name
+	if key == "Golem" and not _squad_holders.has(key) and _squad_holders.has("Militia Woodsman"):
+		key = "Militia Woodsman"
+	if _squad_holders.has(key):
+		var info: Dictionary = _squad_holders[key]
 		var lines: Array = info["lines"]
 		if not lines.is_empty():
-			show_toast("%s: \"%s\"" % [char_name, str(lines[randi() % lines.size()])])
+			show_toast("%s: \"%s\"" % [key, str(lines[randi() % lines.size()])])
 
 func _spawn_tavern_pose_character(char_name: String, tex: Texture2D, pos: Vector2, draw_size: Vector2, flip_h: bool, shadow_w: float, feet_ratio: float, lines: Array) -> void:
 	var holder := Control.new()
@@ -1190,10 +1193,10 @@ func _build_squad() -> void:
 		"A toast to our next Royal Flush!",
 		"Pull up a bench and rest before the next run.",
 	])
-	# Golem standing grounded near the Blacksmith forge archway (3x3 idle sheet, 9 frames of 84x84).
-	_spawn_tavern_character("Golem", SHEET_GOLEM, 3, 3, 9, Vector2(746.0, 358.0), 9.0, true, 1.56, 28.0, [
-		"Stone holds steady. Even after three tankards.",
-		"That forge keeps the whole hall warm.",
+	# Militia Woodsman standing grounded near the Blacksmith forge archway (4x1 idle strip, 4 frames of 80x80).
+	_spawn_tavern_character("Militia Woodsman", SHEET_GOLEM, 4, 1, 4, Vector2(746.0, 358.0), 8.0, true, 1.38, 34.0, [
+		"An axe stays sharp when you tend the forge.",
+		"No goblin makes it past my timber wall.",
 	])
 	# Archer sitting comfortably on a stool beside the Card Table.
 	_spawn_tavern_pose_character("Archer", TEX_ARCHER_TAVERN, Vector2(688.0, 444.0), Vector2(96.0, 96.0), false, 50.0, 0.89, [

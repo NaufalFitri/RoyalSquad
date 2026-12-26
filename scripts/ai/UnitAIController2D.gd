@@ -135,14 +135,12 @@ func get_obs() -> Dictionary:
 	else:
 		obs.append_array([0.0, 0.0, 1.0, 1.0])
 		
-	# 5. Tactical trigger flags (3 floats — tells the AI WHEN dash/skill are valid!)
+	# 5. Tactical trigger flags & local crowd threat context
 	var enemy_in_danger := 0.0
 	var skill_target_valid := 0.0
-	var enemies_near_count := 0
-	for e_node in get_tree().get_nodes_in_group("enemies"):
-		if e_node is Node2D and is_instance_valid(e_node):
-			if unit.global_position.distance_to(e_node.global_position) <= 75.0:
-				enemies_near_count += 1
+	var crowd_ctx := _get_crowd_context(95.0)
+	var enemies_near_count: int = int(crowd_ctx["count"])
+	var retreat_dir: Vector2 = crowd_ctx["retreat_dir"]
 	if enemy:
 		var dist_e := unit.global_position.distance_to(enemy.global_position)
 		enemy_in_danger = 1.0 if dist_e <= 42.0 else 0.0
@@ -166,8 +164,14 @@ func get_obs() -> Dictionary:
 	# 4. Normalized arena position (-1 to +1 from center — stops wall hugging!)
 	var arena_center := (unit.arena_min + unit.arena_max) * 0.5
 	var half_size := (unit.arena_max - unit.arena_min) * 0.5
-	obs.append(clampf((unit.global_position.x - arena_center.x) / maxf(1.0, half_size.x), -1.0, 1.0))
-	obs.append(clampf((unit.global_position.y - arena_center.y) / maxf(1.0, half_size.y), -1.0, 1.0))
+	var nx_obs := clampf((unit.global_position.x - arena_center.x) / maxf(1.0, half_size.x), -1.0, 1.0)
+	var ny_obs := clampf((unit.global_position.y - arena_center.y) / maxf(1.0, half_size.y), -1.0, 1.0)
+	# Keep RL policy from reversing due to sector boundary penalties inside multi-branch Castle Siege gates.
+	if not unit.is_training_unit and unit.assigned_gate_id != "":
+		nx_obs = clampf(nx_obs, -0.55, 0.55)
+		ny_obs = clampf(ny_obs, -0.55, 0.55)
+	obs.append(nx_obs)
+	obs.append(ny_obs)
 	
 	# 5. Optional RaycastSensor2D rays if attached
 	if ray_sensor:
@@ -192,8 +196,29 @@ func get_obs() -> Dictionary:
 	obs.append(ord_active)
 	obs.append(ord_dx)
 	obs.append(ord_dy)
+
+	# 8. Appended crowd-evasion direction vector (indices 25..26 -> 27 obs features; compatible with 25-input JSONs)
+	obs.append(retreat_dir.x)
+	obs.append(retreat_dir.y)
 	
 	return {"obs": obs}
+
+
+func _get_crowd_context(radius: float = 95.0) -> Dictionary:
+	var near_count := 0
+	var repel := Vector2.ZERO
+	if unit == null or not is_instance_valid(unit):
+		return { "count": 0, "retreat_dir": Vector2.ZERO }
+	for e_node in get_tree().get_nodes_in_group("enemies"):
+		if e_node is Node2D and unit._is_enemy_visible_to_units(e_node):
+			var away: Vector2 = unit.global_position - (e_node as Node2D).global_position
+			var d := away.length()
+			if d <= radius:
+				near_count += 1
+				var dir := away / maxf(1.0, d)
+				repel += dir / maxf(24.0, d)
+	var retreat_dir := repel.normalized() if repel.length_squared() > 0.0001 else Vector2.ZERO
+	return { "count": near_count, "retreat_dir": retreat_dir }
 
 # 2. ACTION SPACE (Continuous 2D move + Discrete Dash + Discrete Signature Skill)
 func get_action_space() -> Dictionary:
@@ -219,7 +244,29 @@ func _physics_process(delta: float) -> void:
 
 	# Live inference mode (when .json policy is loaded); run NN + raycasts at staggered 20Hz to eliminate CPU lag
 	if not _policy_data.is_empty():
-		if (Engine.get_physics_frames() + _ai_tick_offset) % 3 == 0:
+		var live_enemy := unit._find_nearest_enemy()
+		if not unit.is_training_unit and live_enemy == null:
+			var need_heal := false
+			if suit_id == CardData.Suit.HEART:
+				var injured := unit._find_lowest_hp_ally()
+				need_heal = injured != null and injured.hp < injured.max_hp
+			if not need_heal:
+				_cached_move = Vector2.ZERO
+				unit.desired_move_dir = Vector2.ZERO
+				return
+		# Beyond RL training duel distance (>175px) in Castle Siege (e.g. crossing to another branch), march toward enemy.
+		if not unit.is_training_unit and unit.assigned_gate_id != "" and live_enemy != null:
+			var to_live := live_enemy.global_position - unit.global_position
+			var chase_thresh := maxf(unit.attack_range + 45.0, 175.0)
+			if to_live.length() > chase_thresh and not (unit.stance == BaseUnit.CombatStance.DEFENSE):
+				_cached_move = to_live.normalized()
+				unit.desired_move_dir = _cached_move
+				return
+		# Skip expensive raycasts & MLP pass while attack/skill animation locks movement anyway.
+		if not unit.is_training_unit and unit.has_method("_is_action_locked") and unit._is_action_locked():
+			return
+		var tick_stride := 4 if (not unit.is_training_unit and Engine.time_scale > 1.5) else 3
+		if (Engine.get_physics_frames() + _ai_tick_offset) % tick_stride == 0:
 			var obs: Array = get_obs()["obs"]
 			var action := _predict_action(obs)
 			_cached_move = Vector2(action["move"][0], action["move"][1]).limit_length(1.0)
@@ -235,6 +282,8 @@ func _physics_process(delta: float) -> void:
 	var ny := absf(unit.global_position.y - arena_center.y) / maxf(1.0, half_size.y)
 	if nx > 0.94 or ny > 0.94:
 		reward -= 0.018
+	if unit._prop_unstick_timer > 0.0:
+		reward -= 0.02
 	
 	# 2. Suit-specific positioning & directional progress shaping
 	var enemy := unit._find_nearest_enemy()
@@ -302,6 +351,20 @@ func _physics_process(delta: float) -> void:
 				if to_e2.length() < 48.0:
 					var approach_e2 := unit.desired_move_dir.dot(to_e2.normalized()) if to_e2.length() > 1.0 else 0.0
 					reward += -0.035 + (-approach_e2) * 0.035
+
+	# 2b. Crowd caution & defensive spacing shaping when surrounded by 2+ enemies
+	var crowd_ctx2 := _get_crowd_context(90.0)
+	var near_c: int = int(crowd_ctx2["count"])
+	var crowd_away: Vector2 = crowd_ctx2["retreat_dir"]
+	if near_c >= 2 and crowd_away.length_squared() > 0.01:
+		var hp_r := unit.hp / maxf(1.0, unit.max_hp)
+		var retreat_align := unit.desired_move_dir.dot(crowd_away)
+		if suit_id == CardData.Suit.DIAMOND or suit_id == CardData.Suit.HEART:
+			reward += -0.032 * float(near_c - 1) + retreat_align * 0.055
+		elif suit_id == CardData.Suit.SPADE and (hp_r < 0.60 or unit.skill_cooldown > 0.0):
+			reward += -0.024 * float(near_c - 1) + retreat_align * 0.045
+		elif suit_id == CardData.Suit.CLUB and near_c >= 3 and hp_r < 0.40:
+			reward += retreat_align * 0.040
 
 	# 3. Stance & post-kill Order reward shaping
 	if unit.is_post_kill_order_active():

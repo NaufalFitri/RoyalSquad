@@ -3,7 +3,7 @@ extends CharacterBody2D
 
 signal enemy_died(drop_pos: Vector2, chip_value: int)
 
-enum EnemyType { GOBLIN, SKELETON_KNIGHT, GOBLIN_GOLEM, ELITE_DREAD_KNIGHT, BOSS_OVERLORD }
+enum EnemyType { GOBLIN, SKELETON_KNIGHT, GOBLIN_GOLEM, ELITE_DREAD_KNIGHT, BOSS_OVERLORD, ELITE_GOBLIN_WARBOSS, ELITE_SIEGE_OGRE }
 
 # Arena fits directly inside the 960x540 HUD border at zoom 1.0.
 const ARENA_ACTOR_SCALE: float = 1.0
@@ -12,11 +12,15 @@ const GOBLIN_WALK_SHEET := preload("res://assets/sprites/enemies/goblin_walk_she
 const SKELETON_WALK_SHEET := preload("res://assets/sprites/enemies/skeleton_knight_walk_sheet.png")
 const GOBLIN_GOLEM_WALK_SHEET := preload("res://assets/sprites/enemies/enemy_golem_walk_sheet.png")
 const ELITE_KNIGHT_WALK_SHEET := preload("res://assets/sprites/enemies/elite_knight_walk_sheet.png")
+const ELITE_GOBLIN_WALK_SHEET := preload("res://assets/sprites/enemies/elite_goblin_warboss_walk_sheet.png")
+const ELITE_OGRE_WALK_SHEET := preload("res://assets/sprites/enemies/elite_siege_ogre_walk_sheet.png")
 const BOSS_OVERLORD_WALK_SHEET := preload("res://assets/sprites/enemies/boss_overlord_walk_sheet.png")
 const GOBLIN_ATTACK_SHEET := preload("res://assets/sprites/enemies/goblin_attack_sheet.png")
 const SKELETON_ATTACK_SHEET := preload("res://assets/sprites/enemies/skeleton_knight_attack_sheet.png")
 const GOBLIN_GOLEM_ATTACK_SHEET := preload("res://assets/sprites/enemies/enemy_golem_attack_sheet.png")
 const ELITE_KNIGHT_ATTACK_SHEET := preload("res://assets/sprites/enemies/elite_knight_attack_sheet.png")
+const ELITE_GOBLIN_ATTACK_SHEET := preload("res://assets/sprites/enemies/elite_goblin_warboss_attack_sheet.png")
+const ELITE_OGRE_ATTACK_SHEET := preload("res://assets/sprites/enemies/elite_siege_ogre_attack_sheet.png")
 const BOSS_OVERLORD_ATTACK_SHEET := preload("res://assets/sprites/enemies/boss_overlord_attack_sheet.png")
 const BOSS_OVERLORD_SKILL_SHEET := preload("res://assets/sprites/enemies/boss_overlord_skill_sheet.png")
 const VFX_BOSS_ABYSSAL_NOVA := preload("res://assets/sprites/vfx/vfx_boss_abyssal_nova.png")
@@ -26,10 +30,17 @@ const ENEMY_DEATH_SMOKE_SHEET := preload("res://assets/sprites/vfx/enemy_death_s
 @export var tex_skeleton: Texture2D = preload("res://assets/sprites/enemies/skeleton_knight.png")
 @export var tex_goblin_golem: Texture2D = preload("res://assets/sprites/enemies/EnemyGolem.png")
 @export var tex_elite_knight: Texture2D = preload("res://assets/sprites/enemies/elite_knight.png")
+@export var tex_elite_goblin_warboss: Texture2D = preload("res://assets/sprites/enemies/elite_goblin_warboss.png")
+@export var tex_elite_siege_ogre: Texture2D = preload("res://assets/sprites/enemies/elite_siege_ogre.png")
 @export var tex_boss_overlord: Texture2D = preload("res://assets/sprites/enemies/boss_overlord.png")
 
 const ATTACK_SYNC_META_PATH: String = "res://assets/sprites/attack_sync_meta.json"
 static var _attack_sync_cache: Dictionary = {}
+static var _enemy_sf_cache: Dictionary = {}
+static var _enemy_timing_cache: Dictionary = {}
+static var _death_smoke_frames: SpriteFrames = null
+static var _boss_nova_frames: SpriteFrames = null
+static var _prewarmed: bool = false
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var attack_cooldown: Timer = $AttackCooldown
@@ -47,6 +58,8 @@ var _shadow_foot_offset: Vector2 = Vector2(-3.0, 10.0)
 var _shadow_frame_foot_ys: Array[float] = []
 var _shadow_rx: float = 13.0
 static var _enemy_foot_cache: Dictionary = {}
+var _cached_ws: Node = null
+var _cached_map: Node = null
 
 var enemy_type: EnemyType = EnemyType.GOBLIN
 var max_hp: float = 45.0
@@ -69,9 +82,19 @@ var _slam_counter: int = 0
 var _is_telegraphing: bool = false
 var _boss_skill_cooldown: float = 2.0
 var last_damage_taken: float = 0.0
+var has_entered_frame: bool = false
+var target_gate_id: String = ""
+var target_branch_index: int = 0
+var approach_waypoints: Array[Vector2] = []
+var _waypoint_index: int = 0
+var _bridge_outer_pos: Vector2 = Vector2.ZERO
+var _gate_anchor_pos: Vector2 = Vector2.ZERO
+var _bridge_cross_started: bool = false
+var _prop_slide_sign: float = 1.0
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_prop_slide_sign = 1.0 if (get_instance_id() % 2 == 0) else -1.0
 	_setup_ground_shadow()
 	_hp_bar = PixelHealthBar.new()
 	_hp_bar.is_enemy = true
@@ -104,18 +127,19 @@ func _rebuild_shadow_shape(rx: float) -> void:
 
 static func _measure_sheet_foot_metrics(sheet: Texture2D, hframes: int, vframes: int, frame_count: int, sprite_offset: Vector2) -> Dictionary:
 	if sheet == null:
-		return { "foot_cx": -3.0, "foot_y": 10.0, "span": 26.0, "frame_ys": [] }
+		return { "foot_cx": -3.0, "foot_y": 10.0, "head_y": -20.0, "span": 26.0, "frame_ys": [] }
 	var key := "%s_%d_%d_%d_%d" % [sheet.resource_path, hframes, vframes, frame_count, int(round(sprite_offset.y))]
 	if _enemy_foot_cache.has(key):
 		return _enemy_foot_cache[key]
 	var img: Image = sheet.get_image()
 	if img == null:
-		return { "foot_cx": -3.0, "foot_y": 10.0, "span": 26.0, "frame_ys": [] }
+		return { "foot_cx": -3.0, "foot_y": 10.0, "head_y": -20.0, "span": 26.0, "frame_ys": [] }
 	if img.is_compressed():
 		img.decompress()
 	var fw := maxi(1, int(img.get_width() / maxi(1, hframes)))
 	var fh := maxi(1, int(img.get_height() / maxi(1, vframes)))
 	var frame_ys: Array[float] = []
+	var min_top := fh
 	var sum_x := 0.0
 	var count_x := 0
 	var sum_span := 0.0
@@ -142,11 +166,20 @@ static func _measure_sheet_foot_metrics(sheet: Texture2D, hframes: int, vframes:
 		# Tuck shadow ~3.5px up behind boot soles so enemies look firmly planted on the ground.
 		var fy := float(frame_bot + 1) - float(fh) * 0.5 + sprite_offset.y - 3.5
 		frame_ys.append(fy)
+		for y in range(frame_bot + 1):
+			var top_has := false
+			for x in range(fw):
+				if img.get_pixel(ox + x, oy + y).a > 0.12:
+					top_has = true
+					break
+			if top_has:
+				min_top = mini(min_top, y)
+				break
 		var f_min_x := fw
 		var f_max_x := -1
 		var start_y := maxi(0, frame_bot - 5)
 		for y in range(start_y, frame_bot + 1):
-			for x in range(fw):
+			for x in range(0, fw, 2):
 				if img.get_pixel(ox + x, oy + y).a > 0.12:
 					sum_x += float(x)
 					count_x += 1
@@ -156,9 +189,10 @@ static func _measure_sheet_foot_metrics(sheet: Texture2D, hframes: int, vframes:
 			sum_span += float(f_max_x - f_min_x + 1)
 			span_frames += 1
 	var foot_y := frame_ys[0] if not frame_ys.is_empty() else 10.0
+	var head_y := (float(min_top) - float(fh) * 0.5 + sprite_offset.y) if min_top < fh else -20.0
 	var foot_cx := ((sum_x / float(count_x)) - float(fw) * 0.5) if count_x > 0 else -3.0
 	var span := (sum_span / float(span_frames)) if span_frames > 0 else 26.0
-	var result := { "foot_cx": foot_cx, "foot_y": foot_y, "span": span, "frame_ys": frame_ys }
+	var result := { "foot_cx": foot_cx, "foot_y": foot_y, "head_y": head_y, "span": span, "frame_ys": frame_ys }
 	_enemy_foot_cache[key] = result
 	return result
 
@@ -173,6 +207,10 @@ func _sync_shadow_position() -> void:
 		if fidx >= 0 and fidx < _shadow_frame_foot_ys.size():
 			fy = _shadow_frame_foot_ys[fidx]
 	_shadow_poly.position = Vector2(-_shadow_foot_offset.x if flipped else _shadow_foot_offset.x, fy)
+
+static func _is_elite_type(t: EnemyType) -> bool:
+	return t == EnemyType.ELITE_DREAD_KNIGHT or t == EnemyType.ELITE_GOBLIN_WARBOSS or t == EnemyType.ELITE_SIEGE_OGRE
+
 
 func setup(type: EnemyType, wave_scale: float = 1.0, boss_cycle: int = 1) -> void:
 	enemy_type = type
@@ -222,6 +260,28 @@ func setup(type: EnemyType, wave_scale: float = 1.0, boss_cycle: int = 1) -> voi
 			attack_range = 40.0
 			chip_reward = 220
 			scale = Vector2.ONE * ARENA_ACTOR_SCALE * 1.12
+		EnemyType.ELITE_GOBLIN_WARBOSS:
+			sprite.texture = tex_elite_goblin_warboss
+			walk_sheet = ELITE_GOBLIN_WALK_SHEET
+			attack_sheet = ELITE_GOBLIN_ATTACK_SHEET
+			walk_fps = 11.0
+			max_hp = 235.0 * wave_scale
+			move_speed = 56.0
+			damage = 30.0 * wave_scale
+			attack_range = 38.0
+			chip_reward = 210
+			scale = Vector2.ONE * ARENA_ACTOR_SCALE * 1.10
+		EnemyType.ELITE_SIEGE_OGRE:
+			sprite.texture = tex_elite_siege_ogre
+			walk_sheet = ELITE_OGRE_WALK_SHEET
+			attack_sheet = ELITE_OGRE_ATTACK_SHEET
+			walk_fps = 8.5
+			max_hp = 335.0 * wave_scale
+			move_speed = 36.0
+			damage = 38.0 * wave_scale
+			attack_range = 42.0
+			chip_reward = 240
+			scale = Vector2.ONE * ARENA_ACTOR_SCALE * 1.16
 		EnemyType.BOSS_OVERLORD:
 			sprite.texture = tex_boss_overlord
 			walk_sheet = BOSS_OVERLORD_WALK_SHEET
@@ -251,7 +311,7 @@ func setup(type: EnemyType, wave_scale: float = 1.0, boss_cycle: int = 1) -> voi
 	var shadow_rx := clampf(float(foot_m.get("span", 26.0)) * 0.54, 14.0, 22.0)
 	if type == EnemyType.BOSS_OVERLORD:
 		shadow_rx = maxf(shadow_rx, 17.5)
-	elif type == EnemyType.ELITE_DREAD_KNIGHT or type == EnemyType.GOBLIN_GOLEM:
+	elif _is_elite_type(type) or type == EnemyType.GOBLIN_GOLEM:
 		shadow_rx = maxf(shadow_rx, 15.0)
 	_rebuild_shadow_shape(shadow_rx)
 	_sync_shadow_position()
@@ -263,52 +323,28 @@ func setup(type: EnemyType, wave_scale: float = 1.0, boss_cycle: int = 1) -> voi
 	elif randf() < 0.45:
 		AudioManager.play("creature_cry", 0.12, -11.0)
 	if _hp_bar:
-		var top_y := -16.0
-		if sprite and sprite.texture:
-			var tex_h := sprite.texture.get_height() * absf(sprite.scale.y)
-			top_y = sprite.position.y - (tex_h * 0.5 if sprite.centered else tex_h)
-		_hp_bar.position = Vector2(0.0, top_y - 8.0)
 		if type == EnemyType.BOSS_OVERLORD:
 			_hp_bar.scale = Vector2(2.35, 1.35)
-		elif type == EnemyType.ELITE_DREAD_KNIGHT:
-			_hp_bar.scale.x = 1.6
+		elif _is_elite_type(type):
+			_hp_bar.scale = Vector2(1.6, 1.0)
 		elif type == EnemyType.GOBLIN_GOLEM:
-			_hp_bar.scale.x = 1.35
+			_hp_bar.scale = Vector2(1.35, 1.0)
 		elif type == EnemyType.SKELETON_KNIGHT:
-			_hp_bar.scale.x = 1.25
+			_hp_bar.scale = Vector2(1.25, 1.0)
 		else:
-			_hp_bar.scale.x = 1.0
+			_hp_bar.scale = Vector2.ONE
+		var top_y := sprite.position.y + float(foot_m.get("head_y", -20.0)) * absf(sprite.scale.y)
+		_hp_bar.position = Vector2(0.0, top_y - (4.0 + 7.0 * _hp_bar.scale.y))
 		_hp_bar.set_hp(hp, max_hp, true)
 
 func _setup_animations(walk_sheet: Texture2D, attack_sheet: Texture2D, walk_fps: float) -> void:
 	if walk_sheet == null and attack_sheet == null:
 		return
-	var sf := SpriteFrames.new()
-	if walk_sheet != null:
-		if walk_sheet.get_width() > walk_sheet.get_height() * 2:
-			var w_cols := clampi(int(round(float(walk_sheet.get_width()) / maxf(1.0, float(walk_sheet.get_height())))), 1, 16)
-			_add_sheet_anim(sf, "walk", walk_sheet, w_cols, 1, w_cols, walk_fps, true)
-		else:
-			_add_sheet_anim(sf, "walk", walk_sheet, 3, 3, 9, walk_fps, true)
-	if attack_sheet != null:
-		var slug: String = {
-			EnemyType.GOBLIN: "goblin",
-			EnemyType.SKELETON_KNIGHT: "skeleton_knight",
-			EnemyType.GOBLIN_GOLEM: "enemy_golem",
-			EnemyType.ELITE_DREAD_KNIGHT: "elite_knight",
-			EnemyType.BOSS_OVERLORD: "boss_overlord",
-		}.get(enemy_type, "goblin")
-		var meta: Dictionary = _get_attack_sync_meta(slug)
-		var atk_cols := clampi(int(round(float(attack_sheet.get_width()) / maxf(1.0, float(attack_sheet.get_height())))), 1, 16)
-		var frame_count: int = clampi(int(meta.get("count", atk_cols)), 2, atk_cols)
-		var strike_frame: int = clampi(int(meta.get("strike", 4)), 1, frame_count - 1)
-		var atk_fps: float = 14.0 if enemy_type == EnemyType.BOSS_OVERLORD else 16.0
-		_attack_duration = float(frame_count) / atk_fps
-		_attack_strike_delay = float(strike_frame) / atk_fps
-		_add_sheet_anim(sf, "attack", attack_sheet, atk_cols, 1, frame_count, atk_fps, false)
-	if enemy_type == EnemyType.BOSS_OVERLORD and BOSS_OVERLORD_SKILL_SHEET != null:
-		var sk_cols := clampi(int(round(float(BOSS_OVERLORD_SKILL_SHEET.get_width()) / maxf(1.0, float(BOSS_OVERLORD_SKILL_SHEET.get_height())))), 1, 16)
-		_add_sheet_anim(sf, "skill", BOSS_OVERLORD_SKILL_SHEET, sk_cols, 1, sk_cols, 12.0, false)
+	var sf: SpriteFrames = _get_or_build_sprite_frames(enemy_type, walk_sheet, attack_sheet, walk_fps)
+	var timing: Dictionary = _enemy_timing_cache.get(enemy_type, {})
+	if not timing.is_empty():
+		_attack_duration = float(timing["dur"])
+		_attack_strike_delay = float(timing["strike"])
 	if _anim_sprite == null:
 		_anim_sprite = AnimatedSprite2D.new()
 		_anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -325,6 +361,77 @@ func _setup_animations(walk_sheet: Texture2D, attack_sheet: Texture2D, walk_fps:
 	sprite.visible = false
 
 
+static func _get_or_build_sprite_frames(type: EnemyType, walk_sheet: Texture2D, attack_sheet: Texture2D, walk_fps: float) -> SpriteFrames:
+	if _enemy_sf_cache.has(type):
+		return _enemy_sf_cache[type]
+	var sf := SpriteFrames.new()
+	if walk_sheet != null:
+		if walk_sheet.get_width() > walk_sheet.get_height() * 2:
+			var w_cols := clampi(int(round(float(walk_sheet.get_width()) / maxf(1.0, float(walk_sheet.get_height())))), 1, 16)
+			_add_sheet_anim_static(sf, "walk", walk_sheet, w_cols, 1, w_cols, walk_fps, true)
+		else:
+			_add_sheet_anim_static(sf, "walk", walk_sheet, 3, 3, 9, walk_fps, true)
+	var dur := 0.48
+	var strike_d := 0.25
+	if attack_sheet != null:
+		var slug: String = {
+			EnemyType.GOBLIN: "goblin",
+			EnemyType.SKELETON_KNIGHT: "skeleton_knight",
+			EnemyType.GOBLIN_GOLEM: "enemy_golem",
+			EnemyType.ELITE_DREAD_KNIGHT: "elite_knight",
+			EnemyType.ELITE_GOBLIN_WARBOSS: "elite_goblin_warboss",
+			EnemyType.ELITE_SIEGE_OGRE: "elite_siege_ogre",
+			EnemyType.BOSS_OVERLORD: "boss_overlord",
+		}.get(type, "goblin")
+		var meta: Dictionary = _get_attack_sync_meta(slug)
+		var atk_cols := clampi(int(round(float(attack_sheet.get_width()) / maxf(1.0, float(attack_sheet.get_height())))), 1, 16)
+		var frame_count: int = clampi(int(meta.get("count", atk_cols)), 2, atk_cols)
+		var strike_frame: int = clampi(int(meta.get("strike", 4)), 1, frame_count - 1)
+		var atk_fps: float = 14.0 if type == EnemyType.BOSS_OVERLORD else 16.0
+		dur = float(frame_count) / atk_fps
+		strike_d = float(strike_frame) / atk_fps
+		_add_sheet_anim_static(sf, "attack", attack_sheet, atk_cols, 1, frame_count, atk_fps, false)
+	if type == EnemyType.BOSS_OVERLORD and BOSS_OVERLORD_SKILL_SHEET != null:
+		var sk_cols := clampi(int(round(float(BOSS_OVERLORD_SKILL_SHEET.get_width()) / maxf(1.0, float(BOSS_OVERLORD_SKILL_SHEET.get_height())))), 1, 16)
+		_add_sheet_anim_static(sf, "skill", BOSS_OVERLORD_SKILL_SHEET, sk_cols, 1, sk_cols, 12.0, false)
+	_enemy_timing_cache[type] = { "dur": dur, "strike": strike_d }
+	_enemy_sf_cache[type] = sf
+	return sf
+
+
+static func prewarm_assets() -> void:
+	if _prewarmed:
+		return
+	_prewarmed = true
+	var specs := [
+		[EnemyType.GOBLIN, GOBLIN_WALK_SHEET, GOBLIN_ATTACK_SHEET, 12.0],
+		[EnemyType.SKELETON_KNIGHT, SKELETON_WALK_SHEET, SKELETON_ATTACK_SHEET, 9.5],
+		[EnemyType.GOBLIN_GOLEM, GOBLIN_GOLEM_WALK_SHEET, GOBLIN_GOLEM_ATTACK_SHEET, 8.5],
+		[EnemyType.ELITE_DREAD_KNIGHT, ELITE_KNIGHT_WALK_SHEET, ELITE_KNIGHT_ATTACK_SHEET, 9.5],
+		[EnemyType.ELITE_GOBLIN_WARBOSS, ELITE_GOBLIN_WALK_SHEET, ELITE_GOBLIN_ATTACK_SHEET, 11.0],
+		[EnemyType.ELITE_SIEGE_OGRE, ELITE_OGRE_WALK_SHEET, ELITE_OGRE_ATTACK_SHEET, 8.5],
+		[EnemyType.BOSS_OVERLORD, BOSS_OVERLORD_WALK_SHEET, BOSS_OVERLORD_ATTACK_SHEET, 7.5],
+	]
+	for sp in specs:
+		var walk_s: Texture2D = sp[1]
+		var atk_s: Texture2D = sp[2]
+		_get_or_build_sprite_frames(sp[0], walk_s, atk_s, float(sp[3]))
+		if walk_s != null:
+			if walk_s.get_width() > walk_s.get_height() * 2:
+				var w_cols := clampi(int(round(float(walk_s.get_width()) / maxf(1.0, float(walk_s.get_height())))), 1, 16)
+				_measure_sheet_foot_metrics(walk_s, w_cols, 1, w_cols, Vector2(0.0, -16.0))
+			else:
+				_measure_sheet_foot_metrics(walk_s, 3, 3, 9, Vector2(0.0, -16.0))
+	if _death_smoke_frames == null and ENEMY_DEATH_SMOKE_SHEET != null:
+		var dsf := SpriteFrames.new()
+		_add_sheet_anim_static(dsf, "smoke", ENEMY_DEATH_SMOKE_SHEET, 9, 1, 9, 15.0, false)
+		_death_smoke_frames = dsf
+	if _boss_nova_frames == null and VFX_BOSS_ABYSSAL_NOVA != null:
+		var nsf := SpriteFrames.new()
+		_add_sheet_anim_static(nsf, "nova", VFX_BOSS_ABYSSAL_NOVA, 6, 6, 32, 18.0, false)
+		_boss_nova_frames = nsf
+
+
 static func _get_attack_sync_meta(key: String) -> Dictionary:
 	if _attack_sync_cache.is_empty() and FileAccess.file_exists(ATTACK_SYNC_META_PATH):
 		var raw := FileAccess.get_file_as_string(ATTACK_SYNC_META_PATH)
@@ -334,7 +441,7 @@ static func _get_attack_sync_meta(key: String) -> Dictionary:
 	return _attack_sync_cache.get(key, {})
 
 
-func _add_sheet_anim(sf: SpriteFrames, anim_name: String, sheet: Texture2D, hframes: int, vframes: int, frame_count: int, fps: float, should_loop: bool) -> void:
+static func _add_sheet_anim_static(sf: SpriteFrames, anim_name: String, sheet: Texture2D, hframes: int, vframes: int, frame_count: int, fps: float, should_loop: bool) -> void:
 	sf.add_animation(anim_name)
 	sf.set_animation_speed(anim_name, fps)
 	sf.set_animation_loop(anim_name, should_loop)
@@ -367,15 +474,114 @@ func _get_separation_force(group_name: String, min_dist: float = 38.0) -> Vector
 		if other.get("is_dead") == true or other.get("stationed_on_tower") == true:
 			continue
 		var diff: Vector2 = global_position - other.global_position
+		if absf(diff.x) > min_dist or absf(diff.y) > min_dist:
+			continue
 		var iso_diff := Vector2(diff.x, diff.y * 1.15)
-		var d := iso_diff.length()
-		if d > 0.01 and d < min_dist:
+		var d2 := iso_diff.length_squared()
+		if d2 > 0.0001 and d2 < min_dist * min_dist:
+			var d := sqrt(d2)
 			push += diff.normalized() * ((min_dist - d) / min_dist)
 	return push
 
+func _is_inside_visible_frame() -> bool:
+	var vp := get_viewport()
+	if vp == null:
+		return Rect2(20.0, 68.0, 920.0, 404.0).has_point(global_position)
+	var screen_pos: Vector2 = vp.get_canvas_transform() * global_position
+	# Match the visible combat HUD opening inside the thin outer pillars (58..902, 32..464) so sprites appear on screen before aggro.
+	return Rect2(68.0, 40.0, 824.0, 424.0).has_point(screen_pos)
+
+
+func set_approach_path(pts: Array, bridge_out: Vector2, gate_anc: Vector2) -> void:
+	approach_waypoints.clear()
+	_bridge_outer_pos = bridge_out
+	_gate_anchor_pos = gate_anc
+	_bridge_cross_started = false
+	for i in range(pts.size()):
+		if pts[i] is Vector2:
+			var pt := pts[i] as Vector2
+			if i == 0 and pt.distance_to(global_position) > 90.0:
+				continue
+			approach_waypoints.append(pt)
+	if approach_waypoints.is_empty() and bridge_out != Vector2.ZERO:
+		approach_waypoints.append(bridge_out)
+	if gate_anc != Vector2.ZERO and (approach_waypoints.is_empty() or approach_waypoints[approach_waypoints.size() - 1].distance_to(gate_anc) > 10.0):
+		approach_waypoints.append(gate_anc)
+	_waypoint_index = 0
+	while _waypoint_index < approach_waypoints.size() - 1 and global_position.distance_to(approach_waypoints[_waypoint_index]) < 36.0:
+		_waypoint_index += 1
+
+
+func _resolve_safe_move_goal(target: Node2D, raw_target_pos: Vector2) -> Vector2:
+	if _bridge_outer_pos == Vector2.ZERO and approach_waypoints.is_empty():
+		return raw_target_pos
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if _bridge_outer_pos != Vector2.ZERO and global_position.distance_to(_bridge_outer_pos) <= 28.0:
+		_bridge_cross_started = true
+	if map_node != null and map_node.has_method("is_on_any_bridge") and bool(map_node.is_on_any_bridge(global_position, 22.0)):
+		_bridge_cross_started = true
+
+	# Follow road waypoints strictly until near defenders or on bridge approach
+	while _waypoint_index < approach_waypoints.size() - 1 and global_position.distance_to(approach_waypoints[_waypoint_index]) <= 34.0:
+		_waypoint_index += 1
+
+	var is_castle_target := target != null and is_instance_valid(target) and target.is_in_group("royal_castle")
+	if is_castle_target:
+		if _bridge_cross_started:
+			return _gate_anchor_pos if _gate_anchor_pos != Vector2.ZERO else raw_target_pos
+		if _waypoint_index < approach_waypoints.size() - 1:
+			return approach_waypoints[_waypoint_index]
+		return _bridge_outer_pos if _bridge_outer_pos != Vector2.ZERO else raw_target_pos
+
+	# Prevent chasing a unit in a straight line across open moat water
+	if map_node != null and map_node.has_method("is_point_in_moat_water"):
+		for f in [0.25, 0.5, 0.75]:
+			if bool(map_node.is_point_in_moat_water(global_position.lerp(raw_target_pos, f), 4.0)):
+				return _bridge_outer_pos if _bridge_outer_pos != Vector2.ZERO else approach_waypoints[mini(_waypoint_index, maxi(0, approach_waypoints.size() - 1))]
+
+	# Keep enemies on the dirt road while still far away from their first defender contact
+	if _waypoint_index < approach_waypoints.size() - 1 and global_position.distance_to(raw_target_pos) > 195.0:
+		return approach_waypoints[_waypoint_index]
+	return raw_target_pos
+
+
+func _get_prop_avoidance_dir(move_dir: Vector2) -> Vector2:
+	if not is_inside_tree():
+		return Vector2.ZERO
+	var steer := Vector2.ZERO
+	for obs in get_tree().get_nodes_in_group("map_obstacles"):
+		if not (obs is Node2D) or not is_instance_valid(obs):
+			continue
+		var obs_node := obs as Node2D
+		var obs_r := float(obs_node.get_meta("obstacle_radius", 10.0))
+		var clear_r := obs_r + 20.0
+		var diff := global_position - obs_node.global_position
+		if absf(diff.x) > clear_r or absf(diff.y) > clear_r:
+			continue
+		var iso_d2 := diff.x * diff.x + (diff.y * 1.45) * (diff.y * 1.45)
+		if iso_d2 > 0.0001 and iso_d2 < clear_r * clear_r:
+			var iso_d := sqrt(iso_d2)
+			var away := diff.normalized()
+			var strength := (clear_r - iso_d) / clear_r
+			steer += away * strength * 1.25
+			if move_dir.length() > 0.1 and move_dir.dot(-away) > 0.05:
+				var tang := Vector2(-away.y, away.x)
+				var side := tang.dot(move_dir)
+				if absf(side) < 0.16:
+					tang *= _prop_slide_sign
+				elif side < 0.0:
+					tang = -tang
+				steer += tang * (0.85 + strength * 0.75)
+	return steer
+
+
 func _physics_process(delta: float) -> void:
 	_sync_shadow_position()
-	var ws := get_tree().get_first_node_in_group("wave_spawner")
+	if not has_entered_frame and _is_inside_visible_frame():
+		has_entered_frame = true
+	if _cached_ws == null or not is_instance_valid(_cached_ws):
+		_cached_ws = get_tree().get_first_node_in_group("wave_spawner")
+	var ws := _cached_ws
 	if ws != null and (ws.get("tower_lost") == true or ws.get("heart_fountain_lost") == true):
 		velocity = Vector2.ZERO
 		return
@@ -435,7 +641,8 @@ func _physics_process(delta: float) -> void:
 	if not target:
 		return
 
-	var to_target := target.global_position - global_position
+	var target_pos := _get_target_aim_pos(target)
+	var to_target := target_pos - global_position
 	var dist := to_target.length()
 	var eff_range := _effective_attack_range_for(target)
 
@@ -444,12 +651,20 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if dist > eff_range:
-		var enemy_min := 64.0 if enemy_type == EnemyType.BOSS_OVERLORD else (58.0 if (enemy_type == EnemyType.ELITE_DREAD_KNIGHT or enemy_type == EnemyType.GOBLIN_GOLEM) else 54.0)
+		var safe_goal := _resolve_safe_move_goal(target, target_pos)
+		var enemy_min := 64.0 if enemy_type == EnemyType.BOSS_OVERLORD else (58.0 if (_is_elite_type(enemy_type) or enemy_type == EnemyType.GOBLIN_GOLEM) else 54.0)
 		var sep := _get_separation_force("enemies", enemy_min) * 2.15 + _get_separation_force("player_units", 30.0) * 0.75
-		var dir := (to_target.normalized() + sep).normalized()
+		var base_dir := (safe_goal - global_position).normalized()
+		var prop_avoid := _get_prop_avoidance_dir(base_dir)
+		var dir := (base_dir + sep + prop_avoid).normalized()
 		# 2:1 Isometric Y-axis scaling
 		velocity = Vector2(dir.x, dir.y * 0.5) * (move_speed * _slow_factor)
 		move_and_slide()
+		if _cached_map == null or not is_instance_valid(_cached_map):
+			_cached_map = get_tree().get_first_node_in_group("arena_map")
+		var map_node := _cached_map
+		if map_node != null and map_node.has_method("push_outside_moat"):
+			global_position = map_node.push_outside_moat(global_position, 10.0)
 		if absf(dir.x) > 0.1:
 			var flipped := dir.x < 0.0
 			sprite.flip_h = flipped
@@ -479,7 +694,7 @@ func _physics_process(delta: float) -> void:
 				_anim_sprite.frame = 0
 		if attack_cooldown.is_stopped():
 			attack_cooldown.start()
-			if enemy_type == EnemyType.GOBLIN_GOLEM or enemy_type == EnemyType.ELITE_DREAD_KNIGHT or enemy_type == EnemyType.BOSS_OVERLORD:
+			if enemy_type == EnemyType.GOBLIN_GOLEM or _is_elite_type(enemy_type) or enemy_type == EnemyType.BOSS_OVERLORD:
 				_slam_counter += 1
 				var slam_cadence := 3
 				if _slam_counter % slam_cadence == 0:
@@ -574,10 +789,7 @@ func _trigger_boss_abyssal_nova(to_target: Vector2) -> void:
 					if u.has_method("take_damage"):
 						u.take_damage(damage * 1.40)
 		if not hit_any_unit:
-			for hf in get_tree().get_nodes_in_group("heart_fountain"):
-				if hf is Node2D and is_instance_valid(hf) and hf.get("is_dead") != true and global_position.distance_to(hf.global_position) <= _effective_attack_range_for(hf, nova_r):
-					if hf.has_method("take_damage"):
-						hf.take_damage(damage * 1.40)
+			_damage_objective_in_radius(nova_r, 1.40)
 	)
 
 
@@ -589,11 +801,12 @@ func _spawn_boss_nova_vfx() -> void:
 		host = get_parent()
 	if host == null:
 		return
-	var sf := SpriteFrames.new()
-	_add_sheet_anim(sf, "nova", VFX_BOSS_ABYSSAL_NOVA, 6, 6, 32, 18.0, false)
+	if _boss_nova_frames == null:
+		_boss_nova_frames = SpriteFrames.new()
+		_add_sheet_anim_static(_boss_nova_frames, "nova", VFX_BOSS_ABYSSAL_NOVA, 6, 6, 32, 18.0, false)
 	var fx := AnimatedSprite2D.new()
 	fx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	fx.sprite_frames = sf
+	fx.sprite_frames = _boss_nova_frames
 	fx.global_position = global_position + Vector2(0.0, -28.0)
 	fx.scale = Vector2(0.85, 0.85)
 	fx.modulate = Color(1.0, 0.92, 0.95, 0.94)
@@ -645,27 +858,48 @@ func _trigger_telegraphed_slam(to_target: Vector2) -> void:
 					if u.has_method("take_damage"):
 						u.take_damage(damage * (1.45 if enemy_type == EnemyType.BOSS_OVERLORD else 1.35))
 		if not hit_any_unit:
-			for hf in get_tree().get_nodes_in_group("heart_fountain"):
-				if hf is Node2D and is_instance_valid(hf) and hf.get("is_dead") != true and global_position.distance_to(hf.global_position) <= _effective_attack_range_for(hf, slam_r):
-					if hf.has_method("take_damage"):
-						hf.take_damage(damage * (1.45 if enemy_type == EnemyType.BOSS_OVERLORD else 1.35))
+			_damage_objective_in_radius(slam_r, 1.45 if enemy_type == EnemyType.BOSS_OVERLORD else 1.35)
 	)
+
+
+func _get_target_aim_pos(target: Node2D) -> Vector2:
+	if target != null and is_instance_valid(target) and target.is_in_group("royal_castle") and target.has_method("get_gate_attack_pos"):
+		return target.get_gate_attack_pos(target_gate_id)
+	return target.global_position if (target != null and is_instance_valid(target)) else global_position
+
+
+func _damage_objective_in_radius(radius: float, mult: float) -> void:
+	for castle_node in get_tree().get_nodes_in_group("royal_castle"):
+		if castle_node is Node2D and is_instance_valid(castle_node) and castle_node.get("is_dead") != true:
+			var aim_p := _get_target_aim_pos(castle_node as Node2D)
+			if global_position.distance_to(aim_p) <= _effective_attack_range_for(castle_node as Node2D, radius):
+				castle_node.take_damage(damage * mult, target_gate_id)
+				return
+	for hf in get_tree().get_nodes_in_group("heart_fountain"):
+		if hf is Node2D and is_instance_valid(hf) and hf.get("is_dead") != true and global_position.distance_to(hf.global_position) <= _effective_attack_range_for(hf, radius):
+			if hf.has_method("take_damage"):
+				hf.take_damage(damage * mult)
 
 
 func _effective_attack_range_for(target: Node2D, grace: float = 0.0) -> float:
 	var r := attack_range + grace
-	if target != null and is_instance_valid(target) and target.has_method("get_edge_inset"):
-		r += float(target.get_edge_inset(global_position))
+	if target != null and is_instance_valid(target):
+		if target.is_in_group("royal_castle"):
+			return r + 16.0
+		if target.has_method("get_edge_inset"):
+			r += float(target.get_edge_inset(global_position))
 	return r
 
 func _apply_synced_enemy_strike(target_id: int) -> void:
 	if hp <= 0.0:
 		return
 	var strike_target: Node2D = instance_from_id(target_id) as Node2D if is_instance_id_valid(target_id) else null
-	if strike_target == null or not is_instance_valid(strike_target) or strike_target.get("is_dead") == true or global_position.distance_to(strike_target.global_position) > _effective_attack_range_for(strike_target, 26.0):
+	if strike_target == null or not is_instance_valid(strike_target) or strike_target.get("is_dead") == true or global_position.distance_to(_get_target_aim_pos(strike_target)) > _effective_attack_range_for(strike_target, 26.0):
 		strike_target = _find_nearest_unit()
-	if strike_target != null and is_instance_valid(strike_target) and global_position.distance_to(strike_target.global_position) <= _effective_attack_range_for(strike_target, 26.0):
-		if strike_target.has_method("take_damage"):
+	if strike_target != null and is_instance_valid(strike_target) and global_position.distance_to(_get_target_aim_pos(strike_target)) <= _effective_attack_range_for(strike_target, 26.0):
+		if strike_target.is_in_group("royal_castle"):
+			strike_target.take_damage(damage, target_gate_id)
+		elif strike_target.has_method("take_damage"):
 			strike_target.take_damage(damage)
 
 func take_damage(amount: float) -> bool:
@@ -717,11 +951,15 @@ func _find_nearest_unit() -> Node2D:
 	var nearest: Node2D = null
 	var best_dist := INF
 	var has_alive_units := false
+	var has_castle := not get_tree().get_nodes_in_group("royal_castle").is_empty()
 	for unit in get_tree().get_nodes_in_group("player_units"):
 		if unit.get("is_dead") == true or unit.get("stationed_on_tower") == true:
 			continue
-		has_alive_units = true
+		var unit_gate := str(unit.get("assigned_gate_id")) if unit.get("assigned_gate_id") != null else ""
 		var d := global_position.distance_to(unit.global_position)
+		if has_castle and target_gate_id != "" and unit_gate != "" and unit_gate != target_gate_id and d > 165.0:
+			continue
+		has_alive_units = true
 		if d < best_dist:
 			best_dist = d
 			nearest = unit
@@ -732,6 +970,15 @@ func _find_nearest_unit() -> Node2D:
 		if td < best_dist:
 			best_dist = td
 			nearest = tower_node as Node2D
+	for castle_node in get_tree().get_nodes_in_group("royal_castle"):
+		if castle_node.get("is_dead") == true:
+			continue
+		var gate_pos := _get_target_aim_pos(castle_node as Node2D)
+		var cd := maxf(0.0, global_position.distance_to(gate_pos) - 16.0)
+		if not has_alive_units or cd < best_dist:
+			if cd < best_dist:
+				best_dist = cd
+				nearest = castle_node as Node2D
 	if not has_alive_units:
 		for hf_node in get_tree().get_nodes_in_group("heart_fountain"):
 			if hf_node.get("is_dead") == true:
@@ -755,21 +1002,12 @@ func _spawn_death_smoke() -> void:
 	if layer == null:
 		return
 
-	var sf := SpriteFrames.new()
-	sf.add_animation("smoke")
-	sf.set_animation_speed("smoke", 15.0)
-	sf.set_animation_loop("smoke", false)
-	var fw := int(ENEMY_DEATH_SMOKE_SHEET.get_width() / 9)
-	var fh := ENEMY_DEATH_SMOKE_SHEET.get_height()
-	for i in range(9):
-		var atlas := AtlasTexture.new()
-		atlas.atlas = ENEMY_DEATH_SMOKE_SHEET
-		atlas.region = Rect2(i * fw, 0, fw, fh)
-		sf.add_frame("smoke", atlas)
-
+	if _death_smoke_frames == null:
+		_death_smoke_frames = SpriteFrames.new()
+		_add_sheet_anim_static(_death_smoke_frames, "smoke", ENEMY_DEATH_SMOKE_SHEET, 9, 1, 9, 15.0, false)
 	var vfx := AnimatedSprite2D.new()
 	vfx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	vfx.sprite_frames = sf
+	vfx.sprite_frames = _death_smoke_frames
 	vfx.offset = Vector2(0.0, -18.0)
 	vfx.scale = Vector2.ONE * (0.9 if enemy_type != EnemyType.GOBLIN_GOLEM else 1.2)
 	vfx.modulate = Color(1.0, 1.0, 1.0, 0.88)

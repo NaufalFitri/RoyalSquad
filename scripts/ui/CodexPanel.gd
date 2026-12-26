@@ -935,6 +935,8 @@ func _current_wave() -> int:
 		return 1
 	if wave_spawner.is_wave_active:
 		return maxi(1, wave_spawner.current_wave)
+	if wave_spawner.has_method("is_endless_mode") and bool(wave_spawner.is_endless_mode()):
+		return maxi(1, wave_spawner.current_wave + (0 if wave_spawner.is_wave_active else 1))
 	return clampi(wave_spawner.current_wave + 1, 1, maxi(1, wave_spawner.max_waves))
 
 func _occupied_slots() -> int:
@@ -960,11 +962,13 @@ func _build_profile() -> void:
 	var deck_count: int = hud.deck.size() if hud != null else 0
 	var phase := "COMBAT" if (wave_spawner != null and wave_spawner.is_wave_active) else "PREP"
 	var wave_max: int = wave_spawner.max_waves if wave_spawner != null else 0
+	var is_endless := wave_spawner != null and wave_spawner.has_method("is_endless_mode") and bool(wave_spawner.is_endless_mode())
+	var wave_text := ("%d (INFINITY)" % _current_wave()) if is_endless else ("%d / %d" % [_current_wave(), wave_max])
 	var stamina_cur: int = roundi(board_manager.squad_stamina) if board_manager != null else 100
 	var stamina_max: int = roundi(board_manager.max_squad_stamina) if board_manager != null else 100
 	_heading(_left_page, "COMMANDER")
 	_stat_rows(_left_page, [
-		["WAVE", "%d / %d" % [_current_wave(), wave_max]],
+		["WAVE", wave_text],
 		["PHASE", phase],
 		["GOLD", str(wave_spawner.chips if wave_spawner != null else 0)],
 		["STAMINA", "%d / %d" % [stamina_cur, stamina_max]],
@@ -1042,7 +1046,7 @@ func _build_cards() -> void:
 	var discovered: Array = hud.discovered_cards if (hud != null and hud.get("discovered_cards") != null) else []
 
 	# Build the full 54-card pool (4 suits x Ace/2..10/J/Q/K + 2 Jokers).
-	var suit_names := {CardData.Suit.SPADE: "Wyvern", CardData.Suit.HEART: "Phoenix", CardData.Suit.CLUB: "Golem", CardData.Suit.DIAMOND: "Archer"}
+	var suit_names := {CardData.Suit.SPADE: "Footpad", CardData.Suit.HEART: "Herbalist Monk", CardData.Suit.CLUB: "Militia Woodsman", CardData.Suit.DIAMOND: "Village Hunter"}
 	var rank_order := [14, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 	var pool: Array = []
 	for suit in suit_names.keys():
@@ -1294,7 +1298,7 @@ func _build_statistics() -> void:
 		["BEST HAND", best],
 		["TOP HAND", fav if fav_n > 0 else "-"],
 		["FUSIONS", str(int(s.get("fusions", 0)))],
-		["WAVE", "%d / %d" % [_current_wave(), wave_spawner.max_waves if wave_spawner != null else 0]],
+		["WAVE", ("%d (INFINITY)" % _current_wave()) if (wave_spawner != null and wave_spawner.has_method("is_endless_mode") and bool(wave_spawner.is_endless_mode())) else ("%d / %d" % [_current_wave(), wave_spawner.max_waves if wave_spawner != null else 0])],
 		["GOLD", str(wave_spawner.chips if wave_spawner != null else 0)],
 		["STAMINA", "%d / %d" % [stamina_cur, stamina_max]],
 	], 64.0, 22.0, 10, 136.0)
