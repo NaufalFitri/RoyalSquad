@@ -28,6 +28,7 @@ const SFX := {
 	"coins_clink": preload("res://assets/audio/Free Sounds Pack/Coins 2-1.wav"),
 	"door_close": preload("res://assets/audio/Free Sounds Pack/Door Close 4-1.wav"),
 	"door_open": preload("res://assets/audio/Free Sounds Pack/Door Open 4-1.wav"),
+	"door_creak": preload("res://assets/audio/Free Sounds Pack/Wood and Door Creak 01.wav"),
 	"ui_interface_1": preload("res://assets/audio/Free Sounds Pack/Interface 1-1.wav"),
 	"ui_interface_2": preload("res://assets/audio/Free Sounds Pack/Interface 3-3.wav"),
 	"magic_ui_1": preload("res://assets/audio/Free Sounds Pack/Magical Interface 5-1.wav"),
