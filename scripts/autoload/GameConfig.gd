@@ -12,13 +12,44 @@ const DIFF_HARD := "hard"
 var mode: String = MODE_NORMAL
 var difficulty: String = DIFF_NORMAL
 
+signal profile_changed
+
 const TOOLTIP_FONT := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
 const DISCOVERY_SAVE_PATH := "user://discovered_cards.cfg"
+const PROFILE_SAVE_PATH := "user://player_profile.cfg"
 const RUN_SAVE_FMT := "user://save_run_%s.cfg"
+const MAX_CARD_UPGRADE_LEVEL := 5
+const BASE_CARD_STATS := {
+	CardData.Suit.SPADE: {"hp": 85.0, "atk": 24.0},
+	CardData.Suit.HEART: {"hp": 90.0, "atk": 14.0},
+	CardData.Suit.CLUB: {"hp": 165.0, "atk": 22.0},
+	CardData.Suit.DIAMOND: {"hp": 80.0, "atk": 26.0},
+}
 
 var _tooltip_theme: Theme = null
 var discovered_card_ids: Dictionary = {}
 var pending_loaded_run: Dictionary = {}
+
+var treasury_gold: int = 120
+var forge_embers: int = 3
+var card_upgrades: Dictionary = {}
+var discovered_relic_counts: Dictionary = {}
+var career_stats: Dictionary = {
+	"runs_played": 0,
+	"victories": 0,
+	"best_score": 0,
+	"best_wave": 0,
+	"total_gold_earned": 0,
+	"total_waves_cleared": 0,
+	"total_fusions": 0,
+	"total_units_summoned": 0,
+	"total_cards_drawn": 0,
+	"total_cards_sold": 0,
+	"best_hand": "No Hand",
+	"best_hand_type": -1,
+	"hand_counts": {},
+}
+var run_history: Array[Dictionary] = []
 
 
 static func get_run_save_path(mode_id: String) -> String:
@@ -132,6 +163,206 @@ func clear_saved_run(mode_id: String) -> void:
 func _ready() -> void:
 	ensure_tooltip_theme()
 	load_discovered_cards()
+	load_player_profile()
+
+
+static func get_card_base_id(card: CardData) -> String:
+	if card == null:
+		return ""
+	if card.is_joker:
+		return "joker_" + ("moon" if card.is_moon_joker() else "sun")
+	return "s%d_r%d" % [int(card.suit), int(card.rank)]
+
+
+func get_card_upgrade_level(card: CardData) -> int:
+	return get_card_upgrade_level_by_id(get_card_base_id(card))
+
+
+func get_card_upgrade_level_by_id(cid: String) -> int:
+	if cid == "":
+		return 0
+	return clampi(int(card_upgrades.get(cid, 0)), 0, MAX_CARD_UPGRADE_LEVEL)
+
+
+func get_card_upgrade_cost(current_level: int) -> Dictionary:
+	var lvl := clampi(current_level, 0, MAX_CARD_UPGRADE_LEVEL - 1)
+	return {
+		"gold": 40 + lvl * 35,
+		"embers": 1 + int(lvl / 2),
+	}
+
+
+func can_upgrade_card(card: CardData) -> bool:
+	if card == null:
+		return false
+	var lvl := get_card_upgrade_level(card)
+	if lvl >= MAX_CARD_UPGRADE_LEVEL:
+		return false
+	var cost := get_card_upgrade_cost(lvl)
+	return treasury_gold >= int(cost["gold"]) and forge_embers >= int(cost["embers"])
+
+
+func upgrade_card(card: CardData) -> bool:
+	if not can_upgrade_card(card):
+		return false
+	var cid := get_card_base_id(card)
+	var lvl := get_card_upgrade_level_by_id(cid)
+	var cost := get_card_upgrade_cost(lvl)
+	treasury_gold -= int(cost["gold"])
+	forge_embers -= int(cost["embers"])
+	card_upgrades[cid] = lvl + 1
+	discover_card(card)
+	save_player_profile()
+	profile_changed.emit()
+	return true
+
+
+static func get_card_upgrade_bonus(suit: int, is_joker: bool, level: int) -> Dictionary:
+	if level <= 0:
+		return {"hp": 0.0, "atk": 0.0}
+	var base_hp := 92.0 if is_joker else float(BASE_CARD_STATS.get(suit, {"hp": 90.0})["hp"])
+	var base_atk := 22.0 if is_joker else float(BASE_CARD_STATS.get(suit, {"atk": 20.0})["atk"])
+	var mult := 0.12 * float(level)
+	return {
+		"hp": float(roundi(base_hp * mult)),
+		"atk": float(roundi(base_atk * mult)),
+	}
+
+
+func get_total_card_upgrades() -> int:
+	var total := 0
+	for k in card_upgrades.keys():
+		total += clampi(int(card_upgrades[k]), 0, MAX_CARD_UPGRADE_LEVEL)
+	return total
+
+
+func discover_relic(relic_id: String) -> void:
+	if relic_id == "":
+		return
+	discovered_relic_counts[relic_id] = int(discovered_relic_counts.get(relic_id, 0)) + 1
+	save_player_profile()
+	profile_changed.emit()
+
+
+func is_relic_discovered(relic_id: String) -> bool:
+	return relic_id != "" and int(discovered_relic_counts.get(relic_id, 0)) > 0
+
+
+func get_relic_acquire_count(relic_id: String) -> int:
+	return int(discovered_relic_counts.get(relic_id, 0))
+
+
+func award_wave_clear_resources(wave_num: int, wave_gold: int) -> void:
+	var earned_treasury := maxi(10, roundi(float(wave_gold) * 0.15))
+	var earned_embers := 2 if (wave_num > 0 and wave_num % 10 == 0) else 1
+	treasury_gold += earned_treasury
+	forge_embers += earned_embers
+	career_stats["total_gold_earned"] = int(career_stats.get("total_gold_earned", 0)) + wave_gold
+	career_stats["total_waves_cleared"] = int(career_stats.get("total_waves_cleared", 0)) + 1
+	career_stats["best_wave"] = maxi(int(career_stats.get("best_wave", 0)), wave_num)
+	save_player_profile()
+	profile_changed.emit()
+
+
+func record_completed_run(victory: bool, mode_id: String, diff_id: String, stats: Dictionary, _owned_relics: Array = []) -> void:
+	var waves := int(stats.get("waves_cleared", 0))
+	var gold_peak := int(stats.get("gold_peak", 0))
+	var fusions := int(stats.get("fusions", 0))
+	var summoned := int(stats.get("units_summoned", 0))
+	var drawn := int(stats.get("cards_drawn", 0))
+	var sold := int(stats.get("cards_sold", 0))
+	var best_h := str(stats.get("best_hand", "No Hand"))
+	var best_ht := int(stats.get("best_hand_type", -1))
+	var score := waves * 250 + gold_peak + fusions * 120 + summoned * 25 + (1000 if victory else 0)
+
+	career_stats["runs_played"] = int(career_stats.get("runs_played", 0)) + 1
+	if victory:
+		career_stats["victories"] = int(career_stats.get("victories", 0)) + 1
+		treasury_gold += 80
+		forge_embers += 2
+	career_stats["best_score"] = maxi(int(career_stats.get("best_score", 0)), score)
+	career_stats["best_wave"] = maxi(int(career_stats.get("best_wave", 0)), waves)
+	career_stats["total_gold_earned"] = int(career_stats.get("total_gold_earned", 0)) + (100 if victory else 0)
+	career_stats["total_fusions"] = int(career_stats.get("total_fusions", 0)) + fusions
+	career_stats["total_units_summoned"] = int(career_stats.get("total_units_summoned", 0)) + summoned
+	career_stats["total_cards_drawn"] = int(career_stats.get("total_cards_drawn", 0)) + drawn
+	career_stats["total_cards_sold"] = int(career_stats.get("total_cards_sold", 0)) + sold
+	if best_ht > int(career_stats.get("best_hand_type", -1)):
+		career_stats["best_hand_type"] = best_ht
+		career_stats["best_hand"] = best_h
+
+	var career_hc: Dictionary = career_stats.get("hand_counts", {})
+	var run_hc: Variant = stats.get("hand_counts", {})
+	if run_hc is Dictionary:
+		for k in (run_hc as Dictionary).keys():
+			career_hc[str(k)] = int(career_hc.get(str(k), 0)) + int(run_hc[k])
+	career_stats["hand_counts"] = career_hc
+
+	var entry := {
+		"victory": victory,
+		"mode": mode_id,
+		"difficulty": diff_id,
+		"wave": waves,
+		"score": score,
+		"gold_peak": gold_peak,
+		"fusions": fusions,
+		"best_hand": best_h,
+	}
+	run_history.insert(0, entry)
+	if run_history.size() > 12:
+		run_history.resize(12)
+
+	save_player_profile()
+	profile_changed.emit()
+
+
+func get_adventurer_rank_title() -> String:
+	var wins := int(career_stats.get("victories", 0))
+	var best_w := int(career_stats.get("best_wave", 0))
+	if wins >= 5 or best_w >= 25:
+		return "Grand Sovereign"
+	if wins >= 2 or best_w >= 15:
+		return "Royal Commander"
+	if wins >= 1 or best_w >= 8:
+		return "Iron Vanguard"
+	if best_w >= 3:
+		return "Tavern Tactician"
+	return "Initiate Squire"
+
+
+func load_player_profile() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PROFILE_SAVE_PATH) != OK:
+		return
+	treasury_gold = maxi(0, int(cfg.get_value("resources", "treasury_gold", 120)))
+	forge_embers = maxi(0, int(cfg.get_value("resources", "forge_embers", 3)))
+	var upg: Variant = cfg.get_value("forge", "card_upgrades", {})
+	if upg is Dictionary:
+		card_upgrades = (upg as Dictionary).duplicate(true)
+	var rel: Variant = cfg.get_value("relics", "discovered_counts", {})
+	if rel is Dictionary:
+		discovered_relic_counts = (rel as Dictionary).duplicate(true)
+	var cstats: Variant = cfg.get_value("career", "stats", {})
+	if cstats is Dictionary:
+		for k in (cstats as Dictionary).keys():
+			career_stats[k] = cstats[k]
+	var hist: Variant = cfg.get_value("career", "run_history", [])
+	run_history.clear()
+	if hist is Array:
+		for item in hist:
+			if item is Dictionary:
+				run_history.append((item as Dictionary).duplicate(true))
+
+
+func save_player_profile() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("resources", "treasury_gold", treasury_gold)
+	cfg.set_value("resources", "forge_embers", forge_embers)
+	cfg.set_value("forge", "card_upgrades", card_upgrades)
+	cfg.set_value("relics", "discovered_counts", discovered_relic_counts)
+	cfg.set_value("career", "stats", career_stats)
+	cfg.set_value("career", "run_history", run_history)
+	cfg.save(PROFILE_SAVE_PATH)
 
 
 static func get_card_discovery_id(card: CardData) -> String:

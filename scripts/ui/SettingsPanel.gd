@@ -77,7 +77,7 @@ func _refresh_quit_copy() -> void:
 		)
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	z_index = 112
@@ -85,18 +85,25 @@ func _ready() -> void:
 
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_dim.position = Vector2.ZERO
-	_dim.size = Vector2(960.0, 540.0)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			close()
 	)
 	add_child(_dim)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_panel = Panel.new()
+	_panel.anchor_left = 0.5
+	_panel.anchor_right = 0.5
+	_panel.anchor_top = 0.5
+	_panel.anchor_bottom = 0.5
+	_panel.offset_left = -PANEL_SIZE.x * 0.5
+	_panel.offset_right = PANEL_SIZE.x * 0.5
+	_panel.offset_top = -PANEL_SIZE.y * 0.5 + 14.0
+	_panel.offset_bottom = PANEL_SIZE.y * 0.5 + 14.0
 	_panel.size = PANEL_SIZE
-	_panel.position = Vector2((960.0 - PANEL_SIZE.x) * 0.5, (540.0 - PANEL_SIZE.y) * 0.5)
+	_panel.scale = Vector2(0.88, 0.88)
 	_panel.pivot_offset = PANEL_SIZE * 0.5
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
@@ -109,7 +116,7 @@ func _ready() -> void:
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((PANEL_SIZE.x - 246.0) * 0.5, 16.0)
 	ribbon.size = Vector2(246.0, 44.0)
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(ribbon)
 
@@ -133,6 +140,7 @@ func _ready() -> void:
 	div_top.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	div_top.position = Vector2((PANEL_SIZE.x - 220.0) * 0.5, 62.0)
 	div_top.size = Vector2(220.0, 10.0)
+	div_top.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	div_top.modulate = Color(1.0, 0.92, 0.72, 0.85)
 	div_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(div_top)
@@ -673,7 +681,7 @@ func _ensure_in_game_confirm_overlay() -> void:
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((pw - 270.0) * 0.5, 16.0)
 	ribbon.size = Vector2(270.0, 44.0)
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_in_game_confirm_panel.add_child(ribbon)
 
@@ -805,7 +813,7 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((pw - 240.0) * 0.5, 16.0)
 	ribbon.size = Vector2(240.0, 44.0)
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_menu_exit_confirm_panel.add_child(ribbon)
 
@@ -936,14 +944,14 @@ func open() -> void:
 	add_to_group("modal_open")
 	move_to_front()
 	_refresh_controls()
-	_panel.scale = Vector2(0.92, 0.92)
+	_panel.scale = Vector2(0.82, 0.82)
 	_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween().set_parallel(true)
 	_tween.set_ignore_time_scale(true)
-	_tween.tween_property(_panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(_panel, "scale", Vector2(0.88, 0.88), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(_panel, "modulate:a", 1.0, 0.16)
 	_tween.tween_property(_dim, "color", DIM_COLOR, 0.2)
 	AudioManager.play("ui_click", 0.04, -4.0)
@@ -956,12 +964,12 @@ func close() -> void:
 		_tween.kill()
 	_tween = create_tween().set_parallel(true)
 	_tween.set_ignore_time_scale(true)
-	_tween.tween_property(_panel, "scale", Vector2(0.94, 0.94), 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_tween.tween_property(_panel, "scale", Vector2(0.83, 0.83), 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_tween.tween_property(_panel, "modulate:a", 0.0, 0.15)
 	_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.15)
 	_tween.chain().tween_callback(func():
 		visible = false
-		_panel.scale = Vector2.ONE
+		_panel.scale = Vector2(0.88, 0.88)
 		_panel.modulate = Color.WHITE
 		AudioManager.play("ui_click", 0.04, -6.0)
 		settings_closed.emit()

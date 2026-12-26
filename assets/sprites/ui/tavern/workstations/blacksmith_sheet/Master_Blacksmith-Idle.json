@@ -1,0 +1,61 @@
+{
+  "character": {
+    "id": "50b0188a-b01f-4970-b65f-28e013ff72c7",
+    "name": "Idle",
+    "prompt": "Burly medieval fantasy master blacksmith dwarf-human craftsman wearing a heavy soot-stained leather apron over a dark crimson tunic, thick braided chestnut beard, brass smithing goggles pushed onto forehead, muscular forearms with leather bracers, holding a heavy iron forging hammer in his right hand, warm amber rim light",
+    "size": {
+      "width": 96,
+      "height": 96
+    },
+    "directions": 8,
+    "view": "low top-down"
+  },
+  "spritesheet": {
+    "path": "Master_Blacksmith-Idle.png",
+    "cell_size": {
+      "width": 96,
+      "height": 96
+    },
+    "sheet_size": {
+      "width": 768,
+      "height": 288
+    },
+    "columns": 8,
+    "pivot": "cell-center",
+    "rows": [
+      {
+        "row": 0,
+        "type": "rotations",
+        "frame_count": 8,
+        "directions": [
+          "south",
+          "south-east",
+          "east",
+          "north-east",
+          "north",
+          "north-west",
+          "west",
+          "south-west"
+        ]
+      },
+      {
+        "row": 1,
+        "type": "animation",
+        "frame_count": 7,
+        "animation": "forge_strike",
+        "animation_group_id": "1e88af5f-ca10-4b40-a120-69985d8e682d",
+        "direction": "south"
+      },
+      {
+        "row": 2,
+        "type": "animation",
+        "frame_count": 5,
+        "animation": "idle",
+        "animation_group_id": "b5ca8562-bc05-4ee8-9196-c77ecbca4358",
+        "direction": "south"
+      }
+    ]
+  },
+  "export_version": "1.0",
+  "export_date": "2026-12-25T20:24:20.088313+00:00"
+}

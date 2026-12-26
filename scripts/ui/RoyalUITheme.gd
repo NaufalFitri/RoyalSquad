@@ -16,11 +16,19 @@ const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
 const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
 const TEX_CLOSE_BTN := preload("res://assets/sprites/ui/medieval_close_btn.png")
 
+const TEX_FRAME_BLACKSMITH := preload("res://assets/sprites/ui/tavern/workstations/frame_blacksmith.png")
+const TEX_FRAME_CARD_ARCHIVE := preload("res://assets/sprites/ui/tavern/workstations/frame_card_archive.png")
+const TEX_FRAME_RELIC_EMPORIUM := preload("res://assets/sprites/ui/tavern/workstations/frame_relic_emporium.png")
+const TEX_FRAME_PROFILE_DOSSIER := preload("res://assets/sprites/ui/tavern/workstations/frame_profile_dossier.png")
+const TEX_FRAME_NOTICE_BOARD := preload("res://assets/sprites/ui/tavern/workstations/frame_notice_board.png")
+const TEX_FRAME_HEARTH := preload("res://assets/sprites/ui/tavern/workstations/frame_hearth.png")
+const TEX_FRAME_WAR_TABLE := preload("res://assets/sprites/ui/tavern/workstations/frame_war_table.png")
+
 const FONT_DISPLAY := preload("res://assets/fonts/medieval-pixel.ttf")
 const FONT_BODY := preload("res://assets/fonts/smallburg-Regular.ttf")
 
 # Core materials & text hierarchy
-const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.74)
+const DIM_COLOR := Color(0.015, 0.010, 0.008, 0.52)
 const OAK_DARK := Color(0.065, 0.042, 0.036, 0.94)
 const OAK_MID := Color(0.095, 0.060, 0.044, 0.95)
 const OAK_MUTED := Color(0.055, 0.040, 0.035, 0.80)
@@ -153,6 +161,61 @@ static func make_card_sb(selected: bool, accent_border: Color = GOLD_BORDER_BRIG
 	sb.shadow_offset = Vector2(0.0, 2.0)
 	return sb
 
+static var _hd_parchment_cache: Dictionary = {}
+
+static func make_hd_parchment_texture(w: int, h: int, ruled: bool = true) -> ImageTexture:
+	var key := "%dx%d_%s" % [w, h, str(ruled)]
+	if _hd_parchment_cache.has(key):
+		return _hd_parchment_cache[key]
+	# Generate exact 2x HD parchment using native C++ fill_rect so lines and corners are razor-sharp.
+	var pw: int = maxi(w * 2, 64)
+	var ph: int = maxi(h * 2, 64)
+	var img := Image.create(pw, ph, false, Image.FORMAT_RGBA8)
+	var base_col := Color(0.92, 0.85, 0.70, 1.0)
+	img.fill(base_col)
+
+	# Subtle warm edge bevels (crisp tonal frame, zero smudged low-res bitmap stretching)
+	img.fill_rect(Rect2i(0, 0, pw, 16), Color(0.84, 0.75, 0.58, 1.0))
+	img.fill_rect(Rect2i(0, ph - 16, pw, 16), Color(0.81, 0.71, 0.54, 1.0))
+	img.fill_rect(Rect2i(0, 0, 16, ph), Color(0.84, 0.75, 0.58, 1.0))
+	img.fill_rect(Rect2i(pw - 16, 0, 16, ph), Color(0.81, 0.71, 0.54, 1.0))
+
+	# Warm sunlit parchment center band
+	img.fill_rect(Rect2i(16, 16, pw - 32, ph - 32), Color(0.935, 0.875, 0.735, 1.0))
+
+	# Crisp horizontal faint ledger lines
+	if ruled:
+		var line_col := Color(0.76, 0.66, 0.49, 0.42)
+		var ry: int = 84
+		while ry < ph - 32:
+			img.fill_rect(Rect2i(36, ry, pw - 72, 2), line_col)
+			ry += 42
+
+	# Crisp outer & inner double-ink guild ledger border
+	var ink_outer := Color(0.36, 0.22, 0.11, 0.92)
+	var ink_inner := Color(0.56, 0.39, 0.20, 0.72)
+	# Outer 3px rule at inset 14px
+	img.fill_rect(Rect2i(14, 14, pw - 28, 3), ink_outer)
+	img.fill_rect(Rect2i(14, ph - 17, pw - 28, 3), ink_outer)
+	img.fill_rect(Rect2i(14, 14, 3, ph - 28), ink_outer)
+	img.fill_rect(Rect2i(pw - 17, 14, 3, ph - 28), ink_outer)
+	# Inner 2px rule at inset 24px
+	img.fill_rect(Rect2i(24, 24, pw - 48, 2), ink_inner)
+	img.fill_rect(Rect2i(24, ph - 26, pw - 48, 2), ink_inner)
+	img.fill_rect(Rect2i(24, 24, 2, ph - 50), ink_inner)
+	img.fill_rect(Rect2i(pw - 26, 24, 2, ph - 50), ink_inner)
+
+	# Sharp corner square medallions
+	for cx in [12, pw - 30]:
+		for cy in [12, ph - 30]:
+			img.fill_rect(Rect2i(cx, cy, 18, 18), ink_outer)
+			img.fill_rect(Rect2i(cx + 3, cy + 3, 12, 12), Color(0.88, 0.78, 0.56, 1.0))
+			img.fill_rect(Rect2i(cx + 6, cy + 6, 6, 6), ink_outer)
+
+	var tex := ImageTexture.create_from_image(img)
+	_hd_parchment_cache[key] = tex
+	return tex
+
 static func add_panel_divider(parent: Control, pos: Vector2, width: float, tint: Color = Color(1.0, 0.92, 0.72, 0.85)) -> TextureRect:
 	var div := TextureRect.new()
 	div.texture = TEX_DIVIDER
@@ -160,7 +223,88 @@ static func add_panel_divider(parent: Control, pos: Vector2, width: float, tint:
 	div.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	div.position = pos
 	div.size = Vector2(width, 12.0)
+	div.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	div.modulate = tint
 	div.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(div)
 	return div
+
+
+static func make_workstation_sb(bg: Color, border: Color, border_w: int = 3, radius: int = 10) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.78)
+	sb.shadow_size = 18
+	sb.shadow_offset = Vector2(0.0, 8.0)
+	return sb
+
+
+static func attach_shaped_frame(win: Panel, tex: Texture2D, tex_cavity: Rect2, win_size: Vector2) -> TextureRect:
+	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	win.clip_contents = false
+	var tex_size: Vector2 = tex.get_size()
+	var sx: float = win_size.x / maxf(tex_cavity.size.x, 1.0)
+	var sy: float = win_size.y / maxf(tex_cavity.size.y, 1.0)
+	var shell := TextureRect.new()
+	shell.name = "ShapedShell"
+	shell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shell.stretch_mode = TextureRect.STRETCH_SCALE
+	shell.texture = tex
+	shell.position = Vector2(-tex_cavity.position.x * sx, -tex_cavity.position.y * sy)
+	shell.size = Vector2(tex_size.x * sx, tex_size.y * sy)
+	shell.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	shell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shell.show_behind_parent = true
+	win.add_child(shell)
+	win.move_child(shell, 0)
+	win.set_meta("_shell_tex", shell)
+	return shell
+
+
+static func animate_floating_open(host: Control, dim: ColorRect, window: Control, target_dim_alpha: float = 0.52, dur: float = 0.24) -> void:
+	host.visible = true
+	if window.has_meta("_float_tw"):
+		var old_tw := window.get_meta("_float_tw") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	window.pivot_offset = window.size * 0.5
+	window.scale = Vector2(0.91, 0.91)
+	window.modulate.a = 0.0
+	if dim != null:
+		dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
+	var tw := host.create_tween().set_parallel(true)
+	tw.set_ignore_time_scale(true)
+	if dim != null:
+		tw.tween_property(dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, target_dim_alpha), dur * 0.85)
+	tw.tween_property(window, "scale", Vector2.ONE, dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(window, "modulate:a", 1.0, dur * 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	window.set_meta("_float_tw", tw)
+
+
+static func animate_floating_close(host: Control, dim: ColorRect, window: Control, on_done: Callable, dur: float = 0.17) -> void:
+	if not host.visible:
+		if on_done.is_valid():
+			on_done.call()
+		return
+	if window.has_meta("_float_tw"):
+		var old_tw := window.get_meta("_float_tw") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	window.pivot_offset = window.size * 0.5
+	var tw := host.create_tween().set_parallel(true)
+	tw.set_ignore_time_scale(true)
+	if dim != null:
+		tw.tween_property(dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), dur)
+	tw.tween_property(window, "scale", Vector2(0.93, 0.93), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(window, "modulate:a", 0.0, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func():
+		host.visible = false
+		window.scale = Vector2.ONE
+		window.modulate.a = 1.0
+		if on_done.is_valid():
+			on_done.call()
+	)
+	window.set_meta("_float_tw", tw)

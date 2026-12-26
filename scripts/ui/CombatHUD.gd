@@ -467,11 +467,13 @@ func _ready() -> void:
 	)
 	wave_spawner.wave_cleared.connect(func(w: int):
 		codex_stats["waves_cleared"] = maxi(int(codex_stats["waves_cleared"]), w)
+		var clear_bonus := 120 + w * 40
+		GameConfig.award_wave_clear_resources(w, clear_bonus)
 		if GameConfig.mode == GameConfig.MODE_INFINITY and w > 0 and w % 10 == 0:
 			show_wave_banner("WAVE %d CLEARED — NEW REALM PATHS!" % w, Color(0.45, 0.95, 1.0), 2.4)
 		else:
-			show_wave_banner("WAVE %d CLEARED  +%d G" % [w, 120 + w * 40], Color(0.55, 1.0, 0.65), 2.2)
-		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 342.0), "+%d G" % (120 + w * 40), Color(1.0, 0.85, 0.3), true)
+			show_wave_banner("WAVE %d CLEARED  +%d G" % [w, clear_bonus], Color(0.55, 1.0, 0.65), 2.2)
+		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 342.0), "+%d G" % clear_bonus, Color(1.0, 0.85, 0.3), true)
 		if wave_spawner != null and w >= wave_spawner.max_waves:
 			_show_victory.call_deferred(w)
 	)
@@ -3847,6 +3849,8 @@ func _setup_victory_overlay() -> void:
 func _show_victory(cleared_wave: int) -> void:
 	Engine.time_scale = 1.0
 	GameConfig.clear_saved_run(GameConfig.mode)
+	var owned_rel: Array = shop_panel.owned_relic_ids if shop_panel != null else []
+	GameConfig.record_completed_run(true, GameConfig.mode, GameConfig.difficulty, codex_stats, owned_rel)
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
 	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
@@ -3885,6 +3889,8 @@ func _show_victory(cleared_wave: int) -> void:
 func _show_defeat(reason: String) -> void:
 	Engine.time_scale = 1.0
 	GameConfig.clear_saved_run(GameConfig.mode)
+	var owned_rel: Array = shop_panel.owned_relic_ids if shop_panel != null else []
+	GameConfig.record_completed_run(false, GameConfig.mode, GameConfig.difficulty, codex_stats, owned_rel)
 	if victory_overlay == null or not is_instance_valid(victory_overlay):
 		return
 	var ribbon := victory_overlay.find_child("ResultRibbon", true, false) as TextureRect
@@ -4447,6 +4453,12 @@ func _build_starter_deck() -> void:
 			c.suit = suit
 			c.rank = rank
 			c.card_name = suit_names[suit]
+			var forge_lvl := GameConfig.get_card_upgrade_level(c)
+			if forge_lvl > 0:
+				var bonus := GameConfig.get_card_upgrade_bonus(c.suit, false, forge_lvl)
+				c.bonus_hp += float(bonus["hp"])
+				c.bonus_atk += float(bonus["atk"])
+				c.merge_history.append("Forged +%d" % forge_lvl)
 			deck.append(c)
 
 	for joker_name in ["Sun Joker", "Moon Joker"]:
@@ -4455,6 +4467,12 @@ func _build_starter_deck() -> void:
 		joker.is_moon_variant = (joker_name == "Moon Joker")
 		joker.rank = 14
 		joker.card_name = joker_name
+		var j_lvl := GameConfig.get_card_upgrade_level(joker)
+		if j_lvl > 0:
+			var j_bonus := GameConfig.get_card_upgrade_bonus(joker.suit, true, j_lvl)
+			joker.bonus_hp += float(j_bonus["hp"])
+			joker.bonus_atk += float(j_bonus["atk"])
+			joker.merge_history.append("Forged +%d" % j_lvl)
 		deck.append(joker)
 	deck.shuffle()
 	_deck_draw_count = 0

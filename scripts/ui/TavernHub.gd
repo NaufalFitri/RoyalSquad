@@ -16,6 +16,9 @@ const TEX_TAVERN_BG := preload("res://assets/sprites/ui/tavern/tavern_hub_bg.png
 const SHADER_TAVERN_BG := preload("res://shaders/tavern_bg.gdshader")
 const TEX_LOGO := preload("res://assets/sprites/HUD/royalsquadlogo_clean.png")
 const TEX_SETTINGS_BTN := preload("res://assets/sprites/HUD/settings_button_hd.png")
+const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
+const TEX_EMBER := preload("res://assets/sprites/ui/tavern/workstations/forge_ember.png")
+const TEX_PORTRAIT := preload("res://assets/sprites/ui/tavern/workstations/adventurer_portrait.png")
 
 const TEX_WYVERN_TAVERN := preload("res://assets/sprites/ui/tavern/wyvern_tavern.png")
 const TEX_PHOENIX_TAVERN := preload("res://assets/sprites/ui/tavern/phoenix_tavern.png")
@@ -26,6 +29,7 @@ const SHEET_GOLEM := preload("res://assets/sprites/units/golem_idle_sheet.png")
 const TEX_JOKER_IDLE := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_idle_sheet.png")
 const TEX_JOKER_SKILL := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_skill_sheet.png")
 const TEX_JOKER_DENY := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_deny_sheet.png")
+const TEX_BLACKSMITH_SHEET := preload("res://assets/sprites/ui/tavern/workstations/blacksmith_sheet/Master_Blacksmith-Idle.png")
 
 const TEX_COUNTER_FG := preload("res://assets/sprites/ui/tavern/merchant_counter_fg.png")
 const TEX_HOT_BLADE := preload("res://assets/sprites/ui/tavern/anvil_hot_blade.png")
@@ -35,6 +39,11 @@ const SHADER_UNIT_OUTLINE := preload("res://shaders/unit_hover_outline.gdshader"
 const WORLD_SIZE := Vector2(960.0, 540.0)
 const CAM_TIME := 0.68
 const CAM_TIME_RETURN := 0.58
+# Door-leaf curtain used for every station move (no camera zoom sweep).
+const CURTAIN_LEFT_CLOSED := -2.0
+const CURTAIN_RIGHT_CLOSED := 480.0
+const CURTAIN_LEFT_OPEN := -482.0
+const CURTAIN_RIGHT_OPEN := 962.0
 
 # Merchant (Arcane Joker) standing solidly BEHIND the counter rim (between scales and coins).
 const MERCHANT_POS := Vector2(294.0, 289.0)
@@ -73,8 +82,8 @@ const STATIONS := {
 		"hint": "",
 	},
 	"guide_book": {
-		"label": "GUIDE BOOK",
-		"nav_label": "GUIDE",
+		"label": "CODEX",
+		"nav_label": "CODEX",
 		"shader_param": "hover_ledger",
 		"hit": Rect2(220.0, 394.0, 168.0, 146.0),
 		"badge": Vector2(298.0, 514.0),
@@ -86,8 +95,8 @@ const STATIONS := {
 		"hint": "",
 	},
 	"notice_board": {
-		"label": "NOTICE BOARD",
-		"nav_label": "NOTICES",
+		"label": "BOUNTIES",
+		"nav_label": "BOUNTIES",
 		"shader_param": "hover_notice",
 		"hit": Rect2(582.0, 172.0, 118.0, 96.0),
 		"badge": Vector2(637.0, 166.0),
@@ -99,8 +108,8 @@ const STATIONS := {
 		"hint": "",
 	},
 	"blacksmith": {
-		"label": "FORGE",
-		"nav_label": "FORGE",
+		"label": "BLACKSMITH",
+		"nav_label": "BLACKSMITH",
 		"shader_param": "hover_blacksmith",
 		"hit": Rect2(782.0, 134.0, 172.0, 216.0),
 		"badge": Vector2(858.0, 350.0),
@@ -112,8 +121,8 @@ const STATIONS := {
 		"hint": "",
 	},
 	"card_table": {
-		"label": "CARD DECK",
-		"nav_label": "DECK",
+		"label": "CARDS",
+		"nav_label": "CARDS",
 		"shader_param": "hover_cards",
 		"hit": Rect2(734.0, 384.0, 216.0, 152.0),
 		"badge": Vector2(840.0, 496.0),
@@ -163,7 +172,18 @@ var _current_station: String = ""
 var _on_arrived_cb: Callable = Callable()
 var _on_returned_cb: Callable = Callable()
 
+var _curtain: Control
+var _curtain_left: TextureRect
+var _curtain_right: TextureRect
+var _curtain_mark: TextureRect
+var _enter_veil: ColorRect
+
+var _chrome_layer: Control
 var _logo: TextureRect
+var _resource_pill: PanelContainer
+var _gold_hud_lbl: Label
+var _ember_hud_lbl: Label
+var _profile_btn: Button
 var _settings_btn: Button
 var _back_btn: Button
 var _back_tw: Tween
@@ -197,7 +217,7 @@ var _hearth_sparks: CPUParticles2D
 var _hot_blade_glow: TextureRect
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
@@ -213,6 +233,7 @@ func _ready() -> void:
 	_build_hotspots()
 	_build_badges()
 	_build_chrome()
+	_build_transit_curtain()
 	_build_feedback_popups()
 	_build_closeup_chrome()
 
@@ -226,17 +247,31 @@ func play_enter_from_outside() -> void:
 	_cam_busy = true
 	_current_station = ""
 	_set_hub_hotspots_enabled(false)
-	_apply_camera(Vector2(0.0, -48.0), 1.16)
+	_clear_hover()
+	# No zoom: the room is revealed under the warm light carried in from the opening door.
+	_apply_camera(Vector2.ZERO, 1.0)
 	_badges_layer.modulate.a = 0.0
-	if _logo != null:
-		_logo.modulate.a = 0.0
-	if _settings_btn != null:
-		_settings_btn.modulate.a = 0.0
-	_start_camera_tween(Vector2.ZERO, 1.0, 0.72, func():
+	if _chrome_layer != null:
+		_chrome_layer.modulate.a = 0.0
+	if _back_btn != null:
+		_back_btn.visible = false
+		_back_btn.modulate.a = 0.0
+	_hide_hint()
+	if _enter_veil != null and is_instance_valid(_enter_veil):
+		_enter_veil.visible = true
+		_enter_veil.modulate.a = 0.36
+		var vtw := create_tween()
+		vtw.tween_property(_enter_veil, "modulate:a", 0.0, 0.52).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		vtw.tween_callback(func() -> void:
+			if is_instance_valid(_enter_veil):
+				_enter_veil.visible = false
+		)
+	var tw := create_tween()
+	tw.tween_interval(0.08)
+	tw.tween_callback(func() -> void:
 		_cam_busy = false
-		_apply_camera(Vector2.ZERO, 1.0)
 		_set_hub_hotspots_enabled(true)
-		_tween_badges(1.0, 0.28, 0.0)
+		_tween_badges(1.0, 0.42, 0.0)
 		_tween_hub_chrome(true)
 	)
 
@@ -261,40 +296,66 @@ func is_busy() -> bool:
 	return _cam_busy
 
 func focus_station(station_id: String, on_arrived: Callable = Callable()) -> void:
-	if not STATIONS.has(station_id):
-		if on_arrived.is_valid():
-			on_arrived.call()
+	if _speech_panel != null and is_instance_valid(_speech_panel):
+		_speech_panel.visible = false
+	# Only the Moon Joker ("merchant") zooms in like the original tavern counter close-up;
+	# all other stations remain unzoomed behind their floating workstation windows.
+	if station_id == "merchant" and STATIONS.has("merchant"):
+		var st: Dictionary = STATIONS["merchant"]
+		_current_station = "merchant"
+		_cam_busy = true
+		_on_arrived_cb = on_arrived
+		_clear_hover()
+		_set_hub_hotspots_enabled(false)
+		_tween_badges(0.0, 0.16)
+		_tween_hub_chrome(false)
+		_hide_hint()
+		_tween_back_button(true)
+		_tween_shade(1.0)
+		AudioManager.play("whoosh_2", 0.045, -13.0)
+		_start_camera_tween(st["pos"], float(st["zoom"]), CAM_TIME, _on_camera_arrived)
 		return
-	var st: Dictionary = STATIONS[station_id]
 	_current_station = station_id
-	_cam_busy = true
-	_on_arrived_cb = on_arrived
+	_cam_busy = false
+	_apply_camera(Vector2.ZERO, 1.0)
 	_clear_hover()
 	_set_hub_hotspots_enabled(false)
-	_tween_badges(0.0, 0.16)
-	_tween_hub_chrome(false)
+	_tween_badges(0.28, 0.18)
+	_tween_hub_chrome(true)
 	_hide_hint()
-	_tween_back_button(true)
-	_tween_shade(1.0)
-	AudioManager.play("whoosh_2", 0.045, -13.0)
-	_start_camera_tween(st["pos"], float(st["zoom"]), CAM_TIME, _on_camera_arrived)
+	set_back_button_visible(false)
+	camera_settled.emit(_current_station)
+	if on_arrived.is_valid():
+		on_arrived.call()
 
 func return_to_hub(on_done: Callable = Callable()) -> void:
-	if _current_station == "" and not _cam_busy:
-		if on_done.is_valid():
-			on_done.call()
+	if _current_station == "merchant" or _cam_zoom > 1.01:
+		_cam_busy = true
+		_on_returned_cb = on_done
+		_on_arrived_cb = Callable()
+		_current_station = ""
+		_clear_hover()
+		_hide_hint()
+		_tween_back_button(false)
+		_tween_hub_chrome(true)
+		_tween_shade(0.0)
+		AudioManager.play("whoosh_2", 0.035, -16.0)
+		_start_camera_tween(Vector2.ZERO, 1.0, CAM_TIME_RETURN, _on_return_hub_arrived)
 		return
-	_cam_busy = true
-	_on_returned_cb = on_done
+	_cam_busy = false
+	_on_returned_cb = Callable()
 	_on_arrived_cb = Callable()
 	_current_station = ""
+	_apply_camera(Vector2.ZERO, 1.0)
 	_clear_hover()
 	_hide_hint()
-	_tween_back_button(false)
+	set_back_button_visible(false)
 	_tween_hub_chrome(true)
-	_tween_shade(0.0)
-	AudioManager.play("whoosh_2", 0.035, -16.0)
-	_start_camera_tween(Vector2.ZERO, 1.0, CAM_TIME_RETURN, _on_return_hub_arrived)
+	_tween_badges(1.0, 0.22)
+	_set_hub_hotspots_enabled(true)
+	returned_to_hub.emit()
+	if on_done.is_valid():
+		on_done.call()
 
 func show_station_hint(text: String) -> void:
 	if _hint_panel == null:
@@ -416,6 +477,128 @@ func _start_camera_tween(target_pos: Vector2, target_zoom: float, dur: float, on
 		_apply_camera(p, z)
 	, 0.0, 1.0, dur).set_trans(Tween.TRANS_LINEAR)
 	_cam_tween.tween_callback(on_done)
+
+func _start_curtain_transition(target_pos: Vector2, target_zoom: float, dur: float, on_done: Callable) -> void:
+	if _cam_tween != null and _cam_tween.is_valid():
+		_cam_tween.kill()
+	var from_pos := _cam_pos
+	var from_zoom := _cam_zoom
+	var close_t: float = minf(0.20, dur * 0.34)
+	var open_t: float = maxf(0.26, dur - close_t)
+	# The current view drifts a little toward the destination while the leaves close (zoom stays still).
+	var drift_pos: Vector2 = _clamp_cam(from_pos.lerp(target_pos, 0.06), from_zoom)
+	# The next view starts slightly toward the room centre and glides into the station framing.
+	var neutral := Vector2(WORLD_SIZE.x * (1.0 - target_zoom), WORLD_SIZE.y * (1.0 - target_zoom))
+	var off: Vector2 = target_pos - neutral
+	var settle_start: Vector2 = target_pos
+	if off.length() > 1.0:
+		settle_start = _clamp_cam(target_pos - off.normalized() * minf(22.0, off.length()), target_zoom)
+
+	_curtain.visible = true
+	_curtain_mark.modulate.a = 0.0
+	_cam_tween = create_tween()
+	# Phase 1: leaves slide shut over the old view.
+	_cam_tween.tween_property(_curtain_left, "position:x", CURTAIN_LEFT_CLOSED, close_t).from(CURTAIN_LEFT_OPEN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_cam_tween.parallel().tween_property(_curtain_right, "position:x", CURTAIN_RIGHT_CLOSED, close_t).from(CURTAIN_RIGHT_OPEN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_cam_tween.parallel().tween_method(func(u: float) -> void:
+		_apply_camera(from_pos.lerp(drift_pos, u), from_zoom)
+	, 0.0, 1.0, close_t)
+	_cam_tween.parallel().tween_property(_curtain_mark, "modulate:a", 1.0, close_t * 0.6).from(0.0).set_delay(close_t * 0.4)
+	# Phase 2: hidden cut to the new framing, then the leaves part and the view settles in.
+	_cam_tween.chain().tween_callback(func() -> void:
+		_apply_camera(settle_start, target_zoom)
+	)
+	_cam_tween.chain().tween_property(_curtain_left, "position:x", CURTAIN_LEFT_OPEN, open_t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_cam_tween.parallel().tween_property(_curtain_right, "position:x", CURTAIN_RIGHT_OPEN, open_t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_cam_tween.parallel().tween_property(_curtain_mark, "modulate:a", 0.0, open_t * 0.45).from(1.0)
+	_cam_tween.parallel().tween_method(func(u: float) -> void:
+		var s: float = u * u * (3.0 - 2.0 * u)
+		_apply_camera(settle_start.lerp(target_pos, s), target_zoom)
+	, 0.0, 1.0, open_t)
+	_cam_tween.chain().tween_callback(func() -> void:
+		_curtain.visible = false
+		on_done.call()
+	)
+
+func _build_transit_curtain() -> void:
+	_curtain = Control.new()
+	_curtain.name = "DoorCurtain"
+	_curtain.position = Vector2.ZERO
+	_curtain.size = WORLD_SIZE
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_curtain.visible = false
+	# Above every hub node (squad, merchant, counter) so nothing peeks through while it closes.
+	_curtain.z_index = 100
+	add_child(_curtain)
+
+	for side in range(2):
+		var is_left: bool = side == 0
+		var leaf := TextureRect.new()
+		leaf.texture = _make_curtain_grad_tex()
+		leaf.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		leaf.stretch_mode = TextureRect.STRETCH_SCALE
+		leaf.size = Vector2(WORLD_SIZE.x * 0.5 + 2.0, WORLD_SIZE.y)
+		leaf.position = Vector2(CURTAIN_LEFT_OPEN if is_left else CURTAIN_RIGHT_CLOSED, 0.0)
+		leaf.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		leaf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_curtain.add_child(leaf)
+		# Carved dark groove and gold seam along the meeting edge.
+		var groove := ColorRect.new()
+		groove.color = Color(0.030, 0.016, 0.010, 0.72)
+		groove.size = Vector2(6.0, WORLD_SIZE.y)
+		groove.position = Vector2(leaf.size.x - 8.0 if is_left else 2.0, 0.0)
+		groove.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		leaf.add_child(groove)
+		var seam := ColorRect.new()
+		seam.color = Color(0.82, 0.61, 0.26, 0.88)
+		seam.size = Vector2(2.0, WORLD_SIZE.y)
+		seam.position = Vector2(leaf.size.x - 2.0 if is_left else 0.0, 0.0)
+		seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		leaf.add_child(seam)
+		if is_left:
+			_curtain_left = leaf
+		else:
+			_curtain_right = leaf
+
+	_curtain_mark = TextureRect.new()
+	_curtain_mark.texture = TEX_LOGO
+	_curtain_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_curtain_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_curtain_mark.position = Vector2((WORLD_SIZE.x - 168.0) * 0.5, (WORLD_SIZE.y - 88.0) * 0.5)
+	_curtain_mark.size = Vector2(168.0, 88.0)
+	_curtain_mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_curtain_mark.modulate.a = 0.0
+	_curtain_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_curtain.add_child(_curtain_mark)
+
+	# Warm light veil carried in from the title-screen door when the tavern loads.
+	_enter_veil = ColorRect.new()
+	_enter_veil.name = "TavernEnterVeil"
+	_enter_veil.color = Color(1.0, 0.90, 0.68, 1.0)
+	_enter_veil.position = Vector2.ZERO
+	_enter_veil.size = WORLD_SIZE
+	_enter_veil.modulate.a = 0.0
+	_enter_veil.visible = false
+	_enter_veil.z_index = 128
+	_enter_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_enter_veil)
+
+func _make_curtain_grad_tex() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.120, 0.074, 0.046, 1.0),
+		Color(0.086, 0.052, 0.032, 1.0),
+		Color(0.045, 0.026, 0.018, 1.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_LINEAR
+	tex.fill_from = Vector2(0.0, 0.0)
+	tex.fill_to = Vector2(0.0, 1.0)
+	tex.width = 8
+	tex.height = 64
+	return tex
 
 func _on_camera_arrived() -> void:
 	_cam_busy = false
@@ -640,7 +823,7 @@ func _build_card_table_dressing() -> void:
 
 func _build_blacksmith_dressing() -> void:
 	# Glowing blade resting on the anvil, plus forge light and sparks.
-	var blade := _make_tex_rect(TEX_HOT_BLADE, Vector2(848.0, 294.0), Vector2(50.0, 13.5), CanvasItem.TEXTURE_FILTER_LINEAR, _world)
+	var blade := _make_tex_rect(TEX_HOT_BLADE, Vector2(848.0, 294.0), Vector2(50.0, 13.5), CanvasItem.TEXTURE_FILTER_NEAREST, _world)
 	blade.name = "AnvilHotBlade"
 
 	_hot_blade_glow = _add_world_glow(Vector2(876.0, 301.0), 34.0, Color(1.0, 0.56, 0.20), 0.50, 0.16, 5.8, 0.3, false)
@@ -1017,6 +1200,42 @@ func _build_squad() -> void:
 		"Care for a round at the card table?",
 		"Check the deck before we march out the tavern door.",
 	])
+	# Master Blacksmith tending the forge beside the glowing anvil (proportion-matched with crisp 1px dark outline to blend with tavern squad).
+	var smith_tex := _make_outlined_smith_texture()
+	_spawn_tavern_pose_character("Blacksmith", smith_tex, Vector2(822.0, 334.0), Vector2(64.0, 90.0), false, 56.0, 0.94, [
+		"Bring me your Aces and Embers—I'll temper 'em sharp!",
+		"Mind the glowing blade; that's Golem-grade folded steel.",
+		"Forge Embers turn tavern scraps into battle legends.",
+		"Click the glowing anvil beside me whenever you're ready to forge!",
+	])
+
+func _make_outlined_smith_texture() -> ImageTexture:
+	var src_img: Image = TEX_BLACKSMITH_SHEET.get_image()
+	var smith_fw: int = int(src_img.get_width() / 8)
+	var smith_fh: int = int(src_img.get_height() / 3)
+	# Tightly frame visible blacksmith sprite (27,23 36x52) with 2px padding for a clean 1.6x-matched outline.
+	var region := Rect2i(1 * smith_fw + 25, 21, 40, 56)
+	var sub: Image = src_img.get_region(region)
+	sub.convert(Image.FORMAT_RGBA8)
+	var w: int = sub.get_width()
+	var h: int = sub.get_height()
+	var out := sub.duplicate() as Image
+	var ink := Color(0.08, 0.04, 0.03, 1.0)
+	for y in range(h):
+		for x in range(w):
+			if sub.get_pixel(x, y).a < 0.2:
+				var hit := false
+				if x > 0 and sub.get_pixel(x - 1, y).a > 0.5:
+					hit = true
+				elif x < w - 1 and sub.get_pixel(x + 1, y).a > 0.5:
+					hit = true
+				elif y > 0 and sub.get_pixel(x, y - 1).a > 0.5:
+					hit = true
+				elif y < h - 1 and sub.get_pixel(x, y + 1).a > 0.5:
+					hit = true
+				if hit:
+					out.set_pixel(x, y, ink)
+	return ImageTexture.create_from_image(out)
 
 # ---------------------------------------------------------------------------
 # Hover glow, hotspots and nameplates
@@ -1220,6 +1439,13 @@ func _clear_hover_glow() -> void:
 # ---------------------------------------------------------------------------
 
 func _build_chrome() -> void:
+	_chrome_layer = Control.new()
+	_chrome_layer.name = "HubHUD"
+	_chrome_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chrome_layer.z_index = 106
+	add_child(_chrome_layer)
+	_chrome_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	_logo = TextureRect.new()
 	_logo.texture = TEX_LOGO
 	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1228,13 +1454,151 @@ func _build_chrome() -> void:
 	_logo.size = Vector2(114.0, 64.0)
 	_logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_logo)
+	_chrome_layer.add_child(_logo)
+
+	# Persistent Treasury & Forge Ember purse in the top-right HUD.
+	_resource_pill = PanelContainer.new()
+	_resource_pill.name = "TreasuryHUD"
+	_resource_pill.anchor_left = 1.0
+	_resource_pill.anchor_right = 1.0
+	_resource_pill.offset_left = -376.0
+	_resource_pill.offset_right = -188.0
+	_resource_pill.offset_top = 12.0
+	_resource_pill.offset_bottom = 48.0
+	_resource_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var res_sb := UITheme.make_box_sb(Color(0.065, 0.042, 0.032, 0.92), UITheme.GOLD_BORDER, 2, 8, 6)
+	res_sb.content_margin_left = 10.0
+	res_sb.content_margin_right = 10.0
+	_resource_pill.add_theme_stylebox_override("panel", res_sb)
+	_chrome_layer.add_child(_resource_pill)
+
+	var res_row := HBoxContainer.new()
+	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	res_row.add_theme_constant_override("separation", 10)
+	res_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_resource_pill.add_child(res_row)
+
+	var g_box := HBoxContainer.new()
+	g_box.add_theme_constant_override("separation", 4)
+	g_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	res_row.add_child(g_box)
+
+	var g_ico := TextureRect.new()
+	g_ico.texture = TEX_COIN
+	g_ico.custom_minimum_size = Vector2(18.0, 18.0)
+	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	g_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	g_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g_box.add_child(g_ico)
+
+	_gold_hud_lbl = Label.new()
+	_gold_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	_gold_hud_lbl.add_theme_font_size_override("font_size", 11)
+	_gold_hud_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	_gold_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	_gold_hud_lbl.add_theme_constant_override("outline_size", 3)
+	_gold_hud_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_gold_hud_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g_box.add_child(_gold_hud_lbl)
+
+	var e_box := HBoxContainer.new()
+	e_box.add_theme_constant_override("separation", 4)
+	e_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	res_row.add_child(e_box)
+
+	var e_ico := TextureRect.new()
+	e_ico.texture = TEX_EMBER
+	e_ico.custom_minimum_size = Vector2(18.0, 18.0)
+	e_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	e_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	e_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	e_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_box.add_child(e_ico)
+
+	_ember_hud_lbl = Label.new()
+	_ember_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	_ember_hud_lbl.add_theme_font_size_override("font_size", 11)
+	_ember_hud_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
+	_ember_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	_ember_hud_lbl.add_theme_constant_override("outline_size", 3)
+	_ember_hud_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ember_hud_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	e_box.add_child(_ember_hud_lbl)
+
+	_refresh_resource_hud()
+	if not GameConfig.profile_changed.is_connected(_refresh_resource_hud):
+		GameConfig.profile_changed.connect(_refresh_resource_hud)
+
+	# Adventurer Profile / Dossier button in top-right HUD.
+	_profile_btn = Button.new()
+	_profile_btn.name = "ProfileButton"
+	_profile_btn.text = ""
+	_profile_btn.anchor_left = 1.0
+	_profile_btn.anchor_right = 1.0
+	_profile_btn.offset_left = -180.0
+	_profile_btn.offset_right = -62.0
+	_profile_btn.offset_top = 11.0
+	_profile_btn.offset_bottom = 49.0
+	_profile_btn.pivot_offset = Vector2(59.0, 19.0)
+	_profile_btn.focus_mode = Control.FOCUS_NONE
+	_profile_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_profile_btn.tooltip_text = "Adventurer Profile & Records"
+	_profile_btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.11, 0.065, 0.048, 0.94), UITheme.GOLD_BORDER, 2, 8, 4))
+	_profile_btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.18, 0.105, 0.066, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 8, 4))
+	_profile_btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.08, 0.048, 0.036, 0.96), UITheme.GOLD_BORDER, 2, 8, 4))
+	_profile_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+	var p_row := HBoxContainer.new()
+	p_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	p_row.add_theme_constant_override("separation", 6)
+	p_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_profile_btn.add_child(p_row)
+	p_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var p_img := TextureRect.new()
+	p_img.texture = TEX_PORTRAIT
+	p_img.custom_minimum_size = Vector2(24.0, 24.0)
+	p_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	p_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	p_img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	p_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_row.add_child(p_img)
+
+	var p_lbl := Label.new()
+	p_lbl.text = "PROFILE"
+	p_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	p_lbl.add_theme_font_size_override("font_size", 10)
+	p_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	p_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
+	p_lbl.add_theme_constant_override("outline_size", 3)
+	p_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_row.add_child(p_lbl)
+
+	_profile_btn.mouse_entered.connect(func():
+		AudioManager.play("ui_hover", 0.05, -14.0)
+		var tw := _profile_btn.create_tween()
+		tw.tween_property(_profile_btn, "scale", Vector2(1.05, 1.05), 0.12)
+	)
+	_profile_btn.mouse_exited.connect(func():
+		var tw := _profile_btn.create_tween()
+		tw.tween_property(_profile_btn, "scale", Vector2.ONE, 0.12)
+	)
+	_profile_btn.pressed.connect(func():
+		AudioManager.play("ui_click", 0.05, -4.0)
+		station_activated.emit("profile")
+	)
+	_chrome_layer.add_child(_profile_btn)
 
 	_settings_btn = Button.new()
 	_settings_btn.name = "SettingsButton"
 	_settings_btn.text = ""
-	_settings_btn.position = Vector2(906.0, 8.0)
-	_settings_btn.size = Vector2(46.0, 46.0)
+	_settings_btn.anchor_left = 1.0
+	_settings_btn.anchor_right = 1.0
+	_settings_btn.offset_left = -54.0
+	_settings_btn.offset_right = -8.0
+	_settings_btn.offset_top = 8.0
+	_settings_btn.offset_bottom = 54.0
 	_settings_btn.pivot_offset = Vector2(23.0, 23.0)
 	_settings_btn.focus_mode = Control.FOCUS_NONE
 	_settings_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1251,8 +1615,6 @@ func _build_chrome() -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_settings_btn.add_child(icon)
 	_settings_btn.mouse_entered.connect(func():
-		if not _can_use_hub():
-			return
 		AudioManager.play("ui_hover", 0.05, -14.0)
 		var tw := _settings_btn.create_tween()
 		tw.tween_property(_settings_btn, "scale", Vector2(1.08, 1.08), 0.12)
@@ -1262,11 +1624,17 @@ func _build_chrome() -> void:
 		tw.tween_property(_settings_btn, "scale", Vector2.ONE, 0.12)
 	)
 	_settings_btn.pressed.connect(func():
-		if not _can_use_hub():
-			return
+		AudioManager.play("ui_click", 0.05, -4.0)
 		station_activated.emit("settings")
 	)
-	add_child(_settings_btn)
+	_chrome_layer.add_child(_settings_btn)
+
+
+func _refresh_resource_hud() -> void:
+	if _gold_hud_lbl != null and is_instance_valid(_gold_hud_lbl):
+		_gold_hud_lbl.text = "%d G" % GameConfig.treasury_gold
+	if _ember_hud_lbl != null and is_instance_valid(_ember_hud_lbl):
+		_ember_hud_lbl.text = "%d" % GameConfig.forge_embers
 
 func _build_closeup_chrome() -> void:
 	_back_btn = Button.new()
@@ -1355,22 +1723,18 @@ func _tween_badges(target_a: float, dur: float, delay: float = 0.0) -> void:
 	_badges_tw.tween_property(_badges_layer, "modulate:a", target_a, dur).from(_badges_layer.modulate.a)
 
 func _tween_hub_chrome(show_hub: bool) -> void:
+	if _chrome_layer == null or not is_instance_valid(_chrome_layer):
+		return
 	if _chrome_tw != null and _chrome_tw.is_valid():
 		_chrome_tw.kill()
-	_chrome_tw = create_tween().set_parallel(true)
-	_chrome_tw.tween_property(_logo, "modulate:a", 1.0 if show_hub else 0.0, 0.2)
-	_chrome_tw.tween_property(_settings_btn, "modulate:a", 1.0 if show_hub else 0.0, 0.2)
-	_chrome_tw.chain().tween_callback(func():
-		if is_instance_valid(_logo):
-			_logo.visible = show_hub
-		if is_instance_valid(_settings_btn):
-			_settings_btn.visible = show_hub
-			_settings_btn.mouse_filter = Control.MOUSE_FILTER_STOP if show_hub else Control.MOUSE_FILTER_IGNORE
-	)
 	if show_hub:
-		_logo.visible = true
-		_settings_btn.visible = true
-		_settings_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+		_chrome_layer.visible = true
+	_chrome_tw = create_tween()
+	_chrome_tw.tween_property(_chrome_layer, "modulate:a", 1.0 if show_hub else 0.0, 0.2)
+	_chrome_tw.tween_callback(func():
+		if is_instance_valid(_chrome_layer):
+			_chrome_layer.visible = show_hub
+	)
 
 func _tween_back_button(show_btn: bool) -> void:
 	if _back_btn == null or not is_instance_valid(_back_btn):

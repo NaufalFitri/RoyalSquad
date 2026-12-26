@@ -931,6 +931,7 @@ func _buy(slot_index: int) -> void:
 		return
 	offers[slot_index]["sold"] = true
 	owned_relic_ids.append(id_str)
+	GameConfig.discover_relic(id_str)
 	AudioManager.play("shop_purchase", 0.04, -3.0)
 	AudioManager.play("coins_clink", 0.06, -5.0)
 	_update_cards()
