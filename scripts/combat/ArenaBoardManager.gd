@@ -1144,11 +1144,31 @@ func set_selected_order(world_pos: Vector2) -> int:
 func set_slot_stance(slot_idx: int, new_stance: int) -> void:
 	if slot_idx < 0 or slot_idx >= slot_cards.size() or slot_cards[slot_idx] == null:
 		return
-	slot_cards[slot_idx].combat_stance = new_stance
+	if new_stance == BaseUnit.CombatStance.STAY:
+		slot_cards[slot_idx].is_staying = true
+	else:
+		slot_cards[slot_idx].combat_stance = new_stance
 	var u := slot_units[slot_idx]
 	if u != null and is_instance_valid(u) and u.has_method("set_combat_stance"):
 		u.set_combat_stance(new_stance)
 	board_changed.emit()
+
+
+func toggle_selected_stay() -> bool:
+	var any_not_staying := false
+	for slot_idx in selected_tactical_slots:
+		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
+			if not slot_cards[slot_idx].is_staying:
+				any_not_staying = true
+				break
+	for slot_idx in selected_tactical_slots:
+		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
+			slot_cards[slot_idx].is_staying = any_not_staying
+			var u := slot_units[slot_idx]
+			if u != null and is_instance_valid(u) and u.has_method("set_stay_enabled"):
+				u.set_stay_enabled(any_not_staying)
+	board_changed.emit()
+	return any_not_staying
 
 
 func set_slot_order(slot_idx: int, world_pos: Vector2) -> void:
@@ -1183,9 +1203,12 @@ func clear_selected_orders() -> void:
 		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
 			slot_cards[slot_idx].has_order_point = false
 			slot_cards[slot_idx].order_target_pos = Vector2.ZERO
+			slot_cards[slot_idx].is_staying = false
 			var u := slot_units[slot_idx]
 			if u != null and is_instance_valid(u) and u.has_method("clear_order_target"):
 				u.clear_order_target()
+			if u != null and is_instance_valid(u) and u.has_method("break_stay"):
+				u.break_stay()
 	board_changed.emit()
 
 
@@ -1194,10 +1217,13 @@ func clear_all_orders() -> void:
 		if slot_cards[i] != null:
 			slot_cards[i].has_order_point = false
 			slot_cards[i].order_target_pos = Vector2.ZERO
+			slot_cards[i].is_staying = false
 		if i < slot_units.size():
 			var u := slot_units[i]
 			if u != null and is_instance_valid(u) and u.has_method("clear_order_target"):
 				u.clear_order_target()
+			if u != null and is_instance_valid(u) and u.has_method("break_stay"):
+				u.break_stay()
 	board_changed.emit()
 
 

@@ -234,12 +234,14 @@ var hive_link_active: bool = false
 enum CombatStance { ATTACK, DEFENSE, STAY }
 const ORDER_MOVE_DURATION: float = 2.6
 const STAY_TRIGGER_RADIUS: float = 84.0
+const STAY_BREAK_ALLY_RADIUS: float = 165.0
 
 var _base_move_speed: float = 95.0
 var _base_attack_wait: float = 0.8
 var _base_lifesteal: float = 0.0
 var _skill_power_mult: float = 1.0
 var stance: CombatStance = CombatStance.ATTACK
+var base_stance: CombatStance = CombatStance.ATTACK
 var _stay_anchor: Vector2 = Vector2.ZERO
 var _stay_anchor_set: bool = false
 var has_order_point: bool = false
@@ -996,7 +998,14 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	_base_attack_wait = attack_timer.wait_time
 	_base_lifesteal = 0.0
 	_skill_power_mult = 1.0
-	stance = clampi(data.combat_stance, 0, 2) as CombatStance
+	var raw_stance := clampi(data.combat_stance, 0, 2)
+	base_stance = CombatStance.DEFENSE if raw_stance == int(CombatStance.DEFENSE) else CombatStance.ATTACK
+	if data.is_staying or raw_stance == int(CombatStance.STAY):
+		data.combat_stance = int(base_stance)
+		data.is_staying = true
+		stance = CombatStance.STAY
+	else:
+		stance = base_stance
 	_stay_anchor = global_position
 	_stay_anchor_set = true
 	has_order_point = data.has_order_point
@@ -1388,11 +1397,11 @@ func _get_sheet_frame(tex: Texture2D, hframes: int = 4, vframes: int = 4, index:
 
 func _draw() -> void:
 	var foot_center := _get_signed_foot_center()
-	var is_def := (stance == CombatStance.DEFENSE)
-	var is_stay := (stance == CombatStance.STAY)
-	var stance_fill := Color(0.10, 0.48, 1.0, 0.34) if is_def else (Color(0.96, 0.72, 0.14, 0.34) if is_stay else Color(1.0, 0.14, 0.14, 0.32))
-	var stance_rim := Color(0.20, 0.60, 1.0, 0.98) if is_def else (Color(1.0, 0.82, 0.24, 0.98) if is_stay else Color(1.0, 0.18, 0.18, 0.98))
-	var stance_dark := Color(0.02, 0.08, 0.32, 0.75) if is_def else (Color(0.28, 0.18, 0.02, 0.75) if is_stay else Color(0.30, 0.02, 0.02, 0.75))
+	var shown_stance := base_stance if stance == CombatStance.STAY else stance
+	var is_def := (shown_stance == CombatStance.DEFENSE)
+	var stance_fill := Color(0.10, 0.48, 1.0, 0.34) if is_def else Color(1.0, 0.14, 0.14, 0.32)
+	var stance_rim := Color(0.20, 0.60, 1.0, 0.98) if is_def else Color(1.0, 0.18, 0.18, 0.98)
+	var stance_dark := Color(0.02, 0.08, 0.32, 0.75) if is_def else Color(0.30, 0.02, 0.02, 0.75)
 
 	if _is_combat_active() and not is_training_unit:
 		if has_order_point:
@@ -1437,12 +1446,40 @@ func set_tactical_selected(selected: bool) -> void:
 
 
 func set_combat_stance(new_stance: CombatStance) -> void:
-	stance = new_stance
 	if new_stance == CombatStance.STAY:
+		if stance != CombatStance.STAY:
+			base_stance = stance if (stance == CombatStance.ATTACK or stance == CombatStance.DEFENSE) else base_stance
+		stance = CombatStance.STAY
 		_stay_anchor = global_position
 		_stay_anchor_set = true
+		if card_data != null:
+			card_data.combat_stance = int(base_stance)
+			card_data.is_staying = true
+	else:
+		base_stance = new_stance
+		if stance != CombatStance.STAY:
+			stance = new_stance
+		if card_data != null:
+			card_data.combat_stance = int(base_stance)
+	queue_redraw()
+
+
+func set_stay_enabled(enabled: bool) -> void:
+	if enabled:
+		set_combat_stance(CombatStance.STAY)
+	else:
+		break_stay()
+
+
+func break_stay() -> void:
+	if stance != CombatStance.STAY:
+		if card_data != null and card_data.is_staying:
+			card_data.is_staying = false
+		return
+	stance = base_stance
 	if card_data != null:
-		card_data.combat_stance = int(new_stance)
+		card_data.combat_stance = int(base_stance)
+		card_data.is_staying = false
 	queue_redraw()
 
 
@@ -1742,6 +1779,7 @@ func _try_perform_attack() -> bool:
 
 	var target := _find_priority_enemy()
 	if target and global_position.distance_to(target.global_position) <= attack_range:
+		_break_stay_with_nearby_allies()
 		_set_visual_flip_h((target.global_position.x - global_position.x) < 0.0)
 		_play_action_anim("attack", _attack_duration + 0.08)
 		if _attack_hit_tween and _attack_hit_tween.is_valid():
@@ -1751,6 +1789,23 @@ func _try_perform_attack() -> bool:
 		_attack_hit_tween.tween_callback(_apply_synced_unit_attack.bind(target.get_instance_id()))
 		return true
 	return false
+
+
+func _break_stay_with_nearby_allies() -> void:
+	if is_training_unit or not is_inside_tree():
+		return
+	if stance == CombatStance.STAY:
+		break_stay()
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if not (node is BaseUnit) or node == self:
+			continue
+		var ally := node as BaseUnit
+		if ally.is_dead or ally.stance != CombatStance.STAY:
+			continue
+		if assigned_gate_id != "" and ally.assigned_gate_id != "" and ally.assigned_gate_id != assigned_gate_id:
+			continue
+		if global_position.distance_to(ally.global_position) <= STAY_BREAK_ALLY_RADIUS:
+			ally.break_stay()
 
 
 func _on_attack_timer_timeout() -> void:
@@ -2522,6 +2577,7 @@ func trigger_skill() -> void:
 	else:
 		var look_target := _find_priority_enemy()
 		if look_target:
+			_break_stay_with_nearby_allies()
 			_set_visual_flip_h((look_target.global_position.x - global_position.x) < 0.0)
 
 	if anim_sprite != null and anim_sprite.sprite_frames != null and anim_sprite.sprite_frames.has_animation("skill"):

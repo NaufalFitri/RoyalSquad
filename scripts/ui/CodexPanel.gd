@@ -238,9 +238,20 @@ func setup(hud_node: CanvasLayer, spawner: WaveSpawner, board: ArenaBoardManager
 		board_manager.hand_evaluated.connect(func(_r): _mark_pages_dirty())
 		board_manager.merge_executed.connect(func(_n): _mark_pages_dirty())
 
+func _drawer_home() -> Vector2:
+	var vp := get_viewport_rect().size
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		return DRAWER_HOME
+	return Vector2((vp.x - DRAWER_SIZE.x) * 0.5, (vp.y - DRAWER_SIZE.y) * 0.5)
+
+
+func _offscreen_x() -> float:
+	var vp := get_viewport_rect().size
+	return maxf(_drawer_home().x + SLIDE_DISTANCE, vp.x + 40.0)
+
+
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	size = DRAWER_SIZE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	z_index = 115
@@ -258,8 +269,7 @@ func _ready() -> void:
 
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_dim.position = Vector2.ZERO
-	_dim.size = DRAWER_SIZE
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -269,7 +279,8 @@ func _ready() -> void:
 
 	_content = Control.new()
 	_content.size = DRAWER_SIZE
-	_content.position = Vector2(DRAWER_HOME.x + SLIDE_DISTANCE, DRAWER_HOME.y)
+	var home := _drawer_home()
+	_content.position = Vector2(_offscreen_x(), home.y)
 	_content.pivot_offset = Vector2(BOOK_CENTER_X, 296.0)
 	if GameConfig != null and GameConfig.is_mobile_layout():
 		_content.scale = Vector2(1.13, 1.13)
@@ -738,14 +749,15 @@ func open() -> void:
 	_update_tab_styles()
 	if _bookmark != null:
 		_bookmark.visible = false
+	var home := _drawer_home()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_content.position = Vector2(DRAWER_HOME.x + SLIDE_DISTANCE, DRAWER_HOME.y)
+	_content.position = Vector2(_offscreen_x(), home.y)
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
 	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
-	_slide_tween.tween_property(_content, "position", DRAWER_HOME, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_slide_tween.tween_property(_content, "position", home, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.26)
 	# Play the book's open animation, then reveal text.
 	_set_book_frame(_open_frames, 0)
@@ -789,7 +801,7 @@ func close() -> void:
 		_slide_tween = create_tween()
 		_slide_tween.set_ignore_time_scale(true)
 		_slide_tween.set_parallel(true)
-		_slide_tween.tween_property(_content, "position", Vector2(DRAWER_HOME.x + SLIDE_DISTANCE, DRAWER_HOME.y), 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_slide_tween.tween_property(_content, "position", Vector2(_offscreen_x(), _drawer_home().y), 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		_slide_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.2)
 		_slide_tween.chain().tween_callback(func():
 			_is_closing = false

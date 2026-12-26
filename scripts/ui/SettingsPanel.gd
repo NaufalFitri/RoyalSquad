@@ -100,6 +100,8 @@ func _ready() -> void:
 	var btn_fs := 11 if is_mob else 9
 	var small_btn_fs := 10 if is_mob else 8
 
+	var rest_scale := Vector2.ONE if is_mob else Vector2(0.88, 0.88)
+	var y_shift := 4.0 if is_mob else 14.0
 	_panel = Panel.new()
 	_panel.anchor_left = 0.5
 	_panel.anchor_right = 0.5
@@ -107,10 +109,10 @@ func _ready() -> void:
 	_panel.anchor_bottom = 0.5
 	_panel.offset_left = -ps.x * 0.5
 	_panel.offset_right = ps.x * 0.5
-	_panel.offset_top = -ps.y * 0.5 + 14.0
-	_panel.offset_bottom = ps.y * 0.5 + 14.0
+	_panel.offset_top = -ps.y * 0.5 + y_shift
+	_panel.offset_bottom = ps.y * 0.5 + y_shift
 	_panel.size = ps
-	_panel.scale = Vector2(0.88, 0.88)
+	_panel.scale = rest_scale
 	_panel.pivot_offset = ps * 0.5
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
@@ -690,8 +692,12 @@ func _ensure_in_game_confirm_overlay() -> void:
 	var pw := 604.0 if is_mob else 540.0
 	var ph := 328.0 if is_mob else 304.0
 	_in_game_confirm_panel = Panel.new()
+	_in_game_confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_in_game_confirm_panel.size = Vector2(pw, ph)
-	_in_game_confirm_panel.position = Vector2((960.0 - pw) * 0.5, (540.0 - ph) * 0.5)
+	_in_game_confirm_panel.offset_left = -pw * 0.5
+	_in_game_confirm_panel.offset_top = -ph * 0.5
+	_in_game_confirm_panel.offset_right = pw * 0.5
+	_in_game_confirm_panel.offset_bottom = ph * 0.5
 	_in_game_confirm_panel.pivot_offset = _in_game_confirm_panel.size * 0.5
 	_in_game_confirm_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_in_game_confirm_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
@@ -823,8 +829,12 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	var pw := 524.0 if is_mob else 464.0
 	var ph := 272.0 if is_mob else 248.0
 	_menu_exit_confirm_panel = Panel.new()
+	_menu_exit_confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_menu_exit_confirm_panel.size = Vector2(pw, ph)
-	_menu_exit_confirm_panel.position = Vector2((960.0 - pw) * 0.5, (540.0 - ph) * 0.5)
+	_menu_exit_confirm_panel.offset_left = -pw * 0.5
+	_menu_exit_confirm_panel.offset_top = -ph * 0.5
+	_menu_exit_confirm_panel.offset_right = pw * 0.5
+	_menu_exit_confirm_panel.offset_bottom = ph * 0.5
 	_menu_exit_confirm_panel.pivot_offset = _menu_exit_confirm_panel.size * 0.5
 	_menu_exit_confirm_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_menu_exit_confirm_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
@@ -967,14 +977,16 @@ func open() -> void:
 	add_to_group("modal_open")
 	move_to_front()
 	_refresh_controls()
-	_panel.scale = Vector2(0.82, 0.82)
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var target_sc := Vector2.ONE if is_mob else Vector2(0.88, 0.88)
+	_panel.scale = target_sc * 0.93
 	_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween().set_parallel(true)
 	_tween.set_ignore_time_scale(true)
-	_tween.tween_property(_panel, "scale", Vector2(0.88, 0.88), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(_panel, "scale", target_sc, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(_panel, "modulate:a", 1.0, 0.16)
 	_tween.tween_property(_dim, "color", DIM_COLOR, 0.2)
 	AudioManager.play("ui_click", 0.04, -4.0)
@@ -983,16 +995,18 @@ func close() -> void:
 	if not visible:
 		return
 	remove_from_group("modal_open")
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var target_sc := Vector2.ONE if is_mob else Vector2(0.88, 0.88)
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween().set_parallel(true)
 	_tween.set_ignore_time_scale(true)
-	_tween.tween_property(_panel, "scale", Vector2(0.83, 0.83), 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_tween.tween_property(_panel, "scale", target_sc * 0.94, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_tween.tween_property(_panel, "modulate:a", 0.0, 0.15)
 	_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.15)
 	_tween.chain().tween_callback(func():
 		visible = false
-		_panel.scale = Vector2(0.88, 0.88)
+		_panel.scale = target_sc
 		_panel.modulate = Color.WHITE
 		AudioManager.play("ui_click", 0.04, -6.0)
 		settings_closed.emit()

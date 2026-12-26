@@ -372,6 +372,11 @@ func _make_soft_glow_tex() -> Texture2D:
 	tex.height = 64
 	return tex
 
+func _vp_size() -> Vector2:
+	var vp := get_viewport_rect().size
+	return vp if (vp.x > 0.0 and vp.y > 0.0) else Vector2(960.0, 540.0)
+
+
 func _build_title_overlay() -> void:
 	_title_active = true
 	_title_entering = false
@@ -390,10 +395,14 @@ func _build_title_overlay() -> void:
 	)
 	add_child(_title_overlay)
 
+	var vp_s := _vp_size()
+	var title_cov := maxf(vp_s.x / 960.0, vp_s.y / 540.0)
 	_title_scene_wrap = Control.new()
-	_title_scene_wrap.position = Vector2.ZERO
+	_title_scene_wrap.position = (vp_s - Vector2(960.0, 540.0)) * 0.5
 	_title_scene_wrap.size = Vector2(960.0, 540.0)
-	_title_scene_wrap.pivot_offset = Vector2(480.0, 355.0)
+	_title_scene_wrap.pivot_offset = Vector2(480.0, 270.0)
+	_title_scene_wrap.scale = Vector2(title_cov, title_cov)
+	_title_scene_wrap.set_meta("_rest_scale", title_cov)
 	_title_scene_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_overlay.add_child(_title_scene_wrap)
 
@@ -543,11 +552,12 @@ func _build_title_overlay() -> void:
 	_title_scene_wrap.add_child(fireflies)
 
 	# Warm bottom gradient so the Press-to-Start plaque stands out against the cobblestones.
+	var vp_t := _vp_size()
 	var bottom_scrim := _make_vertical_gradient_rect([
 		[0.0, Color(0.05, 0.03, 0.02, 0.0)],
 		[0.55, Color(0.05, 0.03, 0.02, 0.45)],
 		[1.0, Color(0.04, 0.025, 0.015, 0.84)],
-	], Vector2(0.0, 390.0), Vector2(960.0, 150.0))
+	], Vector2(0.0, vp_t.y - 150.0), Vector2(vp_t.x, 150.0))
 	_title_overlay.add_child(bottom_scrim)
 
 	# Soft twilight halo behind the RoyalSquad logo on top.
@@ -555,7 +565,7 @@ func _build_title_overlay() -> void:
 	logo_aura.texture = glow_tex
 	logo_aura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo_aura.stretch_mode = TextureRect.STRETCH_SCALE
-	logo_aura.position = Vector2(480.0 - 200.0, 84.0 - 90.0)
+	logo_aura.position = Vector2(vp_t.x * 0.5 - 200.0, 84.0 - 90.0)
 	logo_aura.size = Vector2(400.0, 180.0)
 	logo_aura.modulate = Color(1.0, 0.82, 0.44, 0.14)
 	logo_aura.material = add_mat
@@ -566,7 +576,7 @@ func _build_title_overlay() -> void:
 	_title_logo.texture = TEX_LOGO
 	_title_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_title_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_title_logo.position = Vector2(335.0, 10.0)
+	_title_logo.position = Vector2((vp_t.x - 290.0) * 0.5, 10.0)
 	_title_logo.size = Vector2(290.0, 152.0)
 	_title_logo.pivot_offset = Vector2(145.0, 76.0)
 	_title_logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -595,13 +605,14 @@ func _build_title_overlay() -> void:
 	p_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p_vbox.add_child(p_row)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	for side in range(2):
 		if side == 1:
 			var p_lbl := Label.new()
 			p_lbl.text = "PRESS TO START"
 			p_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			p_lbl.add_theme_font_override("font", FONT_PIXEL)
-			p_lbl.add_theme_font_size_override("font_size", 16)
+			p_lbl.add_theme_font_size_override("font_size", 21 if is_mob else 16)
 			p_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 			p_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 			p_lbl.add_theme_constant_override("outline_size", 5)
@@ -614,16 +625,16 @@ func _build_title_overlay() -> void:
 		sw.texture = TEX_SWORDS
 		sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		sw.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		sw.custom_minimum_size = Vector2(16.0, 16.0)
+		sw.custom_minimum_size = Vector2(20.0, 20.0) if is_mob else Vector2(16.0, 16.0)
 		sw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p_row.add_child(sw)
 
 	var p_sub := Label.new()
-	p_sub.text = "CLICK OR PRESS ANY KEY TO ENTER THE TAVERN"
+	p_sub.text = "TAP ANYWHERE TO ENTER THE TAVERN" if is_mob else "CLICK OR PRESS ANY KEY TO ENTER THE TAVERN"
 	p_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p_sub.add_theme_font_override("font", FONT_CODEX)
-	p_sub.add_theme_font_size_override("font_size", 10)
+	p_sub.add_theme_font_size_override("font_size", 13 if is_mob else 10)
 	p_sub.add_theme_color_override("font_color", COLOR_TEXT)
 	p_sub.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	p_sub.add_theme_constant_override("outline_size", 4)
@@ -633,8 +644,9 @@ func _build_title_overlay() -> void:
 	p_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p_vbox.add_child(p_sub)
 
+	var vp_p := _vp_size()
 	_title_prompt_panel.reset_size()
-	_title_prompt_panel.position = Vector2((960.0 - _title_prompt_panel.size.x) * 0.5, 458.0)
+	_title_prompt_panel.position = Vector2((vp_p.x - _title_prompt_panel.size.x) * 0.5, vp_p.y - 82.0)
 	_title_prompt_panel.pivot_offset = _title_prompt_panel.size * 0.5
 
 	_title_prompt_pulse = _title_prompt_panel.create_tween().set_loops()
@@ -645,8 +657,7 @@ func _build_title_overlay() -> void:
 
 	_title_veil = ColorRect.new()
 	_title_veil.color = Color(0.10, 0.055, 0.025, 0.0)
-	_title_veil.position = Vector2.ZERO
-	_title_veil.size = Vector2(960.0, 540.0)
+	_title_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_overlay.add_child(_title_veil)
 
@@ -684,8 +695,8 @@ func _enter_tavern_from_title() -> void:
 			0.0, 1.0, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	# 2) Subtle continuous push-in toward the glowing doorway.
 	if _title_scene_wrap != null:
-		_title_scene_wrap.pivot_offset = TITLE_DOOR_GLOW_CENTER
-		tw.tween_property(_title_scene_wrap, "scale", Vector2(1.18, 1.18), 0.90).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		var rest_sc := float(_title_scene_wrap.get_meta("_rest_scale", 1.0))
+		tw.tween_property(_title_scene_wrap, "scale", Vector2(rest_sc * 1.18, rest_sc * 1.18), 0.90).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	# 3) Warm doorway light swells smoothly after the door swings clear.
 	if _title_door_bloom != null:
 		tw.tween_property(_title_door_bloom, "modulate", Color(1.0, 0.86, 0.52, 0.92), 0.50).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -798,8 +809,7 @@ func _reset_buttons_recursive(node: Node) -> void:
 
 func _build_tower_hub() -> void:
 	_tower_hub_root = Control.new()
-	_tower_hub_root.position = Vector2.ZERO
-	_tower_hub_root.size = Vector2(960.0, 540.0)
+	_tower_hub_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_tower_hub_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tower_hub_root.visible = true
 	_tower_hub_root.modulate.a = 1.0
@@ -966,6 +976,9 @@ func _build_book_overlay() -> void:
 	)
 	_book_overlay.add_child(dim)
 
+	var is_mob_book := GameConfig != null and GameConfig.is_mobile_layout()
+	var book_y_bias := 10.0 if is_mob_book else 28.0
+	var book_rest_sc := 1.20 if is_mob_book else GUIDE_BOOK_REST_SCALE
 	_book_wrap = Control.new()
 	_book_wrap.anchor_left = 0.5
 	_book_wrap.anchor_right = 0.5
@@ -973,11 +986,11 @@ func _build_book_overlay() -> void:
 	_book_wrap.anchor_bottom = 0.5
 	_book_wrap.offset_left = -GUIDE_BOOK_SIZE.x * 0.5
 	_book_wrap.offset_right = GUIDE_BOOK_SIZE.x * 0.5
-	_book_wrap.offset_top = -GUIDE_BOOK_SIZE.y * 0.5 + 28.0
-	_book_wrap.offset_bottom = GUIDE_BOOK_SIZE.y * 0.5 + 28.0
+	_book_wrap.offset_top = -GUIDE_BOOK_SIZE.y * 0.5 + book_y_bias
+	_book_wrap.offset_bottom = GUIDE_BOOK_SIZE.y * 0.5 + book_y_bias
 	_book_wrap.size = GUIDE_BOOK_SIZE
 	_book_wrap.pivot_offset = GUIDE_BOOK_SIZE * 0.5
-	_book_wrap.scale = Vector2(GUIDE_BOOK_REST_SCALE, GUIDE_BOOK_REST_SCALE)
+	_book_wrap.scale = Vector2(book_rest_sc, book_rest_sc)
 	_book_wrap.mouse_filter = Control.MOUSE_FILTER_STOP
 	_book_overlay.add_child(_book_wrap)
 
@@ -1010,13 +1023,15 @@ func _build_book_overlay() -> void:
 	_set_guide_page_visible(0)
 
 	# Physical corner page-turn buttons at bottom corners of the open book
+	var nav_sz := Vector2(94.0, 28.0) if is_mob_book else Vector2(74.0, 22.0)
+	var nav_fs := 10 if is_mob_book else 8
 	_book_prev_btn = Button.new()
 	_book_prev_btn.text = "◀ PREV"
-	_book_prev_btn.position = Vector2(68.0, GUIDE_BOOK_SIZE.y - 68.0)
-	_book_prev_btn.size = Vector2(74.0, 22.0)
+	_book_prev_btn.position = Vector2(64.0, GUIDE_BOOK_SIZE.y - 72.0 if is_mob_book else GUIDE_BOOK_SIZE.y - 68.0)
+	_book_prev_btn.size = nav_sz
 	_book_prev_btn.focus_mode = Control.FOCUS_NONE
 	_book_prev_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	UITheme.style_tab_button(_book_prev_btn, false, 8)
+	UITheme.style_tab_button(_book_prev_btn, false, nav_fs)
 	_book_prev_btn.pressed.connect(func():
 		if _view == TowerView.BOOK and not _book_closing and _book_page_idx > 0:
 			AudioManager.play("book_page", 0.04, -5.0)
@@ -1026,11 +1041,11 @@ func _build_book_overlay() -> void:
 
 	_book_next_btn = Button.new()
 	_book_next_btn.text = "NEXT ▶"
-	_book_next_btn.position = Vector2(GUIDE_BOOK_SIZE.x - 142.0, GUIDE_BOOK_SIZE.y - 68.0)
-	_book_next_btn.size = Vector2(74.0, 22.0)
+	_book_next_btn.position = Vector2(GUIDE_BOOK_SIZE.x - (64.0 + nav_sz.x), GUIDE_BOOK_SIZE.y - 72.0 if is_mob_book else GUIDE_BOOK_SIZE.y - 68.0)
+	_book_next_btn.size = nav_sz
 	_book_next_btn.focus_mode = Control.FOCUS_NONE
 	_book_next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	UITheme.style_tab_button(_book_next_btn, false, 8)
+	UITheme.style_tab_button(_book_next_btn, false, nav_fs)
 	_book_next_btn.pressed.connect(func():
 		if _view == TowerView.BOOK and not _book_closing and _book_page_idx < _book_pages.size() - 1:
 			AudioManager.play("book_page", 0.04, -5.0)
@@ -1364,7 +1379,8 @@ func _open_guide_book() -> void:
 
 	var dim := _book_overlay.get_child(0) as ColorRect
 	dim.color = Color(UITheme.DIM_COLOR.r, UITheme.DIM_COLOR.g, UITheme.DIM_COLOR.b, 0.0)
-	_book_wrap.scale = Vector2(GUIDE_BOOK_REST_SCALE * 0.88, GUIDE_BOOK_REST_SCALE * 0.88)
+	var book_rest_sc := 1.20 if (GameConfig != null and GameConfig.is_mobile_layout()) else GUIDE_BOOK_REST_SCALE
+	_book_wrap.scale = Vector2(book_rest_sc * 0.88, book_rest_sc * 0.88)
 	_book_wrap.modulate.a = 0.0
 	_book_content_root.modulate.a = 1.0
 	_show_guide_pages(false)
@@ -1374,7 +1390,7 @@ func _open_guide_book() -> void:
 		_book_slide_tween.kill()
 	_book_slide_tween = create_tween().set_parallel(true)
 	_book_slide_tween.tween_property(dim, "color", UITheme.DIM_COLOR, 0.24)
-	_book_slide_tween.tween_property(_book_wrap, "scale", Vector2(GUIDE_BOOK_REST_SCALE, GUIDE_BOOK_REST_SCALE), 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_book_slide_tween.tween_property(_book_wrap, "scale", Vector2(book_rest_sc, book_rest_sc), 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_book_slide_tween.tween_property(_book_wrap, "modulate:a", 1.0, 0.20)
 
 	_update_guide_tabs_visibility(0.0)
@@ -1405,13 +1421,14 @@ func _close_book() -> void:
 			_book_slide_tween.kill()
 		var dim := _book_overlay.get_child(0) as ColorRect
 		_book_slide_tween = create_tween().set_parallel(true)
-		_book_slide_tween.tween_property(_book_wrap, "scale", Vector2(GUIDE_BOOK_REST_SCALE * 0.88, GUIDE_BOOK_REST_SCALE * 0.88), 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		var book_rest_sc := 1.20 if (GameConfig != null and GameConfig.is_mobile_layout()) else GUIDE_BOOK_REST_SCALE
+		_book_slide_tween.tween_property(_book_wrap, "scale", Vector2(book_rest_sc * 0.88, book_rest_sc * 0.88), 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		_book_slide_tween.tween_property(_book_wrap, "modulate:a", 0.0, 0.16)
 		_book_slide_tween.tween_property(dim, "color", Color(UITheme.DIM_COLOR.r, UITheme.DIM_COLOR.g, UITheme.DIM_COLOR.b, 0.0), 0.16)
 		_book_slide_tween.chain().tween_callback(func():
 			_book_closing = false
 			_book_overlay.visible = false
-			_book_wrap.scale = Vector2(GUIDE_BOOK_REST_SCALE, GUIDE_BOOK_REST_SCALE)
+			_book_wrap.scale = Vector2(book_rest_sc, book_rest_sc)
 			_book_wrap.modulate.a = 1.0
 			AudioManager.play("book_handle", 0.04, -4.0)
 			_begin_return_to_hub()
@@ -2001,6 +2018,7 @@ func _build_cards_overlay() -> void:
 
 	var win_w := 640.0
 	var win_h := 338.0
+	var cards_y_bias := 30.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else 48.0
 	_cards_window = Panel.new()
 	_cards_window.anchor_left = 0.5
 	_cards_window.anchor_right = 0.5
@@ -2008,8 +2026,8 @@ func _build_cards_overlay() -> void:
 	_cards_window.anchor_bottom = 0.5
 	_cards_window.offset_left = -win_w * 0.5
 	_cards_window.offset_right = win_w * 0.5
-	_cards_window.offset_top = -win_h * 0.5 + 48.0
-	_cards_window.offset_bottom = win_h * 0.5 + 48.0
+	_cards_window.offset_top = -win_h * 0.5 + cards_y_bias
+	_cards_window.offset_bottom = win_h * 0.5 + cards_y_bias
 	_cards_window.size = Vector2(win_w, win_h)
 	_cards_window.pivot_offset = _cards_window.size * 0.5
 	_cards_window.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2352,10 +2370,10 @@ func _build_cards_overlay() -> void:
 	_build_loading_screen()
 
 func _build_loading_screen() -> void:
+	var vp_l := _vp_size()
 	_loading_root = Control.new()
-	_loading_root.position = Vector2.ZERO
-	_loading_root.size = Vector2(960.0, 540.0)
-	_loading_root.pivot_offset = Vector2(480.0, 270.0)
+	_loading_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loading_root.pivot_offset = vp_l * 0.5
 	_loading_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	_loading_root.visible = false
 	_loading_root.z_index = 21
@@ -2365,9 +2383,8 @@ func _build_loading_screen() -> void:
 	_loading_bg.texture = TEX_MODE_NORMAL_BG
 	_loading_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_loading_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_loading_bg.position = Vector2.ZERO
-	_loading_bg.size = Vector2(960.0, 540.0)
-	_loading_bg.pivot_offset = Vector2(480.0, 270.0)
+	_loading_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loading_bg.pivot_offset = vp_l * 0.5
 	_loading_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_loading_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_loading_root.add_child(_loading_bg)
@@ -2378,8 +2395,22 @@ func _build_loading_screen() -> void:
 		[0.58, Color(0.03, 0.02, 0.02, 0.28)],
 		[0.80, Color(0.03, 0.02, 0.02, 0.62)],
 		[1.0, Color(0.02, 0.015, 0.015, 0.92)],
-	], Vector2.ZERO, Vector2(960.0, 540.0))
+	], Vector2.ZERO, vp_l)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_loading_root.add_child(shade)
+
+	var load_stage := Control.new()
+	load_stage.anchor_left = 0.5
+	load_stage.anchor_right = 0.5
+	load_stage.anchor_top = 0.5
+	load_stage.anchor_bottom = 0.5
+	load_stage.offset_left = -480.0
+	load_stage.offset_right = 480.0
+	load_stage.offset_top = -270.0
+	load_stage.offset_bottom = 270.0
+	load_stage.size = Vector2(960.0, 540.0)
+	load_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_root.add_child(load_stage)
 
 	var logo := TextureRect.new()
 	logo.texture = TEX_LOGO
@@ -2389,7 +2420,7 @@ func _build_loading_screen() -> void:
 	logo.size = Vector2(260.0, 146.0)
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_root.add_child(logo)
+	load_stage.add_child(logo)
 
 	var ribbon := TextureRect.new()
 	ribbon.texture = TEX_BANNER_SMALL
@@ -2399,7 +2430,7 @@ func _build_loading_screen() -> void:
 	ribbon.size = Vector2(250.0, 46.0)
 	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_root.add_child(ribbon)
+	load_stage.add_child(ribbon)
 
 	_loading_mode_lbl = Label.new()
 	_loading_mode_lbl.text = "NORMAL"
@@ -2411,7 +2442,7 @@ func _build_loading_screen() -> void:
 	_loading_mode_lbl.add_theme_font_size_override("font_size", 13)
 	_loading_mode_lbl.add_theme_color_override("font_color", Color(0.26, 0.15, 0.08))
 	_loading_mode_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_root.add_child(_loading_mode_lbl)
+	load_stage.add_child(_loading_mode_lbl)
 
 	for sx in [212.0, 712.0]:
 		var swords := TextureRect.new()
@@ -2422,7 +2453,7 @@ func _build_loading_screen() -> void:
 		swords.size = Vector2(36.0, 36.0)
 		swords.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		swords.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_loading_root.add_child(swords)
+		load_stage.add_child(swords)
 
 	var bar := Panel.new()
 	bar.position = Vector2(260.0, 232.0)
@@ -2437,7 +2468,7 @@ func _build_loading_screen() -> void:
 	bar_sb.shadow_size = 6
 	bar_sb.shadow_offset = Vector2(0.0, 2.0)
 	bar.add_theme_stylebox_override("panel", bar_sb)
-	_loading_root.add_child(bar)
+	load_stage.add_child(bar)
 
 	var bar_clip := Control.new()
 	bar_clip.position = Vector2(4.0, 4.0)
@@ -2494,9 +2525,9 @@ func _build_loading_screen() -> void:
 	_loading_status_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.05))
 	_loading_status_lbl.add_theme_constant_override("outline_size", 3)
 	_loading_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_root.add_child(_loading_status_lbl)
+	load_stage.add_child(_loading_status_lbl)
 
-	UITheme.add_panel_divider(_loading_root, Vector2(375.0, 298.0), 210.0)
+	UITheme.add_panel_divider(load_stage, Vector2(375.0, 298.0), 210.0)
 
 	var tip_panel := TextureRect.new()
 	tip_panel.texture = TEX_PARCHMENT_MED
@@ -2506,7 +2537,7 @@ func _build_loading_screen() -> void:
 	tip_panel.size = Vector2(660.0, 82.0)
 	tip_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loading_root.add_child(tip_panel)
+	load_stage.add_child(tip_panel)
 
 	_loading_tip_lbl = Label.new()
 	_loading_tip_lbl.text = "TIP: " + str(LOADING_TIPS[0])
@@ -2608,11 +2639,13 @@ func _build_overwrite_confirm() -> void:
 	)
 	_overwrite_overlay.add_child(dim)
 
-	var box_w := 504.0
-	var box_h := 268.0
+	var is_mob_ow := GameConfig != null and GameConfig.is_mobile_layout()
+	var box_w := 580.0 if is_mob_ow else 504.0
+	var box_h := 312.0 if is_mob_ow else 268.0
+	var vp_ow := _vp_size()
 	var box := Panel.new()
 	box.name = "OverwriteBox"
-	box.position = Vector2((960.0 - box_w) * 0.5, (540.0 - box_h) * 0.5)
+	box.position = Vector2((vp_ow.x - box_w) * 0.5, (vp_ow.y - box_h) * 0.5)
 	box.size = Vector2(box_w, box_h)
 	box.pivot_offset = box.size * 0.5
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2636,7 +2669,7 @@ func _build_overwrite_confirm() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_PIXEL)
-	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_font_size_override("font_size", 18 if is_mob_ow else 15)
 	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	title.add_theme_constant_override("outline_size", 4)
@@ -2664,7 +2697,7 @@ func _build_overwrite_confirm() -> void:
 	_overwrite_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_overwrite_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_overwrite_body_lbl.add_theme_font_override("font", FONT_CODEX)
-	_overwrite_body_lbl.add_theme_font_size_override("font_size", 12)
+	_overwrite_body_lbl.add_theme_font_size_override("font_size", 15 if is_mob_ow else 12)
 	_overwrite_body_lbl.add_theme_color_override("font_color", COLOR_TEXT)
 	_overwrite_body_lbl.add_theme_constant_override("line_spacing", 3)
 	chamber.add_child(_overwrite_body_lbl)
@@ -2674,22 +2707,24 @@ func _build_overwrite_confirm() -> void:
 	btn_row.add_theme_constant_override("separation", 16)
 	inner.add_child(btn_row)
 
+	var ow_btn_sz := Vector2(216.0, 48.0) if is_mob_ow else Vector2(190.0, 42.0)
+	var ow_btn_fs := 13 if is_mob_ow else 11
 	var ok_btn := Button.new()
 	ok_btn.text = "OVERWRITE"
-	ok_btn.custom_minimum_size = Vector2(190.0, 42.0)
+	ok_btn.custom_minimum_size = ow_btn_sz
 	ok_btn.size = ok_btn.custom_minimum_size
 	ok_btn.pivot_offset = ok_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(ok_btn, 11, Color(1.0, 0.72, 0.68))
+	UITheme.style_medieval_button(ok_btn, ow_btn_fs, Color(1.0, 0.72, 0.68))
 	_bind_button_anim(ok_btn, 1.04, 0.96)
 	ok_btn.pressed.connect(_confirm_overwrite_start)
 	btn_row.add_child(ok_btn)
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "CANCEL"
-	cancel_btn.custom_minimum_size = Vector2(190.0, 42.0)
+	cancel_btn.custom_minimum_size = ow_btn_sz
 	cancel_btn.size = cancel_btn.custom_minimum_size
 	cancel_btn.pivot_offset = cancel_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(cancel_btn, 11, Color(0.84, 0.82, 0.86))
+	UITheme.style_medieval_button(cancel_btn, ow_btn_fs, Color(0.84, 0.82, 0.86))
 	_bind_button_anim(cancel_btn, 1.04, 0.96)
 	cancel_btn.pressed.connect(_close_overwrite_confirm)
 	btn_row.add_child(cancel_btn)
@@ -2879,19 +2914,24 @@ func _build_shop_overlay() -> void:
 	_shop_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_shop_overlay)
 
-	var panel_w := 518.0
-	var panel_h := 472.0
+	var vp_sh := _vp_size()
+	var is_mob_shop := GameConfig != null and GameConfig.is_mobile_layout()
+	var panel_w := 542.0 if is_mob_shop else 518.0
+	var panel_h := 496.0 if is_mob_shop else 472.0
+	var shop_x := maxf(vp_sh.x - panel_w - 18.0, 406.0) if is_mob_shop else maxf(vp_sh.x - panel_w - 14.0, 428.0)
+	var shop_y := clampf((vp_sh.y - panel_h) * 0.5, 16.0, 34.0)
 	_shop_panel = Panel.new()
-	_shop_panel.position = Vector2(428.0, 34.0)
+	_shop_panel.position = Vector2(shop_x, shop_y)
 	_shop_panel.pivot_offset = Vector2(panel_w * 0.5, panel_h * 0.5)
 	_shop_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_shop_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
 	_shop_panel.size = Vector2(panel_w, panel_h)
+	_shop_panel.set_meta("_shop_home_x", shop_x)
 	_shop_overlay.add_child(_shop_panel)
 
 	# Merchant dialogue box anchored neatly below the counter close-up.
 	_shop_dialogue_panel = PanelContainer.new()
-	_shop_dialogue_panel.position = Vector2(18.0, 412.0)
+	_shop_dialogue_panel.position = Vector2(maxf(14.0, shop_x - 404.0), vp_sh.y - 136.0) if is_mob_shop else Vector2(maxf(18.0, shop_x - 410.0), vp_sh.y - 128.0)
 	_shop_dialogue_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bubble_sb := UITheme.make_box_sb(Color(0.055, 0.035, 0.026, 0.94), UITheme.GOLD_BORDER, 2, 8, 10)
 	bubble_sb.content_margin_left = 12.0
@@ -2909,17 +2949,17 @@ func _build_shop_overlay() -> void:
 	var bubble_head := Label.new()
 	bubble_head.text = "ARCANE JOKER · EMPORIUM KEEPER"
 	bubble_head.add_theme_font_override("font", FONT_PIXEL)
-	bubble_head.add_theme_font_size_override("font_size", 9)
+	bubble_head.add_theme_font_size_override("font_size", 11 if is_mob_shop else 9)
 	bubble_head.add_theme_color_override("font_color", COLOR_GOLD)
 	bubble_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bubble_box.add_child(bubble_head)
 
 	_shop_dialogue_lbl = Label.new()
 	_shop_dialogue_lbl.text = ""
-	_shop_dialogue_lbl.custom_minimum_size = Vector2(376.0, 40.0)
+	_shop_dialogue_lbl.custom_minimum_size = Vector2(376.0, 48.0 if is_mob_shop else 40.0)
 	_shop_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_dialogue_lbl.add_theme_font_override("font", FONT_CODEX)
-	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 11)
+	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 13 if is_mob_shop else 11)
 	_shop_dialogue_lbl.add_theme_color_override("font_color", COLOR_TEXT)
 	_shop_dialogue_lbl.add_theme_constant_override("line_spacing", 3)
 	_shop_dialogue_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2929,27 +2969,29 @@ func _build_shop_overlay() -> void:
 
 	# 3 Category Tabs
 	_shop_tab_buttons.clear()
-	var tab_w := 152.0
+	var tab_w := 162.0 if is_mob_shop else 152.0
+	var tab_h := 32.0 if is_mob_shop else 28.0
 	var tab_gap := 8.0
 	var tab_x0 := (panel_w - (tab_w * 3.0 + tab_gap * 2.0)) * 0.5
 	for i in range(EMPORIUM_CATEGORIES.size()):
 		var cat: Dictionary = EMPORIUM_CATEGORIES[i]
 		var tbtn := Button.new()
 		tbtn.text = str(cat["label"])
-		tbtn.position = Vector2(tab_x0 + (tab_w + tab_gap) * i, 68.0)
-		tbtn.size = Vector2(tab_w, 28.0)
-		tbtn.custom_minimum_size = Vector2(tab_w, 28.0)
-		tbtn.set_meta("_bsize", Vector2(tab_w, 28.0))
-		UITheme.style_tab_button(tbtn, i == 0, 9)
+		tbtn.position = Vector2(tab_x0 + (tab_w + tab_gap) * i, 66.0)
+		tbtn.size = Vector2(tab_w, tab_h)
+		tbtn.custom_minimum_size = Vector2(tab_w, tab_h)
+		tbtn.set_meta("_bsize", Vector2(tab_w, tab_h))
+		UITheme.style_tab_button(tbtn, i == 0, 11 if is_mob_shop else 9)
 		var idx := i
 		tbtn.pressed.connect(func(): _select_shop_category(idx, true))
 		_shop_panel.add_child(tbtn)
 		_shop_tab_buttons.append(tbtn)
 
 	# Scrollable Catalog Grid inside recessed oak chamber
+	var cat_h := 348.0 if is_mob_shop else 326.0
 	var catalog_box := Panel.new()
 	catalog_box.position = Vector2(18.0, 104.0)
-	catalog_box.size = Vector2(panel_w - 36.0, 326.0)
+	catalog_box.size = Vector2(panel_w - 36.0, cat_h)
 	catalog_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
 	_shop_panel.add_child(catalog_box)
 
@@ -2967,13 +3009,13 @@ func _build_shop_overlay() -> void:
 	sc.add_child(_shop_grid)
 
 	var foot_lbl := Label.new()
-	foot_lbl.text = "Click any entry to inspect its combat effect. Wave Shop opens between waves."
-	foot_lbl.position = Vector2(18.0, 436.0)
-	foot_lbl.set_meta("_wsize", Vector2(panel_w - 36.0, 20.0))
-	foot_lbl.size = Vector2(panel_w - 36.0, 20.0)
+	foot_lbl.text = "Tap any entry to inspect its combat effect. Wave Shop opens between waves." if is_mob_shop else "Click any entry to inspect its combat effect. Wave Shop opens between waves."
+	foot_lbl.position = Vector2(18.0, 458.0 if is_mob_shop else 436.0)
+	foot_lbl.set_meta("_wsize", Vector2(panel_w - 36.0, 22.0))
+	foot_lbl.size = Vector2(panel_w - 36.0, 22.0)
 	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot_lbl.add_theme_font_override("font", FONT_CODEX)
-	foot_lbl.add_theme_font_size_override("font_size", 10)
+	foot_lbl.add_theme_font_size_override("font_size", 11 if is_mob_shop else 10)
 	foot_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	_shop_panel.add_child(foot_lbl)
 
@@ -3009,8 +3051,9 @@ func _style_shop_ware_card(card: Panel, selected: bool) -> void:
 func _select_shop_category(cat_idx: int, animate_cast: bool = true) -> void:
 	_shop_cat_idx = clampi(cat_idx, 0, EMPORIUM_CATEGORIES.size() - 1)
 	_shop_selected_idx = -1
+	var tab_fs := 11 if (GameConfig != null and GameConfig.is_mobile_layout()) else 9
 	for i in range(_shop_tab_buttons.size()):
-		UITheme.style_tab_button(_shop_tab_buttons[i], i == _shop_cat_idx, 9)
+		UITheme.style_tab_button(_shop_tab_buttons[i], i == _shop_cat_idx, tab_fs)
 	if animate_cast:
 		AudioManager.play("magic_ui_1", 0.05, -5.0)
 		_play_shop_joker_cast()
@@ -3024,9 +3067,10 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		ch.queue_free()
 	_shop_cards.clear()
 
+	var is_mob_items := GameConfig != null and GameConfig.is_mobile_layout()
 	var items: Array = _current_shop_items()
-	var card_w := 144.0
-	var card_h := 148.0
+	var card_w := 152.0 if is_mob_items else 144.0
+	var card_h := 160.0 if is_mob_items else 148.0
 	for i in range(items.size()):
 		var item: Dictionary = items[i]
 		var card := Panel.new()
@@ -3045,13 +3089,13 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		tag.size = Vector2(card_w - 12.0, 14.0)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.add_theme_font_override("font", FONT_PIXEL)
-		tag.add_theme_font_size_override("font_size", 8)
+		tag.add_theme_font_size_override("font_size", 10 if is_mob_items else 8)
 		tag.add_theme_color_override("font_color", Color(0.76, 0.68, 0.96))
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(tag)
 
 		var icon_frame := Panel.new()
-		icon_frame.position = Vector2(40.0, 24.0)
+		icon_frame.position = Vector2((card_w - 64.0) * 0.5, 24.0)
 		icon_frame.size = Vector2(64.0, 64.0)
 		icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
@@ -3070,20 +3114,20 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		var title := Label.new()
 		title.text = str(item.get("name", ""))
 		title.position = Vector2(6.0, 92.0)
-		title.set_meta("_wsize", Vector2(card_w - 12.0, 28.0))
-		title.size = Vector2(card_w - 12.0, 28.0)
+		title.set_meta("_wsize", Vector2(card_w - 12.0, 32.0 if is_mob_items else 28.0))
+		title.size = Vector2(card_w - 12.0, 32.0 if is_mob_items else 28.0)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.add_theme_font_override("font", FONT_CODEX)
-		title.add_theme_font_size_override("font_size", 10)
+		title.add_theme_font_size_override("font_size", 12 if is_mob_items else 10)
 		title.add_theme_color_override("font_color", COLOR_TEXT)
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(title)
 
 		var pill := Panel.new()
-		pill.position = Vector2(30.0, 122.0)
-		pill.size = Vector2(card_w - 60.0, 20.0)
+		pill.position = Vector2(26.0 if is_mob_items else 30.0, 128.0 if is_mob_items else 122.0)
+		pill.size = Vector2(card_w - (52.0 if is_mob_items else 60.0), 24.0 if is_mob_items else 20.0)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.94), UITheme.GOLD_BORDER_SUBTLE, 1, 5))
 		card.add_child(pill)
@@ -3096,7 +3140,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		price_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		price_lbl.add_theme_font_override("font", FONT_PIXEL)
-		price_lbl.add_theme_font_size_override("font_size", 9)
+		price_lbl.add_theme_font_size_override("font_size", 11 if is_mob_items else 9)
 		price_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(price_lbl)
@@ -3148,12 +3192,13 @@ func _open_shop() -> void:
 	AudioManager.play("shop_bell", 0.03, -4.0)
 	if _tavern_hub != null:
 		_tavern_hub.set_back_button_visible(false)
+	var home_x := float(_shop_panel.get_meta("_shop_home_x", 428.0))
 	_shop_overlay.visible = true
-	_shop_panel.position.x = 428.0 + 70.0
+	_shop_panel.position.x = home_x + 70.0
 	_shop_panel.modulate.a = 0.0
 	_shop_dialogue_panel.modulate.a = 0.0
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_shop_panel, "position:x", 428.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_shop_panel, "position:x", home_x, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_shop_panel, "modulate:a", 1.0, 0.22)
 	tw.tween_property(_shop_dialogue_panel, "modulate:a", 1.0, 0.24).set_delay(0.10)
 	_select_shop_category(_shop_cat_idx, true)

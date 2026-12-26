@@ -182,12 +182,23 @@ func _on_active_gate_changed(_idx: int, gate_info: Dictionary) -> void:
 	transition_to_view(target_zoom, target_pos, 0.45)
 
 
+func _effective_min_zoom() -> float:
+	var view_size := get_viewport_rect().size
+	if view_size.x <= 1.0 or view_size.y <= 1.0:
+		return min_zoom
+	return maxf(min_zoom, maxf(view_size.x / maxf(1.0, _map_rect.size.x), view_size.y / maxf(1.0, _map_rect.size.y)))
+
+
 func _clamp_center_for_zoom(c: Vector2, target_zoom: float) -> Vector2:
 	var view_size := get_viewport_rect().size
 	var half_view := view_size * 0.5 / maxf(0.01, target_zoom)
+	var min_x := _map_rect.position.x + half_view.x
+	var max_x := _map_rect.end.x - half_view.x
+	var min_y := _map_rect.position.y + half_view.y
+	var max_y := _map_rect.end.y - half_view.y
 	return Vector2(
-		clampf(c.x, _map_rect.position.x + half_view.x, _map_rect.end.x - half_view.x),
-		clampf(c.y, _map_rect.position.y + half_view.y, _map_rect.end.y - half_view.y)
+		_map_rect.get_center().x if min_x >= max_x else clampf(c.x, min_x, max_x),
+		_map_rect.get_center().y if min_y >= max_y else clampf(c.y, min_y, max_y)
 	)
 
 
@@ -196,7 +207,7 @@ func transition_to_view(target_zoom: float, target_center: Vector2 = HOME_CENTER
 		_zoom_tween.kill()
 	var start_zoom := _current_zoom
 	var start_center := _center
-	var clamped_zoom := clampf(target_zoom, min_zoom, max_zoom)
+	var clamped_zoom := clampf(target_zoom, _effective_min_zoom(), max_zoom)
 	var clamped_center := _clamp_center_for_zoom(target_center, clamped_zoom)
 	_zoom_tween = create_tween()
 	_zoom_tween.set_ignore_time_scale(true)
@@ -399,7 +410,7 @@ func _handle_pinch_drag() -> void:
 func _set_zoom_at_point(target_zoom: float, screen_point: Vector2) -> void:
 	_kill_zoom_tween()
 	var old_zoom := _current_zoom
-	var new_zoom := clampf(target_zoom, min_zoom, max_zoom)
+	var new_zoom := clampf(target_zoom, _effective_min_zoom(), max_zoom)
 	if is_equal_approx(old_zoom, new_zoom):
 		return
 	var view_half := get_viewport_rect().size * 0.5
@@ -411,7 +422,7 @@ func _set_zoom_at_point(target_zoom: float, screen_point: Vector2) -> void:
 func _set_zoom(value: float) -> void:
 	if _zoom_tween and _zoom_tween.is_valid():
 		_zoom_tween.kill()
-	_current_zoom = clampf(value, min_zoom, max_zoom)
+	_current_zoom = clampf(value, _effective_min_zoom(), max_zoom)
 	_apply_zoom()
 	# Re-clamp the center after the visible area changes.
 	_move_center(Vector2.ZERO)
@@ -420,9 +431,5 @@ func _apply_zoom() -> void:
 	zoom = Vector2(_current_zoom, _current_zoom)
 
 func _move_center(delta_pos: Vector2) -> void:
-	var view_size := get_viewport_rect().size
-	var half_view := view_size * 0.5 / zoom
-	_center += delta_pos
-	_center.x = clampf(_center.x, _map_rect.position.x + half_view.x, _map_rect.end.x - half_view.x)
-	_center.y = clampf(_center.y, _map_rect.position.y + half_view.y, _map_rect.end.y - half_view.y)
+	_center = _clamp_center_for_zoom(_center + delta_pos, zoom.x)
 	position = _center

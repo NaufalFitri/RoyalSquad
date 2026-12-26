@@ -58,6 +58,7 @@ func _ready() -> void:
 	add_child(_dim)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var y_bias := 14.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else WINDOW_Y_BIAS
 	_win = Panel.new()
 	_win.anchor_left = 0.5
 	_win.anchor_right = 0.5
@@ -65,8 +66,8 @@ func _ready() -> void:
 	_win.anchor_bottom = 0.5
 	_win.offset_left = -WINDOW_W * 0.5
 	_win.offset_right = WINDOW_W * 0.5
-	_win.offset_top = -WINDOW_H * 0.5 + WINDOW_Y_BIAS
-	_win.offset_bottom = WINDOW_H * 0.5 + WINDOW_Y_BIAS
+	_win.offset_top = -WINDOW_H * 0.5 + y_bias
+	_win.offset_bottom = WINDOW_H * 0.5 + y_bias
 	_win.size = Vector2(WINDOW_W, WINDOW_H)
 	_win.pivot_offset = _win.size * 0.5
 	_win.mouse_filter = Control.MOUSE_FILTER_STOP

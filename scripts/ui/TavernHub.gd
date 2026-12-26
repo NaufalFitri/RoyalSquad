@@ -360,18 +360,19 @@ func return_to_hub(on_done: Callable = Callable()) -> void:
 func show_station_hint(text: String) -> void:
 	if _hint_panel == null:
 		return
+	var vp := _vp_size()
 	var parts := text.split("\n")
 	_hint_title.text = parts[0] if parts.size() > 0 else text
 	_hint_body.text = parts[1] if parts.size() > 1 else ""
 	_hint_panel.visible = true
 	_hint_panel.modulate.a = 0.0
 	_hint_panel.reset_size()
-	_hint_panel.position = Vector2((960.0 - _hint_panel.size.x) * 0.5, 462.0)
+	_hint_panel.position = Vector2((vp.x - _hint_panel.size.x) * 0.5, vp.y - 78.0)
 	if _hint_tw != null and _hint_tw.is_valid():
 		_hint_tw.kill()
 	_hint_tw = create_tween().set_parallel(true)
 	_hint_tw.tween_property(_hint_panel, "modulate:a", 1.0, 0.22).set_delay(0.08)
-	_hint_tw.tween_property(_hint_panel, "position:y", 454.0, 0.26).from(462.0).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_hint_tw.tween_property(_hint_panel, "position:y", vp.y - 86.0, 0.26).from(vp.y - 78.0).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func trigger_forge_burst() -> void:
 	AudioManager.play("draw_weapon", 0.05, -2.0)
@@ -424,18 +425,19 @@ func reset_merchant_pose() -> void:
 func show_toast(text: String) -> void:
 	if _toast_panel == null or _toast_label == null:
 		return
+	var vp := _vp_size()
 	_toast_label.text = text
 	_toast_panel.visible = true
 	_toast_panel.reset_size()
-	_toast_panel.position.x = (960.0 - _toast_panel.size.x) * 0.5
+	_toast_panel.position.x = (vp.x - _toast_panel.size.x) * 0.5
 	_toast_panel.modulate.a = 0.0
-	_toast_panel.position.y = 486.0
+	_toast_panel.position.y = vp.y - 54.0
 	if _toast_tween != null and _toast_tween.is_valid():
 		_toast_tween.kill()
 	_toast_tween = create_tween()
 	_toast_tween.set_parallel(true)
 	_toast_tween.tween_property(_toast_panel, "modulate:a", 1.0, 0.16)
-	_toast_tween.tween_property(_toast_panel, "position:y", 472.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_toast_tween.tween_property(_toast_panel, "position:y", vp.y - 68.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_toast_tween.chain().tween_interval(2.4)
 	_toast_tween.chain().tween_property(_toast_panel, "modulate:a", 0.0, 0.28)
 	_toast_tween.chain().tween_callback(func():
@@ -447,19 +449,44 @@ func show_toast(text: String) -> void:
 # Camera
 # ---------------------------------------------------------------------------
 
+func _vp_size() -> Vector2:
+	var vp := get_viewport_rect().size
+	return vp if (vp.x > 0.0 and vp.y > 0.0) else WORLD_SIZE
+
+
+func _cover_scale() -> float:
+	var vp := _vp_size()
+	return maxf(vp.x / WORLD_SIZE.x, vp.y / WORLD_SIZE.y)
+
+
+func _world_screen_pos(pos: Vector2, zoom: float) -> Vector2:
+	var vp := _vp_size()
+	var cov := _cover_scale()
+	var eff_z := zoom * cov
+	var base_off := (vp - WORLD_SIZE * cov) * 0.5
+	var raw := pos * cov + base_off
+	var min_p := Vector2(minf(0.0, vp.x - WORLD_SIZE.x * eff_z), minf(0.0, vp.y - WORLD_SIZE.y * eff_z))
+	return Vector2(clampf(raw.x, min_p.x, 0.0), clampf(raw.y, min_p.y, 0.0))
+
+
 func _clamp_cam(pos: Vector2, zoom: float) -> Vector2:
 	return Vector2(clampf(pos.x, WORLD_SIZE.x * (1.0 - zoom), 0.0), clampf(pos.y, WORLD_SIZE.y * (1.0 - zoom), 0.0))
+
 
 func _apply_camera(pos: Vector2, zoom: float) -> void:
 	_cam_zoom = zoom
 	_cam_pos = _clamp_cam(pos, zoom)
+	var eff_z := zoom * _cover_scale()
 	if _world != null:
-		_world.position = _cam_pos
-		_world.scale = Vector2(zoom, zoom)
+		_world.position = _world_screen_pos(_cam_pos, zoom)
+		_world.scale = Vector2(eff_z, eff_z)
 	_update_badges()
 
+
 func _screen_of(world_pt: Vector2) -> Vector2:
-	return world_pt * _cam_zoom + _cam_pos
+	var eff_z := _cam_zoom * _cover_scale()
+	var origin := _world.position if _world != null else _world_screen_pos(_cam_pos, _cam_zoom)
+	return world_pt * eff_z + origin
 
 func _start_camera_tween(target_pos: Vector2, target_zoom: float, dur: float, on_done: Callable) -> void:
 	if _cam_tween != null and _cam_tween.is_valid():
@@ -494,12 +521,21 @@ func _start_curtain_transition(target_pos: Vector2, target_zoom: float, dur: flo
 	if off.length() > 1.0:
 		settle_start = _clamp_cam(target_pos - off.normalized() * minf(22.0, off.length()), target_zoom)
 
+	var vp_c := _vp_size()
+	var half_w := vp_c.x * 0.5 + 2.0
+	var left_open := -half_w
+	var left_closed := -2.0
+	var right_closed := vp_c.x * 0.5
+	var right_open := vp_c.x + 2.0
+	_curtain_left.size = Vector2(half_w, vp_c.y)
+	_curtain_right.size = Vector2(half_w, vp_c.y)
+	_curtain_mark.position = Vector2((vp_c.x - 168.0) * 0.5, (vp_c.y - 88.0) * 0.5)
 	_curtain.visible = true
 	_curtain_mark.modulate.a = 0.0
 	_cam_tween = create_tween()
 	# Phase 1: leaves slide shut over the old view.
-	_cam_tween.tween_property(_curtain_left, "position:x", CURTAIN_LEFT_CLOSED, close_t).from(CURTAIN_LEFT_OPEN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_cam_tween.parallel().tween_property(_curtain_right, "position:x", CURTAIN_RIGHT_CLOSED, close_t).from(CURTAIN_RIGHT_OPEN).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_cam_tween.tween_property(_curtain_left, "position:x", left_closed, close_t).from(left_open).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_cam_tween.parallel().tween_property(_curtain_right, "position:x", right_closed, close_t).from(right_open).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_cam_tween.parallel().tween_method(func(u: float) -> void:
 		_apply_camera(from_pos.lerp(drift_pos, u), from_zoom)
 	, 0.0, 1.0, close_t)
@@ -508,8 +544,8 @@ func _start_curtain_transition(target_pos: Vector2, target_zoom: float, dur: flo
 	_cam_tween.chain().tween_callback(func() -> void:
 		_apply_camera(settle_start, target_zoom)
 	)
-	_cam_tween.chain().tween_property(_curtain_left, "position:x", CURTAIN_LEFT_OPEN, open_t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_cam_tween.parallel().tween_property(_curtain_right, "position:x", CURTAIN_RIGHT_OPEN, open_t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_cam_tween.chain().tween_property(_curtain_left, "position:x", left_open, open_t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_cam_tween.parallel().tween_property(_curtain_right, "position:x", right_open, open_t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_cam_tween.parallel().tween_property(_curtain_mark, "modulate:a", 0.0, open_t * 0.45).from(1.0)
 	_cam_tween.parallel().tween_method(func(u: float) -> void:
 		var s: float = u * u * (3.0 - 2.0 * u)
@@ -521,10 +557,10 @@ func _start_curtain_transition(target_pos: Vector2, target_zoom: float, dur: flo
 	)
 
 func _build_transit_curtain() -> void:
+	var vp_c := _vp_size()
 	_curtain = Control.new()
 	_curtain.name = "DoorCurtain"
-	_curtain.position = Vector2.ZERO
-	_curtain.size = WORLD_SIZE
+	_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_curtain.visible = false
 	# Above every hub node (squad, merchant, counter) so nothing peeks through while it closes.
@@ -537,21 +573,21 @@ func _build_transit_curtain() -> void:
 		leaf.texture = _make_curtain_grad_tex()
 		leaf.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		leaf.stretch_mode = TextureRect.STRETCH_SCALE
-		leaf.size = Vector2(WORLD_SIZE.x * 0.5 + 2.0, WORLD_SIZE.y)
-		leaf.position = Vector2(CURTAIN_LEFT_OPEN if is_left else CURTAIN_RIGHT_CLOSED, 0.0)
+		leaf.size = Vector2(vp_c.x * 0.5 + 2.0, vp_c.y)
+		leaf.position = Vector2((-vp_c.x * 0.5 - 2.0) if is_left else vp_c.x * 0.5, 0.0)
 		leaf.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		leaf.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_curtain.add_child(leaf)
 		# Carved dark groove and gold seam along the meeting edge.
 		var groove := ColorRect.new()
 		groove.color = Color(0.030, 0.016, 0.010, 0.72)
-		groove.size = Vector2(6.0, WORLD_SIZE.y)
+		groove.size = Vector2(6.0, vp_c.y)
 		groove.position = Vector2(leaf.size.x - 8.0 if is_left else 2.0, 0.0)
 		groove.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		leaf.add_child(groove)
 		var seam := ColorRect.new()
 		seam.color = Color(0.82, 0.61, 0.26, 0.88)
-		seam.size = Vector2(2.0, WORLD_SIZE.y)
+		seam.size = Vector2(2.0, vp_c.y)
 		seam.position = Vector2(leaf.size.x - 2.0 if is_left else 0.0, 0.0)
 		seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		leaf.add_child(seam)
@@ -564,7 +600,7 @@ func _build_transit_curtain() -> void:
 	_curtain_mark.texture = TEX_LOGO
 	_curtain_mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_curtain_mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_curtain_mark.position = Vector2((WORLD_SIZE.x - 168.0) * 0.5, (WORLD_SIZE.y - 88.0) * 0.5)
+	_curtain_mark.position = Vector2((vp_c.x - 168.0) * 0.5, (vp_c.y - 88.0) * 0.5)
 	_curtain_mark.size = Vector2(168.0, 88.0)
 	_curtain_mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_curtain_mark.modulate.a = 0.0
@@ -575,8 +611,7 @@ func _build_transit_curtain() -> void:
 	_enter_veil = ColorRect.new()
 	_enter_veil.name = "TavernEnterVeil"
 	_enter_veil.color = Color(1.0, 0.90, 0.68, 1.0)
-	_enter_veil.position = Vector2.ZERO
-	_enter_veil.size = WORLD_SIZE
+	_enter_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_enter_veil.modulate.a = 0.0
 	_enter_veil.visible = false
 	_enter_veil.z_index = 128
@@ -645,8 +680,7 @@ var _anim_time: float = 0.0
 
 func _build_stage() -> void:
 	_stage = Control.new()
-	_stage.position = Vector2.ZERO
-	_stage.size = WORLD_SIZE
+	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stage.clip_contents = true
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stage)
@@ -658,12 +692,12 @@ func _build_stage() -> void:
 	_stage.add_child(_world)
 
 	_badges_layer = Control.new()
-	_badges_layer.position = Vector2.ZERO
-	_badges_layer.size = WORLD_SIZE
+	_badges_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_badges_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_badges_layer)
 
 	_shade_overlay = _make_vignette_rect(0.42)
+	_shade_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shade_overlay.modulate.a = 0.0
 	_shade_overlay.visible = false
 	add_child(_shade_overlay)
@@ -1297,6 +1331,7 @@ func _set_hub_hotspots_enabled(enabled: bool) -> void:
 			btn.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 
 func _build_badges() -> void:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var empty_sb := StyleBoxEmpty.new()
 	for id in STATION_ORDER:
 		var st: Dictionary = STATIONS[id]
@@ -1309,7 +1344,7 @@ func _build_badges() -> void:
 
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 5)
+		row.add_theme_constant_override("separation", 6 if is_mob else 5)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.add_child(row)
 
@@ -1318,7 +1353,7 @@ func _build_badges() -> void:
 			ico.texture = TEX_SWORDS
 			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ico.custom_minimum_size = Vector2(15.0, 15.0)
+			ico.custom_minimum_size = Vector2(20.0, 20.0) if is_mob else Vector2(15.0, 15.0)
 			ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(ico)
@@ -1328,7 +1363,7 @@ func _build_badges() -> void:
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		lbl.add_theme_font_size_override("font_size", 13 if is_play else 11)
+		lbl.add_theme_font_size_override("font_size", (17 if is_play else 14) if is_mob else (13 if is_play else 11))
 		lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT if is_play else UITheme.CREAM_TEXT)
 		lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 		lbl.add_theme_constant_override("outline_size", 5)
@@ -1344,6 +1379,7 @@ func _build_badges() -> void:
 	_update_badges()
 
 func _update_badges() -> void:
+	var vp := _vp_size()
 	for id in _badge_nodes.keys():
 		var entry: Dictionary = _badge_nodes[id]
 		var badge: PanelContainer = entry["panel"]
@@ -1351,7 +1387,7 @@ func _update_badges() -> void:
 			continue
 		var anchor: Vector2 = entry["anchor"]
 		var sp := _screen_of(anchor)
-		badge.position = Vector2(clampf(sp.x - badge.size.x * 0.5, 4.0, 956.0 - badge.size.x), clampf(sp.y - badge.size.y * 0.5, 4.0, 536.0 - badge.size.y))
+		badge.position = Vector2(clampf(sp.x - badge.size.x * 0.5, 6.0, vp.x - badge.size.x - 6.0), clampf(sp.y - badge.size.y * 0.5, 58.0, vp.y - badge.size.y - 6.0))
 
 func _style_badge(id: String, hovered: bool) -> void:
 	if not _badge_nodes.has(id):
@@ -1449,12 +1485,13 @@ func _build_chrome() -> void:
 	add_child(_chrome_layer)
 	_chrome_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	_logo = TextureRect.new()
 	_logo.texture = TEX_LOGO
 	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_logo.position = Vector2(12.0, 6.0)
-	_logo.size = Vector2(114.0, 64.0)
+	_logo.size = Vector2(128.0, 72.0) if is_mob else Vector2(114.0, 64.0)
 	_logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chrome_layer.add_child(_logo)
@@ -1464,31 +1501,31 @@ func _build_chrome() -> void:
 	_resource_pill.name = "TreasuryHUD"
 	_resource_pill.anchor_left = 1.0
 	_resource_pill.anchor_right = 1.0
-	_resource_pill.offset_left = -376.0
-	_resource_pill.offset_right = -188.0
-	_resource_pill.offset_top = 12.0
-	_resource_pill.offset_bottom = 48.0
+	_resource_pill.offset_left = -454.0 if is_mob else -376.0
+	_resource_pill.offset_right = -234.0 if is_mob else -188.0
+	_resource_pill.offset_top = 10.0 if is_mob else 12.0
+	_resource_pill.offset_bottom = 54.0 if is_mob else 48.0
 	_resource_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var res_sb := UITheme.make_box_sb(Color(0.065, 0.042, 0.032, 0.92), UITheme.GOLD_BORDER, 2, 8, 6)
-	res_sb.content_margin_left = 10.0
-	res_sb.content_margin_right = 10.0
+	res_sb.content_margin_left = 12.0 if is_mob else 10.0
+	res_sb.content_margin_right = 12.0 if is_mob else 10.0
 	_resource_pill.add_theme_stylebox_override("panel", res_sb)
 	_chrome_layer.add_child(_resource_pill)
 
 	var res_row := HBoxContainer.new()
 	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	res_row.add_theme_constant_override("separation", 10)
+	res_row.add_theme_constant_override("separation", 12 if is_mob else 10)
 	res_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_resource_pill.add_child(res_row)
 
 	var g_box := HBoxContainer.new()
-	g_box.add_theme_constant_override("separation", 4)
+	g_box.add_theme_constant_override("separation", 5 if is_mob else 4)
 	g_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	res_row.add_child(g_box)
 
 	var g_ico := TextureRect.new()
 	g_ico.texture = TEX_COIN
-	g_ico.custom_minimum_size = Vector2(18.0, 18.0)
+	g_ico.custom_minimum_size = Vector2(22.0, 22.0) if is_mob else Vector2(18.0, 18.0)
 	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	g_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1497,7 +1534,7 @@ func _build_chrome() -> void:
 
 	_gold_hud_lbl = Label.new()
 	_gold_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_gold_hud_lbl.add_theme_font_size_override("font_size", 11)
+	_gold_hud_lbl.add_theme_font_size_override("font_size", 14 if is_mob else 11)
 	_gold_hud_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_gold_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	_gold_hud_lbl.add_theme_constant_override("outline_size", 3)
@@ -1506,13 +1543,13 @@ func _build_chrome() -> void:
 	g_box.add_child(_gold_hud_lbl)
 
 	var e_box := HBoxContainer.new()
-	e_box.add_theme_constant_override("separation", 4)
+	e_box.add_theme_constant_override("separation", 5 if is_mob else 4)
 	e_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	res_row.add_child(e_box)
 
 	var e_ico := TextureRect.new()
 	e_ico.texture = TEX_EMBER
-	e_ico.custom_minimum_size = Vector2(18.0, 18.0)
+	e_ico.custom_minimum_size = Vector2(22.0, 22.0) if is_mob else Vector2(18.0, 18.0)
 	e_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	e_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	e_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1521,7 +1558,7 @@ func _build_chrome() -> void:
 
 	_ember_hud_lbl = Label.new()
 	_ember_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_ember_hud_lbl.add_theme_font_size_override("font_size", 11)
+	_ember_hud_lbl.add_theme_font_size_override("font_size", 14 if is_mob else 11)
 	_ember_hud_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	_ember_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	_ember_hud_lbl.add_theme_constant_override("outline_size", 3)
@@ -1539,11 +1576,11 @@ func _build_chrome() -> void:
 	_profile_btn.text = ""
 	_profile_btn.anchor_left = 1.0
 	_profile_btn.anchor_right = 1.0
-	_profile_btn.offset_left = -180.0
-	_profile_btn.offset_right = -62.0
-	_profile_btn.offset_top = 11.0
-	_profile_btn.offset_bottom = 49.0
-	_profile_btn.pivot_offset = Vector2(59.0, 19.0)
+	_profile_btn.offset_left = -224.0 if is_mob else -180.0
+	_profile_btn.offset_right = -72.0 if is_mob else -62.0
+	_profile_btn.offset_top = 9.0 if is_mob else 11.0
+	_profile_btn.offset_bottom = 55.0 if is_mob else 49.0
+	_profile_btn.pivot_offset = Vector2(76.0, 23.0) if is_mob else Vector2(59.0, 19.0)
 	_profile_btn.focus_mode = Control.FOCUS_NONE
 	_profile_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_profile_btn.tooltip_text = "Adventurer Profile & Records"
@@ -1561,7 +1598,7 @@ func _build_chrome() -> void:
 
 	var p_img := TextureRect.new()
 	p_img.texture = TEX_PORTRAIT
-	p_img.custom_minimum_size = Vector2(24.0, 24.0)
+	p_img.custom_minimum_size = Vector2(28.0, 28.0) if is_mob else Vector2(24.0, 24.0)
 	p_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	p_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	p_img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -1571,7 +1608,7 @@ func _build_chrome() -> void:
 	var p_lbl := Label.new()
 	p_lbl.text = "PROFILE"
 	p_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	p_lbl.add_theme_font_size_override("font_size", 10)
+	p_lbl.add_theme_font_size_override("font_size", 13 if is_mob else 10)
 	p_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	p_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	p_lbl.add_theme_constant_override("outline_size", 3)
@@ -1593,16 +1630,17 @@ func _build_chrome() -> void:
 	)
 	_chrome_layer.add_child(_profile_btn)
 
+	var set_sz := 54.0 if is_mob else 46.0
 	_settings_btn = Button.new()
 	_settings_btn.name = "SettingsButton"
 	_settings_btn.text = ""
 	_settings_btn.anchor_left = 1.0
 	_settings_btn.anchor_right = 1.0
-	_settings_btn.offset_left = -54.0
+	_settings_btn.offset_left = -(set_sz + 8.0)
 	_settings_btn.offset_right = -8.0
 	_settings_btn.offset_top = 8.0
-	_settings_btn.offset_bottom = 54.0
-	_settings_btn.pivot_offset = Vector2(23.0, 23.0)
+	_settings_btn.offset_bottom = 8.0 + set_sz
+	_settings_btn.pivot_offset = Vector2(set_sz * 0.5, set_sz * 0.5)
 	_settings_btn.focus_mode = Control.FOCUS_NONE
 	_settings_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_settings_btn.tooltip_text = "Settings (Esc)"
@@ -1613,7 +1651,7 @@ func _build_chrome() -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.position = Vector2.ZERO
-	icon.size = Vector2(46.0, 46.0)
+	icon.size = Vector2(set_sz, set_sz)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_settings_btn.add_child(icon)
@@ -1640,6 +1678,8 @@ func _refresh_resource_hud() -> void:
 		_ember_hud_lbl.text = "%d" % GameConfig.forge_embers
 
 func _build_closeup_chrome() -> void:
+	var is_mob_c := GameConfig != null and GameConfig.is_mobile_layout()
+	var back_sz := 58.0 if is_mob_c else 48.0
 	_back_btn = Button.new()
 	_back_btn.name = "TavernBackButton"
 	_back_btn.text = ""
@@ -1647,8 +1687,8 @@ func _build_closeup_chrome() -> void:
 	_back_btn.expand_icon = true
 	_back_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_back_btn.position = Vector2(10.0, 8.0)
-	_back_btn.size = Vector2(48.0, 48.0)
-	_back_btn.pivot_offset = Vector2(24.0, 24.0)
+	_back_btn.size = Vector2(back_sz, back_sz)
+	_back_btn.pivot_offset = Vector2(back_sz * 0.5, back_sz * 0.5)
 	_back_btn.focus_mode = Control.FOCUS_NONE
 	_back_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_back_btn.tooltip_text = "Return to tavern (Esc)"
@@ -1691,7 +1731,7 @@ func _build_closeup_chrome() -> void:
 	_hint_title = Label.new()
 	_hint_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_hint_title.add_theme_font_size_override("font_size", 12)
+	_hint_title.add_theme_font_size_override("font_size", 15 if is_mob_c else 12)
 	_hint_title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_hint_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_box.add_child(_hint_title)
@@ -1699,7 +1739,7 @@ func _build_closeup_chrome() -> void:
 	_hint_body = Label.new()
 	_hint_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_body.add_theme_font_override("font", UITheme.FONT_BODY)
-	_hint_body.add_theme_font_size_override("font_size", 12)
+	_hint_body.add_theme_font_size_override("font_size", 14 if is_mob_c else 12)
 	_hint_body.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	_hint_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_box.add_child(_hint_body)
@@ -1774,12 +1814,13 @@ func _tween_shade(v: float) -> void:
 		)
 
 func _build_feedback_popups() -> void:
+	var is_mob_p := GameConfig != null and GameConfig.is_mobile_layout()
 	_toast_panel = PanelContainer.new()
 	_toast_panel.visible = false
 	_toast_panel.z_index = 70
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.position = Vector2(240.0, 472.0)
-	_toast_panel.custom_minimum_size = Vector2(420.0, 32.0)
+	_toast_panel.position = Vector2(210.0, 468.0) if is_mob_p else Vector2(240.0, 472.0)
+	_toast_panel.custom_minimum_size = Vector2(480.0, 38.0) if is_mob_p else Vector2(420.0, 32.0)
 	var toast_sb := UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 2, 7, 8)
 	_toast_panel.add_theme_stylebox_override("panel", toast_sb)
 	add_child(_toast_panel)
@@ -1788,7 +1829,7 @@ func _build_feedback_popups() -> void:
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_label.add_theme_font_override("font", UITheme.FONT_BODY)
-	_toast_label.add_theme_font_size_override("font_size", 11)
+	_toast_label.add_theme_font_size_override("font_size", 14 if is_mob_p else 11)
 	_toast_label.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_child(_toast_label)
@@ -1803,7 +1844,7 @@ func _build_feedback_popups() -> void:
 
 	_speech_label = Label.new()
 	_speech_label.add_theme_font_override("font", UITheme.FONT_BODY)
-	_speech_label.add_theme_font_size_override("font_size", 10)
+	_speech_label.add_theme_font_size_override("font_size", 13 if is_mob_p else 10)
 	_speech_label.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 	_speech_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speech_panel.add_child(_speech_label)
@@ -1812,12 +1853,12 @@ func _build_feedback_popups() -> void:
 	_merchant_pop = Label.new()
 	_merchant_pop.text = "NOT ME!"
 	_merchant_pop.position = Vector2.ZERO
-	_merchant_pop.size = Vector2(180.0, 28.0)
-	_merchant_pop.pivot_offset = Vector2(90.0, 14.0)
+	_merchant_pop.size = Vector2(210.0, 32.0) if is_mob_p else Vector2(180.0, 28.0)
+	_merchant_pop.pivot_offset = _merchant_pop.size * 0.5
 	_merchant_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_merchant_pop.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_merchant_pop.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_merchant_pop.add_theme_font_size_override("font_size", 16)
+	_merchant_pop.add_theme_font_size_override("font_size", 19 if is_mob_p else 16)
 	_merchant_pop.add_theme_color_override("font_color", Color(1.0, 0.93, 0.62))
 	_merchant_pop.add_theme_color_override("font_outline_color", Color(0.10, 0.03, 0.18))
 	_merchant_pop.add_theme_constant_override("outline_size", 6)

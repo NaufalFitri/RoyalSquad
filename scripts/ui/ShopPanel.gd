@@ -195,8 +195,19 @@ func setup(spawner: WaveSpawner) -> void:
 	if wave_spawner and not wave_spawner.chips_changed.is_connected(_on_chips_changed):
 		wave_spawner.chips_changed.connect(_on_chips_changed)
 
+func _panel_home() -> Vector2:
+	var vp := get_viewport_rect().size
+	if vp.x <= 1.0 or vp.y <= 1.0:
+		return PANEL_HOME
+	return (vp - PANEL_SIZE) * 0.5
+
+
+func _offscreen_x() -> float:
+	return minf(_panel_home().x - SLIDE_DISTANCE, -PANEL_SIZE.x - 60.0)
+
+
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	z_index = 114
@@ -205,8 +216,7 @@ func _ready() -> void:
 
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_dim.position = Vector2.ZERO
-	_dim.size = Vector2(960.0, 540.0)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.gui_input.connect(func(ev: InputEvent):
 		var mb := ev as InputEventMouseButton
@@ -218,7 +228,7 @@ func _ready() -> void:
 	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	_content = Control.new()
 	_content.size = PANEL_SIZE
-	_content.position = Vector2(PANEL_HOME.x - SLIDE_DISTANCE, PANEL_HOME.y)
+	_content.position = Vector2(_offscreen_x(), _panel_home().y)
 	_content.pivot_offset = PANEL_SIZE * 0.5
 	if is_mob:
 		_content.scale = Vector2(1.07, 1.07)
@@ -1061,15 +1071,16 @@ func open() -> void:
 		gold_label.text = "%d GOLD" % wave_spawner.chips
 	if bubble_label != null:
 		_set_bubble_text(GREETING)
+	var home := _panel_home()
 	if _dim != null:
 		_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_content.position = Vector2(PANEL_HOME.x - SLIDE_DISTANCE, PANEL_HOME.y)
+	_content.position = Vector2(_offscreen_x(), home.y)
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
 	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
-	_slide_tween.tween_property(_content, "position", PANEL_HOME, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_slide_tween.tween_property(_content, "position", home, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _dim != null:
 		_slide_tween.tween_property(_dim, "color", DIM_COLOR, 0.24)
 	AudioManager.play("shop_bell", 0.0, -3.0)
@@ -1085,7 +1096,7 @@ func close() -> void:
 	_slide_tween = create_tween()
 	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
-	_slide_tween.tween_property(_content, "position", Vector2(PANEL_HOME.x - SLIDE_DISTANCE, PANEL_HOME.y), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_slide_tween.tween_property(_content, "position", Vector2(_offscreen_x(), _panel_home().y), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	if _dim != null:
 		_slide_tween.tween_property(_dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), 0.2)
 	_slide_tween.chain().tween_callback(func():

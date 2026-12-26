@@ -336,6 +336,7 @@ static func _make_floating_window(host: Control, win_size: Vector2, bg_color: Co
 	host.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var eff_bias: float = minf(y_bias, 12.0) if UITheme._is_mobile_layout() else y_bias
 	var panel := Panel.new()
 	panel.anchor_left = 0.5
 	panel.anchor_right = 0.5
@@ -343,8 +344,8 @@ static func _make_floating_window(host: Control, win_size: Vector2, bg_color: Co
 	panel.anchor_bottom = 0.5
 	panel.offset_left = -win_size.x * 0.5
 	panel.offset_right = win_size.x * 0.5
-	panel.offset_top = -win_size.y * 0.5 + y_bias
-	panel.offset_bottom = win_size.y * 0.5 + y_bias
+	panel.offset_top = -win_size.y * 0.5 + eff_bias
+	panel.offset_bottom = win_size.y * 0.5 + eff_bias
 	panel.size = win_size
 	panel.pivot_offset = win_size * 0.5
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP

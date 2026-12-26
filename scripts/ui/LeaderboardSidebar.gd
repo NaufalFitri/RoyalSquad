@@ -43,11 +43,14 @@ signal sidebar_opened
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	position = Vector2.ZERO
-	size = Vector2(960.0, 540.0)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_ui()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and _dim != null and is_instance_valid(_dim):
+		_dim.size = size
 
 
 func setup(board_manager: ArenaBoardManager, wave_spawner: WaveSpawner) -> void:
@@ -86,8 +89,7 @@ func _make_panel_sb(bg: Color, border: Color, radius: int, border_w: int, margin
 func _build_ui() -> void:
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_dim.position = Vector2.ZERO
-	_dim.size = Vector2(960.0, 540.0)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.visible = false
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dim.z_index = 107

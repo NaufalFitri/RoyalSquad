@@ -77,6 +77,7 @@ static func serialize_card(card: CardData) -> Dictionary:
 		"inherited_suits": card.inherited_suits.duplicate(),
 		"merge_history": card.merge_history.duplicate(),
 		"combat_stance": int(card.combat_stance),
+		"is_staying": bool(card.is_staying),
 		"has_order_point": card.has_order_point,
 		"order_target_x": card.order_target_pos.x,
 		"order_target_y": card.order_target_pos.y,
@@ -110,7 +111,10 @@ static func deserialize_card(data: Dictionary) -> CardData:
 	if hist is Array:
 		for h in hist:
 			c.merge_history.append(str(h))
-	c.combat_stance = int(data.get("combat_stance", 0))
+	var raw_stance := int(data.get("combat_stance", 0))
+	var legacy_stay := (raw_stance == 2)
+	c.combat_stance = 0 if legacy_stay else clampi(raw_stance, 0, 1)
+	c.is_staying = bool(data.get("is_staying", legacy_stay))
 	c.has_order_point = bool(data.get("has_order_point", false))
 	c.order_target_pos = Vector2(float(data.get("order_target_x", 0.0)), float(data.get("order_target_y", 0.0)))
 	return c
