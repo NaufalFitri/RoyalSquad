@@ -94,21 +94,29 @@ func _ready() -> void:
 	)
 	add_child(_dim)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var ps := Vector2(640.0, 524.0) if is_mob else PANEL_SIZE
+	var lbl_fs := 12 if is_mob else 10
+	var val_fs := 13 if is_mob else 11
+	var btn_fs := 11 if is_mob else 9
+	var small_btn_fs := 10 if is_mob else 8
+
 	_panel = Panel.new()
-	_panel.size = PANEL_SIZE
-	_panel.position = Vector2((960.0 - PANEL_SIZE.x) * 0.5, (540.0 - PANEL_SIZE.y) * 0.5)
-	_panel.pivot_offset = PANEL_SIZE * 0.5
+	_panel.size = ps
+	_panel.position = Vector2((960.0 - ps.x) * 0.5, (540.0 - ps.y) * 0.5)
+	_panel.pivot_offset = ps * 0.5
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
 	add_child(_panel)
 
 	# Antique gold ribbon header banner (avoids making purple dominant on utility screens)
+	var rb_sz := Vector2(276.0, 46.0) if is_mob else Vector2(246.0, 44.0)
 	var ribbon := TextureRect.new()
 	ribbon.texture = UITheme.TEX_RIBBON_GOLD
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
-	ribbon.position = Vector2((PANEL_SIZE.x - 246.0) * 0.5, 16.0)
-	ribbon.size = Vector2(246.0, 44.0)
+	ribbon.position = Vector2((ps.x - rb_sz.x) * 0.5, 16.0)
+	ribbon.size = rb_sz
 	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(ribbon)
@@ -116,11 +124,11 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "SETTINGS"
 	title.position = Vector2(0.0, 2.0)
-	title.size = Vector2(246.0, 34.0)
+	title.size = Vector2(rb_sz.x, 36.0 if is_mob else 34.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_PIXEL)
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", 20 if is_mob else 18)
 	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	title.add_theme_constant_override("outline_size", 4)
@@ -131,46 +139,50 @@ func _ready() -> void:
 	div_top.texture = TEX_DIVIDER
 	div_top.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	div_top.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	div_top.position = Vector2((PANEL_SIZE.x - 220.0) * 0.5, 62.0)
+	div_top.position = Vector2((ps.x - 220.0) * 0.5, 62.0)
 	div_top.size = Vector2(220.0, 10.0)
 	div_top.modulate = Color(1.0, 0.92, 0.72, 0.85)
 	div_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(div_top)
 
-	var grabber_tex := _make_grabber_texture(18, false)
-	var grabber_hi := _make_grabber_texture(18, true)
+	var grabber_tex := _make_grabber_texture(20 if is_mob else 18, false)
+	var grabber_hi := _make_grabber_texture(20 if is_mob else 18, true)
 
 	# --- Audio recessed chamber ---
-	var audio_box := _make_chamber_panel(Vector2(34.0, 74.0), Vector2(PANEL_SIZE.x - 68.0, 140.0))
+	var audio_box := _make_chamber_panel(Vector2(34.0, 74.0), Vector2(ps.x - 68.0, 144.0 if is_mob else 140.0))
 	_panel.add_child(audio_box)
 
-	var a_title := _make_section_label("AUDIO", Vector2(16.0, 8.0), Vector2(140.0, 20.0))
+	var a_title := _make_section_label("AUDIO", Vector2(16.0, 8.0), Vector2(140.0, 22.0))
 	audio_box.add_child(a_title)
 
-	_mute_all_button = _make_seal_button("MUTE ALL", Vector2(audio_box.size.x - 120.0, 7.0), Vector2(104.0, 22.0), 9, FONT_PIXEL)
+	var mute_all_sz := Vector2(118.0, 24.0) if is_mob else Vector2(104.0, 22.0)
+	_mute_all_button = _make_seal_button("MUTE ALL", Vector2(audio_box.size.x - mute_all_sz.x - 16.0, 7.0), mute_all_sz, btn_fs, FONT_PIXEL)
 	_mute_all_button.pressed.connect(_on_mute_all_pressed)
 	audio_box.add_child(_mute_all_button)
-	_mute_all_button.set_deferred("size", Vector2(104.0, 22.0))
+	_mute_all_button.set_deferred("size", mute_all_sz)
 
-	var row_y := 34.0
+	var row_y := 35.0 if is_mob else 34.0
+	var lbl_w := 116.0 if is_mob else 100.0
+	var sl_x := 136.0 if is_mob else 124.0
+	var sl_w := (audio_box.size.x - sl_x - 156.0) if is_mob else 216.0
 	for ch in CHANNELS:
 		var id: String = ch["id"]
 		var lbl := Label.new()
 		lbl.name = "Lbl_" + id
 		lbl.text = ch["label"]
 		lbl.position = Vector2(16.0, row_y)
-		lbl.size = Vector2(100.0, 20.0)
+		lbl.size = Vector2(lbl_w, 22.0 if is_mob else 20.0)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", FONT_PIXEL)
-		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.add_theme_font_size_override("font_size", lbl_fs)
 		lbl.add_theme_color_override("font_color", COLOR_LABEL)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		audio_box.add_child(lbl)
 
 		var slider := HSlider.new()
 		slider.name = "Slider_" + id
-		slider.position = Vector2(124.0, row_y + 1.0)
-		slider.size = Vector2(216.0, 18.0)
+		slider.position = Vector2(sl_x, row_y + 1.0)
+		slider.size = Vector2(sl_w, 20.0 if is_mob else 18.0)
 		slider.min_value = 0.0
 		slider.max_value = 100.0
 		slider.step = 1.0
@@ -184,49 +196,51 @@ func _ready() -> void:
 		var val := Label.new()
 		val.name = "Val_" + id
 		val.add_theme_font_override("font", FONT_SMALL)
-		val.add_theme_font_size_override("font_size", 11)
+		val.add_theme_font_size_override("font_size", val_fs)
 		val.add_theme_color_override("font_color", COLOR_VALUE)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		val.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		audio_box.add_child(val)
-		val.position = Vector2(346.0, row_y)
-		val.size = Vector2(54.0, 20.0)
+		val.position = Vector2(sl_x + sl_w + 6.0, row_y)
+		val.size = Vector2(58.0, 22.0 if is_mob else 20.0)
 		_value_labels[id] = val
 
-		var mute := _make_seal_button("ON", Vector2(audio_box.size.x - 84.0, row_y - 1.0), Vector2(68.0, 22.0), 9, FONT_PIXEL)
+		var mute_w := 76.0 if is_mob else 68.0
+		var mute := _make_seal_button("ON", Vector2(audio_box.size.x - mute_w - 16.0, row_y - 1.0), Vector2(mute_w, 24.0 if is_mob else 22.0), btn_fs, FONT_PIXEL)
 		mute.name = "Mute_" + id
 		mute.pressed.connect(_on_mute_pressed.bind(id))
 		audio_box.add_child(mute)
 		_mute_buttons[id] = mute
 
-		row_y += 25.0
+		row_y += 26.0 if is_mob else 25.0
 
 	var song_lbl := Label.new()
 	song_lbl.text = "MUSIC TRACK"
 	song_lbl.position = Vector2(16.0, row_y + 2.0)
-	song_lbl.size = Vector2(104.0, 22.0)
+	song_lbl.size = Vector2(lbl_w + 4.0, 22.0)
 	song_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	song_lbl.add_theme_font_override("font", FONT_PIXEL)
-	song_lbl.add_theme_font_size_override("font_size", 10)
+	song_lbl.add_theme_font_size_override("font_size", lbl_fs)
 	song_lbl.add_theme_color_override("font_color", COLOR_LABEL)
 	song_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	audio_box.add_child(song_lbl)
 
+	var ch_song_w := 136.0 if is_mob else 118.0
 	_song_name_label = Label.new()
 	_song_name_label.text = AudioManager.get_current_song_name()
-	_song_name_label.position = Vector2(124.0, row_y + 2.0)
-	_song_name_label.size = Vector2(226.0, 22.0)
+	_song_name_label.position = Vector2(sl_x, row_y + 2.0)
+	_song_name_label.size = Vector2(audio_box.size.x - sl_x - ch_song_w - 22.0, 22.0)
 	_song_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_song_name_label.clip_text = true
 	_song_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_song_name_label.add_theme_font_override("font", FONT_SMALL)
-	_song_name_label.add_theme_font_size_override("font_size", 11)
+	_song_name_label.add_theme_font_size_override("font_size", val_fs)
 	_song_name_label.add_theme_color_override("font_color", COLOR_VALUE)
 	_song_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	audio_box.add_child(_song_name_label)
 
-	_change_song_button = _make_seal_button("CHANGE SONG", Vector2(audio_box.size.x - 134.0, row_y + 1.0), Vector2(118.0, 24.0), 8, FONT_PIXEL)
+	_change_song_button = _make_seal_button("CHANGE SONG", Vector2(audio_box.size.x - ch_song_w - 16.0, row_y + 1.0), Vector2(ch_song_w, 26.0 if is_mob else 24.0), small_btn_fs, FONT_PIXEL)
 	_apply_seal_style(_change_song_button, UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE)
 	_change_song_button.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -4.0)
@@ -236,17 +250,18 @@ func _ready() -> void:
 	audio_box.add_child(_change_song_button)
 
 	# --- Gameplay recessed chamber ---
-	var game_box := _make_chamber_panel(Vector2(34.0, 222.0), Vector2(PANEL_SIZE.x - 68.0, 198.0))
+	var game_box := _make_chamber_panel(Vector2(34.0, 224.0 if is_mob else 222.0), Vector2(ps.x - 68.0, 200.0 if is_mob else 198.0))
 	_panel.add_child(game_box)
 
-	var g_title := _make_section_label("GAMEPLAY", Vector2(16.0, 8.0), Vector2(160.0, 20.0))
+	var g_title := _make_section_label("GAMEPLAY", Vector2(16.0, 8.0), Vector2(160.0, 22.0))
 	game_box.add_child(g_title)
 
-	var reset_btn := _make_seal_button("RESET DEFAULTS", Vector2(game_box.size.x - 152.0, 7.0), Vector2(136.0, 22.0), 8, FONT_PIXEL)
+	var rst_sz := Vector2(158.0, 24.0) if is_mob else Vector2(136.0, 22.0)
+	var reset_btn := _make_seal_button("RESET DEFAULTS", Vector2(game_box.size.x - rst_sz.x - 16.0, 7.0), rst_sz, small_btn_fs, FONT_PIXEL)
 	_apply_seal_style(reset_btn, UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE)
 	reset_btn.pressed.connect(_reset_gameplay_defaults)
 	game_box.add_child(reset_btn)
-	reset_btn.set_deferred("size", Vector2(136.0, 22.0))
+	reset_btn.set_deferred("size", rst_sz)
 
 	var gy := 42.0
 	var toggles := [
@@ -261,35 +276,37 @@ func _ready() -> void:
 		var lbl := Label.new()
 		lbl.text = t["label"]
 		lbl.position = Vector2(16.0, gy)
-		lbl.size = Vector2(280.0, 20.0)
+		lbl.size = Vector2(300.0 if is_mob else 280.0, 22.0 if is_mob else 20.0)
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", FONT_PIXEL)
-		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.add_theme_font_size_override("font_size", lbl_fs)
 		lbl.add_theme_color_override("font_color", COLOR_LABEL)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		game_box.add_child(lbl)
 
-		var btn := _make_seal_button("ON", Vector2(game_box.size.x - 102.0, gy - 1.0), Vector2(86.0, 22.0), 9, FONT_PIXEL)
+		var t_btn_sz := Vector2(96.0, 24.0) if is_mob else Vector2(86.0, 22.0)
+		var btn := _make_seal_button("ON", Vector2(game_box.size.x - t_btn_sz.x - 16.0, gy - 1.0), t_btn_sz, btn_fs, FONT_PIXEL)
 		btn.name = "Toggle_" + id
 		btn.pressed.connect(_on_toggle_pressed.bind(id))
 		game_box.add_child(btn)
 		_gameplay_toggles[id] = btn
-		gy += 26.0
+		gy += 27.0 if is_mob else 26.0
 
 	var ps_lbl := Label.new()
 	ps_lbl.text = "PREP TIMER (SEC)"
 	ps_lbl.position = Vector2(16.0, gy + 4.0)
-	ps_lbl.size = Vector2(148.0, 20.0)
+	ps_lbl.size = Vector2(174.0 if is_mob else 148.0, 20.0)
 	ps_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ps_lbl.add_theme_font_override("font", FONT_PIXEL)
-	ps_lbl.add_theme_font_size_override("font_size", 10)
+	ps_lbl.add_theme_font_size_override("font_size", lbl_fs)
 	ps_lbl.add_theme_color_override("font_color", COLOR_LABEL)
 	ps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game_box.add_child(ps_lbl)
 
+	var ps_sl_x := 196.0 if is_mob else 170.0
 	_prep_seconds_slider = HSlider.new()
-	_prep_seconds_slider.position = Vector2(170.0, gy + 5.0)
-	_prep_seconds_slider.size = Vector2(228.0, 18.0)
+	_prep_seconds_slider.position = Vector2(ps_sl_x, gy + 5.0)
+	_prep_seconds_slider.size = Vector2(game_box.size.x - ps_sl_x - 92.0, 20.0 if is_mob else 18.0)
 	_prep_seconds_slider.min_value = 10.0
 	_prep_seconds_slider.max_value = 90.0
 	_prep_seconds_slider.step = 5.0
@@ -301,7 +318,7 @@ func _ready() -> void:
 
 	_prep_seconds_label = Label.new()
 	_prep_seconds_label.add_theme_font_override("font", FONT_SMALL)
-	_prep_seconds_label.add_theme_font_size_override("font_size", 11)
+	_prep_seconds_label.add_theme_font_size_override("font_size", val_fs)
 	_prep_seconds_label.add_theme_color_override("font_color", COLOR_VALUE)
 	_prep_seconds_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prep_seconds_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -316,19 +333,20 @@ func _ready() -> void:
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note.add_theme_font_override("font", FONT_SMALL)
-	note.add_theme_font_size_override("font_size", 10)
+	note.add_theme_font_size_override("font_size", 11 if is_mob else 10)
 	note.add_theme_color_override("font_color", COLOR_SUBTLE)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	note.position = Vector2(34.0, 424.0)
-	note.size = Vector2(PANEL_SIZE.x - 68.0, 16.0)
 	_panel.add_child(note)
+	note.position = Vector2(34.0, 428.0 if is_mob else 424.0)
+	note.size = Vector2(ps.x - 68.0, 18.0 if is_mob else 16.0)
 
+	var q_sz := Vector2(360.0, 38.0) if is_mob else Vector2(320.0, 34.0)
 	_quit_btn = Button.new()
 	_quit_btn.name = "QuitGameButton"
 	_quit_btn.text = "EXIT GAME"
-	_quit_btn.position = Vector2((PANEL_SIZE.x - 320.0) * 0.5, 444.0)
-	_quit_btn.size = Vector2(320.0, 34.0)
-	UITheme.style_medieval_button(_quit_btn, 11)
+	_quit_btn.position = Vector2((ps.x - q_sz.x) * 0.5, 449.0 if is_mob else 444.0)
+	_quit_btn.size = q_sz
+	UITheme.style_medieval_button(_quit_btn, 13 if is_mob else 11)
 	_quit_btn.pivot_offset = _quit_btn.size * 0.5
 	_bind_button_anim(_quit_btn, 1.03, 0.96)
 	_quit_btn.pressed.connect(_on_quit_game_pressed)
@@ -338,11 +356,11 @@ func _ready() -> void:
 	_quit_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_quit_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_quit_note.add_theme_font_override("font", FONT_SMALL)
-	_quit_note.add_theme_font_size_override("font_size", 9)
+	_quit_note.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 	_quit_note.add_theme_color_override("font_color", COLOR_SUBTLE)
 	_quit_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_quit_note.position = Vector2(34.0, 480.0)
-	_quit_note.size = Vector2(PANEL_SIZE.x - 68.0, 16.0)
+	_quit_note.position = Vector2(34.0, 490.0 if is_mob else 480.0)
+	_quit_note.size = Vector2(ps.x - 68.0, 18.0 if is_mob else 16.0)
 	_panel.add_child(_quit_note)
 
 	var close_btn := Button.new()
@@ -350,7 +368,7 @@ func _ready() -> void:
 	close_btn.icon = TEX_CLOSE
 	close_btn.expand_icon = true
 	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.position = Vector2(PANEL_SIZE.x - 48.0, 6.0)
+	close_btn.position = Vector2(ps.x - 48.0, 6.0)
 	close_btn.size = Vector2(40.0, 40.0)
 	close_btn.pivot_offset = Vector2(20.0, 20.0)
 	close_btn.tooltip_text = "Close settings (Esc)"
@@ -377,13 +395,14 @@ func _make_chamber_panel(pos: Vector2, rect_size: Vector2) -> Panel:
 	return box
 
 func _make_section_label(text: String, pos: Vector2, rect_size: Vector2) -> Label:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.position = pos
 	lbl.size = rect_size
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", 13 if is_mob else 11)
 	lbl.add_theme_color_override("font_color", COLOR_GOLD)
 	lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	lbl.add_theme_constant_override("outline_size", 2)
@@ -535,10 +554,11 @@ func _refresh_controls() -> void:
 		var slider: HSlider = _sliders.get(id)
 		if slider != null:
 			slider.set_value_no_signal(vol * 100.0)
+		var is_mob_c := GameConfig != null and GameConfig.is_mobile_layout()
 		var val: Label = _value_labels.get(id)
 		if val != null:
 			val.text = "MUTE" if muted else "%d%%" % roundi(vol * 100.0)
-			val.add_theme_font_size_override("font_size", 9 if muted else 11)
+			val.add_theme_font_size_override("font_size", (11 if muted else 13) if is_mob_c else (9 if muted else 11))
 			val.add_theme_color_override("font_color", COLOR_MUTED if muted else COLOR_VALUE)
 		var mb: Button = _mute_buttons.get(id)
 		if mb != null:
@@ -658,8 +678,9 @@ func _ensure_in_game_confirm_overlay() -> void:
 	)
 	_in_game_confirm_overlay.add_child(dim)
 
-	var pw := 540.0
-	var ph := 304.0
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var pw := 604.0 if is_mob else 540.0
+	var ph := 328.0 if is_mob else 304.0
 	_in_game_confirm_panel = Panel.new()
 	_in_game_confirm_panel.size = Vector2(pw, ph)
 	_in_game_confirm_panel.position = Vector2((960.0 - pw) * 0.5, (540.0 - ph) * 0.5)
@@ -685,7 +706,7 @@ func _ensure_in_game_confirm_overlay() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_PIXEL)
-	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_font_size_override("font_size", 17 if is_mob else 15)
 	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	title.add_theme_constant_override("outline_size", 4)
@@ -714,7 +735,7 @@ func _ensure_in_game_confirm_overlay() -> void:
 	_in_game_confirm_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_in_game_confirm_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_in_game_confirm_body.add_theme_font_override("font", FONT_SMALL)
-	_in_game_confirm_body.add_theme_font_size_override("font_size", 11)
+	_in_game_confirm_body.add_theme_font_size_override("font_size", 13 if is_mob else 11)
 	_in_game_confirm_body.add_theme_color_override("font_color", COLOR_LABEL)
 	_in_game_confirm_body.add_theme_constant_override("line_spacing", 3)
 	chamber.add_child(_in_game_confirm_body)
@@ -726,10 +747,10 @@ func _ensure_in_game_confirm_overlay() -> void:
 
 	var save_btn := Button.new()
 	save_btn.text = "SAVE & EXIT"
-	save_btn.custom_minimum_size = Vector2(204.0, 42.0)
+	save_btn.custom_minimum_size = Vector2(226.0, 46.0) if is_mob else Vector2(204.0, 42.0)
 	save_btn.size = save_btn.custom_minimum_size
 	save_btn.pivot_offset = save_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(save_btn, 11)
+	UITheme.style_medieval_button(save_btn, 13 if is_mob else 11)
 	_bind_button_anim(save_btn, 1.04, 0.96)
 	save_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -3.0)
@@ -740,10 +761,10 @@ func _ensure_in_game_confirm_overlay() -> void:
 
 	var nosave_btn := Button.new()
 	nosave_btn.text = "DON'T SAVE"
-	nosave_btn.custom_minimum_size = Vector2(204.0, 42.0)
+	nosave_btn.custom_minimum_size = Vector2(226.0, 46.0) if is_mob else Vector2(204.0, 42.0)
 	nosave_btn.size = nosave_btn.custom_minimum_size
 	nosave_btn.pivot_offset = nosave_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(nosave_btn, 11, Color(1.0, 0.72, 0.68))
+	UITheme.style_medieval_button(nosave_btn, 13 if is_mob else 11, Color(1.0, 0.72, 0.68))
 	_bind_button_anim(nosave_btn, 1.04, 0.96)
 	nosave_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -4.0)
@@ -758,10 +779,10 @@ func _ensure_in_game_confirm_overlay() -> void:
 
 	var stay_btn := Button.new()
 	stay_btn.text = "KEEP PLAYING"
-	stay_btn.custom_minimum_size = Vector2(220.0, 38.0)
+	stay_btn.custom_minimum_size = Vector2(246.0, 42.0) if is_mob else Vector2(220.0, 38.0)
 	stay_btn.size = stay_btn.custom_minimum_size
 	stay_btn.pivot_offset = stay_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(stay_btn, 10, Color(0.84, 0.82, 0.86))
+	UITheme.style_medieval_button(stay_btn, 12 if is_mob else 10, Color(0.84, 0.82, 0.86))
 	_bind_button_anim(stay_btn, 1.04, 0.96)
 	stay_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -5.0)
@@ -790,8 +811,9 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	)
 	_menu_exit_confirm_overlay.add_child(dim)
 
-	var pw := 464.0
-	var ph := 248.0
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var pw := 524.0 if is_mob else 464.0
+	var ph := 272.0 if is_mob else 248.0
 	_menu_exit_confirm_panel = Panel.new()
 	_menu_exit_confirm_panel.size = Vector2(pw, ph)
 	_menu_exit_confirm_panel.position = Vector2((960.0 - pw) * 0.5, (540.0 - ph) * 0.5)
@@ -817,7 +839,7 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_PIXEL)
-	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_font_size_override("font_size", 17 if is_mob else 15)
 	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	title.add_theme_constant_override("outline_size", 4)
@@ -846,7 +868,7 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	body.add_theme_font_override("font", FONT_SMALL)
-	body.add_theme_font_size_override("font_size", 11)
+	body.add_theme_font_size_override("font_size", 13 if is_mob else 11)
 	body.add_theme_color_override("font_color", COLOR_LABEL)
 	body.add_theme_constant_override("line_spacing", 3)
 	chamber.add_child(body)
@@ -858,10 +880,10 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 
 	var exit_btn := Button.new()
 	exit_btn.text = "EXIT GAME"
-	exit_btn.custom_minimum_size = Vector2(170.0, 42.0)
+	exit_btn.custom_minimum_size = Vector2(190.0, 46.0) if is_mob else Vector2(170.0, 42.0)
 	exit_btn.size = exit_btn.custom_minimum_size
 	exit_btn.pivot_offset = exit_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(exit_btn, 11, Color(1.0, 0.72, 0.68))
+	UITheme.style_medieval_button(exit_btn, 13 if is_mob else 11, Color(1.0, 0.72, 0.68))
 	_bind_button_anim(exit_btn, 1.04, 0.96)
 	exit_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -3.0)

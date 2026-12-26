@@ -38,6 +38,7 @@ var _dragging: bool = false
 var _pinch_active: bool = false
 var _zoom_tween: Tween = null
 var _touch_points: Dictionary = {}
+var _touch_blocked_ids: Dictionary = {}
 var _pinch_prev_dist: float = 0.0
 var _pinch_prev_mid: Vector2 = Vector2.ZERO
 var _board_manager: Node = null
@@ -257,6 +258,21 @@ func _process(delta: float) -> void:
 		var ui_delta := delta / maxf(Engine.time_scale, 0.01)
 		_move_center(dir.normalized() * move_speed * ui_delta)
 
+func _is_point_over_touch_scrollable(screen_pos: Vector2) -> bool:
+	if not is_inside_tree():
+		return false
+	var vp := get_viewport()
+	if vp == null:
+		return false
+	var vp_rect := Rect2(Vector2.ZERO, vp.get_visible_rect().size)
+	for n in get_tree().get_nodes_in_group("touch_scrollables"):
+		if n is Control and is_instance_valid(n) and (n as Control).is_visible_in_tree():
+			var gr := (n as Control).get_global_rect()
+			if vp_rect.intersects(gr) and gr.has_point(screen_pos):
+				return true
+	return false
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -265,16 +281,24 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
+			if _is_modal_open() or _is_interaction_busy() or _is_point_over_touch_scrollable(st.position):
+				_touch_blocked_ids[st.index] = true
+				return
 			_kill_zoom_tween()
 			_touch_points[st.index] = st.position
 			_reset_pinch_anchor()
 			if _touch_points.size() >= 2 and _board_manager != null and is_instance_valid(_board_manager) and _board_manager.has_method("cancel_active_touch_interactions"):
 				_board_manager.call("cancel_active_touch_interactions")
 		else:
+			if _touch_blocked_ids.has(st.index):
+				_touch_blocked_ids.erase(st.index)
+				return
 			_touch_points.erase(st.index)
 			_reset_pinch_anchor()
 	elif event is InputEventScreenDrag and not _is_modal_open() and not _is_interaction_busy():
 		var sd := event as InputEventScreenDrag
+		if _touch_blocked_ids.has(sd.index):
+			return
 		if _touch_points.size() >= 2:
 			_touch_points[sd.index] = sd.position
 			_kill_zoom_tween()
@@ -297,6 +321,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		if _touch_blocked_ids.has(sd.index):
+			return
 		var prev_pos: Vector2 = _touch_points.get(sd.index, sd.position)
 		_touch_points[sd.index] = sd.position
 		_kill_zoom_tween()

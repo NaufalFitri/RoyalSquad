@@ -793,7 +793,7 @@ func get_max_deployed_units() -> int:
 	var map_node := get_tree().get_first_node_in_group("arena_map")
 	if map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_total_branch_count"):
 		var total_branches := maxi(2, int(map_node.get_total_branch_count()))
-		return clampi(4 + total_branches, 6, 8) + int(active_run_buffs.get("extra_unit_cap", 0))
+		return total_branches * 3 + int(active_run_buffs.get("extra_unit_cap", 0))
 	var paths := 2
 	if map_node != null and map_node.has_method("get_path_count"):
 		paths = maxi(1, int(map_node.get_path_count()))
@@ -1447,6 +1447,8 @@ func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) 
 
 	if unit_instance.has_method("setup_from_card"):
 		unit_instance.setup_from_card(card, target_slot)
+	if not training_mode and wave_spawner != null and wave_spawner.is_wave_active and unit_instance.has_method("apply_run_buffs"):
+		unit_instance.apply_run_buffs(active_run_buffs)
 	_assign_unit_to_gate_for_pos(unit_instance, target_pos)
 
 	if unit_instance.has_signal("unit_died"):

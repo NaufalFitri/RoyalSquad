@@ -270,6 +270,9 @@ func _ready() -> void:
 	_content = Control.new()
 	_content.size = DRAWER_SIZE
 	_content.position = Vector2(DRAWER_HOME.x + SLIDE_DISTANCE, DRAWER_HOME.y)
+	_content.pivot_offset = Vector2(BOOK_CENTER_X, 296.0)
+	if GameConfig != null and GameConfig.is_mobile_layout():
+		_content.scale = Vector2(1.13, 1.13)
 	_content.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_content)
 
@@ -453,7 +456,8 @@ func _build_tabs() -> void:
 		# Center label inside the flat crimson panel below the arched top peak.
 		var label_x: float = 6.0
 		var label_w: float = rect.size.x - 12.0
-		var fs: int = TAB_FONT_SIZES[i]
+		var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+		var fs: int = (10 if is_mob else TAB_FONT_SIZES[i])
 		while fs > 6 and FONT_DISPLAY.get_string_size(TABS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > label_w - 2.0:
 			fs -= 1
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -892,7 +896,8 @@ func _hint(page: Control, text: String, y: float = 70.0) -> void:
 	slip.size = Vector2(pw, ph)
 	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.add_child(slip)
-	var l := _make_label(page, text, Vector2(px + 10.0, py + 8.0), Vector2(pw - 20.0, ph - 16.0), 8, COLOR_BODY, false, HORIZONTAL_ALIGNMENT_CENTER, true)
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var l := _make_label(page, text, Vector2(px + 10.0, py + 8.0), Vector2(pw - 20.0, ph - 16.0), 10 if is_mob else 8, COLOR_BODY, false, HORIZONTAL_ALIGNMENT_CENTER, true)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_constant_override("line_spacing", 3)
 
@@ -900,6 +905,8 @@ func _style_scrollbar(sc: ScrollContainer) -> void:
 	UITheme.style_scrollbar(sc)
 
 func _stat_rows(page: Control, rows: Array, start_y: float = CONTENT_TOP, row_h: float = 21.0, font_size: int = 11, value_w: float = 100.0, icons: Array = []) -> float:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var actual_fs := font_size + (1 if is_mob else 0)
 	var y := start_y
 	var vx := page.size.x - value_w - 6.0
 	for i in range(rows.size()):
@@ -915,8 +922,8 @@ func _stat_rows(page: Control, rows: Array, start_y: float = CONTENT_TOP, row_h:
 		if i < icons.size() and icons[i] != null:
 			_make_icon(page, icons[i], Vector2(4, y + maxf(0.0, (row_h - 18.0) * 0.5)), 18.0)
 			label_x = 26.0
-		_make_label(page, str(r[0]), Vector2(label_x, y), Vector2(maxf(vx - label_x - 4.0, 20.0), row_h), font_size, COLOR_BODY)
-		_make_label(page, str(r[1]), Vector2(vx, y), Vector2(value_w, row_h), font_size, COLOR_VALUE, false, HORIZONTAL_ALIGNMENT_RIGHT)
+		_make_label(page, str(r[0]), Vector2(label_x, y), Vector2(maxf(vx - label_x - 4.0, 20.0), row_h), actual_fs, COLOR_BODY)
+		_make_label(page, str(r[1]), Vector2(vx, y), Vector2(value_w, row_h), actual_fs, COLOR_VALUE, false, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += row_h
 	return y
 
@@ -1146,7 +1153,7 @@ func _build_cards() -> void:
 				lbl.size = Vector2(slot_w - 2.0, 11.0)
 				lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				lbl.add_theme_font_override("font", FONT_DISPLAY)
-				lbl.add_theme_font_size_override("font_size", 7)
+				lbl.add_theme_font_size_override("font_size", 9 if (GameConfig != null and GameConfig.is_mobile_layout()) else 7)
 				lbl.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
 				lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				slot.add_child(lbl)
@@ -1211,7 +1218,7 @@ func _build_relics() -> void:
 				var icon_path := file if file.begins_with("res://") else RELIC_DIR + file
 				btn.icon = load(icon_path) as Texture2D
 			btn.add_theme_font_override("font", FONT_PIXEL)
-			btn.add_theme_font_size_override("font_size", 8)
+			btn.add_theme_font_size_override("font_size", 9 if (GameConfig != null and GameConfig.is_mobile_layout()) else 8)
 			btn.add_theme_color_override("font_color", COLOR_HEADING if id == selected_relic_id else COLOR_BODY)
 			btn.add_theme_color_override("font_hover_color", COLOR_HEADING)
 			btn.add_theme_color_override("font_pressed_color", COLOR_HEADING)
@@ -1259,7 +1266,7 @@ func _build_relics() -> void:
 	paper.size = Vector2(pw, ph)
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_right_page.add_child(paper)
-	var desc := _make_label(_right_page, str(sel.get("desc", "")), Vector2(px + 12.0, py + 8.0), Vector2(pw - 24.0, ph - 16.0), 8, COLOR_BODY, false, HORIZONTAL_ALIGNMENT_CENTER, true)
+	var desc := _make_label(_right_page, str(sel.get("desc", "")), Vector2(px + 12.0, py + 8.0), Vector2(pw - 24.0, ph - 16.0), 10 if (GameConfig != null and GameConfig.is_mobile_layout()) else 8, COLOR_BODY, false, HORIZONTAL_ALIGNMENT_CENTER, true)
 	desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	desc.add_theme_constant_override("line_spacing", 3)
 

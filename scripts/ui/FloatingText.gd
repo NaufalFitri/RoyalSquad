@@ -22,10 +22,12 @@ static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: C
 	lbl.scale = Vector2(1.15, 1.15) if is_skill else Vector2(0.85, 0.85)
 	
 	# Crisp dark outline so numbers pop against the arena floor
+	var gc := parent.get_tree().root.get_node_or_null("GameConfig")
+	var is_mob := gc != null and bool(gc.call("is_mobile_layout"))
 	lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-	lbl.add_theme_constant_override("outline_size", 3)
-	lbl.add_theme_font_size_override("font_size", 12 if is_skill else 11)
+	lbl.add_theme_constant_override("outline_size", 4 if is_mob else 3)
+	lbl.add_theme_font_size_override("font_size", (15 if is_skill else 13) if is_mob else (12 if is_skill else 11))
 	
 	var jitter_x := randf_range(-8.0, 8.0)
 	lbl.global_position = world_pos + Vector2(jitter_x - 24.0, -36.0 if is_skill else -28.0)

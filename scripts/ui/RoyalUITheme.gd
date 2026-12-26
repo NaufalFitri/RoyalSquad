@@ -15,6 +15,7 @@ const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png
 const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
 const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
 const TEX_CLOSE_BTN := preload("res://assets/sprites/ui/medieval_close_btn.png")
+const TouchScrollScript := preload("res://scripts/ui/TouchScrollController.gd")
 
 const FONT_DISPLAY := preload("res://assets/fonts/medieval-pixel.ttf")
 const FONT_BODY := preload("res://assets/fonts/smallburg-Regular.ttf")
@@ -100,6 +101,8 @@ static func style_medieval_button(btn: Button, font_size: int = 11, tint: Color 
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 static func style_scrollbar(scroll: ScrollContainer) -> void:
+	if scroll == null:
+		return
 	var bar := scroll.get_v_scroll_bar()
 	bar.custom_minimum_size = Vector2(10.0, 0.0)
 	var sb_bg := StyleBoxFlat.new()
@@ -116,6 +119,11 @@ static func style_scrollbar(scroll: ScrollContainer) -> void:
 	bar.add_theme_stylebox_override("grabber", sb_grab)
 	bar.add_theme_stylebox_override("grabber_highlight", sb_grab_hi)
 	bar.add_theme_stylebox_override("grabber_pressed", sb_grab_hi)
+	if scroll.get_node_or_null("TouchScrollController") == null:
+		var tc := TouchScrollScript.new()
+		tc.name = "TouchScrollController"
+		scroll.add_child(tc)
+		tc.attach(scroll)
 
 static func style_tab_button(btn: Button, active: bool, font_size: int = 10) -> void:
 	btn.focus_mode = Control.FOCUS_NONE

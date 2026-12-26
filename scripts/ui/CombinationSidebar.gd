@@ -128,6 +128,9 @@ func _build_ui() -> void:
 	)
 	add_child(_dim)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var d_w := 436.0 if is_mob else panel_width
+	panel_width = d_w
 	_drawer = Control.new()
 	_drawer.anchor_left = 1.0
 	_drawer.anchor_right = 1.0
@@ -135,8 +138,8 @@ func _build_ui() -> void:
 	_drawer.anchor_bottom = 1.0
 	_drawer.offset_left = 0.0
 	_drawer.offset_right = panel_width
-	# Above the HUD plaques, below the Royal Codex drawer (z 115).
-	_drawer.z_index = 108
+	# Above HUD plaques & corner bookmarks (100), below _dim (107) and active drawers/modals.
+	_drawer.z_index = 102
 	_drawer.z_as_relative = false
 	add_child(_drawer)
 
@@ -155,9 +158,8 @@ func _build_ui() -> void:
 	panel.add_theme_stylebox_override("panel", style)
 	_drawer.add_child(panel)
 
-	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
-	var btn_w := 92.0 if is_mob else 78.0
-	var btn_h := 80.0 if is_mob else 70.0
+	var btn_w := 96.0 if is_mob else 78.0
+	var btn_h := 84.0 if is_mob else 70.0
 	var notch_d := 10.0 if is_mob else 8.0
 	var top_y := -93.0 if is_mob else -97.0
 
@@ -221,7 +223,7 @@ func _build_ui() -> void:
 	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	combo_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	combo_lbl.add_theme_font_override("font", FONT_PIXEL)
-	combo_lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+	combo_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 8)
 	combo_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	combo_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	combo_lbl.add_theme_constant_override("outline_size", 3)
@@ -254,7 +256,7 @@ func _build_ui() -> void:
 	title.text = "COMBINATIONS"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_PIXEL)
-	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_font_size_override("font_size", 24 if is_mob else 22)
 	title.add_theme_color_override("font_color", COLOR_TITLE)
 	title.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	title.add_theme_constant_override("outline_size", 4)
@@ -307,9 +309,10 @@ func _create_combo_row(combo: Dictionary) -> Control:
 	row_panel.add_child(row_hbox)
 
 	# --- LEFT SIDE: Layered Mini Cards ---
-	var card_w := 36.0
-	var card_h := 51.0
-	var spacing := 21.0
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var card_w := 42.0 if is_mob else 36.0
+	var card_h := 59.0 if is_mob else 51.0
+	var spacing := 23.0 if is_mob else 21.0
 	var max_cards := 5
 	var hand_container := Control.new()
 	hand_container.custom_minimum_size = Vector2((max_cards - 1) * spacing + card_w, card_h + 6.0)
@@ -338,21 +341,21 @@ func _create_combo_row(combo: Dictionary) -> Control:
 	name_lbl.text = str(combo["name"]).to_upper()
 	name_lbl.add_theme_font_override("font", FONT_PIXEL)
 	name_lbl.add_theme_color_override("font_color", COLOR_NAME)
-	name_lbl.add_theme_font_size_override("font_size", 16)
+	name_lbl.add_theme_font_size_override("font_size", 18 if is_mob else 16)
 	info_vbox.add_child(name_lbl)
 
 	var chance_lbl := Label.new()
 	chance_lbl.text = combo.get("chance", "")
 	chance_lbl.add_theme_font_override("font", FONT_BODY)
 	chance_lbl.add_theme_color_override("font_color", COLOR_CHANCE)
-	chance_lbl.add_theme_font_size_override("font_size", 9)
+	chance_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 	info_vbox.add_child(chance_lbl)
 
 	var reward_lbl := Label.new()
 	reward_lbl.text = combo["reward"]
 	reward_lbl.add_theme_font_override("font", FONT_BODY)
 	reward_lbl.add_theme_color_override("font_color", COLOR_REWARD)
-	reward_lbl.add_theme_font_size_override("font_size", 9)
+	reward_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 	reward_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vbox.add_child(reward_lbl)
 
@@ -370,6 +373,7 @@ func _create_mini_card(rank: String, suit: String, card_w: float, card_h: float)
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	card.add_child(frame)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	# Rank nudged inside the cream inner face of the left strip
 	var rank_lbl := Label.new()
 	rank_lbl.text = rank
@@ -378,7 +382,7 @@ func _create_mini_card(rank: String, suit: String, card_w: float, card_h: float)
 	rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rank_lbl.add_theme_font_override("font", FONT_PIXEL)
 	rank_lbl.add_theme_color_override("font_color", SUIT_COLORS.get(suit, Color.BLACK))
-	rank_lbl.add_theme_font_size_override("font_size", 10)
+	rank_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 10)
 	card.add_child(rank_lbl)
 
 	# Suit icon aligned cleanly underneath the rank
@@ -387,9 +391,9 @@ func _create_mini_card(rank: String, suit: String, card_w: float, card_h: float)
 	pip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	pip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var pip_size := 12.0
+	var pip_size := 14.0 if is_mob else 12.0
 	pip.size = Vector2(pip_size, pip_size)
-	pip.position = Vector2(6.5, 21.5)
+	pip.position = Vector2(6.5, 23.0 if is_mob else 21.5)
 	card.add_child(pip)
 
 	return card
@@ -402,6 +406,7 @@ func toggle_sidebar() -> void:
 
 	# The Royal Codex takes the same right edge, so close it when the combos open.
 	if _is_open:
+		_drawer.z_index = 108
 		add_to_group("modal_open")
 		move_to_front()
 		sidebar_opened.emit()
@@ -411,6 +416,7 @@ func toggle_sidebar() -> void:
 			if codex != null and is_instance_valid(codex) and codex.visible:
 				codex.close()
 	else:
+		_drawer.z_index = 102
 		remove_from_group("modal_open")
 
 	var target_left := -panel_width if _is_open else 0.0

@@ -91,6 +91,9 @@ float fbm(vec2 p) {
 }
 
 float seg_iso_dist(vec2 p, vec2 a, vec2 b) {
+	if (p.x < min(a.x, b.x) - 52.0 || p.x > max(a.x, b.x) + 52.0 || p.y < min(a.y, b.y) - 42.0 || p.y > max(a.y, b.y) + 42.0) {
+		return 9999.0;
+	}
 	vec2 ab = b - a;
 	float len2 = dot(ab, ab);
 	float t = len2 > 0.001 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
@@ -175,6 +178,9 @@ void fragment() {
 			}
 			vec2 a = threat_a[i];
 			vec2 b = threat_b[i];
+			if (p.x < min(a.x, b.x) - 48.0 || p.x > max(a.x, b.x) + 48.0 || p.y < min(a.y, b.y) - 38.0 || p.y > max(a.y, b.y) + 38.0) {
+				continue;
+			}
 			vec2 ab = b - a;
 			float len2 = dot(ab, ab);
 			float st = len2 > 0.001 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
@@ -370,6 +376,7 @@ const PROP_DEFS: Dictionary = {
 
 static var _obelisk_rune_shader: Shader = null
 static var _canopy_sway_shader: Shader = null
+static var _tree_sway_mat_pool: Dictionary = {}
 
 @export var auto_generate_on_ready: bool = true
 @export var fixed_seed: int = 0
@@ -393,8 +400,13 @@ var _tree_occlude_timer: float = 0.0
 var _threat_alpha_tween: Tween = null
 var _threat_alpha: float = 0.0
 var _ws_bound: bool = false
+var _active_map_seed: int = 0
 
 const TREE_CELL_SIZE: float = 128.0
+
+
+func get_map_seed() -> int:
+	return _active_map_seed
 
 
 func _ready() -> void:
@@ -437,7 +449,7 @@ func _process(delta: float) -> void:
 	if not _is_castle_mode or _tree_occluders.is_empty():
 		return
 	_tree_occlude_timer += delta
-	if _tree_occlude_timer < 0.05:
+	if _tree_occlude_timer < 0.085:
 		return
 	var step_dt := _tree_occlude_timer
 	_tree_occlude_timer = 0.0
@@ -448,6 +460,8 @@ func _process(delta: float) -> void:
 	for u in get_tree().get_nodes_in_group("player_units"):
 		if is_instance_valid(u) and u.get("is_dead") != true:
 			actors.append((u as Node2D).global_position)
+	if actors.is_empty() and _faded_tree_indices.is_empty():
+		return
 
 	var newly_occluded: Dictionary = {}
 	for actor_pos in actors:
@@ -715,9 +729,11 @@ func generate_map(seed_override: int = 0, path_count_override: int = 0) -> void:
 	_clear_moat_visuals()
 
 	if seed_override != 0:
-		_rng.seed = seed_override
-	else:
+		_active_map_seed = seed_override
+	elif _active_map_seed == 0:
 		_rng.randomize()
+		_active_map_seed = int(_rng.randi()) | 1
+	_rng.seed = _active_map_seed
 
 	_is_castle_mode = _check_is_castle_mode()
 	if _is_castle_mode:
@@ -982,32 +998,81 @@ func _paint_wang_tiles(cols: int, rows: int, vw: int, verts: Array[int]) -> void
 			_ground_layer.set_cell(Vector2i(gx, gy), source_id, atlas_coord)
 
 
+func _make_gate_junction_rng(gate_side: int, salt: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([_active_map_seed, gate_side, salt])
+	return r
+
+
+func _build_castle_procedural_branch(gate_side: int, branch_idx: int, junc: Vector2, pre_bridge: Vector2, bridge_outer: Vector2, gate_anchor: Vector2) -> Dictionary:
+	var br := _make_gate_junction_rng(gate_side, 100 + branch_idx * 37)
+	var pts: Array[Vector2] = []
+	var spawn_pos := Vector2.ZERO
+	if branch_idx == 0:
+		var sx: float = -150.0 if gate_side < 0 else 2550.0
+		var sy: float = br.randf_range(640.0, 910.0)
+		var off_x: float = -240.0 if gate_side < 0 else 2640.0
+		var off_y: float = clampf(sy + br.randf_range(-18.0, 18.0), 580.0, 960.0)
+		spawn_pos = Vector2(sx, sy)
+		pts.append(Vector2(off_x, off_y))
+		pts.append(spawn_pos)
+		var wave_sign: float = -1.0 if br.randf() < 0.5 else 1.0
+		var amp: float = br.randf_range(38.0, 88.0)
+		for t in [0.27, 0.53, 0.78]:
+			var base: Vector2 = spawn_pos.lerp(junc, t)
+			var bend: float = sin(t * PI * 1.45) * amp * wave_sign + br.randf_range(-24.0, 24.0)
+			var wy: float = clampf(base.y + bend, 455.0, 975.0)
+			var wp := Vector2(base.x + br.randf_range(-22.0, 22.0), wy)
+			if _moat_shape_distance(wp - MOAT_CENTER) < (MOAT_BANK_OUT_D + 55.0):
+				wp.y = maxf(wp.y, 645.0)
+			pts.append(wp)
+	else:
+		var sx_s: float = br.randf_range(280.0, 650.0) if gate_side < 0 else br.randf_range(1750.0, 2120.0)
+		var off_xs: float = clampf(sx_s + (gate_side * br.randf_range(35.0, 75.0)), 140.0, 2260.0)
+		spawn_pos = Vector2(sx_s, 1390.0)
+		pts.append(Vector2(off_xs, 1492.0))
+		pts.append(spawn_pos)
+		var wave_sign_s: float = -1.0 if br.randf() < 0.5 else 1.0
+		var amp_s: float = br.randf_range(35.0, 82.0)
+		for t in [0.26, 0.52, 0.77]:
+			var base_s: Vector2 = spawn_pos.lerp(junc, t)
+			var bend_s: float = sin(t * PI * 1.5) * amp_s * wave_sign_s + br.randf_range(-22.0, 22.0)
+			var wx: float = clampf(base_s.x + bend_s, 190.0, 1020.0) if gate_side < 0 else clampf(base_s.x + bend_s, 1380.0, 2210.0)
+			pts.append(Vector2(wx, base_s.y + br.randf_range(-16.0, 16.0)))
+	pts.append(junc)
+	pts.append(pre_bridge)
+	pts.append(bridge_outer)
+	pts.append(gate_anchor)
+	return {
+		"spawn_pos": spawn_pos,
+		"road_pts": pts,
+	}
+
+
 func _build_castle_gates(branch_tier: int) -> void:
 	_castle_gates.clear()
 	enemy_spawn_points.clear()
 	_generated_paths.clear()
 
-	var sw_branches: Array = [
-		{
-			"spawn_pos": Vector2(-150.0, 745.0),
-			"road_pts": [Vector2(-240.0, 755.0), Vector2(-150.0, 745.0), Vector2(120.0, 725.0), Vector2(380.0, 695.0), Vector2(610.0, 668.0), Vector2(775.0, 645.0), Vector2(890.0, 616.0), Vector2(985.0, 565.0), Vector2(1125.0, 481.0)],
-		},
-	]
-	var se_branches: Array = [
-		{
-			"spawn_pos": Vector2(2550.0, 745.0),
-			"road_pts": [Vector2(2640.0, 755.0), Vector2(2550.0, 745.0), Vector2(2280.0, 725.0), Vector2(2020.0, 695.0), Vector2(1790.0, 668.0), Vector2(1625.0, 645.0), Vector2(1510.0, 616.0), Vector2(1415.0, 565.0), Vector2(1275.0, 477.0)],
-		},
-	]
+	var sw_anchor := Vector2(1125.0, 481.0)
+	var sw_bridge := Vector2(985.0, 565.0)
+	var sw_jr := _make_gate_junction_rng(-1, 7)
+	var sw_junc := Vector2(sw_jr.randf_range(735.0, 810.0), sw_jr.randf_range(615.0, 670.0))
+	var sw_pre := Vector2(890.0 + sw_jr.randf_range(-10.0, 10.0), 616.0 + sw_jr.randf_range(-12.0, 12.0))
+
+	var se_anchor := Vector2(1275.0, 477.0)
+	var se_bridge := Vector2(1415.0, 565.0)
+	var se_jr := _make_gate_junction_rng(1, 7)
+	var se_junc := Vector2(se_jr.randf_range(1590.0, 1665.0), se_jr.randf_range(615.0, 670.0))
+	var se_pre := Vector2(1510.0 + se_jr.randf_range(-10.0, 10.0), 616.0 + se_jr.randf_range(-12.0, 12.0))
+
+	var sw_b0 := _build_castle_procedural_branch(-1, 0, sw_junc, sw_pre, sw_bridge, sw_anchor)
+	var se_b0 := _build_castle_procedural_branch(1, 0, se_junc, se_pre, se_bridge, se_anchor)
+	var sw_branches: Array = [sw_b0]
+	var se_branches: Array = [se_b0]
 	if branch_tier >= 2:
-		sw_branches.append({
-			"spawn_pos": Vector2(460.0, 1390.0),
-			"road_pts": [Vector2(400.0, 1492.0), Vector2(460.0, 1390.0), Vector2(555.0, 1210.0), Vector2(645.0, 1020.0), Vector2(720.0, 840.0), Vector2(775.0, 645.0), Vector2(890.0, 616.0), Vector2(985.0, 565.0), Vector2(1125.0, 481.0)],
-		})
-		se_branches.append({
-			"spawn_pos": Vector2(1940.0, 1390.0),
-			"road_pts": [Vector2(2000.0, 1492.0), Vector2(1940.0, 1390.0), Vector2(1845.0, 1210.0), Vector2(1755.0, 1020.0), Vector2(1680.0, 840.0), Vector2(1625.0, 645.0), Vector2(1510.0, 616.0), Vector2(1415.0, 565.0), Vector2(1275.0, 477.0)],
-		})
+		sw_branches.append(_build_castle_procedural_branch(-1, 1, sw_junc, sw_pre, sw_bridge, sw_anchor))
+		se_branches.append(_build_castle_procedural_branch(1, 1, se_junc, se_pre, se_bridge, se_anchor))
 
 	var is_multi_branch := branch_tier >= 2
 	var sw_def := {
@@ -1027,7 +1092,7 @@ func _build_castle_gates(branch_tier: int) -> void:
 		"sector_max": Vector2(1195.0, 1395.0 if is_multi_branch else 1300.0),
 		"cam_prep_pos": Vector2(875.0, 640.0),
 		"cam_combat_pos": Vector2(915.0, 595.0),
-		"spawn_pos": Vector2(-150.0, 745.0),
+		"spawn_pos": sw_b0["spawn_pos"],
 		"branches": sw_branches,
 	}
 	var se_def := {
@@ -1047,7 +1112,7 @@ func _build_castle_gates(branch_tier: int) -> void:
 		"sector_max": Vector2(2364.0, 1395.0 if is_multi_branch else 1300.0),
 		"cam_prep_pos": Vector2(1525.0, 640.0),
 		"cam_combat_pos": Vector2(1485.0, 595.0),
-		"spawn_pos": Vector2(2550.0, 745.0),
+		"spawn_pos": se_b0["spawn_pos"],
 		"branches": se_branches,
 	}
 	sw_def["arc_poly"] = build_arc_polygon(sw_def)
@@ -1524,11 +1589,17 @@ void fragment() {
 			if _canopy_sway_shader == null:
 				_canopy_sway_shader = Shader.new()
 				_canopy_sway_shader.code = CANOPY_SWAY_SHADER
-			var mat := ShaderMaterial.new()
-			mat.shader = _canopy_sway_shader
-			mat.set_shader_parameter("phase", world_pos.x * 0.012 + world_pos.y * 0.008)
-			mat.set_shader_parameter("sway_amp", float(def.get("sway_amp", 0.022)))
-			mat.set_shader_parameter("trunk_cutoff", float(def.get("trunk_cutoff", 0.72)))
+			# Pool shared ShaderMaterials across 8 phase buckets to keep tree draw calls batched.
+			var p_bucket := posmod(int(roundf((world_pos.x * 0.012 + world_pos.y * 0.008) / (TAU / 8.0))), 8)
+			var mat_key := "%s_%d" % [kind, p_bucket]
+			var mat: ShaderMaterial = _tree_sway_mat_pool.get(mat_key, null)
+			if mat == null:
+				mat = ShaderMaterial.new()
+				mat.shader = _canopy_sway_shader
+				mat.set_shader_parameter("phase", float(p_bucket) * (TAU / 8.0))
+				mat.set_shader_parameter("sway_amp", float(def.get("sway_amp", 0.022)))
+				mat.set_shader_parameter("trunk_cutoff", float(def.get("trunk_cutoff", 0.72)))
+				_tree_sway_mat_pool[mat_key] = mat
 			spr.material = mat
 			if kind.begins_with("iso_tree_"):
 				var idx := _tree_occluders.size()

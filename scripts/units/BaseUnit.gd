@@ -231,14 +231,17 @@ var attack_damage: float = 18.0
 var attack_range: float = 70.0
 var hive_link_active: bool = false
 
-enum CombatStance { ATTACK, DEFENSE }
+enum CombatStance { ATTACK, DEFENSE, STAY }
 const ORDER_MOVE_DURATION: float = 2.6
+const STAY_TRIGGER_RADIUS: float = 84.0
 
 var _base_move_speed: float = 95.0
 var _base_attack_wait: float = 0.8
 var _base_lifesteal: float = 0.0
 var _skill_power_mult: float = 1.0
 var stance: CombatStance = CombatStance.ATTACK
+var _stay_anchor: Vector2 = Vector2.ZERO
+var _stay_anchor_set: bool = false
 var has_order_point: bool = false
 var order_target_pos: Vector2 = Vector2.ZERO
 var _order_move_timer: float = 0.0
@@ -286,6 +289,10 @@ var _skill_tweens: Array[Tween] = []
 var _cached_board: Node = null
 var _cached_map_node: Node = null
 var _last_order_draw_pos: Vector2 = Vector2.INF
+var _cached_nearest_enemy: Node2D = null
+var _cached_nearest_enemy_frame: int = -1
+var _cached_obstacles: Array = []
+var _cached_obstacles_frame: int = -100
 
 var ring_state: String = "normal" # "normal", "hand", "fusion", "off"
 var _rank_badge: PanelContainer
@@ -989,7 +996,9 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	_base_attack_wait = attack_timer.wait_time
 	_base_lifesteal = 0.0
 	_skill_power_mult = 1.0
-	stance = CombatStance.DEFENSE if data.combat_stance == CombatStance.DEFENSE else CombatStance.ATTACK
+	stance = clampi(data.combat_stance, 0, 2) as CombatStance
+	_stay_anchor = global_position
+	_stay_anchor_set = true
 	has_order_point = data.has_order_point
 	order_target_pos = data.order_target_pos
 	_order_move_timer = 0.0
@@ -1380,9 +1389,10 @@ func _get_sheet_frame(tex: Texture2D, hframes: int = 4, vframes: int = 4, index:
 func _draw() -> void:
 	var foot_center := _get_signed_foot_center()
 	var is_def := (stance == CombatStance.DEFENSE)
-	var stance_fill := Color(0.10, 0.48, 1.0, 0.34) if is_def else Color(1.0, 0.14, 0.14, 0.32)
-	var stance_rim := Color(0.20, 0.60, 1.0, 0.98) if is_def else Color(1.0, 0.18, 0.18, 0.98)
-	var stance_dark := Color(0.02, 0.08, 0.32, 0.75) if is_def else Color(0.30, 0.02, 0.02, 0.75)
+	var is_stay := (stance == CombatStance.STAY)
+	var stance_fill := Color(0.10, 0.48, 1.0, 0.34) if is_def else (Color(0.96, 0.72, 0.14, 0.34) if is_stay else Color(1.0, 0.14, 0.14, 0.32))
+	var stance_rim := Color(0.20, 0.60, 1.0, 0.98) if is_def else (Color(1.0, 0.82, 0.24, 0.98) if is_stay else Color(1.0, 0.18, 0.18, 0.98))
+	var stance_dark := Color(0.02, 0.08, 0.32, 0.75) if is_def else (Color(0.28, 0.18, 0.02, 0.75) if is_stay else Color(0.30, 0.02, 0.02, 0.75))
 
 	if _is_combat_active() and not is_training_unit:
 		if has_order_point:
@@ -1428,6 +1438,9 @@ func set_tactical_selected(selected: bool) -> void:
 
 func set_combat_stance(new_stance: CombatStance) -> void:
 	stance = new_stance
+	if new_stance == CombatStance.STAY:
+		_stay_anchor = global_position
+		_stay_anchor_set = true
 	if card_data != null:
 		card_data.combat_stance = int(new_stance)
 	queue_redraw()
@@ -1467,6 +1480,9 @@ func clear_order_target() -> void:
 	order_target_pos = Vector2.ZERO
 	_order_move_timer = 0.0
 	_order_gate_id = ""
+	if stance == CombatStance.STAY:
+		_stay_anchor = global_position
+		_stay_anchor_set = true
 	if card_data != null:
 		card_data.has_order_point = false
 		card_data.order_target_pos = Vector2.ZERO
@@ -1911,6 +1927,24 @@ func _apply_stance_and_order_steering(delta: float) -> void:
 			# Idle with an active map order: march straight to the ordered rally point.
 			desired_move_dir = _get_order_steer_dir(order_target_pos)
 			return
+
+	if stance == CombatStance.STAY:
+		if not _stay_anchor_set:
+			_stay_anchor = global_position
+			_stay_anchor_set = true
+		var stay_enemy := _find_nearest_enemy()
+		var enemy_close := stay_enemy != null and global_position.distance_to(stay_enemy.global_position) <= STAY_TRIGGER_RADIUS
+		if not enemy_close:
+			var to_hold := _stay_anchor - global_position
+			desired_move_dir = to_hold.normalized() if to_hold.length() > 14.0 else Vector2.ZERO
+		elif stay_enemy != null:
+			var to_e := stay_enemy.global_position - global_position
+			var edist := to_e.length()
+			if edist > attack_range * 0.90:
+				desired_move_dir = to_e / edist if edist > 0.001 else Vector2.ZERO
+			else:
+				desired_move_dir = Vector2.ZERO
+		return
 
 	if stance == CombatStance.DEFENSE:
 		var ctx := _get_defense_backline_context(delta)
@@ -2359,6 +2393,8 @@ func snap_to_pedestal(pos: Vector2) -> void:
 			attack_timer.wait_time = _base_attack_wait
 		attack_timer.start()
 	global_position = pos
+	_stay_anchor = pos
+	_stay_anchor_set = true
 	_set_visual_flip_h(false)
 	_set_visual_rotation(0.0)
 	if sprite:
@@ -2375,9 +2411,13 @@ func snap_to_pedestal(pos: Vector2) -> void:
 func _get_prop_avoidance_force(move_dir: Vector2) -> Vector2:
 	if not is_inside_tree():
 		return Vector2.ZERO
+	var cur_frame := Engine.get_physics_frames()
+	if _cached_obstacles_frame < 0 or (cur_frame - _cached_obstacles_frame) >= 30:
+		_cached_obstacles_frame = cur_frame
+		_cached_obstacles = get_tree().get_nodes_in_group("map_obstacles")
 	var steer := Vector2.ZERO
 	var is_moving_intent := move_dir.length() > 0.1
-	for obs in get_tree().get_nodes_in_group("map_obstacles"):
+	for obs in _cached_obstacles:
 		if not (obs is Node2D) or not is_instance_valid(obs):
 			continue
 		var obs_node := obs as Node2D
@@ -3758,6 +3798,19 @@ func _apply_fallback_tactics() -> void:
 		return
 	
 	var enemy := _find_nearest_enemy()
+	if stance == CombatStance.STAY:
+		if enemy != null and global_position.distance_to(enemy.global_position) <= STAY_TRIGGER_RADIUS:
+			var to_e := enemy.global_position - global_position
+			var dist_s := to_e.length()
+			if card_data.suit == CardData.Suit.DIAMOND and dist_s <= attack_range:
+				desired_move_dir = Vector2.ZERO
+			else:
+				desired_move_dir = to_e.normalized() if dist_s > attack_range * 0.90 else Vector2.ZERO
+			if skill_cooldown <= 0.0 and dist_s <= STAY_TRIGGER_RADIUS:
+				trigger_skill()
+		else:
+			desired_move_dir = Vector2.ZERO
+		return
 	if card_data.is_joker:
 		if enemy:
 			var to_enemy := enemy.global_position - global_position
@@ -3924,6 +3977,10 @@ func _flash_attack_lunge(target_pos: Vector2, _tint: Color) -> void:
 	tween.tween_property(active_node, "position", Vector2.ZERO, 0.08)
 
 func _find_nearest_enemy() -> Node2D:
+	var cur_frame := Engine.get_physics_frames()
+	if cur_frame == _cached_nearest_enemy_frame and not is_training_unit:
+		if _cached_nearest_enemy != null and is_instance_valid(_cached_nearest_enemy) and _cached_nearest_enemy.get("is_dead") != true:
+			return _cached_nearest_enemy
 	var nearest: Node2D = null
 	var best_dist := INF
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -3933,6 +3990,8 @@ func _find_nearest_enemy() -> Node2D:
 		if d < best_dist:
 			best_dist = d
 			nearest = enemy
+	_cached_nearest_enemy = nearest
+	_cached_nearest_enemy_frame = cur_frame
 	return nearest
 
 

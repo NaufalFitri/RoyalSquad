@@ -192,12 +192,17 @@ func is_card_discovered(card: CardData) -> bool:
 	return cid != "" and discovered_card_ids.has(cid)
 
 
+var _tooltip_theme_mob: Theme = null
+
 func get_tooltip_theme() -> Theme:
-	if _tooltip_theme != null:
+	var is_mob := is_mobile_layout()
+	if is_mob and _tooltip_theme_mob != null:
+		return _tooltip_theme_mob
+	if not is_mob and _tooltip_theme != null:
 		return _tooltip_theme
 	var tt := Theme.new()
 	tt.set_font("font", "TooltipLabel", TOOLTIP_FONT)
-	tt.set_font_size("font_size", "TooltipLabel", 11)
+	tt.set_font_size("font_size", "TooltipLabel", 14 if is_mob else 11)
 	tt.set_color("font_color", "TooltipLabel", Color(0.97, 0.91, 0.75))
 	tt.set_color("font_shadow_color", "TooltipLabel", Color(0.04, 0.02, 0.02, 0.9))
 	tt.set_constant("shadow_offset_x", "TooltipLabel", 1)
@@ -206,11 +211,14 @@ func get_tooltip_theme() -> Theme:
 	tt_sb.bg_color = Color(0.09, 0.06, 0.05, 0.96)
 	tt_sb.border_color = Color(0.76, 0.58, 0.24, 0.96)
 	tt_sb.set_border_width_all(1)
-	tt_sb.set_corner_radius_all(4)
-	tt_sb.set_content_margin_all(5)
+	tt_sb.set_corner_radius_all(6 if is_mob else 4)
+	tt_sb.set_content_margin_all(8 if is_mob else 5)
 	tt.set_stylebox("panel", "TooltipPanel", tt_sb)
-	_tooltip_theme = tt
-	return _tooltip_theme
+	if is_mob:
+		_tooltip_theme_mob = tt
+	else:
+		_tooltip_theme = tt
+	return tt
 
 
 func ensure_tooltip_theme() -> void:

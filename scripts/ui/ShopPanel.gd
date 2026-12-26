@@ -215,10 +215,13 @@ func _ready() -> void:
 	)
 	add_child(_dim)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	_content = Control.new()
 	_content.size = PANEL_SIZE
 	_content.position = Vector2(PANEL_HOME.x - SLIDE_DISTANCE, PANEL_HOME.y)
 	_content.pivot_offset = PANEL_SIZE * 0.5
+	if is_mob:
+		_content.scale = Vector2(1.07, 1.07)
 	_content.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_content)
 
@@ -308,13 +311,14 @@ func _build_merchant_booth() -> void:
 	speaker_pill.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.BURGUNDY_BG, COLOR_GOLD, 1, 4))
 	_content.add_child(speaker_pill)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var merch_lbl := Label.new()
 	merch_lbl.text = "HUMBLE PEDDLER"
 	merch_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	merch_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	merch_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	merch_lbl.add_theme_font_override("font", FONT_TITLE)
-	merch_lbl.add_theme_font_size_override("font_size", 10)
+	merch_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 10)
 	merch_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 	merch_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02))
 	merch_lbl.add_theme_constant_override("outline_size", 2)
@@ -385,6 +389,7 @@ func _build_atmosphere() -> void:
 		_content.add_child(motes)
 
 func _build_header() -> void:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var gold_rect := _native_to_panel(GOLD_PLAQUE_NATIVE)
 	gold_label = Label.new()
 	var current_chips: int = wave_spawner.chips if wave_spawner != null else 0
@@ -394,7 +399,7 @@ func _build_header() -> void:
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	gold_label.add_theme_font_override("font", FONT_TITLE)
-	gold_label.add_theme_font_size_override("font_size", 12)
+	gold_label.add_theme_font_size_override("font_size", 14 if is_mob else 12)
 	gold_label.add_theme_color_override("font_color", COLOR_GOLD)
 	gold_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 	gold_label.add_theme_constant_override("outline_size", 3)
@@ -414,7 +419,7 @@ func _build_header() -> void:
 	owned_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	owned_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	owned_label.add_theme_font_override("font", FONT_TITLE)
-	owned_label.add_theme_font_size_override("font_size", 10)
+	owned_label.add_theme_font_size_override("font_size", 12 if is_mob else 10)
 	owned_label.add_theme_color_override("font_color", COLOR_TEXT)
 	owned_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 	owned_label.add_theme_constant_override("outline_size", 2)
@@ -423,6 +428,7 @@ func _build_header() -> void:
 	_update_owned_label()
 
 func _build_merchant_dialogue() -> void:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var speech_rect := _native_to_panel(SPEECH_BOX_NATIVE)
 	var speech_panel := Panel.new()
 	speech_panel.position = speech_rect.position
@@ -434,12 +440,12 @@ func _build_merchant_dialogue() -> void:
 	bubble_label = Label.new()
 	bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bubble_label.text = GREETING
-	bubble_label.position = Vector2(10.0, 8.0)
-	bubble_label.size = speech_rect.size - Vector2(20.0, 16.0)
+	bubble_label.position = Vector2(8.0, 6.0) if is_mob else Vector2(10.0, 8.0)
+	bubble_label.size = speech_rect.size - (Vector2(16.0, 12.0) if is_mob else Vector2(20.0, 16.0))
 	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	bubble_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	bubble_label.add_theme_font_override("font", FONT_PIXEL_BODY)
-	bubble_label.add_theme_font_size_override("font_size", 8)
+	bubble_label.add_theme_font_size_override("font_size", 10 if is_mob else 8)
 	bubble_label.add_theme_color_override("font_color", COLOR_TEXT)
 	bubble_label.add_theme_constant_override("line_spacing", 3)
 	bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -464,8 +470,9 @@ func _build_relic_cards() -> void:
 	var empty_sb := StyleBoxEmpty.new()
 	empty_sb.set_content_margin_all(0)
 
-	var card_w := 126.0
-	var card_h := 138.0
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var card_w := 134.0 if is_mob else 126.0
+	var card_h := 148.0 if is_mob else 138.0
 
 	for i in range(OFFER_COUNT):
 		var cubby := _native_to_panel(CUBBY_NATIVE[i])
@@ -529,7 +536,7 @@ func _build_relic_cards() -> void:
 		var name_plaque := Panel.new()
 		name_plaque.name = "NamePlaque"
 		name_plaque.position = Vector2(-2.0, cubby.size.y + 3.0)
-		name_plaque.size = Vector2(card_w + 4.0, 28.0)
+		name_plaque.size = Vector2(card_w + 4.0, 32.0 if is_mob else 28.0)
 		name_plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 4))
 		holder.add_child(name_plaque)
@@ -537,22 +544,24 @@ func _build_relic_cards() -> void:
 		var name_label := Label.new()
 		name_label.name = "Name"
 		name_label.position = Vector2(4.0, 2.0)
-		name_label.size = Vector2(card_w - 4.0, 24.0)
+		name_label.size = Vector2(card_w - 4.0, 28.0 if is_mob else 24.0)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_label.add_theme_font_override("font", FONT_PIXEL_BODY)
-		name_label.add_theme_font_size_override("font_size", 8)
+		name_label.add_theme_font_size_override("font_size", 9 if is_mob else 8)
 		name_label.add_theme_color_override("font_color", COLOR_TEXT)
 		name_label.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 		name_label.add_theme_constant_override("outline_size", 2)
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_plaque.add_child(name_label)
 
+		var p_btn_w := 90.0 if is_mob else 78.0
+		var p_btn_h := 22.0 if is_mob else 19.0
 		var price_btn := Button.new()
 		price_btn.name = "PricePill"
-		price_btn.position = Vector2((card_w - 78.0) * 0.5, cubby.size.y + 33.0)
-		price_btn.size = Vector2(78.0, 19.0)
+		price_btn.position = Vector2((card_w - p_btn_w) * 0.5, cubby.size.y + (37.0 if is_mob else 33.0))
+		price_btn.size = Vector2(p_btn_w, p_btn_h)
 		price_btn.text = ""
 		price_btn.focus_mode = Control.FOCUS_NONE
 		price_btn.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -587,12 +596,13 @@ func _build_relic_cards() -> void:
 		p_lbl.text = "%d G" % RELIC_PRICE
 		p_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		p_lbl.add_theme_font_override("font", FONT_PIXEL_BODY)
-		p_lbl.add_theme_font_size_override("font_size", 8)
+		p_lbl.add_theme_font_size_override("font_size", 10 if is_mob else 8)
 		p_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 		p_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p_row.add_child(p_lbl)
 
 func _build_detail_plaque() -> void:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var drect := _native_to_panel(DETAIL_BOX_NATIVE)
 	var plaque := Panel.new()
 	plaque.position = drect.position
@@ -603,11 +613,11 @@ func _build_detail_plaque() -> void:
 
 	detail_title_label = Label.new()
 	detail_title_label.text = "SELECT A RELIC SHELF"
-	detail_title_label.position = Vector2(12.0, 5.0)
-	detail_title_label.size = Vector2(drect.size.x - 130.0, 16.0)
+	detail_title_label.position = Vector2(12.0, 4.0 if is_mob else 5.0)
+	detail_title_label.size = Vector2(drect.size.x - 130.0, 18.0 if is_mob else 16.0)
 	detail_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	detail_title_label.add_theme_font_override("font", FONT_TITLE)
-	detail_title_label.add_theme_font_size_override("font_size", 11)
+	detail_title_label.add_theme_font_size_override("font_size", 13 if is_mob else 11)
 	detail_title_label.add_theme_color_override("font_color", COLOR_GOLD)
 	detail_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plaque.add_child(detail_title_label)
@@ -615,11 +625,11 @@ func _build_detail_plaque() -> void:
 	detail_tag_label = Label.new()
 	detail_tag_label.text = "RELIC"
 	detail_tag_label.position = Vector2(12.0, 24.0)
-	detail_tag_label.size = Vector2(96.0, 14.0)
+	detail_tag_label.size = Vector2(96.0, 16.0 if is_mob else 14.0)
 	detail_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail_tag_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	detail_tag_label.add_theme_font_override("font", FONT_TITLE)
-	detail_tag_label.add_theme_font_size_override("font_size", 8)
+	detail_tag_label.add_theme_font_size_override("font_size", 10 if is_mob else 8)
 	detail_tag_label.add_theme_color_override("font_color", COLOR_TEXT)
 	detail_tag_label.add_theme_stylebox_override("normal", _make_pill_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 3))
 	detail_tag_label.visible = false
@@ -629,22 +639,22 @@ func _build_detail_plaque() -> void:
 	detail_desc_label = Label.new()
 	detail_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_desc_label.position = Vector2(12.0, 23.0)
-	detail_desc_label.size = Vector2(drect.size.x - 130.0, drect.size.y - 29.0)
+	detail_desc_label.size = Vector2(drect.size.x - 134.0, drect.size.y - 27.0)
 	detail_desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail_desc_label.clip_text = true
 	detail_desc_label.text = "Click a shelf above to inspect a relic, and press BUY RELIC or 160G to purchase."
 	detail_desc_label.add_theme_font_override("font", FONT_PIXEL_BODY)
-	detail_desc_label.add_theme_font_size_override("font_size", 8)
+	detail_desc_label.add_theme_font_size_override("font_size", 9 if is_mob else 8)
 	detail_desc_label.add_theme_color_override("font_color", COLOR_TEXT)
 	detail_desc_label.add_theme_constant_override("line_spacing", 1)
 	detail_desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plaque.add_child(detail_desc_label)
 
 	buy_button = Button.new()
-	buy_button.position = Vector2(drect.size.x - 114.0, (drect.size.y - 40.0) * 0.5)
-	buy_button.size = Vector2(102.0, 40.0)
+	buy_button.position = Vector2(drect.size.x - 118.0, (drect.size.y - 44.0) * 0.5) if is_mob else Vector2(drect.size.x - 114.0, (drect.size.y - 40.0) * 0.5)
+	buy_button.size = Vector2(108.0, 44.0) if is_mob else Vector2(102.0, 40.0)
 	buy_button.text = "BUY RELIC"
-	UITheme.style_medieval_button(buy_button, 10, Color(0.95, 1.0, 0.85))
+	UITheme.style_medieval_button(buy_button, 12 if is_mob else 10, Color(0.95, 1.0, 0.85))
 	buy_button.pressed.connect(_on_buy_button_pressed)
 	_bind_btn_anim(buy_button)
 	plaque.add_child(buy_button)
@@ -681,10 +691,13 @@ func _build_action_row() -> void:
 	_bind_btn_anim(reroll_button)
 	_content.add_child(reroll_button)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var cost_w := 142.0 if is_mob else 128.0
+	var cost_h := 24.0 if is_mob else 20.0
 	var cost_pill := Panel.new()
 	cost_pill.name = "CostPill"
-	cost_pill.position = Vector2((rrect.size.x - 128.0) * 0.5, rrect.size.y - 16.0)
-	cost_pill.size = Vector2(128.0, 20.0)
+	cost_pill.position = Vector2((rrect.size.x - cost_w) * 0.5, rrect.size.y - (18.0 if is_mob else 16.0))
+	cost_pill.size = Vector2(cost_w, cost_h)
 	cost_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost_pill.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, COLOR_GOLD, 1, 4))
 	reroll_button.add_child(cost_pill)
@@ -716,7 +729,7 @@ func _build_action_row() -> void:
 	lbl.text = "REROLL %dG" % REROLL_COST
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_PIXEL_BODY)
-	lbl.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_font_size_override("font_size", 10 if is_mob else 8)
 	lbl.add_theme_color_override("font_color", COLOR_GOLD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c_row.add_child(lbl)
