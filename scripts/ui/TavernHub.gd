@@ -20,11 +20,11 @@ const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
 const TEX_EMBER := preload("res://assets/sprites/ui/tavern/workstations/forge_ember.png")
 const TEX_PORTRAIT := preload("res://assets/sprites/ui/tavern/workstations/adventurer_portrait.png")
 
-const TEX_WYVERN_TAVERN := preload("res://assets/sprites/ui/tavern/wyvern_tavern.png")
-const TEX_PHOENIX_TAVERN := preload("res://assets/sprites/ui/tavern/phoenix_tavern.png")
-const TEX_ARCHER_TAVERN := preload("res://assets/sprites/ui/tavern/archer_tavern.png")
 const TEX_SUN_JOKER_TAVERN := preload("res://assets/sprites/ui/tavern/sun_joker_tavern.png")
-const SHEET_GOLEM := preload("res://assets/sprites/units/golem_idle_sheet.png")
+const SHEET_FOOTPAD := preload("res://assets/sprites/units/wyvern_idle_sheet.png")
+const SHEET_HERBALIST_MONK := preload("res://assets/sprites/units/phoenix_idle_sheet.png")
+const SHEET_MILITIA_WOODSMAN := preload("res://assets/sprites/units/golem_idle_sheet.png")
+const SHEET_VILLAGE_HUNTER := preload("res://assets/sprites/units/elf_idle_sheet.png")
 
 const TEX_JOKER_IDLE := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_idle_sheet.png")
 const TEX_JOKER_SKILL := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_skill_sheet.png")
@@ -1023,10 +1023,15 @@ func _trigger_character_quote(char_name: String) -> void:
 		var line: String = str(lines[randi() % lines.size()])
 		_show_speech_bubble(quote_anchor, "%s: %s" % [char_name, line])
 
+const LEGACY_HERO_ALIASES := {
+	"Wyvern": "Footpad",
+	"Phoenix": "Herbalist Monk",
+	"Golem": "Militia Woodsman",
+	"Archer": "Village Hunter",
+}
+
 func play_character_quote(char_name: String) -> void:
-	var key := char_name
-	if key == "Golem" and not _squad_holders.has(key) and _squad_holders.has("Militia Woodsman"):
-		key = "Militia Woodsman"
+	var key: String = LEGACY_HERO_ALIASES.get(char_name, char_name) if not _squad_holders.has(char_name) else char_name
 	if _squad_holders.has(key):
 		var info: Dictionary = _squad_holders[key]
 		var lines: Array = info["lines"]
@@ -1178,15 +1183,15 @@ func _spawn_tavern_character(char_name: String, sheet: Texture2D, hframes: int, 
 	)
 
 func _build_squad() -> void:
-	# Wyvern curled up peacefully warming by the hearth.
-	_spawn_tavern_pose_character("Wyvern", TEX_WYVERN_TAVERN, Vector2(438.0, 360.0), Vector2(88.0, 88.0), false, 58.0, 0.78, [
-		"*sleepy purr* ...Wake me when the next wave arrives.",
-		"The stone hearth is the warmest spot in the whole hall.",
+	# Footpad warming beside the hearth (4x1 idle strip, 4 frames of 80x80).
+	_spawn_tavern_character("Footpad", SHEET_FOOTPAD, 4, 1, 4, Vector2(438.0, 366.0), 8.0, false, 1.38, 33.0, [
+		"Keep your blades oiled and your coin pouch close.",
+		"The stone hearth hides my shadow well enough.",
 	])
-	# Phoenix perched calmly with folded wings beside the hearth.
-	_spawn_tavern_pose_character("Phoenix", TEX_PHOENIX_TAVERN, Vector2(552.0, 316.0), Vector2(92.0, 92.0), true, 40.0, 0.94, [
-		"Even a firebird enjoys a quiet perch by the hearth.",
-		"Keep your allies close and your flames bright!",
+	# Herbalist Monk tending lantern and herbs beside the hearth (4x1 idle strip, 4 frames of 80x80).
+	_spawn_tavern_character("Herbalist Monk", SHEET_HERBALIST_MONK, 4, 1, 4, Vector2(546.0, 340.0), 8.0, true, 1.38, 33.0, [
+		"Warm tea and steady hands mend any battered squad.",
+		"Keep your allies close and your lantern bright!",
 	])
 	# Sun Joker relaxing on the bench near the notice board.
 	_spawn_tavern_pose_character("Sun Joker", TEX_SUN_JOKER_TAVERN, Vector2(636.0, 332.0), Vector2(96.0, 96.0), false, 54.0, 0.89, [
@@ -1194,14 +1199,14 @@ func _build_squad() -> void:
 		"Pull up a bench and rest before the next run.",
 	])
 	# Militia Woodsman standing grounded near the Blacksmith forge archway (4x1 idle strip, 4 frames of 80x80).
-	_spawn_tavern_character("Militia Woodsman", SHEET_GOLEM, 4, 1, 4, Vector2(746.0, 358.0), 8.0, true, 1.38, 34.0, [
+	_spawn_tavern_character("Militia Woodsman", SHEET_MILITIA_WOODSMAN, 4, 1, 4, Vector2(746.0, 358.0), 8.0, true, 1.38, 34.0, [
 		"An axe stays sharp when you tend the forge.",
 		"No goblin makes it past my timber wall.",
 	])
-	# Archer sitting comfortably on a stool beside the Card Table.
-	_spawn_tavern_pose_character("Archer", TEX_ARCHER_TAVERN, Vector2(688.0, 444.0), Vector2(96.0, 96.0), false, 50.0, 0.89, [
+	# Village Hunter keeping watch near the Card Table (4x1 idle strip, 4 frames of 80x80).
+	_spawn_tavern_character("Village Hunter", SHEET_VILLAGE_HUNTER, 4, 1, 4, Vector2(688.0, 444.0), 8.0, true, 1.38, 33.0, [
 		"Care for a round at the card table?",
-		"Check the deck before we march out the tavern door.",
+		"My bowstring is dry and ready for the next wave.",
 	])
 	# Master Blacksmith tending the forge beside the glowing anvil (proportion-matched with crisp 1px dark outline to blend with tavern squad).
 	var smith_tex := _make_outlined_smith_texture()

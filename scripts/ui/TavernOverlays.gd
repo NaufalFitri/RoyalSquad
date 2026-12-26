@@ -45,7 +45,7 @@ const SUIT_META := {
 		"tactic": "Dashes behind low-HP enemies to execute priority targets.",
 		"icon": preload("res://assets/sprites/ui/codex_sheet/suit_spade.png"),
 		"unit_tex": preload("res://assets/sprites/units/Wyvern.png"),
-		"tavern_tex": preload("res://assets/sprites/ui/tavern/wyvern_tavern.png"),
+		"tavern_tex": preload("res://assets/sprites/units/Wyvern.png"),
 	},
 	CardData.Suit.HEART: {
 		"slug": "phoenix",
@@ -64,7 +64,7 @@ const SUIT_META := {
 		"tactic": "Prioritizes healing the most injured ally and pulses solar AoE.",
 		"icon": preload("res://assets/sprites/ui/codex_sheet/suit_heart.png"),
 		"unit_tex": preload("res://assets/sprites/units/Phoenix.png"),
-		"tavern_tex": preload("res://assets/sprites/ui/tavern/phoenix_tavern.png"),
+		"tavern_tex": preload("res://assets/sprites/units/Phoenix.png"),
 	},
 	CardData.Suit.CLUB: {
 		"slug": "golem",
@@ -102,7 +102,7 @@ const SUIT_META := {
 		"tactic": "Maintains safe distance while firing piercing volleys downrange.",
 		"icon": preload("res://assets/sprites/ui/codex_sheet/suit_diamond.png"),
 		"unit_tex": preload("res://assets/sprites/units/BaseElf.png"),
-		"tavern_tex": preload("res://assets/sprites/ui/tavern/archer_tavern.png"),
+		"tavern_tex": preload("res://assets/sprites/units/BaseElf.png"),
 	},
 }
 const ICON_JOKER := preload("res://assets/sprites/ui/codex_sheet/suit_jester.png")
@@ -167,28 +167,28 @@ const ENEMY_BESTIARY := [
 
 const HEARTH_HEROES := [
 	{
-		"id": "Wyvern",
-		"title": "Wyvern",
+		"id": "Footpad",
+		"title": "Footpad",
 		"sub": "Spade · Assassin",
 		"suit": CardData.Suit.SPADE,
-		"tex": "res://assets/sprites/ui/tavern/wyvern_tavern.png",
+		"tex": "res://assets/sprites/units/Wyvern.png",
 		"role_desc": "High-mobility flanker that darts across the arena to finish weakened targets.",
 		"stats_line": "85 HP · 24 ATK · 0.55s Attack · 125 Speed",
 		"skill_line": "Shadow Blink (25 Stamina · 6s CD)",
 	},
 	{
-		"id": "Phoenix",
-		"title": "Phoenix",
+		"id": "Herbalist Monk",
+		"title": "Herbalist Monk",
 		"sub": "Heart · Medic",
 		"suit": CardData.Suit.HEART,
-		"tex": "res://assets/sprites/ui/tavern/phoenix_tavern.png",
+		"tex": "res://assets/sprites/units/Phoenix.png",
 		"role_desc": "Sustain anchor who mends injured squadmates and unleashes healing Solar Pulses.",
 		"stats_line": "90 HP · 14 ATK · 0.75s Attack · 105 Speed",
 		"skill_line": "Solar Pulse (30 Stamina · 7s CD)",
 	},
 	{
-		"id": "Golem",
-		"title": "Golem",
+		"id": "Militia Woodsman",
+		"title": "Militia Woodsman",
 		"sub": "Club · Bruiser",
 		"suit": CardData.Suit.CLUB,
 		"tex": "res://assets/sprites/units/BaseGolem.png",
@@ -197,11 +197,11 @@ const HEARTH_HEROES := [
 		"skill_line": "Seismic Slam (25 Stamina · 6s CD)",
 	},
 	{
-		"id": "Archer",
-		"title": "Archer",
+		"id": "Village Hunter",
+		"title": "Village Hunter",
 		"sub": "Diamond · Marksman",
 		"suit": CardData.Suit.DIAMOND,
-		"tex": "res://assets/sprites/ui/tavern/archer_tavern.png",
+		"tex": "res://assets/sprites/units/BaseElf.png",
 		"role_desc": "Long-range sharpshooter dealing reliable sustained damage from 140px range.",
 		"stats_line": "80 HP · 26 ATK · 0.85s Attack · 95 Speed",
 		"skill_line": "Piercing Volley (25 Stamina · 5s CD)",
