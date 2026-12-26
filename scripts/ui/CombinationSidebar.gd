@@ -155,21 +155,28 @@ func _build_ui() -> void:
 	panel.add_theme_stylebox_override("panel", style)
 	_drawer.add_child(panel)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var btn_w := 92.0 if is_mob else 78.0
+	var btn_h := 80.0 if is_mob else 70.0
+	var notch_d := 10.0 if is_mob else 8.0
+	var top_y := -93.0 if is_mob else -97.0
+
 	_toggle_btn = Button.new()
 	_toggle_btn.text = ""
 	_toggle_btn.tooltip_text = "Combinations"
 	_toggle_btn.focus_mode = Control.FOCUS_NONE
 	_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_toggle_btn.custom_minimum_size = Vector2(84, 72)
+	_toggle_btn.custom_minimum_size = Vector2(btn_w, btn_h)
 	_toggle_btn.anchor_left = 0.0
 	_toggle_btn.anchor_right = 0.0
 	_toggle_btn.anchor_top = 0.5
 	_toggle_btn.anchor_bottom = 0.5
-	_toggle_btn.offset_left = -84
-	_toggle_btn.offset_right = 0
-	_toggle_btn.offset_top = -36
-	_toggle_btn.offset_bottom = 36
-	_toggle_btn.pivot_offset = Vector2(84, 36)
+	_toggle_btn.offset_left = -btn_w
+	_toggle_btn.offset_right = 0.0
+	_toggle_btn.offset_top = top_y
+	_toggle_btn.offset_bottom = top_y + btn_h
+	_toggle_btn.pivot_offset = Vector2(btn_w, btn_h * 0.5)
+	_toggle_btn.clip_contents = false
 	_toggle_btn.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	_toggle_btn.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	_toggle_btn.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
@@ -189,48 +196,54 @@ func _build_ui() -> void:
 
 	var flag := BookmarkFlagBgScript.new()
 	flag.attach_side = "right"
+	flag.notch_depth = notch_d
 	flag.ribbon_color = Color(0.11, 0.28, 0.25, 0.96)
 	flag.inner_color = Color(0.20, 0.42, 0.37, 0.92)
 	flag.border_color = Color(0.94, 0.76, 0.34, 0.98)
 	_toggle_btn.add_child(flag)
 
+	var center_x := ((notch_d + 4.0) + (btn_w - 4.0)) * 0.5
+	var icon_sz := 42.0 if is_mob else 36.0
+	var icon_x := roundf(center_x - icon_sz * 0.5)
+	var icon_y := 12.0 if is_mob else 10.0
 	var toggle_icon := TextureRect.new()
 	toggle_icon.texture = TEX_COMBO_BUTTON
 	toggle_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	toggle_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	toggle_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	toggle_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toggle_icon.position = Vector2(20.0, 3.0)
-	toggle_icon.size = Vector2(50.0, 48.0)
+	toggle_icon.position = Vector2(icon_x, icon_y)
+	toggle_icon.size = Vector2(icon_sz, icon_sz)
 	_toggle_btn.add_child(toggle_icon)
 
+	var lbl_w := btn_w - notch_d - 6.0
 	var combo_lbl := Label.new()
-	combo_lbl.text = "COMBO"
 	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	combo_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	combo_lbl.add_theme_font_override("font", FONT_PIXEL)
-	combo_lbl.add_theme_font_size_override("font_size", 9)
-	combo_lbl.add_theme_color_override("font_color", COLOR_TITLE)
+	combo_lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+	combo_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	combo_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	combo_lbl.add_theme_constant_override("outline_size", 3)
-	combo_lbl.size = Vector2(64.0, 16.0)
-	combo_lbl.position = Vector2(15.0, 50.0)
-	combo_lbl.resized.connect(func(): combo_lbl.position.x = 15.0 + (64.0 - combo_lbl.size.x) * 0.5)
+	combo_lbl.text = "COMBO"
+	combo_lbl.clip_text = true
 	combo_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toggle_btn.add_child(combo_lbl)
+	combo_lbl.size = Vector2(lbl_w, 14.0)
+	combo_lbl.position = Vector2(roundf(center_x - lbl_w * 0.5), icon_y + icon_sz + 1.0)
 
 	_toggle_lbl = Label.new()
 	_toggle_lbl.text = "◀"
 	_toggle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toggle_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toggle_lbl.add_theme_font_override("font", FONT_PIXEL)
-	_toggle_lbl.add_theme_font_size_override("font_size", 9)
+	_toggle_lbl.add_theme_font_size_override("font_size", 8)
 	_toggle_lbl.add_theme_color_override("font_color", COLOR_TITLE)
 	_toggle_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	_toggle_lbl.add_theme_constant_override("outline_size", 2)
 	_toggle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toggle_lbl.position = Vector2(2.0, 24.0)
-	_toggle_lbl.size = Vector2(12.0, 24.0)
+	_toggle_lbl.position = Vector2(-11.0, (btn_h - 18.0) * 0.5)
+	_toggle_lbl.size = Vector2(12.0, 18.0)
 	_toggle_btn.add_child(_toggle_lbl)
 
 	var vbox := VBoxContainer.new()

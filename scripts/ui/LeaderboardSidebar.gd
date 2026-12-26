@@ -5,7 +5,8 @@ extends Control
 @export var slide_duration: float = 0.24
 
 const FONT_PIXEL: Font = preload("res://assets/fonts/LinLibertine_RB_G.ttf")
-const TEX_BTN_ICON: Texture2D = preload("res://assets/sprites/HUD/leaderboard_button.png")
+const FONT_BOOKMARK: Font = preload("res://assets/fonts/medieval-pixel.ttf")
+const TEX_BTN_ICON: Texture2D = preload("res://assets/sprites/HUD/leaderboard_button_hd.png")
 const TEX_BG: Texture2D = preload("res://assets/sprites/ui/combination_bg.png")
 const BookmarkFlagBgScript := preload("res://scripts/ui/BookmarkFlagBg.gd")
 const DIM_COLOR := Color(0.01, 0.005, 0.02, 0.68)
@@ -124,22 +125,29 @@ func _build_ui() -> void:
 	panel.add_theme_stylebox_override("panel", style)
 	_drawer.add_child(panel)
 
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var btn_w := 92.0 if is_mob else 78.0
+	var btn_h := 80.0 if is_mob else 70.0
+	var notch_d := 10.0 if is_mob else 8.0
+	var top_y := -5.0 if is_mob else -21.0
+
 	_toggle_btn = Button.new()
 	_toggle_btn.name = "LeaderboardToggle"
 	_toggle_btn.text = ""
 	_toggle_btn.tooltip_text = "Unit Leaderboard (Damage, Heal & Casualties)"
 	_toggle_btn.focus_mode = Control.FOCUS_NONE
 	_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_toggle_btn.custom_minimum_size = Vector2(84, 72)
+	_toggle_btn.custom_minimum_size = Vector2(btn_w, btn_h)
 	_toggle_btn.anchor_left = 0.0
 	_toggle_btn.anchor_right = 0.0
 	_toggle_btn.anchor_top = 0.5
 	_toggle_btn.anchor_bottom = 0.5
-	_toggle_btn.offset_left = -84.0
+	_toggle_btn.offset_left = -btn_w
 	_toggle_btn.offset_right = 0.0
-	_toggle_btn.offset_top = 56.0
-	_toggle_btn.offset_bottom = 128.0
-	_toggle_btn.pivot_offset = Vector2(84, 36)
+	_toggle_btn.offset_top = top_y
+	_toggle_btn.offset_bottom = top_y + btn_h
+	_toggle_btn.pivot_offset = Vector2(btn_w, btn_h * 0.5)
+	_toggle_btn.clip_contents = false
 	for st in ["normal", "hover", "pressed", "focus"]:
 		_toggle_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	_toggle_btn.pressed.connect(toggle_sidebar)
@@ -157,48 +165,54 @@ func _build_ui() -> void:
 
 	var flag := BookmarkFlagBgScript.new()
 	flag.attach_side = "right"
+	flag.notch_depth = notch_d
 	flag.ribbon_color = Color(0.36, 0.13, 0.17, 0.96)
 	flag.inner_color = Color(0.50, 0.20, 0.24, 0.92)
 	flag.border_color = Color(0.94, 0.76, 0.34, 0.98)
 	_toggle_btn.add_child(flag)
 
+	var center_x := ((notch_d + 4.0) + (btn_w - 4.0)) * 0.5
+	var icon_sz := 42.0 if is_mob else 36.0
+	var icon_x := roundf(center_x - icon_sz * 0.5)
+	var icon_y := 12.0 if is_mob else 10.0
 	var toggle_icon := TextureRect.new()
 	toggle_icon.texture = TEX_BTN_ICON
 	toggle_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	toggle_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	toggle_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	toggle_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	toggle_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toggle_icon.position = Vector2(22.0, 5.0)
-	toggle_icon.size = Vector2(46.0, 44.0)
+	toggle_icon.position = Vector2(icon_x, icon_y)
+	toggle_icon.size = Vector2(icon_sz, icon_sz)
 	_toggle_btn.add_child(toggle_icon)
 
+	var lbl_w := btn_w - notch_d - 6.0
 	var btn_lbl := Label.new()
-	btn_lbl.text = "RANKS"
 	btn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	btn_lbl.add_theme_font_override("font", FONT_PIXEL)
-	btn_lbl.add_theme_font_size_override("font_size", 9)
-	btn_lbl.add_theme_color_override("font_color", COLOR_TITLE)
+	btn_lbl.add_theme_font_override("font", FONT_BOOKMARK)
+	btn_lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+	btn_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	btn_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	btn_lbl.add_theme_constant_override("outline_size", 3)
-	btn_lbl.size = Vector2(64.0, 16.0)
-	btn_lbl.position = Vector2(15.0, 50.0)
-	btn_lbl.resized.connect(func(): btn_lbl.position.x = 15.0 + (64.0 - btn_lbl.size.x) * 0.5)
+	btn_lbl.text = "RANKS"
+	btn_lbl.clip_text = true
 	btn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toggle_btn.add_child(btn_lbl)
+	btn_lbl.size = Vector2(lbl_w, 14.0)
+	btn_lbl.position = Vector2(roundf(center_x - lbl_w * 0.5), icon_y + icon_sz + 1.0)
 
 	_toggle_arrow = Label.new()
 	_toggle_arrow.text = "◀"
 	_toggle_arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toggle_arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toggle_arrow.add_theme_font_override("font", FONT_PIXEL)
-	_toggle_arrow.add_theme_font_size_override("font_size", 9)
+	_toggle_arrow.add_theme_font_override("font", FONT_BOOKMARK)
+	_toggle_arrow.add_theme_font_size_override("font_size", 8)
 	_toggle_arrow.add_theme_color_override("font_color", COLOR_TITLE)
 	_toggle_arrow.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	_toggle_arrow.add_theme_constant_override("outline_size", 2)
 	_toggle_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toggle_arrow.position = Vector2(2.0, 24.0)
-	_toggle_arrow.size = Vector2(12.0, 24.0)
+	_toggle_arrow.position = Vector2(-11.0, (btn_h - 18.0) * 0.5)
+	_toggle_arrow.size = Vector2(12.0, 18.0)
 	_toggle_btn.add_child(_toggle_arrow)
 
 	var vbox := VBoxContainer.new()

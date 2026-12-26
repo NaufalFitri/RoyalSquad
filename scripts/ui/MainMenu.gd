@@ -64,43 +64,43 @@ const LOADING_TIPS := [
 
 const EMPORIUM_CHAMPIONS := [
 	{
-		"name": "Wyvern (Spade)",
+		"name": "Footpad (Spade)",
 		"tag": "ASSASSIN · 85 HP",
 		"price": "10 G",
 		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/wyvern_ace.png",
 		"desc": "24 ATK · Shadow Blink assassin that dives weakened enemies (25 Stamina, 6s CD).",
 	},
 	{
-		"name": "Phoenix (Heart)",
+		"name": "Herbalist Monk (Heart)",
 		"tag": "MEDIC · 90 HP",
 		"price": "10 G",
 		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/phoenix_ace.png",
 		"desc": "14 ATK · Heals lowest-HP ally and pulses Solar AoE (30 Stamina, 7s CD).",
 	},
 	{
-		"name": "Golem (Club)",
+		"name": "Militia Woodsman (Club)",
 		"tag": "BRUISER · 165 HP",
 		"price": "10 G",
 		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/golem_ace.png",
 		"desc": "22 ATK · Heavy frontline tank with Seismic Slam AoE (25 Stamina, 6s CD).",
 	},
 	{
-		"name": "Archer (Diamond)",
+		"name": "Village Hunter (Diamond)",
 		"tag": "MARKSMAN · 80 HP",
 		"price": "10 G",
 		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/archer_ace.png",
 		"desc": "26 ATK · Long-range 140px marksman with Piercing Volley (25 Stamina, 5s CD).",
 	},
 	{
-		"name": "Sun Joker",
-		"tag": "WILDCARD · SOLAR",
+		"name": "Court Jester (Sun)",
+		"tag": "WILDCARD · ROYAL",
 		"price": "WILD",
 		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_sun.png",
 		"desc": "Counts as any suit or rank in Poker Fusion and adopts the hand's champion suit.",
 	},
 	{
-		"name": "Moon Joker",
-		"tag": "WILDCARD · LUNAR",
+		"name": "Apprentice Seer (Moon)",
+		"tag": "WILDCARD · ARCANE",
 		"price": "WILD",
 		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_moon.png",
 		"desc": "Arcane wildcard that bends suit synergies on any pedestal.",
@@ -2921,11 +2921,11 @@ func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = 
 		_set_loading_progress(1.0)
 		_loading_status_lbl.text = "ENTER THE ARENA"
 	await get_tree().create_timer(0.16).timeout
+	if _loading_root != null and is_instance_valid(_loading_root):
+		var out_lt := create_tween()
+		out_lt.tween_property(_loading_root, "scale", Vector2(1.03, 1.03), 0.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var packed := ResourceLoader.load_threaded_get(arena_path) as PackedScene
-	if packed != null:
-		get_tree().change_scene_to_packed(packed)
-	else:
-		get_tree().change_scene_to_file(arena_path)
+	GameConfig.transition_to_scene(packed if packed != null else arena_path, 0.34, 0.52)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _title_active:

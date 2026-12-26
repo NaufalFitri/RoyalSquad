@@ -46,16 +46,35 @@ signal unit_drag_ended(slot_index: int, screen_pos: Vector2)
 signal unit_tactical_clicked(slot_index: int)
 signal arena_point_clicked(world_pos: Vector2)
 signal tactical_selection_changed(selected_slots: Array[int])
+signal tactical_scroll_requested(selected_slots: Array[int])
+signal tactical_scroll_closed
 signal wave_leaderboard_changed
+signal active_gate_changed(gate_index: int, gate_info: Dictionary)
 
+const MOBILE_HOLD_MARQUEE_SEC: float = 0.18
+const UNIT_HOLD_INSPECT_SEC: float = 0.45
+
+var active_gate_index: int = 0
 var tactical_pick_mode: String = "" # "", "order"
 var tactical_brush: String = "select" # "select", "attack", "defense", "order"
 var select_mode_active: bool = false
 var selected_tactical_slots: Array[int] = []
 var _marquee_active: bool = false
 var _marquee_moved: bool = false
+var _marquee_touch_mode: bool = false
+var _marquee_press_msec: int = 0
+var _marquee_hold_ready: bool = false
 var _marquee_start_world: Vector2 = Vector2.ZERO
 var _marquee_end_world: Vector2 = Vector2.ZERO
+var _pressed_slot: int = -1
+var _pressed_origin_screen: Vector2 = Vector2.ZERO
+var _unit_hold_slot: int = -1
+var _unit_hold_press_msec: int = 0
+var _unit_hold_origin_screen: Vector2 = Vector2.ZERO
+var _unit_hold_touch_mode: bool = false
+var _dragging_group_slots: Array[int] = []
+var _dragging_group_offsets: Dictionary = {}
+var last_drag_was_group: bool = false
 var _select_overlay: Node2D = null
 var active_run_buffs: Dictionary = {
 	"hp_mult": 1.0,
@@ -78,6 +97,8 @@ var _drag_overlay: Node2D = null
 var _glide_tweens: Dictionary = {}
 var _wave_leaderboard_by_slot: Dictionary = {}
 var has_wave_combat_data: bool = false
+var _fallen_slots: Dictionary = {}
+var _fallen_corpses: Array[Node2D] = []
 
 class DeployZoneOverlay extends Node2D:
 	var zone_active: bool = false
@@ -87,8 +108,10 @@ class DeployZoneOverlay extends Node2D:
 	var unit_positions: Array[Vector2] = []
 	var active_pos_idx: int = -1
 	var swap_pos_idx: int = -1
+	var gate_arcs: Array[PackedVector2Array] = []
+	var active_gate_idx: int = 0
 
-	func update_zone(active: bool, world_pt: Vector2, valid: bool, show_pt: bool, positions: Array[Vector2], active_p: int, swap_p: int = -1) -> void:
+	func update_zone(active: bool, world_pt: Vector2, valid: bool, show_pt: bool, positions: Array[Vector2], active_p: int, swap_p: int = -1, p_gate_arcs: Array[PackedVector2Array] = [], p_active_gate: int = 0) -> void:
 		zone_active = active
 		cursor_world = world_pt
 		cursor_valid = valid
@@ -96,24 +119,37 @@ class DeployZoneOverlay extends Node2D:
 		unit_positions = positions
 		active_pos_idx = active_p
 		swap_pos_idx = swap_p
+		gate_arcs = p_gate_arcs
+		active_gate_idx = p_active_gate
 		visible = zone_active
 		queue_redraw()
 
 	func _draw() -> void:
 		if not zone_active:
 			return
-		var c := DEPLOY_CENTER
-		var rx := DEPLOY_ISO_RADIUS
-		var ry := DEPLOY_ISO_RADIUS * 0.5
-		var diamond := PackedVector2Array([
-			c + Vector2(0.0, -ry),
-			c + Vector2(rx, 0.0),
-			c + Vector2(0.0, ry),
-			c + Vector2(-rx, 0.0),
-			c + Vector2(0.0, -ry),
-		])
-		draw_colored_polygon(diamond.slice(0, 4), Color(0.25, 0.78, 0.95, 0.06))
-		draw_polyline(diamond, Color(0.45, 0.90, 1.0, 0.62), 2.0)
+		if not gate_arcs.is_empty():
+			for gi in range(gate_arcs.size()):
+				var poly := gate_arcs[gi]
+				if poly.size() < 3:
+					continue
+				var is_cur := (gi == active_gate_idx)
+				draw_colored_polygon(poly, Color(0.25, 0.80, 0.96, 0.12 if is_cur else 0.05))
+				var outline := poly.duplicate()
+				outline.append(poly[0])
+				draw_polyline(outline, Color(0.45, 0.92, 1.0, 0.84 if is_cur else 0.42), 2.3 if is_cur else 1.4)
+		else:
+			var c := DEPLOY_CENTER
+			var rx := DEPLOY_ISO_RADIUS
+			var ry := DEPLOY_ISO_RADIUS * 0.5
+			var diamond := PackedVector2Array([
+				c + Vector2(0.0, -ry),
+				c + Vector2(rx, 0.0),
+				c + Vector2(0.0, ry),
+				c + Vector2(-rx, 0.0),
+				c + Vector2(0.0, -ry),
+			])
+			draw_colored_polygon(diamond.slice(0, 4), Color(0.25, 0.78, 0.95, 0.06))
+			draw_polyline(diamond, Color(0.45, 0.90, 1.0, 0.62), 2.0)
 
 		for i in range(unit_positions.size()):
 			var center := unit_positions[i]
@@ -141,6 +177,9 @@ class SelectBoxOverlay extends Node2D:
 	var box_active: bool = false
 	var cursor_world: Vector2 = Vector2.ZERO
 	var hover_active: bool = false
+	var hold_active: bool = false
+	var hold_world: Vector2 = Vector2.ZERO
+	var hold_progress: float = 0.0
 	var brush_mode: String = "select"
 
 	func get_brush_color(mode: String) -> Color:
@@ -156,14 +195,21 @@ class SelectBoxOverlay extends Node2D:
 	func update_box(active: bool, r: Rect2) -> void:
 		box_active = active
 		box_rect = r
-		visible = box_active or hover_active
+		visible = box_active or hover_active or hold_active
 		queue_redraw()
 
 	func update_cursor(active: bool, world_pt: Vector2, mode: String) -> void:
 		hover_active = active
 		cursor_world = world_pt
 		brush_mode = mode
-		visible = box_active or hover_active
+		visible = box_active or hover_active or hold_active
+		queue_redraw()
+
+	func update_hold_ring(active: bool, world_pt: Vector2 = Vector2.ZERO, progress: float = 0.0) -> void:
+		hold_active = active
+		hold_world = world_pt
+		hold_progress = clampf(progress, 0.0, 1.0)
+		visible = box_active or hover_active or hold_active
 		queue_redraw()
 
 	func _draw() -> void:
@@ -180,6 +226,12 @@ class SelectBoxOverlay extends Node2D:
 			draw_colored_polygon(pts.slice(0, 24), fill_col)
 			draw_polyline(pts, ring_col, 1.8)
 			draw_circle(cursor_world, 2.2, ring_col)
+		if hold_active:
+			var ready_col := Color(0.35, 1.0, 0.62, 0.95) if hold_progress >= 1.0 else Color(0.95, 0.90, 0.55, 0.85)
+			var start_a := -PI * 0.5
+			var end_a := start_a + TAU * hold_progress
+			draw_arc(hold_world, 15.0, 0.0, TAU, 24, Color(0.1, 0.12, 0.16, 0.45), 2.5)
+			draw_arc(hold_world, 15.0, start_a, end_a, 24, ready_col, 2.6)
 		if box_active and box_rect.size.x >= 2.0 and box_rect.size.y >= 2.0:
 			draw_rect(box_rect, Color(base_col.r, base_col.g, base_col.b, 0.18), true)
 			draw_rect(box_rect, Color(base_col.r, base_col.g, base_col.b, 0.95), false, 1.8)
@@ -252,11 +304,20 @@ func _ready() -> void:
 	pedestals_container.add_child(_select_overlay)
 
 	if wave_spawner:
-		wave_spawner.combat_phase_started.connect(func(_w): set_pedestals_sunken(true))
+		wave_spawner.combat_phase_started.connect(func(_w):
+			set_pedestals_sunken(true)
+			for c in slot_cards:
+				if c != null:
+					c.spawn_hp_ratio = 1.0
+		)
+		wave_spawner.wave_cleared.connect(func(_w): clear_all_orders())
 		wave_spawner.prep_phase_started.connect(func(_w):
 			_awakening_fused_this_prep = false
+			clear_all_orders()
 			set_pedestals_sunken(false)
 			reset_squad_stamina() # Or reset_squad_stamina()
+			if not training_mode:
+				reset_units_to_pedestals()
 		)
 	_refresh_board_state()
 	
@@ -335,32 +396,64 @@ func _unhandled_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
+		if tactical_pick_mode == "order" and not selected_tactical_slots.is_empty() and mb.position.y < ARENA_TABLE_Y_LIMIT:
+			arena_point_clicked.emit(click_world)
+			get_viewport().set_input_as_handled()
+			return
 		var occupied: Array[int] = []
 		for i in range(slot_cards.size()):
 			if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
 				occupied.append(i)
 		var clicked_slot: int = _find_best_slot_at(click_world, occupied, 36.0)
-		if select_mode_active and mb.position.y < ARENA_TABLE_Y_LIMIT:
-			_marquee_active = true
-			_marquee_moved = false
-			_marquee_start_world = click_world
-			_marquee_end_world = click_world
-			get_viewport().set_input_as_handled()
-			return
-		if tactical_pick_mode == "order" and mb.position.y < ARENA_TABLE_Y_LIMIT:
-			arena_point_clicked.emit(click_world)
-			get_viewport().set_input_as_handled()
-			return
-		if clicked_slot != -1:
-			# The unit scroll opens on a double click only; a single click just starts a drag.
+		if clicked_slot != -1 and mb.position.y < ARENA_TABLE_Y_LIMIT:
+			_pressed_slot = clicked_slot
+			_pressed_origin_screen = mb.position
+			_unit_hold_slot = clicked_slot
+			_unit_hold_press_msec = Time.get_ticks_msec()
+			_unit_hold_origin_screen = mb.position
+			_unit_hold_touch_mode = (mb.device == InputEvent.DEVICE_ID_EMULATION) or DisplayServer.is_touchscreen_available()
 			if mb.double_click:
+				_pressed_slot = -1
+				_unit_hold_slot = -1
+				_dragging_slot = -1
+				_is_unit_dragging = false
+				if _select_overlay != null:
+					_select_overlay.call("update_hold_ring", false)
+				clear_tactical_selection()
+				tactical_scroll_closed.emit()
 				unit_selected.emit(clicked_slot)
-			# Allow dragging units only during Prep Phase (when wave is inactive)
+				get_viewport().set_input_as_handled()
+				return
+			# Allow dragging units only during Prep Phase (when wave is inactive).
 			if wave_spawner == null or not wave_spawner.is_wave_active:
 				_dragging_slot = clicked_slot
 				_drag_origin_screen = mb.position
 				_is_unit_dragging = false
+				if selected_tactical_slots.has(clicked_slot) and selected_tactical_slots.size() > 1:
+					_dragging_group_slots = selected_tactical_slots.duplicate()
+				else:
+					_dragging_group_slots = [clicked_slot]
+				_dragging_group_offsets.clear()
+				var anchor_u := slot_units[clicked_slot]
+				var anchor_pos := anchor_u.global_position if anchor_u != null and is_instance_valid(anchor_u) else _get_slot_home_position(clicked_slot)
+				for gs in _dragging_group_slots:
+					var gu := slot_units[gs] if gs >= 0 and gs < slot_units.size() else null
+					var gp := gu.global_position if gu != null and is_instance_valid(gu) else _get_slot_home_position(gs)
+					_dragging_group_offsets[gs] = gp - anchor_pos
 			get_viewport().set_input_as_handled()
+			return
+		if mb.position.y < ARENA_TABLE_Y_LIMIT:
+			_marquee_active = true
+			_marquee_moved = false
+			_marquee_touch_mode = (mb.device == InputEvent.DEVICE_ID_EMULATION) or DisplayServer.is_touchscreen_available()
+			_marquee_press_msec = Time.get_ticks_msec()
+			_marquee_hold_ready = not _marquee_touch_mode
+			_marquee_start_world = click_world
+			_marquee_end_world = click_world
+			if _select_overlay != null and _marquee_touch_mode:
+				_select_overlay.call("update_hold_ring", true, click_world, 0.05)
+			if not _marquee_touch_mode:
+				get_viewport().set_input_as_handled()
 			return
 		unit_deselected.emit()
 
@@ -381,22 +474,45 @@ func _input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 
-	if select_mode_active and event is InputEventMouseMotion:
+	if tactical_pick_mode == "order" and event is InputEventMouseMotion:
 		var m_hover := event as InputEventMouseMotion
 		if m_hover.position.y < ARENA_TABLE_Y_LIMIT and get_tree().get_first_node_in_group("modal_open") == null:
 			var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * m_hover.position
 			if _select_overlay != null:
-				_select_overlay.call("update_cursor", true, hover_w, tactical_brush)
+				_select_overlay.call("update_cursor", true, hover_w, "order")
 		elif _select_overlay != null:
 			_select_overlay.call("update_cursor", false, Vector2.ZERO, tactical_brush)
+	elif _select_overlay != null and _select_overlay.get("hover_active") == true:
+		_select_overlay.call("update_cursor", false, Vector2.ZERO, tactical_brush)
 
 	if _marquee_active:
+		if event is InputEventScreenDrag and _marquee_touch_mode and not _marquee_hold_ready:
+			var sd_m := event as InputEventScreenDrag
+			var world_sd: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * sd_m.position
+			if _marquee_start_world.distance_to(world_sd) > 8.0:
+				_marquee_active = false
+				_marquee_moved = false
+				if _select_overlay != null:
+					_select_overlay.call("update_hold_ring", false)
+			return
 		if event is InputEventMouseMotion:
 			var mm := event as InputEventMouseMotion
 			var world_p: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mm.position
 			_marquee_end_world = world_p
-			if _marquee_start_world.distance_to(_marquee_end_world) > 6.0:
+			if _marquee_touch_mode and not _marquee_hold_ready:
+				var elapsed := float(Time.get_ticks_msec() - _marquee_press_msec) / 1000.0
+				if elapsed >= MOBILE_HOLD_MARQUEE_SEC:
+					_marquee_hold_ready = true
+				elif _marquee_start_world.distance_to(_marquee_end_world) > 8.0:
+					_marquee_active = false
+					_marquee_moved = false
+					if _select_overlay != null:
+						_select_overlay.call("update_hold_ring", false)
+					return
+			if _marquee_hold_ready and _marquee_start_world.distance_to(_marquee_end_world) > 6.0:
 				_marquee_moved = true
+				if _select_overlay != null:
+					_select_overlay.call("update_hold_ring", false)
 			if _select_overlay != null:
 				var min_p := Vector2(minf(_marquee_start_world.x, _marquee_end_world.x), minf(_marquee_start_world.y, _marquee_end_world.y))
 				var max_p := Vector2(maxf(_marquee_start_world.x, _marquee_end_world.x), maxf(_marquee_start_world.y, _marquee_end_world.y))
@@ -405,42 +521,51 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventMouseButton:
 			var mb := event as InputEventMouseButton
 			if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
-				var was_box := _marquee_moved
+				var was_box := _marquee_moved and _marquee_hold_ready
 				var release_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
 				_marquee_end_world = release_world
 				_marquee_active = false
 				_marquee_moved = false
+				_marquee_hold_ready = false
 				if _select_overlay != null:
 					_select_overlay.call("update_box", false, Rect2())
+					_select_overlay.call("update_hold_ring", false)
 				if was_box:
 					var min_p := Vector2(minf(_marquee_start_world.x, _marquee_end_world.x), minf(_marquee_start_world.y, _marquee_end_world.y))
 					var max_p := Vector2(maxf(_marquee_start_world.x, _marquee_end_world.x), maxf(_marquee_start_world.y, _marquee_end_world.y))
 					var drag_rect := Rect2(min_p, max_p - min_p)
-					if tactical_brush == "attack":
-						apply_stance_in_rect(drag_rect, BaseUnit.CombatStance.ATTACK)
-					elif tactical_brush == "defense":
-						apply_stance_in_rect(drag_rect, BaseUnit.CombatStance.DEFENSE)
+					select_units_in_rect(drag_rect)
+					if not selected_tactical_slots.is_empty():
+						tactical_scroll_requested.emit(selected_tactical_slots.duplicate())
 					else:
-						select_units_in_rect(drag_rect)
+						tactical_scroll_closed.emit()
 				else:
-					var occupied: Array[int] = []
-					for i in range(slot_cards.size()):
-						if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
-							occupied.append(i)
-					var hit_slot := _find_best_slot_at(release_world, occupied, 36.0)
-					if tactical_brush == "order" and not selected_tactical_slots.is_empty():
-						arena_point_clicked.emit(release_world)
-					elif hit_slot != -1:
-						if tactical_brush == "attack":
-							set_slot_stance(hit_slot, BaseUnit.CombatStance.ATTACK)
-						elif tactical_brush == "defense":
-							set_slot_stance(hit_slot, BaseUnit.CombatStance.DEFENSE)
-						else:
-							toggle_tactical_slot_selection(hit_slot)
-					else:
-						set_select_mode(false)
+					tactical_pick_mode = ""
+					tactical_brush = "select"
+					clear_tactical_selection()
+					tactical_scroll_closed.emit()
+					unit_deselected.emit()
 				get_viewport().set_input_as_handled()
 				return
+
+	if _unit_hold_slot != -1 and event is InputEventMouseMotion:
+		var mm_hold := event as InputEventMouseMotion
+		if mm_hold.position.distance_to(_unit_hold_origin_screen) > 8.0:
+			_cancel_unit_hold()
+
+	# Handle single-click release during Combat Phase (when dragging is disabled).
+	if _dragging_slot == -1 and _pressed_slot != -1:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				var clicked := _pressed_slot
+				var origin := _pressed_origin_screen
+				_pressed_slot = -1
+				_cancel_unit_hold()
+				if mb.position.distance_to(origin) <= 6.0 and clicked >= 0 and clicked < slot_units.size() and slot_units[clicked] != null and is_instance_valid(slot_units[clicked]):
+					_select_single_tactical_slot(clicked)
+					get_viewport().set_input_as_handled()
+					return
 
 	if _dragging_slot == -1:
 		return
@@ -448,27 +573,42 @@ func _input(event: InputEvent) -> void:
 	var unit := slot_units[_dragging_slot]
 	if unit == null or not is_instance_valid(unit):
 		_dragging_slot = -1
+		_pressed_slot = -1
 		_is_unit_dragging = false
+		_dragging_group_slots.clear()
+		_dragging_group_offsets.clear()
 		set_deploy_preview(false)
 		return
 
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		if not _is_unit_dragging and mm.position.distance_to(_drag_origin_screen) > 3.0:
+		if not _is_unit_dragging and mm.position.distance_to(_drag_origin_screen) > 6.0:
 			_is_unit_dragging = true
-			if unit is BaseUnit and unit.stationed_on_tower:
-				unit.set_tower_stationed(false)
-			_kill_glide_tween(unit)
-			unit.z_index = 40
+			_pressed_slot = -1
+			_cancel_unit_hold()
+			for gs in _dragging_group_slots:
+				var gu := slot_units[gs] if gs >= 0 and gs < slot_units.size() else null
+				if gu != null and is_instance_valid(gu):
+					if gu is BaseUnit and gu.stationed_on_tower:
+						gu.set_tower_stationed(false)
+					_kill_glide_tween(gu)
+					gu.z_index = 40
 			unit_drag_started.emit(_dragging_slot)
 		if _is_unit_dragging:
 			var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mm.position
-			unit.global_position = world_pos
+			var is_group := _dragging_group_slots.size() > 1
+			var over_table := mm.position.y >= ARENA_TABLE_Y_LIMIT
 			var over_tower := GameConfig.mode == GameConfig.MODE_TOWER and Rect2(416.0, 128.0, 128.0, 165.0).has_point(world_pos)
-			var in_zone := is_in_deploy_zone(world_pos) or over_tower
-			var show_pt := (mm.position.y < ARENA_TABLE_Y_LIMIT) and not over_tower
-			unit.visible = in_zone
-			set_deploy_preview(true, world_pos, in_zone, show_pt, _dragging_slot)
+			var single_in_zone := is_in_deploy_zone(world_pos) or over_tower
+			var in_zone := ((not over_table) or over_tower) if is_group else single_in_zone
+			for gs in _dragging_group_slots:
+				var gu := slot_units[gs] if gs >= 0 and gs < slot_units.size() else null
+				if gu == null or not is_instance_valid(gu):
+					continue
+				var off: Vector2 = _dragging_group_offsets.get(gs, Vector2.ZERO)
+				gu.global_position = world_pos + off
+				gu.visible = (not over_table and not over_tower) if is_group else single_in_zone
+			set_deploy_preview(true, world_pos, in_zone, not over_table and not over_tower, _dragging_slot)
 			unit_drag_moved.emit(_dragging_slot, mm.position, in_zone)
 
 	elif event is InputEventMouseButton:
@@ -476,27 +616,91 @@ func _input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			var released_slot := _dragging_slot
 			var was_dragging := _is_unit_dragging
+			var moved_group := _dragging_group_slots.duplicate()
 			_dragging_slot = -1
+			_pressed_slot = -1
+			_cancel_unit_hold()
 			_is_unit_dragging = false
+			_dragging_group_slots.clear()
+			_dragging_group_offsets.clear()
 			set_deploy_preview(false)
-			unit.visible = true
-			if unit is BaseUnit and unit.stationed_on_tower:
-				unit.z_index = 20
-			else:
-				unit.z_index = 0
+			for gs in moved_group:
+				var gu := slot_units[gs] if gs >= 0 and gs < slot_units.size() else null
+				if gu != null and is_instance_valid(gu):
+					gu.visible = true
+					gu.z_index = 20 if (gu is BaseUnit and gu.stationed_on_tower) else 0
 
 			if was_dragging:
+				var is_group_move := moved_group.size() > 1
+				last_drag_was_group = is_group_move
 				var drop_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
-				if mb.position.y < ARENA_TABLE_Y_LIMIT and is_in_deploy_zone(drop_world):
-					var clamped := clamp_to_deploy_zone(drop_world)
-					_set_slot_home_position(released_slot, clamped)
-					unit.global_position = clamped
+				if mb.position.y < ARENA_TABLE_Y_LIMIT and (is_group_move or is_in_deploy_zone(drop_world)):
+					relocate_slots_to_world_pos(moved_group, drop_world, released_slot)
 				else:
-					unit.global_position = _get_slot_home_position(released_slot)
+					for gs in moved_group:
+						var gu := slot_units[gs] if gs >= 0 and gs < slot_units.size() else null
+						if gu != null and is_instance_valid(gu):
+							gu.global_position = _get_slot_home_position(gs)
 				unit_drag_ended.emit(released_slot, mb.position)
 				get_viewport().set_input_as_handled()
+			elif mb.position.distance_to(_drag_origin_screen) <= 6.0:
+				_select_single_tactical_slot(released_slot)
+				get_viewport().set_input_as_handled()
+
+func cancel_active_touch_interactions() -> void:
+	_cancel_unit_hold()
+	_pressed_slot = -1
+	_dragging_slot = -1
+	_is_unit_dragging = false
+	_dragging_group_slots.clear()
+	_dragging_group_offsets.clear()
+	_marquee_active = false
+	_marquee_moved = false
+	_marquee_hold_ready = false
+	if _select_overlay != null:
+		_select_overlay.call("update_box", false, Rect2())
+		_select_overlay.call("update_hold_ring", false)
+	set_deploy_preview(false)
+
+
+func _cancel_unit_hold() -> void:
+	if _unit_hold_slot != -1:
+		_unit_hold_slot = -1
+		if _select_overlay != null:
+			_select_overlay.call("update_hold_ring", false)
+
 
 func _process(delta: float) -> void:
+	if _unit_hold_slot != -1:
+		if _unit_hold_slot < 0 or _unit_hold_slot >= slot_units.size() or slot_units[_unit_hold_slot] == null or not is_instance_valid(slot_units[_unit_hold_slot]):
+			_cancel_unit_hold()
+		elif not _is_unit_dragging and get_tree().get_first_node_in_group("modal_open") == null:
+			var hold_sec := float(Time.get_ticks_msec() - _unit_hold_press_msec) / 1000.0
+			var u_hold := slot_units[_unit_hold_slot]
+			if hold_sec >= UNIT_HOLD_INSPECT_SEC:
+				var held_slot := _unit_hold_slot
+				_cancel_unit_hold()
+				_pressed_slot = -1
+				_dragging_slot = -1
+				_is_unit_dragging = false
+				_dragging_group_slots.clear()
+				_dragging_group_offsets.clear()
+				clear_tactical_selection()
+				tactical_scroll_closed.emit()
+				unit_selected.emit(held_slot)
+			elif hold_sec >= 0.12 and _select_overlay != null:
+				var prog := clampf((hold_sec - 0.12) / (UNIT_HOLD_INSPECT_SEC - 0.12), 0.0, 1.0)
+				_select_overlay.call("update_hold_ring", true, u_hold.global_position + Vector2(0.0, -16.0), prog)
+
+	if _marquee_active and _marquee_touch_mode and not _marquee_hold_ready:
+		var elapsed := float(Time.get_ticks_msec() - _marquee_press_msec) / 1000.0
+		var prog := clampf(elapsed / MOBILE_HOLD_MARQUEE_SEC, 0.0, 1.0)
+		if elapsed >= MOBILE_HOLD_MARQUEE_SEC:
+			_marquee_hold_ready = true
+			if _select_overlay != null:
+				_select_overlay.call("update_hold_ring", true, _marquee_start_world, 1.0)
+		elif _select_overlay != null:
+			_select_overlay.call("update_hold_ring", true, _marquee_start_world, prog)
 	if training_mode or (wave_spawner != null and wave_spawner.is_wave_active):
 		if squad_stamina < max_squad_stamina:
 			squad_stamina = minf(max_squad_stamina, squad_stamina + stamina_regen_per_sec * delta)
@@ -586,14 +790,92 @@ func reset_training_episode() -> void:
 						bu.clear_order_target()
 
 func get_max_deployed_units() -> int:
-	var paths := 2
 	var map_node := get_tree().get_first_node_in_group("arena_map")
-	if map_node and map_node.has_method("get_enemy_spawn_points"):
+	if map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_total_branch_count"):
+		var total_branches := maxi(2, int(map_node.get_total_branch_count()))
+		return clampi(4 + total_branches, 6, 8) + int(active_run_buffs.get("extra_unit_cap", 0))
+	var paths := 2
+	if map_node != null and map_node.has_method("get_path_count"):
+		paths = maxi(1, int(map_node.get_path_count()))
+	elif map_node and map_node.has_method("get_enemy_spawn_points"):
 		paths = maxi(1, map_node.get_enemy_spawn_points().size())
 	return paths * 3 + int(active_run_buffs.get("extra_unit_cap", 0))
 
 
+func _get_castle_gates() -> Array[Dictionary]:
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_gate_configs"):
+		return map_node.get_gate_configs()
+	return []
+
+
+func get_active_gate_config() -> Dictionary:
+	var gates := _get_castle_gates()
+	if gates.is_empty():
+		return {}
+	active_gate_index = clampi(active_gate_index, 0, gates.size() - 1)
+	return gates[active_gate_index]
+
+
+func select_gate(idx: int) -> Dictionary:
+	var gates := _get_castle_gates()
+	if gates.is_empty():
+		return {}
+	active_gate_index = clampi(idx, 0, gates.size() - 1)
+	var info := gates[active_gate_index]
+	active_gate_changed.emit(active_gate_index, info)
+	return info
+
+
+func next_gate() -> Dictionary:
+	var gates := _get_castle_gates()
+	if gates.is_empty():
+		return {}
+	return select_gate((active_gate_index + 1) % gates.size())
+
+
+func prev_gate() -> Dictionary:
+	var gates := _get_castle_gates()
+	if gates.is_empty():
+		return {}
+	return select_gate((active_gate_index - 1 + gates.size()) % gates.size())
+
+
+func get_gate_for_world_pos(world_pos: Vector2) -> Dictionary:
+	var gates := _get_castle_gates()
+	if gates.is_empty():
+		return {}
+	for g in gates:
+		if ArenaMapGenerator.is_point_in_arc(world_pos, g, 24.0, 6.0):
+			return g
+	var best: Dictionary = gates[0]
+	var best_d := INF
+	for g in gates:
+		var pc: Vector2 = g.get("plaza_center", Vector2.ZERO)
+		var d := world_pos.distance_to(pc)
+		if d < best_d:
+			best_d = d
+			best = g
+	return best
+
+
+func _assign_unit_to_gate_for_pos(unit: Node2D, world_pos: Vector2) -> void:
+	if unit == null or not is_instance_valid(unit) or not unit.has_method("set_assigned_gate"):
+		return
+	var gates := _get_castle_gates()
+	if gates.is_empty():
+		return
+	var g := get_gate_for_world_pos(world_pos)
+	if g.is_empty():
+		return
+	unit.set_assigned_gate(str(g.get("id", "")), g.get("sector_min", Vector2(30.0, 75.0)), g.get("sector_max", Vector2(930.0, 465.0)))
+
+
 func clamp_to_arena_bounds(world_pos: Vector2) -> Vector2:
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	if map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_world_bounds"):
+		var b: Rect2 = map_node.get_world_bounds()
+		return Vector2(clampf(world_pos.x, b.position.x + 24.0, b.end.x - 24.0), clampf(world_pos.y, b.position.y + 24.0, b.end.y - 24.0))
 	return Vector2(clampf(world_pos.x, 30.0, 930.0), clampf(world_pos.y, 75.0, 465.0))
 
 
@@ -625,6 +907,156 @@ func set_tactical_brush(brush: String) -> void:
 	board_changed.emit()
 
 
+func _select_single_tactical_slot(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx >= slot_units.size() or slot_units[slot_idx] == null or not is_instance_valid(slot_units[slot_idx]):
+		return
+	var u := slot_units[slot_idx] as BaseUnit
+	if u == null or u.is_dead:
+		return
+	tactical_pick_mode = ""
+	tactical_brush = "select"
+	selected_tactical_slots = [slot_idx]
+	_sync_tactical_selection_visuals()
+	unit_tactical_clicked.emit(slot_idx)
+	tactical_scroll_requested.emit(selected_tactical_slots.duplicate())
+
+
+func _find_non_overlapping_arc_pos(desired_pos: Vector2, gate_cfg: Dictionary, occupied_pts: Array[Vector2], min_sep: float = 28.0) -> Vector2:
+	var candidates: Array[Vector2] = []
+	var clamped_first := ArenaMapGenerator.clamp_point_to_arc(desired_pos, gate_cfg, 10.0, 2.5) if not gate_cfg.is_empty() else clamp_to_deploy_zone(desired_pos)
+	candidates.append(clamped_first)
+
+	if not gate_cfg.is_empty():
+		var c: Vector2 = gate_cfg.get("arc_center", DEPLOY_CENTER)
+		var r_in: float = float(gate_cfg.get("arc_inner_r", 112.0)) + 14.0
+		var r_out: float = float(gate_cfg.get("arc_outer_r", 252.0)) - 14.0
+		var a0: float = float(gate_cfg.get("arc_start_deg", 122.0)) + 5.0
+		var a1: float = float(gate_cfg.get("arc_end_deg", 196.0)) - 5.0
+		var iso_y: float = float(gate_cfg.get("arc_iso_y", 0.58))
+		var radial_steps := 4
+		var angular_steps := 9
+		for ri in range(radial_steps):
+			var r_t := float(ri) / float(maxi(1, radial_steps - 1))
+			var ring_r := lerpf(r_in, r_out, r_t)
+			for ai in range(angular_steps):
+				var a_t := float(ai) / float(maxi(1, angular_steps - 1))
+				var ang_deg := lerpf(a0, a1, a_t)
+				var rad := deg_to_rad(ang_deg)
+				var pt := c + Vector2(cos(rad) * ring_r, sin(rad) * ring_r * iso_y)
+				candidates.append(ArenaMapGenerator.clamp_point_to_arc(pt, gate_cfg, 10.0, 2.5))
+		candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+			return a.distance_squared_to(clamped_first) < b.distance_squared_to(clamped_first)
+		)
+	else:
+		for ring in [0.0, 28.0, 52.0, 76.0]:
+			for step in range(8):
+				var ang := float(step) / 8.0 * TAU
+				candidates.append(clamp_to_deploy_zone(clamped_first + Vector2(cos(ang) * ring, sin(ang) * ring * 0.58)))
+
+	var map_node := get_tree().get_first_node_in_group("arena_map")
+	var castle := get_tree().get_first_node_in_group("royal_castle")
+	var best_pt := clamped_first
+	var best_min_clearance := -1.0
+	for cand in candidates:
+		var p := cand
+		if map_node != null and map_node.has_method("push_outside_moat"):
+			p = map_node.push_outside_moat(p, 10.0)
+		if castle != null and is_instance_valid(castle) and castle.has_method("push_outside_castle"):
+			p = castle.push_outside_castle(p, 12.0)
+		var clearance := INF
+		for op in occupied_pts:
+			clearance = minf(clearance, p.distance_to(op))
+		if clearance >= min_sep:
+			return p
+		if clearance > best_min_clearance:
+			best_min_clearance = clearance
+			best_pt = p
+	return best_pt
+
+
+func relocate_slots_to_world_pos(slots: Array[int], target_world: Vector2, anchor_slot: int = -1) -> void:
+	if slots.is_empty():
+		return
+	var target_gate := get_gate_for_world_pos(target_world)
+	var occupied: Array[Vector2] = []
+	for i in range(slot_units.size()):
+		if slots.has(i):
+			continue
+		if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
+			occupied.append(_get_slot_home_position(i))
+
+	var ordered_slots := slots.duplicate()
+	if anchor_slot != -1 and ordered_slots.has(anchor_slot):
+		ordered_slots.erase(anchor_slot)
+		ordered_slots.push_front(anchor_slot)
+
+	var anchor_old_home := _get_slot_home_position(ordered_slots[0])
+	for s in ordered_slots:
+		if s < 0 or s >= slot_units.size() or slot_cards[s] == null:
+			continue
+		var u := slot_units[s]
+		if u == null or not is_instance_valid(u):
+			continue
+		var rel_off := _get_slot_home_position(s) - anchor_old_home
+		if rel_off.length() > 140.0:
+			rel_off = rel_off.normalized() * 72.0
+		var desired := target_world + rel_off
+		var final_pos := _find_non_overlapping_arc_pos(desired, target_gate, occupied, 28.0)
+		occupied.append(final_pos)
+		_set_slot_home_position(s, final_pos)
+		_glide_unit_to_pedestal(u, final_pos)
+	board_changed.emit()
+
+
+func relocate_selected_to_active_gate() -> int:
+	if selected_tactical_slots.is_empty():
+		return 0
+	var ag := get_active_gate_config()
+	if ag.is_empty():
+		return 0
+	var c: Vector2 = ag.get("arc_center", DEPLOY_CENTER)
+	var r_in: float = float(ag.get("arc_inner_r", 112.0))
+	var r_out: float = float(ag.get("arc_outer_r", 252.0))
+	var a0: float = float(ag.get("arc_start_deg", 122.0))
+	var a1: float = float(ag.get("arc_end_deg", 196.0))
+	var iso_y: float = float(ag.get("arc_iso_y", 0.58))
+	var mid_rad := deg_to_rad(lerpf(a0, a1, 0.5))
+	var mid_r := lerpf(r_in, r_out, 0.45)
+	var center_world := c + Vector2(cos(mid_rad) * mid_r, sin(mid_rad) * mid_r * iso_y)
+	var valid_slots := selected_tactical_slots.duplicate()
+	relocate_slots_to_world_pos(valid_slots, center_world)
+	return valid_slots.size()
+
+
+func get_selected_units_anchor_screen() -> Vector2:
+	var valid_units: Array[BaseUnit] = []
+	for s in selected_tactical_slots:
+		if s >= 0 and s < slot_units.size():
+			var u := slot_units[s] as BaseUnit
+			if u != null and is_instance_valid(u) and not u.is_dead:
+				valid_units.append(u)
+	if valid_units.is_empty():
+		return Vector2(-9999.0, -9999.0)
+	var xform: Transform2D = get_viewport().get_canvas_transform()
+	if valid_units.size() == 1:
+		var u := valid_units[0]
+		var sy := maxf(0.85, absf(u.scale.y))
+		var sx := maxf(0.85, absf(u.scale.x))
+		var anchor_w := u.global_position + Vector2(22.0 * sx, -42.0 * sy)
+		return xform * anchor_w
+	var min_x := INF
+	var max_x := -INF
+	var min_y := INF
+	var max_y := -INF
+	for u in valid_units:
+		min_x = minf(min_x, u.global_position.x)
+		max_x = maxf(max_x, u.global_position.x)
+		min_y = minf(min_y, u.global_position.y)
+		max_y = maxf(max_y, u.global_position.y)
+	var group_w := Vector2(max_x + 28.0, lerpf(min_y, max_y, 0.35) - 34.0)
+	return xform * group_w
+
+
 func _sync_tactical_selection_visuals() -> void:
 	var valid_slots: Array[int] = []
 	for s in selected_tactical_slots:
@@ -633,6 +1065,7 @@ func _sync_tactical_selection_visuals() -> void:
 			if u != null and not u.is_dead:
 				valid_slots.append(s)
 	selected_tactical_slots = valid_slots
+	select_mode_active = not selected_tactical_slots.is_empty() or tactical_pick_mode == "order"
 	for i in range(slot_units.size()):
 		var u := slot_units[i] as BaseUnit
 		if u != null and is_instance_valid(u):
@@ -761,6 +1194,7 @@ func clear_all_orders() -> void:
 		if slot_cards[i] != null:
 			slot_cards[i].has_order_point = false
 			slot_cards[i].order_target_pos = Vector2.ZERO
+		if i < slot_units.size():
 			var u := slot_units[i]
 			if u != null and is_instance_valid(u) and u.has_method("clear_order_target"):
 				u.clear_order_target()
@@ -800,6 +1234,8 @@ func apply_run_buff(buff_id: String) -> void:
 			u.apply_run_buffs(active_run_buffs)
 			if buff_id == "titan_vitality":
 				u.heal(u.max_hp)
+				if u.card_data != null:
+					u.card_data.spawn_hp_ratio = 1.0
 	board_changed.emit()
 
 
@@ -812,6 +1248,29 @@ func get_deployed_unit_count() -> int:
 
 
 func is_in_deploy_zone(world_pos: Vector2) -> bool:
+	var gates := _get_castle_gates()
+	if not gates.is_empty():
+		var in_any := false
+		for g in gates:
+			if ArenaMapGenerator.is_point_in_arc(world_pos, g):
+				in_any = true
+				break
+		if not in_any:
+			return false
+		var map_node := get_tree().get_first_node_in_group("arena_map")
+		if map_node != null and map_node.has_method("is_point_in_moat_water") and bool(map_node.is_point_in_moat_water(world_pos, 4.0)):
+			return false
+		var castle := get_tree().get_first_node_in_group("royal_castle")
+		if castle != null and is_instance_valid(castle) and castle.has_method("push_outside_castle"):
+			if castle.push_outside_castle(world_pos, 10.0).distance_to(world_pos) > 1.0:
+				return false
+		for g in gates:
+			for b in g.get("branches", []):
+				var sp: Vector2 = b.get("spawn_pos", Vector2(-9999.0, -9999.0))
+				if world_pos.distance_to(sp) < SPAWNER_EXCLUSION_DIST:
+					return false
+		return true
+
 	if world_pos.x < DEPLOY_MIN_BOUNDS.x or world_pos.x > DEPLOY_MAX_BOUNDS.x:
 		return false
 	if world_pos.y < DEPLOY_MIN_BOUNDS.y or world_pos.y > DEPLOY_MAX_BOUNDS.y:
@@ -833,6 +1292,18 @@ func is_in_deploy_zone(world_pos: Vector2) -> bool:
 
 
 func clamp_to_deploy_zone(world_pos: Vector2) -> Vector2:
+	var gates := _get_castle_gates()
+	if not gates.is_empty():
+		var g := get_gate_for_world_pos(world_pos)
+		var p := ArenaMapGenerator.clamp_point_to_arc(world_pos, g, 10.0, 2.5)
+		var map_node := get_tree().get_first_node_in_group("arena_map")
+		if map_node != null and map_node.has_method("push_outside_moat"):
+			p = map_node.push_outside_moat(p, 10.0)
+		var castle := get_tree().get_first_node_in_group("royal_castle")
+		if castle != null and is_instance_valid(castle) and castle.has_method("push_outside_castle"):
+			p = castle.push_outside_castle(p, 12.0)
+		return p
+
 	var p := Vector2(
 		clampf(world_pos.x, DEPLOY_MIN_BOUNDS.x, DEPLOY_MAX_BOUNDS.x),
 		clampf(world_pos.y, DEPLOY_MIN_BOUNDS.y, DEPLOY_MAX_BOUNDS.y)
@@ -862,12 +1333,23 @@ func set_deploy_preview(active: bool, world_pt: Vector2 = Vector2.ZERO, valid: b
 			if i == swap_idx:
 				swap_p = positions.size()
 			positions.append(_get_slot_home_position(i))
-	_drag_overlay.call("update_zone", active, world_pt, valid, show_pt, positions, active_p, swap_p)
+	var gate_arcs: Array[PackedVector2Array] = []
+	for g in _get_castle_gates():
+		var poly: PackedVector2Array = g.get("arc_poly", PackedVector2Array())
+		if poly.is_empty():
+			poly = ArenaMapGenerator.build_arc_polygon(g)
+		gate_arcs.append(poly)
+	_drag_overlay.call("update_zone", active, world_pt, valid, show_pt, positions, active_p, swap_p, gate_arcs, active_gate_index)
 
 
 func _get_slot_home_position(slot_index: int) -> Vector2:
 	if slot_index >= 0 and slot_index < slot_home_positions.size():
 		return slot_home_positions[slot_index]
+	var gates := _get_castle_gates()
+	if not gates.is_empty():
+		var ag := get_active_gate_config()
+		var c: Vector2 = ag.get("plaza_center", Vector2(860.0, 590.0))
+		return clamp_to_deploy_zone(c)
 	if slot_index >= 0 and slot_index < pedestal_markers.size():
 		return pedestal_markers[slot_index].global_position
 	var row := int(slot_index / 4)
@@ -876,9 +1358,15 @@ func _get_slot_home_position(slot_index: int) -> Vector2:
 
 
 func _set_slot_home_position(slot_index: int, pos: Vector2) -> void:
+	var fallback := DEPLOY_CENTER
+	var gates := _get_castle_gates()
+	if not gates.is_empty():
+		fallback = get_active_gate_config().get("plaza_center", Vector2(860.0, 590.0))
 	while slot_home_positions.size() <= slot_index:
-		slot_home_positions.append(DEPLOY_CENTER)
+		slot_home_positions.append(fallback)
 	slot_home_positions[slot_index] = pos
+	if slot_index >= 0 and slot_index < slot_units.size() and slot_units[slot_index] != null and is_instance_valid(slot_units[slot_index]):
+		_assign_unit_to_gate_for_pos(slot_units[slot_index], pos)
 
 
 func _ensure_slot_capacity(slot_index: int) -> void:
@@ -924,7 +1412,21 @@ func summon_card_to_slot(card: CardData, preferred_slot: int = -1) -> bool:
 		target_slot = slot_cards.size()
 	_ensure_slot_capacity(target_slot)
 	var target_pos := _get_slot_home_position(target_slot)
-	if target_slot >= pedestal_markers.size():
+	var gates := _get_castle_gates()
+	if not gates.is_empty():
+		var ag := get_active_gate_config()
+		var c: Vector2 = ag.get("arc_center", DEPLOY_CENTER)
+		var r_in: float = float(ag.get("arc_inner_r", 112.0))
+		var r_out: float = float(ag.get("arc_outer_r", 252.0))
+		var a0: float = float(ag.get("arc_start_deg", 122.0)) + 10.0
+		var a1: float = float(ag.get("arc_end_deg", 196.0)) - 10.0
+		var iso_y: float = float(ag.get("arc_iso_y", 0.58))
+		var t_ang := float((target_slot % 3)) / 2.0
+		var ring_r := lerpf(r_in + 36.0, r_out - 36.0, 0.35 if int(target_slot / 3) == 0 else 0.78)
+		var rad := deg_to_rad(lerpf(a0, a1, t_ang))
+		target_pos = clamp_to_deploy_zone(c + Vector2(cos(rad) * ring_r, sin(rad) * ring_r * iso_y))
+		_set_slot_home_position(target_slot, target_pos)
+	elif target_slot >= pedestal_markers.size():
 		var col := target_slot % 4
 		var row := int(target_slot / 4)
 		target_pos = clamp_to_deploy_zone(DEPLOY_CENTER + Vector2(-90.0 + float(col) * 60.0, -34.0 + float(row) * 34.0))
@@ -945,6 +1447,7 @@ func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) 
 
 	if unit_instance.has_method("setup_from_card"):
 		unit_instance.setup_from_card(card, target_slot)
+	_assign_unit_to_gate_for_pos(unit_instance, target_pos)
 
 	if unit_instance.has_signal("unit_died"):
 		unit_instance.unit_died.connect(_on_unit_node_died.bind(unit_instance))
@@ -1001,8 +1504,34 @@ func get_card_sell_value(card: CardData) -> int:
 		return 0
 	return 60 * maxi(1, card.evolution_tier)
 	
-# Snap surviving units back onto their home positions when combat ends
+# Snap surviving units back onto their home positions when combat ends, clear corpses, and revive fallen units at 50% HP
+func register_fallen_corpse(_slot_idx: int, corpse: Node2D) -> void:
+	if corpse == null or not is_instance_valid(corpse):
+		return
+	if not _fallen_corpses.has(corpse):
+		_fallen_corpses.append(corpse)
+
+
+func clear_fallen_corpses(animate: bool = true) -> void:
+	var list := _fallen_corpses.duplicate()
+	_fallen_corpses.clear()
+	for corpse in list:
+		if corpse == null or not is_instance_valid(corpse):
+			continue
+		if corpse.is_in_group("fallen_corpses"):
+			corpse.remove_from_group("fallen_corpses")
+		if animate and corpse.is_inside_tree():
+			var tw: Tween = corpse.create_tween().set_parallel(true)
+			tw.tween_property(corpse, "modulate", Color(0.70, 1.0, 1.15, 0.0), 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(corpse, "scale", corpse.scale * 0.65, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.chain().tween_callback(corpse.queue_free)
+		else:
+			corpse.queue_free()
+
+
 func reset_units_to_pedestals() -> void:
+	clear_all_orders()
+	clear_fallen_corpses(true)
 	for i in range(slot_units.size()):
 		if slot_cards[i] != null:
 			slot_cards[i].awakened_this_prep = false
@@ -1014,6 +1543,33 @@ func reset_units_to_pedestals() -> void:
 			var home := _get_slot_home_position(i)
 			if unit.has_method("snap_to_pedestal"):
 				unit.snap_to_pedestal(home)
+			_assign_unit_to_gate_for_pos(unit, home)
+
+	if not _fallen_slots.is_empty():
+		var pending := _fallen_slots.duplicate()
+		_fallen_slots.clear()
+		var keys := pending.keys()
+		keys.sort()
+		for raw_idx in keys:
+			var slot_idx := int(raw_idx)
+			var info: Dictionary = pending[raw_idx]
+			var fallen_card: CardData = info.get("card") as CardData
+			if fallen_card == null:
+				continue
+			fallen_card.awakened_this_prep = false
+			fallen_card.spawn_hp_ratio = 0.5
+			var home: Vector2 = info.get("home", _get_slot_home_position(slot_idx))
+			_ensure_slot_capacity(slot_idx)
+			var spawn_slot := slot_idx
+			if slot_cards[spawn_slot] != null:
+				spawn_slot = slot_cards.find(null)
+				if spawn_slot == -1:
+					spawn_slot = slot_cards.size()
+					_ensure_slot_capacity(spawn_slot)
+			if _spawn_unit_at_slot(fallen_card, spawn_slot, home):
+				var revived_unit := slot_units[spawn_slot] as BaseUnit
+				if revived_unit != null and is_instance_valid(revived_unit):
+					FloatingText.spawn(revived_unit.get_parent(), home + Vector2(0.0, -14.0), "REVIVED 50% HP", Color(0.58, 0.92, 1.0))
 
 func begin_fusion_selection() -> void:
 	var hand_type: int = current_hand_result["hand_type"]
@@ -1143,6 +1699,7 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 				result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
 
 	result_card.is_fusion_locked = false
+	result_card.spawn_hp_ratio = 1.0
 	if is_higher_combo and result_card.ascended_form != CardData.AscendedForm.NONE:
 		result_card.card_name = CardData.get_creature_name_for(result_card.suit, result_card.ascended_form, result_card.is_joker, is_moon)
 
@@ -1168,11 +1725,17 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	var old_tier: int = slot_cards[anchor_slot].evolution_tier
 	result_card.evolution_tier = maxi(result_card.evolution_tier, old_tier)
 
+	var had_home := anchor_slot >= 0 and anchor_slot < slot_home_positions.size()
+	var anchor_pos := _get_slot_home_position(anchor_slot)
+
 	# Clear all participating slots and summon the single fused/ascended champion on anchor_slot
 	for idx in indices:
 		_clear_slot(idx)
 
-	summon_card_to_slot(result_card, anchor_slot)
+	if had_home and not _get_castle_gates().is_empty():
+		_spawn_unit_at_slot(result_card, anchor_slot, anchor_pos)
+	else:
+		summon_card_to_slot(result_card, anchor_slot)
 	
 	var new_unit := slot_units[anchor_slot] as BaseUnit
 	if new_unit != null and is_instance_valid(new_unit):
@@ -1299,10 +1862,10 @@ func _glide_unit_to_pedestal(u: Node2D, target_pos: Vector2) -> void:
 
 func _get_suit_unit_name(suit: int) -> String:
 	match suit:
-		CardData.Suit.SPADE: return "Wyvern"
-		CardData.Suit.HEART: return "Phoenix"
-		CardData.Suit.CLUB: return "Golem"
-		CardData.Suit.DIAMOND: return "Archer"
+		CardData.Suit.SPADE: return "Footpad"
+		CardData.Suit.HEART: return "Herbalist Monk"
+		CardData.Suit.CLUB: return "Militia Woodsman"
+		CardData.Suit.DIAMOND: return "Village Hunter"
 	return "Champion"
 
 func _get_base_unit_name(raw_name: String) -> String:
@@ -1382,9 +1945,20 @@ func _on_unit_died(slot_index: int) -> void:
 			reset_training_episode()
 		return
 
+	if not training_mode and slot_index >= 0 and slot_index < slot_cards.size() and slot_cards[slot_index] != null:
+		var fallen_card := slot_cards[slot_index]
+		fallen_card.spawn_hp_ratio = 0.5
+		_fallen_slots[slot_index] = {
+			"card": fallen_card,
+			"home": _get_slot_home_position(slot_index),
+		}
+
 	mark_unit_dead_in_leaderboard(slot_index)
 	slot_units[slot_index] = null
 	slot_cards[slot_index] = null
+	if selected_tactical_slots.has(slot_index):
+		selected_tactical_slots.erase(slot_index)
+		tactical_selection_changed.emit(selected_tactical_slots.duplicate())
 	unit_deselected.emit()
 	_refresh_board_state()
 
