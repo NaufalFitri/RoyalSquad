@@ -459,7 +459,7 @@ func _rebuild_pages() -> void:
 		var ico := TextureRect.new()
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.texture = load(ShopPanelScript.resolve_relic_icon_path(str(r["file"]))) as Texture2D
+		ico.texture = ShopPanelScript.load_relic_icon_texture(str(r["file"]))
 		ico.position = Vector2(5.0, 5.0)
 		ico.size = Vector2(32.0, 32.0)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

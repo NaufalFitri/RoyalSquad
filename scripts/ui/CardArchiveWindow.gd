@@ -5,6 +5,7 @@ extends Control
 signal closed
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const TEX_ARCHIVE_BG := preload("res://assets/sprites/ui/tavern/workstations/card_archive_bg.png")
 const TEX_WAX_SEAL := preload("res://assets/sprites/ui/tavern/workstations/wax_seal_gold.png")
 const TEX_CARD_BACK := preload("res://assets/sprites/ui/codex_sheet/card_back.png")
@@ -498,11 +499,7 @@ func _rebuild_grid() -> void:
 		btn.add_child(rbar)
 
 		if found:
-			var tex: Texture2D = null
-			if c.ascended_form != CardData.AscendedForm.NONE:
-				tex = TavernOverlays._evolution_portrait_texture(c)
-			else:
-				tex = load(TavernOverlays._card_texture_path(c.suit, c.rank, c.is_joker, c.card_name)) as Texture2D
+			var tex: Texture2D = CardArt.get_card_texture(c)
 			var tr := TextureRect.new()
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -529,19 +526,6 @@ func _rebuild_grid() -> void:
 				flbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 				fbadge.add_child(flbl)
 				flbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			elif c.ascended_form != CardData.AscendedForm.NONE:
-				var tlbl := Label.new()
-				tlbl.text = "★%d" % c.evolution_tier
-				tlbl.position = Vector2(4.0, 78.0)
-				tlbl.size = Vector2(60.0, 14.0)
-				tlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				tlbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-				tlbl.add_theme_font_size_override("font_size", 8)
-				tlbl.add_theme_color_override("font_color", rcol.lightened(0.2))
-				tlbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-				tlbl.add_theme_constant_override("outline_size", 3)
-				tlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				btn.add_child(tlbl)
 		else:
 			var back := TextureRect.new()
 			back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -621,8 +605,8 @@ func _inspect_card(c: CardData) -> void:
 	_insp_lvl_pill.visible = forge_lvl > 0 and c.ascended_form == CardData.AscendedForm.NONE
 	_insp_lvl_lbl.text = "+%d" % forge_lvl
 
+	_insp_tex.texture = CardArt.get_card_texture(c)
 	if c.ascended_form != CardData.AscendedForm.NONE:
-		_insp_tex.texture = TavernOverlays._evolution_portrait_texture(c)
 		_insp_name.text = "%s ★%d" % [c.card_name, c.evolution_tier]
 		if c.is_joker:
 			_insp_role.text = "Evolved Wildcard"
@@ -641,7 +625,6 @@ func _inspect_card(c: CardData) -> void:
 			_insp_note.text = "Forged via Poker Fusion in battle. Inherits %s stats." % str(meta["faction"]).capitalize()
 		return
 
-	_insp_tex.texture = load(TavernOverlays._card_texture_path(c.suit, c.rank, c.is_joker, c.card_name)) as Texture2D
 	var bonus := GameConfig.get_card_upgrade_bonus(c.suit, c.is_joker, forge_lvl)
 	if c.is_joker:
 		_insp_name.text = c.card_name.to_upper()

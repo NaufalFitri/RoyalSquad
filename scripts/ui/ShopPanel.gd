@@ -5,6 +5,7 @@ signal shop_opened
 signal shop_closed
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const TEX_SHOP := preload("res://assets/sprites/shop/shop_medieval.png")
 const TEX_SUN_SHEET := preload("res://assets/sprites/ui/tavern/sun_joker_disguised_idle_sheet.png")
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
@@ -123,7 +124,7 @@ const RELICS := [
 	{
 		"id": SUN_JOKER_RELIC_ID,
 		"name": "Sun Joker",
-		"file": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_sun.png",
+		"file": "card:joker_sun",
 		"desc": "Wild Joker Relic of radiant fortune. Sold by an ordinary bearded merchant with zero bells on him.",
 	},
 ]
@@ -186,9 +187,17 @@ var _deny_idx: int = 0
 var _poke_idx: int = 0
 
 static func resolve_relic_icon_path(file_val: String) -> String:
-	if file_val.begins_with("res://"):
+	if file_val.begins_with("res://") or file_val.begins_with("card:"):
 		return file_val
 	return RELIC_DIR + file_val
+
+static func load_relic_icon_texture(file_val: String) -> Texture2D:
+	var resolved := resolve_relic_icon_path(file_val)
+	if resolved.begins_with("card:"):
+		return CardArt.load_icon_spec(resolved)
+	if resolved != "" and ResourceLoader.exists(resolved):
+		return load(resolved) as Texture2D
+	return null
 
 func setup(spawner: WaveSpawner) -> void:
 	wave_spawner = spawner
@@ -836,7 +845,7 @@ func _update_cards() -> void:
 		var selected := i == selected_offer and not gone
 		if icon != null:
 			if offer.has("file") and offer["file"] != "":
-				icon.texture = load(resolve_relic_icon_path(str(offer["file"]))) as Texture2D
+				icon.texture = load_relic_icon_texture(str(offer["file"]))
 			else:
 				icon.texture = null
 			icon.modulate = Color(0.35, 0.35, 0.42, 0.72) if gone else Color.WHITE

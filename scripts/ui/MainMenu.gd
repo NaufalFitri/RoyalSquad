@@ -22,6 +22,7 @@ const TITLE_DOOR_SCALE := 960.0 / 1344.0
 const TITLE_DOOR_GLOW_CENTER := Vector2(480.4, 359.3)
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const FONT_PIXEL := UITheme.FONT_DISPLAY
 const FONT_CODEX := UITheme.FONT_BODY
 const SettingsPanelScript := preload("res://scripts/ui/SettingsPanel.gd")
@@ -76,42 +77,42 @@ const EMPORIUM_CHAMPIONS := [
 		"name": "Footpad (Spade)",
 		"tag": "ASSASSIN · 85 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/wyvern_ace.png",
+		"icon": "card:spade:14",
 		"desc": "24 ATK · Shadow Blink assassin that dives weakened enemies (25 Stamina, 6s CD).",
 	},
 	{
 		"name": "Herbalist Monk (Heart)",
 		"tag": "MEDIC · 90 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/phoenix_ace.png",
+		"icon": "card:heart:14",
 		"desc": "14 ATK · Heals lowest-HP ally and pulses Solar AoE (30 Stamina, 7s CD).",
 	},
 	{
 		"name": "Militia Woodsman (Club)",
 		"tag": "BRUISER · 165 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/golem_ace.png",
+		"icon": "card:club:14",
 		"desc": "22 ATK · Heavy frontline tank with Seismic Slam AoE (25 Stamina, 6s CD).",
 	},
 	{
 		"name": "Village Hunter (Diamond)",
 		"tag": "MARKSMAN · 80 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/archer_ace.png",
+		"icon": "card:diamond:14",
 		"desc": "26 ATK · Long-range 140px marksman with Piercing Volley (25 Stamina, 5s CD).",
 	},
 	{
 		"name": "Court Jester (Sun)",
 		"tag": "WILDCARD · ROYAL",
 		"price": "WILD",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_sun.png",
+		"icon": "card:joker_sun",
 		"desc": "Counts as any suit or rank in Poker Fusion and adopts the hand's champion suit.",
 	},
 	{
 		"name": "Apprentice Seer (Moon)",
 		"tag": "WILDCARD · ARCANE",
 		"price": "WILD",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_moon.png",
+		"icon": "card:joker_moon",
 		"desc": "Arcane wildcard that bends suit synergies on any pedestal.",
 	},
 ]
@@ -1578,8 +1579,6 @@ func _build_book_spread_cards() -> void:
 	_book_content_root.add_child(page)
 	_book_pages.append(page)
 
-	var card_dir := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
-
 	# Left Page: Overview of all 6 card kinds (4 Suits + 2 Joker Wildcards).
 	_add_book_heading(page, "CARD KINDS", 68.0, 64.0, 224.0)
 	var sub_l := Label.new()
@@ -1596,17 +1595,17 @@ func _build_book_spread_cards() -> void:
 	page.add_child(sub_l)
 
 	var kind_rows := [
-		["wyvern_ace.png", "WYVERN (SPADE)", "Assassin · Shadow Blink", COLOR_BOOK_HEAD],
-		["phoenix_ace.png", "PHOENIX (HEART)", "Medic · Solar Pulse", COLOR_BOOK_HEAD],
-		["golem_ace.png", "GOLEM (CLUB)", "Bruiser · Seismic Slam", COLOR_BOOK_HEAD],
-		["archer_ace.png", "ARCHER (DIAMOND)", "Marksman · Piercing Volley", COLOR_BOOK_HEAD],
-		["joker_sun.png", "SUN JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
-		["joker_moon.png", "MOON JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
+		[CardArt.get_representative_card_texture(CardData.Suit.SPADE, 14), "FOOTPAD (SPADE)", "Assassin · Shadow Blink", COLOR_BOOK_HEAD],
+		[CardArt.get_representative_card_texture(CardData.Suit.HEART, 14), "HERBALIST MONK (HEART)", "Medic · Solar Pulse", COLOR_BOOK_HEAD],
+		[CardArt.get_representative_card_texture(CardData.Suit.CLUB, 14), "MILITIA WOODSMAN (CLUB)", "Bruiser · Seismic Slam", COLOR_BOOK_HEAD],
+		[CardArt.get_representative_card_texture(CardData.Suit.DIAMOND, 14), "VILLAGE HUNTER (DIAMOND)", "Marksman · Piercing Volley", COLOR_BOOK_HEAD],
+		[CardArt.get_representative_card_texture(CardData.Suit.SPADE, 14, true, false), "COURT JESTER (SUN)", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
+		[CardArt.get_representative_card_texture(CardData.Suit.SPADE, 14, true, true), "APPRENTICE SEER (MOON)", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
 	]
 	var ky := 112.0
 	for kr in kind_rows:
 		var card_box := _add_book_panel(page, 72.0, ky, 216.0, 38.0)
-		var ctex := load(card_dir + str(kr[0])) as Texture2D
+		var ctex: Texture2D = kr[0] as Texture2D
 		if ctex != null:
 			var thumb := TextureRect.new()
 			thumb.texture = ctex
@@ -1676,26 +1675,26 @@ func _build_book_spread_cards() -> void:
 	margin.add_child(grid)
 
 	var tiers := [
-		{"prefix": "wyvern", "tag": "W"},
-		{"prefix": "phoenix", "tag": "P"},
-		{"prefix": "golem", "tag": "G"},
-		{"prefix": "archer", "tag": "A"},
+		{"suit": CardData.Suit.SPADE, "tag": "S"},
+		{"suit": CardData.Suit.HEART, "tag": "H"},
+		{"suit": CardData.Suit.CLUB, "tag": "C"},
+		{"suit": CardData.Suit.DIAMOND, "tag": "D"},
 	]
 	var ranks := [
-		["ace", "A"], ["king", "K"], ["queen", "Q"], ["jack", "J"],
-		["10", "10"], ["9", "9"], ["8", "8"], ["7", "7"],
-		["6", "6"], ["5", "5"], ["4", "4"], ["3", "3"], ["2", "2"],
+		[14, "A"], [13, "K"], [12, "Q"], [11, "J"],
+		[10, "10"], [9, "9"], [8, "8"], [7, "7"],
+		[6, "6"], [5, "5"], [4, "4"], [3, "3"], [2, "2"],
 	]
 	for r in ranks:
 		for tier in tiers:
-			var tex := load(card_dir + "%s_%s.png" % [tier["prefix"], r[0]]) as Texture2D
+			var tex := CardArt.get_representative_card_texture(int(tier["suit"]), int(r[0]))
 			if tex != null:
 				grid.add_child(_make_guide_card_cell(tex, "%s %s" % [r[1], tier["tag"]]))
-		if r[0] == "ace":
-			for joker in [["joker_sun.png", "SUN"], ["joker_moon.png", "MOON"]]:
-				var jtex := load(card_dir + joker[0]) as Texture2D
+		if int(r[0]) == 14:
+			for joker in [[false, "SUN"], [true, "MOON"]]:
+				var jtex := CardArt.get_representative_card_texture(CardData.Suit.SPADE, 14, true, bool(joker[0]))
 				if jtex != null:
-					grid.add_child(_make_guide_card_cell(jtex, joker[1], COLOR_BOOK_ARCANE))
+					grid.add_child(_make_guide_card_cell(jtex, str(joker[1]), COLOR_BOOK_ARCANE))
 
 func _build_book_spread_bestiary() -> void:
 	var page := Control.new()
@@ -1840,7 +1839,7 @@ func _build_book_spread_relics() -> void:
 		var ico := TextureRect.new()
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.texture = load(ShopPanelScript.resolve_relic_icon_path(str(rel["file"]))) as Texture2D
+		ico.texture = ShopPanelScript.load_relic_icon_texture(str(rel["file"]))
 		ico.position = Vector2(5.0, 8.0)
 		ico.size = Vector2(34.0, 34.0)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -3058,7 +3057,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		card.add_child(icon_frame)
 
 		var icon := TextureRect.new()
-		icon.texture = load(str(item.get("icon", ""))) as Texture2D
+		icon.texture = CardArt.load_icon_spec(str(item.get("icon", "")))
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.position = Vector2(6.0, 6.0)

@@ -39,6 +39,7 @@ const TEX_HUD_SELL := preload("res://assets/sprites/HUD/HUD_sell.png")
 const TEX_HUD_DECK := preload("res://assets/sprites/HUD/HUD_card.png")
 const TEX_HUD_CARD := preload("res://assets/sprites/HUD/HUD_card.png")
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const TEX_HUD_FRAME := preload("res://assets/sprites/shop/HUD.png")
 const TEX_CLOSE_MEDAL := UITheme.TEX_CLOSE_BTN
 const FONT_HUD := UITheme.FONT_DISPLAY
@@ -994,6 +995,10 @@ func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 					gallery_slots[i].modulate = Color.WHITE
 
 func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: Vector2) -> void:
+	var old_fx := card_node.get_node_or_null("CardBorderFX")
+	if old_fx != null:
+		card_node.remove_child(old_fx)
+		old_fx.queue_free()
 	if not _is_card_outline_eligible(card):
 		return
 
@@ -1004,7 +1009,9 @@ func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: V
 		draw_size = tex_size * scale_factor
 	var draw_pos := (card_size - draw_size) * 0.5
 
-	card_node.add_child(_build_card_border_fx_node(card, draw_pos, draw_size, true))
+	var fx_node := _build_card_border_fx_node(card, draw_pos, draw_size, true)
+	fx_node.name = "CardBorderFX"
+	card_node.add_child(fx_node)
 
 func _refresh_prep_gallery() -> void:
 	if prep_gallery == null or board_manager == null:
@@ -2695,7 +2702,8 @@ func _composite_card_frames(card: CardData, source_frames: Array, mode: String =
 	var card_tex := _get_card_texture(card)
 	if card_tex == null:
 		return result
-	var cache_key := "%s|%s" % [card_tex.resource_path, mode]
+	var tex_id := CardArt.get_card_key(card) if card_tex.resource_path == "" else card_tex.resource_path
+	var cache_key := "%s|%s" % [tex_id, mode]
 	if _fx_tex_cache.has(cache_key):
 		return _fx_tex_cache[cache_key]
 	var card_img := _fx_frame_image(card_tex)
@@ -5844,14 +5852,7 @@ func _card_id(card: CardData) -> String:
 	return "s%d_r%d" % [card.suit, card.rank]
 
 func _get_card_texture(card: CardData) -> Texture2D:
-	if card == null:
-		return null
-	if card.is_joker:
-		var joker_file := "joker_moon.png" if card.is_moon_joker() else "joker_sun.png"
-		return load(CARD_TEX_DIR + joker_file) as Texture2D
-	var prefix: String = CARD_SUIT_PREFIX.get(card.suit, "wyvern")
-	var suffix: String = CARD_RANK_SUFFIX.get(card.rank, str(card.rank))
-	return load(CARD_TEX_DIR + "%s_%s.png" % [prefix, suffix]) as Texture2D
+	return CardArt.get_card_texture(card)
 
 func _get_next_draw_cost(cost: int) -> int:
 	var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
@@ -6087,8 +6088,7 @@ func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), ste
 	)
 
 func _configure_hand_card_node(card_node: TextureRect, card: CardData, card_size: Vector2) -> void:
-	if _is_card_outline_eligible(card):
-		_attach_card_border_fx(card_node, card, card_size)
+	_attach_card_border_fx(card_node, card, card_size)
 	_apply_card_excluded_badge(card_node, card)
 	var tip := "%s  %s\n%s" % [card.get_rank_label(), card.get_suit_symbol(), card.card_name]
 	if not card.is_joker:

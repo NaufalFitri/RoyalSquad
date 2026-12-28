@@ -3,6 +3,7 @@ class_name TavernOverlays
 extends RefCounted
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const CARD_TEX_DIR := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
 const RES_SWORDS := preload("res://assets/sprites/ui/codex_sheet/res_swords.png")
 const RES_SHIELD := preload("res://assets/sprites/ui/codex_sheet/res_shield.png")
@@ -274,6 +275,10 @@ static func _evolution_portrait_texture(c: CardData) -> Texture2D:
 	if ResourceLoader.exists(path):
 		return _first_sheet_frame(load(path) as Texture2D)
 	return null
+
+
+static func _card_texture(c: CardData) -> Texture2D:
+	return CardArt.get_card_texture(c)
 
 
 static func _card_texture_path(suit: int, rank: int, is_joker: bool, card_name: String) -> String:
