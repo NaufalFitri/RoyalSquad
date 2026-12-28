@@ -15,6 +15,7 @@ const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png
 const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
 const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
 const TEX_CLOSE_BTN := preload("res://assets/sprites/ui/medieval_close_btn.png")
+const TouchScrollScript := preload("res://scripts/ui/TouchScrollController.gd")
 
 const TEX_FRAME_BLACKSMITH := preload("res://assets/sprites/ui/tavern/workstations/frame_blacksmith.png")
 const TEX_FRAME_CARD_ARCHIVE := preload("res://assets/sprites/ui/tavern/workstations/frame_card_archive.png")
@@ -108,6 +109,8 @@ static func style_medieval_button(btn: Button, font_size: int = 11, tint: Color 
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 static func style_scrollbar(scroll: ScrollContainer) -> void:
+	if scroll == null:
+		return
 	var bar := scroll.get_v_scroll_bar()
 	bar.custom_minimum_size = Vector2(10.0, 0.0)
 	var sb_bg := StyleBoxFlat.new()
@@ -124,6 +127,11 @@ static func style_scrollbar(scroll: ScrollContainer) -> void:
 	bar.add_theme_stylebox_override("grabber", sb_grab)
 	bar.add_theme_stylebox_override("grabber_highlight", sb_grab_hi)
 	bar.add_theme_stylebox_override("grabber_pressed", sb_grab_hi)
+	if scroll.get_node_or_null("TouchScrollController") == null:
+		var tc := TouchScrollScript.new()
+		tc.name = "TouchScrollController"
+		scroll.add_child(tc)
+		tc.attach(scroll)
 
 static func style_tab_button(btn: Button, active: bool, font_size: int = 10) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
@@ -242,6 +250,21 @@ static func make_workstation_sb(bg: Color, border: Color, border_w: int = 3, rad
 	return sb
 
 
+static func _is_mobile_layout() -> bool:
+	var ml := Engine.get_main_loop() as SceneTree
+	if ml != null and ml.root != null:
+		var gc := ml.root.get_node_or_null("GameConfig")
+		if gc != null and gc.has_method("is_mobile_layout"):
+			return bool(gc.call("is_mobile_layout"))
+	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+
+
+static func mobile_window_scale(win_size: Vector2, max_w: float = 820.0, max_h: float = 460.0) -> float:
+	if not _is_mobile_layout():
+		return 1.0
+	return clampf(minf(max_w / maxf(win_size.x, 1.0), max_h / maxf(win_size.y, 1.0)), 1.0, 1.28)
+
+
 static func attach_shaped_frame(win: Panel, tex: Texture2D, tex_cavity: Rect2, win_size: Vector2) -> TextureRect:
 	win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	win.clip_contents = false
@@ -261,7 +284,15 @@ static func attach_shaped_frame(win: Panel, tex: Texture2D, tex_cavity: Rect2, w
 	win.add_child(shell)
 	win.move_child(shell, 0)
 	win.set_meta("_shell_tex", shell)
+	win.set_meta("_mobile_scale", mobile_window_scale(shell.size, 924.0, 516.0))
 	return shell
+
+
+static func _get_floating_target_scale(window: Control) -> Vector2:
+	if not _is_mobile_layout():
+		return Vector2.ONE
+	var ms: float = float(window.get_meta("_mobile_scale", mobile_window_scale(window.size)))
+	return Vector2(ms, ms)
 
 
 static func animate_floating_open(host: Control, dim: ColorRect, window: Control, target_dim_alpha: float = 0.52, dur: float = 0.24) -> void:
@@ -270,8 +301,9 @@ static func animate_floating_open(host: Control, dim: ColorRect, window: Control
 		var old_tw := window.get_meta("_float_tw") as Tween
 		if old_tw != null and old_tw.is_valid():
 			old_tw.kill()
+	var target_sc := _get_floating_target_scale(window)
 	window.pivot_offset = window.size * 0.5
-	window.scale = Vector2(0.91, 0.91)
+	window.scale = target_sc * 0.91
 	window.modulate.a = 0.0
 	if dim != null:
 		dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
@@ -279,7 +311,7 @@ static func animate_floating_open(host: Control, dim: ColorRect, window: Control
 	tw.set_ignore_time_scale(true)
 	if dim != null:
 		tw.tween_property(dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, target_dim_alpha), dur * 0.85)
-	tw.tween_property(window, "scale", Vector2.ONE, dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(window, "scale", target_sc, dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(window, "modulate:a", 1.0, dur * 0.75).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	window.set_meta("_float_tw", tw)
 
@@ -293,16 +325,17 @@ static func animate_floating_close(host: Control, dim: ColorRect, window: Contro
 		var old_tw := window.get_meta("_float_tw") as Tween
 		if old_tw != null and old_tw.is_valid():
 			old_tw.kill()
+	var target_sc := _get_floating_target_scale(window)
 	window.pivot_offset = window.size * 0.5
 	var tw := host.create_tween().set_parallel(true)
 	tw.set_ignore_time_scale(true)
 	if dim != null:
 		tw.tween_property(dim, "color", Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0), dur)
-	tw.tween_property(window, "scale", Vector2(0.93, 0.93), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(window, "scale", target_sc * 0.93, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_property(window, "modulate:a", 0.0, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(func():
 		host.visible = false
-		window.scale = Vector2.ONE
+		window.scale = target_sc
 		window.modulate.a = 1.0
 		if on_done.is_valid():
 			on_done.call()

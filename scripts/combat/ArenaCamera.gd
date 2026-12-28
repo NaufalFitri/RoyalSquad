@@ -38,6 +38,7 @@ var _dragging: bool = false
 var _pinch_active: bool = false
 var _zoom_tween: Tween = null
 var _touch_points: Dictionary = {}
+var _touch_blocked_ids: Dictionary = {}
 var _pinch_prev_dist: float = 0.0
 var _pinch_prev_mid: Vector2 = Vector2.ZERO
 var _board_manager: Node = null
@@ -181,12 +182,23 @@ func _on_active_gate_changed(_idx: int, gate_info: Dictionary) -> void:
 	transition_to_view(target_zoom, target_pos, 0.45)
 
 
+func _effective_min_zoom() -> float:
+	var view_size := get_viewport_rect().size
+	if view_size.x <= 1.0 or view_size.y <= 1.0:
+		return min_zoom
+	return maxf(min_zoom, maxf(view_size.x / maxf(1.0, _map_rect.size.x), view_size.y / maxf(1.0, _map_rect.size.y)))
+
+
 func _clamp_center_for_zoom(c: Vector2, target_zoom: float) -> Vector2:
 	var view_size := get_viewport_rect().size
 	var half_view := view_size * 0.5 / maxf(0.01, target_zoom)
+	var min_x := _map_rect.position.x + half_view.x
+	var max_x := _map_rect.end.x - half_view.x
+	var min_y := _map_rect.position.y + half_view.y
+	var max_y := _map_rect.end.y - half_view.y
 	return Vector2(
-		clampf(c.x, _map_rect.position.x + half_view.x, _map_rect.end.x - half_view.x),
-		clampf(c.y, _map_rect.position.y + half_view.y, _map_rect.end.y - half_view.y)
+		_map_rect.get_center().x if min_x >= max_x else clampf(c.x, min_x, max_x),
+		_map_rect.get_center().y if min_y >= max_y else clampf(c.y, min_y, max_y)
 	)
 
 
@@ -195,7 +207,7 @@ func transition_to_view(target_zoom: float, target_center: Vector2 = HOME_CENTER
 		_zoom_tween.kill()
 	var start_zoom := _current_zoom
 	var start_center := _center
-	var clamped_zoom := clampf(target_zoom, min_zoom, max_zoom)
+	var clamped_zoom := clampf(target_zoom, _effective_min_zoom(), max_zoom)
 	var clamped_center := _clamp_center_for_zoom(target_center, clamped_zoom)
 	_zoom_tween = create_tween()
 	_zoom_tween.set_ignore_time_scale(true)
@@ -257,6 +269,21 @@ func _process(delta: float) -> void:
 		var ui_delta := delta / maxf(Engine.time_scale, 0.01)
 		_move_center(dir.normalized() * move_speed * ui_delta)
 
+func _is_point_over_touch_scrollable(screen_pos: Vector2) -> bool:
+	if not is_inside_tree():
+		return false
+	var vp := get_viewport()
+	if vp == null:
+		return false
+	var vp_rect := Rect2(Vector2.ZERO, vp.get_visible_rect().size)
+	for n in get_tree().get_nodes_in_group("touch_scrollables"):
+		if n is Control and is_instance_valid(n) and (n as Control).is_visible_in_tree():
+			var gr := (n as Control).get_global_rect()
+			if vp_rect.intersects(gr) and gr.has_point(screen_pos):
+				return true
+	return false
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
@@ -265,16 +292,24 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
+			if _is_modal_open() or _is_interaction_busy() or _is_point_over_touch_scrollable(st.position):
+				_touch_blocked_ids[st.index] = true
+				return
 			_kill_zoom_tween()
 			_touch_points[st.index] = st.position
 			_reset_pinch_anchor()
 			if _touch_points.size() >= 2 and _board_manager != null and is_instance_valid(_board_manager) and _board_manager.has_method("cancel_active_touch_interactions"):
 				_board_manager.call("cancel_active_touch_interactions")
 		else:
+			if _touch_blocked_ids.has(st.index):
+				_touch_blocked_ids.erase(st.index)
+				return
 			_touch_points.erase(st.index)
 			_reset_pinch_anchor()
 	elif event is InputEventScreenDrag and not _is_modal_open() and not _is_interaction_busy():
 		var sd := event as InputEventScreenDrag
+		if _touch_blocked_ids.has(sd.index):
+			return
 		if _touch_points.size() >= 2:
 			_touch_points[sd.index] = sd.position
 			_kill_zoom_tween()
@@ -297,6 +332,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		if _touch_blocked_ids.has(sd.index):
+			return
 		var prev_pos: Vector2 = _touch_points.get(sd.index, sd.position)
 		_touch_points[sd.index] = sd.position
 		_kill_zoom_tween()
@@ -373,7 +410,7 @@ func _handle_pinch_drag() -> void:
 func _set_zoom_at_point(target_zoom: float, screen_point: Vector2) -> void:
 	_kill_zoom_tween()
 	var old_zoom := _current_zoom
-	var new_zoom := clampf(target_zoom, min_zoom, max_zoom)
+	var new_zoom := clampf(target_zoom, _effective_min_zoom(), max_zoom)
 	if is_equal_approx(old_zoom, new_zoom):
 		return
 	var view_half := get_viewport_rect().size * 0.5
@@ -385,7 +422,7 @@ func _set_zoom_at_point(target_zoom: float, screen_point: Vector2) -> void:
 func _set_zoom(value: float) -> void:
 	if _zoom_tween and _zoom_tween.is_valid():
 		_zoom_tween.kill()
-	_current_zoom = clampf(value, min_zoom, max_zoom)
+	_current_zoom = clampf(value, _effective_min_zoom(), max_zoom)
 	_apply_zoom()
 	# Re-clamp the center after the visible area changes.
 	_move_center(Vector2.ZERO)
@@ -394,9 +431,5 @@ func _apply_zoom() -> void:
 	zoom = Vector2(_current_zoom, _current_zoom)
 
 func _move_center(delta_pos: Vector2) -> void:
-	var view_size := get_viewport_rect().size
-	var half_view := view_size * 0.5 / zoom
-	_center += delta_pos
-	_center.x = clampf(_center.x, _map_rect.position.x + half_view.x, _map_rect.end.x - half_view.x)
-	_center.y = clampf(_center.y, _map_rect.position.y + half_view.y, _map_rect.end.y - half_view.y)
+	_center = _clamp_center_for_zoom(_center + delta_pos, zoom.x)
 	position = _center

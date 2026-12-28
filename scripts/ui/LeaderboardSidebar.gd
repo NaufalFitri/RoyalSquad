@@ -43,11 +43,14 @@ signal sidebar_opened
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	position = Vector2.ZERO
-	size = Vector2(960.0, 540.0)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_ui()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and _dim != null and is_instance_valid(_dim):
+		_dim.size = size
 
 
 func setup(board_manager: ArenaBoardManager, wave_spawner: WaveSpawner) -> void:
@@ -86,8 +89,7 @@ func _make_panel_sb(bg: Color, border: Color, radius: int, border_w: int, margin
 func _build_ui() -> void:
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
-	_dim.position = Vector2.ZERO
-	_dim.size = Vector2(960.0, 540.0)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_dim.visible = false
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dim.z_index = 107
@@ -99,6 +101,8 @@ func _build_ui() -> void:
 	)
 	add_child(_dim)
 
+	var d_w := 436.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else panel_width
+	panel_width = d_w
 	_drawer = Control.new()
 	_drawer.anchor_left = 1.0
 	_drawer.anchor_right = 1.0
@@ -106,7 +110,7 @@ func _build_ui() -> void:
 	_drawer.anchor_bottom = 1.0
 	_drawer.offset_left = 0.0
 	_drawer.offset_right = panel_width
-	_drawer.z_index = 109
+	_drawer.z_index = 102
 	_drawer.z_as_relative = false
 	add_child(_drawer)
 
@@ -126,8 +130,8 @@ func _build_ui() -> void:
 	_drawer.add_child(panel)
 
 	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
-	var btn_w := 92.0 if is_mob else 78.0
-	var btn_h := 80.0 if is_mob else 70.0
+	var btn_w := 96.0 if is_mob else 78.0
+	var btn_h := 84.0 if is_mob else 70.0
 	var notch_d := 10.0 if is_mob else 8.0
 	var top_y := -5.0 if is_mob else -21.0
 
@@ -190,7 +194,7 @@ func _build_ui() -> void:
 	btn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	btn_lbl.add_theme_font_override("font", FONT_BOOKMARK)
-	btn_lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+	btn_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 8)
 	btn_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	btn_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	btn_lbl.add_theme_constant_override("outline_size", 3)
@@ -223,7 +227,7 @@ func _build_ui() -> void:
 	title.text = "UNIT LEADERBOARD"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", FONT_PIXEL)
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 22 if is_mob else 20)
 	title.add_theme_color_override("font_color", COLOR_TITLE)
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.06, 0.22))
 	title.add_theme_constant_override("outline_size", 4)
@@ -233,7 +237,7 @@ func _build_ui() -> void:
 	_status_lbl.text = "WAVE 1  •  PREP"
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_lbl.add_theme_font_override("font", FONT_PIXEL)
-	_status_lbl.add_theme_font_size_override("font_size", 11)
+	_status_lbl.add_theme_font_size_override("font_size", 13 if is_mob else 11)
 	_status_lbl.add_theme_color_override("font_color", Color(0.95, 0.88, 0.65))
 	vbox.add_child(_status_lbl)
 
@@ -242,13 +246,14 @@ func _build_ui() -> void:
 	sort_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(sort_row)
 
+	var sort_sz := Vector2(164.0, 28.0) if is_mob else Vector2(142.0, 22.0)
 	_sort_dmg_btn = Button.new()
 	_sort_dmg_btn.text = "SORT: DAMAGE"
-	_sort_dmg_btn.custom_minimum_size = Vector2(142.0, 22.0)
+	_sort_dmg_btn.custom_minimum_size = sort_sz
 	_sort_dmg_btn.focus_mode = Control.FOCUS_NONE
 	_sort_dmg_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_sort_dmg_btn.add_theme_font_override("font", FONT_PIXEL)
-	_sort_dmg_btn.add_theme_font_size_override("font_size", 9)
+	_sort_dmg_btn.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 	_sort_dmg_btn.pressed.connect(func():
 		_sort_by = "damage"
 		_update_sort_buttons()
@@ -258,11 +263,11 @@ func _build_ui() -> void:
 
 	_sort_heal_btn = Button.new()
 	_sort_heal_btn.text = "SORT: HEAL"
-	_sort_heal_btn.custom_minimum_size = Vector2(142.0, 22.0)
+	_sort_heal_btn.custom_minimum_size = sort_sz
 	_sort_heal_btn.focus_mode = Control.FOCUS_NONE
 	_sort_heal_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_sort_heal_btn.add_theme_font_override("font", FONT_PIXEL)
-	_sort_heal_btn.add_theme_font_size_override("font_size", 9)
+	_sort_heal_btn.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 	_sort_heal_btn.pressed.connect(func():
 		_sort_by = "heal"
 		_update_sort_buttons()
@@ -275,7 +280,7 @@ func _build_ui() -> void:
 	_summary_lbl.text = "TOTAL DMG: 0  |  HEAL: 0  |  ALIVE: 0/0"
 	_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary_lbl.add_theme_font_override("font", FONT_PIXEL)
-	_summary_lbl.add_theme_font_size_override("font_size", 10)
+	_summary_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 10)
 	_summary_lbl.add_theme_color_override("font_color", Color(0.88, 0.85, 0.78))
 	vbox.add_child(_summary_lbl)
 
@@ -290,21 +295,7 @@ func _build_ui() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vbox.add_child(scroll)
-
-	var sbar := scroll.get_v_scroll_bar()
-	sbar.custom_minimum_size = Vector2(8, 0)
-	var ssb := StyleBoxFlat.new()
-	ssb.bg_color = Color(0.45, 0.32, 0.16, 0.12)
-	ssb.set_corner_radius_all(4)
-	var sgrab := StyleBoxFlat.new()
-	sgrab.bg_color = Color(0.55, 0.36, 0.14, 0.85)
-	sgrab.border_color = Color(0.82, 0.64, 0.28, 0.9)
-	sgrab.set_border_width_all(1)
-	sgrab.set_corner_radius_all(4)
-	sbar.add_theme_stylebox_override("scroll", ssb)
-	sbar.add_theme_stylebox_override("grabber", sgrab)
-	sbar.add_theme_stylebox_override("grabber_highlight", sgrab)
-	sbar.add_theme_stylebox_override("grabber_pressed", sgrab)
+	RoyalUITheme.style_scrollbar(scroll)
 
 	var scroll_pad := MarginContainer.new()
 	scroll_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -332,11 +323,13 @@ func toggle_sidebar() -> void:
 	_is_open = not _is_open
 	AudioManager.play("book_page", 0.05, -7.0)
 	if _is_open:
+		_drawer.z_index = 108
 		add_to_group("modal_open")
 		move_to_front()
 		sidebar_opened.emit()
 		_refresh_rows()
 	else:
+		_drawer.z_index = 102
 		remove_from_group("modal_open")
 	var target_left := -panel_width if _is_open else 0.0
 	var target_right := 0.0 if _is_open else panel_width
@@ -448,13 +441,14 @@ func _refresh_rows() -> void:
 		top.add_theme_constant_override("separation", 6)
 		cv.add_child(top)
 
+		var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 		var rank_lbl := Label.new()
 		rank_lbl.text = "#%d" % (i + 1)
-		rank_lbl.custom_minimum_size = Vector2(22.0, 18.0)
+		rank_lbl.custom_minimum_size = Vector2(26.0, 20.0) if is_mob else Vector2(22.0, 18.0)
 		rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rank_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		rank_lbl.add_theme_font_override("font", FONT_PIXEL)
-		rank_lbl.add_theme_font_size_override("font_size", 11)
+		rank_lbl.add_theme_font_size_override("font_size", 13 if is_mob else 11)
 		var rank_col := COLOR_TITLE if i == 0 else (Color(0.84, 0.88, 0.94) if i == 1 else (Color(0.86, 0.58, 0.34) if i == 2 else Color(0.76, 0.72, 0.66)))
 		rank_lbl.add_theme_color_override("font_color", rank_col)
 		top.add_child(rank_lbl)
@@ -462,7 +456,7 @@ func _refresh_rows() -> void:
 		var char_tex := _resolve_unit_portrait(suit, is_joker, is_moon, ascended)
 		if char_tex != null:
 			var portrait_box := PanelContainer.new()
-			portrait_box.custom_minimum_size = Vector2(26.0, 26.0)
+			portrait_box.custom_minimum_size = Vector2(30.0, 30.0) if is_mob else Vector2(26.0, 26.0)
 			portrait_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			portrait_box.add_theme_stylebox_override("panel", _make_panel_sb(Color(0.08, 0.06, 0.10, 0.95), COLOR_BORDER, 4, 1, 2))
 			top.add_child(portrait_box)
@@ -492,7 +486,7 @@ func _refresh_rows() -> void:
 		name_lbl.clip_text = true
 		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_lbl.add_theme_font_override("font", FONT_PIXEL)
-		name_lbl.add_theme_font_size_override("font_size", 10)
+		name_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 10)
 		name_lbl.add_theme_color_override("font_color", Color(0.78, 0.62, 0.62) if is_dead else COLOR_NAME)
 		top.add_child(name_lbl)
 
@@ -500,9 +494,9 @@ func _refresh_rows() -> void:
 		status_pill.text = "DEAD" if is_dead else "ALIVE"
 		status_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		status_pill.custom_minimum_size = Vector2(46.0, 16.0)
+		status_pill.custom_minimum_size = Vector2(52.0, 18.0) if is_mob else Vector2(46.0, 16.0)
 		status_pill.add_theme_font_override("font", FONT_PIXEL)
-		status_pill.add_theme_font_size_override("font_size", 9)
+		status_pill.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 		status_pill.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if is_dead else Color(0.45, 0.98, 0.56))
 		top.add_child(status_pill)
 
@@ -569,20 +563,21 @@ func _crop_portrait_if_sheet(tex: Texture2D) -> Texture2D:
 
 
 func _make_stat_row(tag: String, val: int, ratio: float, bar_col: Color, txt_col: Color) -> HBoxContainer:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
 
 	var t_lbl := Label.new()
 	t_lbl.text = tag
-	t_lbl.custom_minimum_size = Vector2(34.0, 12.0)
+	t_lbl.custom_minimum_size = Vector2(40.0, 14.0) if is_mob else Vector2(34.0, 12.0)
 	t_lbl.add_theme_font_override("font", FONT_PIXEL)
-	t_lbl.add_theme_font_size_override("font_size", 9)
+	t_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 	t_lbl.add_theme_color_override("font_color", txt_col)
 	hb.add_child(t_lbl)
 
 	var track := Control.new()
 	track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	track.custom_minimum_size = Vector2(0.0, 10.0)
+	track.custom_minimum_size = Vector2(0.0, 12.0 if is_mob else 10.0)
 	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(track)
 
@@ -601,10 +596,10 @@ func _make_stat_row(tag: String, val: int, ratio: float, bar_col: Color, txt_col
 
 	var v_lbl := Label.new()
 	v_lbl.text = str(val)
-	v_lbl.custom_minimum_size = Vector2(46.0, 12.0)
+	v_lbl.custom_minimum_size = Vector2(54.0, 14.0) if is_mob else Vector2(46.0, 12.0)
 	v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	v_lbl.add_theme_font_override("font", FONT_PIXEL)
-	v_lbl.add_theme_font_size_override("font_size", 9)
+	v_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 	v_lbl.add_theme_color_override("font_color", txt_col)
 	hb.add_child(v_lbl)
 	return hb

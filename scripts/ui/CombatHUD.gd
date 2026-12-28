@@ -255,6 +255,8 @@ var current_hand_result: Dictionary = {"hand_type": PokerEvaluator.HandType.NONE
 var is_selecting_hand_fusion: bool = false
 var is_prep_phase: bool = true
 
+const CARD_HOLD_LOCK_SEC: float = 0.45
+
 var _drag_swap_slot: int = -1
 var _hovered_idx: int = -1
 var _dragging_idx: int = -1
@@ -263,6 +265,9 @@ var _error_toast_lbl: Label = null
 var _error_toast_tween: Tween = null
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _did_drag_move: bool = false
+var _card_hold_idx: int = -1
+var _card_hold_press_msec: int = 0
+var _card_hold_triggered: bool = false
 
 var stamina_bar: ProgressBar
 var stamina_label: Label
@@ -372,7 +377,7 @@ var merge_hover: TextureRect
 var _quad_shader: Shader
 var _white_tex: ImageTexture
 
-var hud_frame: TextureRect
+var hud_frame: Control
 var _orb_dim: ColorRect
 var _orb_fx_rect: ColorRect = null
 var _orb_fx_mat: ShaderMaterial = null
@@ -430,7 +435,7 @@ var _atk_mode_btn: Button = null
 var _def_mode_btn: Button = null
 var _order_mode_btn: Button = null
 var _order_clear_btn: Button = null
-var _move_gate_btn: Button = null
+var _stay_mode_btn: Button = null
 var _tactics_status_lbl: Label = null
 var _active_tactical_tool: String = ""
 var _order_unit_slot: int = -1 # -1 = selected units (or all if none), >=0 = specific unit slot
@@ -500,6 +505,34 @@ const BOSS_BUFF_POOL := [
 	{ "id": "royal_treasury", "title": "ROYAL TREASURY", "desc": "+300 Gold immediately and\n25% cheaper Deck draws." },
 	{ "id": "arcane_mastery", "title": "ARCANE MASTERY", "desc": "+35% Skill Damage\nfor every Hero & Joker." },
 ]
+
+func _vp_size() -> Vector2:
+	if is_inside_tree():
+		var vp := get_viewport()
+		if vp != null:
+			var s := vp.get_visible_rect().size
+			if s.x > 1.0 and s.y > 1.0:
+				return s
+	return Vector2(960.0, 540.0)
+
+
+func _cx_off() -> Vector2:
+	var vp := _vp_size()
+	return Vector2(maxf(0.0, (vp.x - 960.0) * 0.5), 0.0)
+
+
+func _bot_off() -> float:
+	return maxf(0.0, _vp_size().y - 540.0)
+
+
+func _center_off() -> Vector2:
+	var vp := _vp_size()
+	return Vector2((vp.x - 960.0) * 0.5, (vp.y - 540.0) * 0.5)
+
+
+func _drop_y_limit() -> float:
+	return _vp_size().y - (540.0 - ARENA_DROP_Y_LIMIT)
+
 
 func _ready() -> void:
 	add_to_group("combat_hud")
@@ -580,7 +613,7 @@ func _ready() -> void:
 			show_wave_banner("WAVE %d CLEARED — NEW REALM PATHS!" % w, Color(0.45, 0.95, 1.0), 2.4)
 		else:
 			show_wave_banner("WAVE %d CLEARED  +%d G" % [w, clear_bonus], Color(0.55, 1.0, 0.65), 2.2)
-		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 342.0), "+%d G" % clear_bonus, Color(1.0, 0.85, 0.3), true)
+		FloatingText.spawn(get_tree().current_scene, Vector2(480.0, 342.0) + _center_off(), "+%d G" % clear_bonus, Color(1.0, 0.85, 0.3), true)
 		if wave_spawner != null and (not wave_spawner.has_method("is_endless_mode") or not bool(wave_spawner.is_endless_mode())) and w >= wave_spawner.max_waves:
 			_show_victory.call_deferred(w)
 	)
@@ -625,8 +658,8 @@ func _get_hand_card_size() -> Vector2:
 
 func _setup_stamina_bar() -> void:
 	var is_mob := _is_mobile()
-	var stam_size := Vector2(216.0, 28.0) if is_mob else Vector2(196.0, 26.0)
-	_stamina_home = Vector2(716.0 - stam_size.x * 0.5, 78.0)
+	var stam_size := Vector2(238.0, 32.0) if is_mob else Vector2(196.0, 26.0)
+	_stamina_home = Vector2(716.0 - stam_size.x * 0.5, 76.0 if is_mob else 78.0) + _cx_off()
 	_stamina_panel = PanelContainer.new()
 	_stamina_panel.position = _stamina_home
 	_stamina_panel.size = stam_size
@@ -643,7 +676,7 @@ func _setup_stamina_bar() -> void:
 	_stamina_panel.add_child(row)
 
 	var icon_badge := PanelContainer.new()
-	icon_badge.custom_minimum_size = Vector2(20.0, 20.0)
+	icon_badge.custom_minimum_size = Vector2(24.0, 24.0) if is_mob else Vector2(20.0, 20.0)
 	icon_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ib_sb := StyleBoxFlat.new()
@@ -695,7 +728,7 @@ func _setup_stamina_bar() -> void:
 	stamina_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stamina_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	stamina_label.add_theme_font_override("font", FONT_HUD)
-	stamina_label.add_theme_font_size_override("font_size", 10)
+	stamina_label.add_theme_font_size_override("font_size", 13 if is_mob else 10)
 	stamina_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
 	stamina_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
 	stamina_label.add_theme_constant_override("outline_size", 2)
@@ -736,13 +769,13 @@ func _setup_prep_gallery() -> void:
 		slot_panel.add_child(vbox)
 
 		var title := Label.new()
-		title.custom_minimum_size = Vector2(120.0, 30.0)
+		title.custom_minimum_size = Vector2(128.0 if _is_mobile() else 120.0, 34.0 if _is_mobile() else 30.0)
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.clip_text = true
 		title.name = "Title"
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.add_theme_font_override("font", FONT_HUD)
-		title.add_theme_font_size_override("font_size", 8)
+		title.add_theme_font_size_override("font_size", 10 if _is_mobile() else 8)
 		title.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 		title.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 		title.add_theme_constant_override("outline_size", 2)
@@ -763,7 +796,7 @@ func _setup_prep_gallery() -> void:
 		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		stats.add_theme_font_override("font", FONT_BODY)
-		stats.add_theme_font_size_override("font_size", 8)
+		stats.add_theme_font_size_override("font_size", 10 if _is_mobile() else 8)
 		stats.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 		stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vbox.add_child(stats)
@@ -1232,7 +1265,7 @@ func _on_unit_drag_ended(slot_index: int, screen_pos: Vector2) -> void:
 			return
 
 	var is_group_move := board_manager != null and board_manager.last_drag_was_group
-	if screen_pos.y >= ARENA_DROP_Y_LIMIT or (not is_group_move and not board_manager.is_in_deploy_zone(world_pos)):
+	if screen_pos.y >= _drop_y_limit() or (not is_group_move and not board_manager.is_in_deploy_zone(world_pos)):
 		if hand.size() >= MAX_HAND_SIZE:
 			hand_status_label.text = "HAND FULL (5/5)!"
 			return
@@ -1301,9 +1334,9 @@ func _setup_tooltip_theme() -> void:
 func _setup_tactics_dock() -> void:
 	_ensure_scroll_frames()
 	var is_mob := _is_mobile()
-	var scr_sz := Vector2(148.0, 182.0) if is_mob else Vector2(124.0, 154.0)
-	var btn_h := 26.0 if is_mob else 22.0
-	var f_sz := 10 if is_mob else 8
+	var scr_sz := Vector2(174.0, 212.0) if is_mob else Vector2(124.0, 154.0)
+	var btn_h := 30.0 if is_mob else 22.0
+	var f_sz := 12 if is_mob else 8
 	_tactical_map_scroll = Control.new()
 	_tactical_map_scroll.size = scr_sz
 	_tactical_map_scroll.pivot_offset = scr_sz * 0.5
@@ -1324,10 +1357,10 @@ func _setup_tactics_dock() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 20 if is_mob else 18)
-	margin.add_theme_constant_override("margin_top", 24 if is_mob else 21)
-	margin.add_theme_constant_override("margin_right", 20 if is_mob else 18)
-	margin.add_theme_constant_override("margin_bottom", 22 if is_mob else 20)
+	margin.add_theme_constant_override("margin_left", 22 if is_mob else 18)
+	margin.add_theme_constant_override("margin_top", 26 if is_mob else 21)
+	margin.add_theme_constant_override("margin_right", 22 if is_mob else 18)
+	margin.add_theme_constant_override("margin_bottom", 24 if is_mob else 20)
 	margin.mouse_filter = Control.MOUSE_FILTER_PASS
 	_tactical_map_scroll.add_child(margin)
 	_tactical_scroll_content = margin
@@ -1386,7 +1419,7 @@ func _setup_tactics_dock() -> void:
 
 	_order_clear_btn = Button.new()
 	_order_clear_btn.text = "CLR"
-	_order_clear_btn.custom_minimum_size = Vector2(34.0 if is_mob else 28.0, btn_h)
+	_order_clear_btn.custom_minimum_size = Vector2(40.0 if is_mob else 28.0, btn_h)
 	_order_clear_btn.focus_mode = Control.FOCUS_NONE
 	_order_clear_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_order_clear_btn.tooltip_text = "Clear rally orders on selected units"
@@ -1400,22 +1433,16 @@ func _setup_tactics_dock() -> void:
 	)
 	ord_row.add_child(_order_clear_btn)
 
-	_move_gate_btn = Button.new()
-	_move_gate_btn.text = "MOVE HERE"
-	_move_gate_btn.custom_minimum_size = Vector2(0.0, 24.0 if is_mob else 20.0)
-	_move_gate_btn.focus_mode = Control.FOCUS_NONE
-	_move_gate_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_move_gate_btn.tooltip_text = "Reposition selected units into the active gate placement arc"
-	_move_gate_btn.add_theme_font_override("font", FONT_HUD)
-	_move_gate_btn.add_theme_font_size_override("font_size", f_sz - 1)
-	_move_gate_btn.pressed.connect(func():
-		if board_manager != null and is_prep_phase:
-			board_manager.relocate_selected_to_active_gate()
-			AudioManager.play("ui_click", 0.06, -3.0)
-			_update_tactical_scroll_position(true)
-			_refresh_tactics_dock()
-	)
-	vb.add_child(_move_gate_btn)
+	_stay_mode_btn = Button.new()
+	_stay_mode_btn.text = "STAY"
+	_stay_mode_btn.custom_minimum_size = Vector2(0.0, btn_h)
+	_stay_mode_btn.focus_mode = Control.FOCUS_NONE
+	_stay_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_stay_mode_btn.tooltip_text = "Assign Stay Mode: units hold position until an enemy gets very close"
+	_stay_mode_btn.add_theme_font_override("font", FONT_HUD)
+	_stay_mode_btn.add_theme_font_size_override("font_size", f_sz)
+	_stay_mode_btn.pressed.connect(func(): _apply_stance_to_selection(BaseUnit.CombatStance.STAY))
+	vb.add_child(_stay_mode_btn)
 
 	_style_tactics_buttons()
 	_refresh_tactics_dock()
@@ -1510,9 +1537,10 @@ func _update_tactical_scroll_position(snap: bool = false) -> void:
 	if anchor.x < -1000.0:
 		_close_tactical_map_scroll()
 		return
-	var max_y := (ARENA_DROP_Y_LIMIT if is_prep_phase else 486.0) - _tactical_map_scroll.size.y - 6.0
+	var vp := _vp_size()
+	var max_y := (_drop_y_limit() if is_prep_phase else vp.y - 54.0) - _tactical_map_scroll.size.y - 6.0
 	var target := Vector2(
-		clampf(anchor.x, 130.0, 960.0 - _tactical_map_scroll.size.x - 14.0),
+		clampf(anchor.x, 130.0, vp.x - _tactical_map_scroll.size.x - 14.0),
 		clampf(anchor.y, 62.0, max_y)
 	)
 	if snap:
@@ -1525,7 +1553,10 @@ func _apply_stance_to_selection(new_stance: int) -> void:
 	if board_manager == null or board_manager.selected_tactical_slots.is_empty():
 		return
 	AudioManager.play("ui_click", 0.05, -3.0)
-	board_manager.set_selected_stance(new_stance)
+	if new_stance == BaseUnit.CombatStance.STAY:
+		board_manager.toggle_selected_stay()
+	else:
+		board_manager.set_selected_stance(new_stance)
 	board_manager.set_tactical_brush("select")
 	_active_tactical_tool = ""
 	_refresh_tactics_dock()
@@ -1536,13 +1567,17 @@ func _style_tactics_buttons() -> void:
 	var brush := board_manager.tactical_brush if board_manager != null else "select"
 	var atk_count := 0
 	var def_count := 0
+	var stay_count := 0
 	if board_manager != null:
 		for s in sel_slots:
 			if s >= 0 and s < board_manager.slot_cards.size() and board_manager.slot_cards[s] != null:
-				if board_manager.slot_cards[s].combat_stance == BaseUnit.CombatStance.DEFENSE:
+				var c_data := board_manager.slot_cards[s]
+				if c_data.combat_stance == BaseUnit.CombatStance.DEFENSE:
 					def_count += 1
 				else:
 					atk_count += 1
+				if c_data.is_staying:
+					stay_count += 1
 	if _atk_mode_btn != null:
 		var atk_active := atk_count > 0 and def_count == 0
 		var bg := Color(0.68, 0.16, 0.14, 0.96) if atk_active else Color(0.45, 0.14, 0.13, 0.88)
@@ -1572,12 +1607,15 @@ func _style_tactics_buttons() -> void:
 		_order_clear_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.38, 0.28, 0.22, 0.96), Color(0.68, 0.50, 0.34)))
 		_order_clear_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.22, 0.14, 0.10, 0.96), Color(0.48, 0.34, 0.24)))
 		_order_clear_btn.add_theme_color_override("font_color", Color(0.95, 0.86, 0.72))
-	if _move_gate_btn != null:
-		_move_gate_btn.visible = is_prep_phase
-		_move_gate_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(Color(0.36, 0.26, 0.12, 0.94), Color(0.74, 0.56, 0.26)))
-		_move_gate_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.48, 0.36, 0.16, 0.98), Color(0.94, 0.74, 0.36)))
-		_move_gate_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.28, 0.20, 0.08, 0.98), Color(0.74, 0.56, 0.26)))
-		_move_gate_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
+	if _stay_mode_btn != null:
+		var stay_active := stay_count > 0 and stay_count == sel_slots.size()
+		var bg_s := Color(0.58, 0.40, 0.10, 0.96) if stay_active else Color(0.36, 0.26, 0.12, 0.90)
+		var bd_s := Color(1.0, 0.80, 0.26) if stay_active else Color(0.64, 0.48, 0.20)
+		_stay_mode_btn.visible = true
+		_stay_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(bg_s, bd_s))
+		_stay_mode_btn.add_theme_stylebox_override("hover", _make_tactic_btn_sb(Color(0.68, 0.48, 0.14, 0.98), Color(1.0, 0.88, 0.42)))
+		_stay_mode_btn.add_theme_stylebox_override("pressed", _make_tactic_btn_sb(Color(0.42, 0.28, 0.08, 0.98), bd_s))
+		_stay_mode_btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
 
 
 func _toggle_tactical_tool(tool_name: String) -> void:
@@ -1650,10 +1688,10 @@ func _setup_boss_buff_modal() -> void:
 	_boss_buff_overlay.add_child(dim)
 
 	var is_mob := _is_mobile()
-	var frame_sz := Vector2(640.0, 348.0) if is_mob else Vector2(580.0, 316.0)
+	var frame_sz := Vector2(720.0, 392.0) if is_mob else Vector2(580.0, 316.0)
 	var frame := Control.new()
 	frame.size = frame_sz
-	frame.position = Vector2((960.0 - frame_sz.x) * 0.5, (540.0 - frame_sz.y) * 0.5)
+	frame.position = (_vp_size() - frame_sz) * 0.5
 	frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	_boss_buff_overlay.add_child(frame)
 
@@ -1673,7 +1711,7 @@ func _setup_boss_buff_modal() -> void:
 	_boss_buff_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_buff_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_boss_buff_title.add_theme_font_override("font", FONT_HUD)
-	_boss_buff_title.add_theme_font_size_override("font_size", 18 if is_mob else 16)
+	_boss_buff_title.add_theme_font_size_override("font_size", 21 if is_mob else 16)
 	_boss_buff_title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
 	_boss_buff_title.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.02))
 	_boss_buff_title.add_theme_constant_override("outline_size", 4)
@@ -1708,19 +1746,22 @@ func _setup_fusion_confirm_modal() -> void:
 	)
 	_fusion_confirm_overlay.add_child(dim)
 
+	var is_mob := _is_mobile()
+	var fc_sz := Vector2(564.0, 336.0) if is_mob else Vector2(496.0, 292.0)
 	_fusion_confirm_frame = Panel.new()
-	_fusion_confirm_frame.size = Vector2(496.0, 292.0)
-	_fusion_confirm_frame.position = Vector2((960.0 - 496.0) * 0.5, (540.0 - 292.0) * 0.5)
+	_fusion_confirm_frame.size = fc_sz
+	_fusion_confirm_frame.position = (_vp_size() - fc_sz) * 0.5
 	_fusion_confirm_frame.pivot_offset = _fusion_confirm_frame.size * 0.5
 	_fusion_confirm_frame.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
 	_fusion_confirm_overlay.add_child(_fusion_confirm_frame)
 
+	var rb_w := 288.0 if is_mob else 260.0
 	var ribbon := TextureRect.new()
 	ribbon.texture = UITheme.TEX_RIBBON_PURPLE
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
-	ribbon.position = Vector2((496.0 - 260.0) * 0.5, 16.0)
-	ribbon.size = Vector2(260.0, 44.0)
+	ribbon.position = Vector2((fc_sz.x - rb_w) * 0.5, 16.0)
+	ribbon.size = Vector2(rb_w, 46.0 if is_mob else 44.0)
 	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fusion_confirm_frame.add_child(ribbon)
@@ -1728,35 +1769,37 @@ func _setup_fusion_confirm_modal() -> void:
 	var title := Label.new()
 	title.text = "CONFIRM MERGE?"
 	title.position = Vector2(0.0, 2.0)
-	title.size = Vector2(ribbon.size.x, 34.0)
+	title.size = Vector2(ribbon.size.x, 36.0 if is_mob else 34.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_override("font", FONT_HUD)
-	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_font_size_override("font_size", 17 if is_mob else 15)
 	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.06, 0.22))
 	title.add_theme_constant_override("outline_size", 4)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(title)
 
-	UITheme.add_panel_divider(_fusion_confirm_frame, Vector2((496.0 - 200.0) * 0.5, 62.0), 200.0)
+	UITheme.add_panel_divider(_fusion_confirm_frame, Vector2((fc_sz.x - 200.0) * 0.5, 62.0), 200.0)
 
+	var inner_w := fc_sz.x - 104.0
 	_fusion_confirm_headline = Label.new()
 	_fusion_confirm_headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_fusion_confirm_headline.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fusion_confirm_headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fusion_confirm_headline.add_theme_font_override("font", FONT_HUD)
-	_fusion_confirm_headline.add_theme_font_size_override("font_size", 12)
+	_fusion_confirm_headline.add_theme_font_size_override("font_size", 14 if is_mob else 12)
 	_fusion_confirm_headline.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
-	_fusion_confirm_headline.custom_minimum_size = Vector2(392.0, 26.0)
-	_fusion_confirm_headline.size = Vector2(392.0, 26.0)
+	_fusion_confirm_headline.custom_minimum_size = Vector2(inner_w, 30.0 if is_mob else 26.0)
+	_fusion_confirm_headline.size = Vector2(inner_w, 30.0 if is_mob else 26.0)
 	_fusion_confirm_headline.position = Vector2(52.0, 72.0)
 	_fusion_confirm_frame.add_child(_fusion_confirm_headline)
 
+	var box_h := 104.0 if is_mob else 84.0
 	var box := Panel.new()
-	box.position = Vector2(52.0, 102.0)
-	box.size = Vector2(392.0, 84.0)
+	box.position = Vector2(52.0, 106.0 if is_mob else 102.0)
+	box.size = Vector2(inner_w, box_h)
 	var bsb := StyleBoxFlat.new()
 	bsb.bg_color = UITheme.OAK_MID
 	bsb.border_color = UITheme.GOLD_BORDER_SUBTLE
@@ -1765,15 +1808,16 @@ func _setup_fusion_confirm_modal() -> void:
 	box.add_theme_stylebox_override("panel", bsb)
 	_fusion_confirm_frame.add_child(box)
 
+	var text_w := inner_w - 24.0
 	_fusion_confirm_detail = Label.new()
 	_fusion_confirm_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_fusion_confirm_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fusion_confirm_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fusion_confirm_detail.add_theme_font_override("font", FONT_HUD)
-	_fusion_confirm_detail.add_theme_font_size_override("font_size", 11)
+	_fusion_confirm_detail.add_theme_font_size_override("font_size", 13 if is_mob else 11)
 	_fusion_confirm_detail.add_theme_color_override("font_color", Color(0.95, 0.92, 0.84))
-	_fusion_confirm_detail.custom_minimum_size = Vector2(368.0, 32.0)
-	_fusion_confirm_detail.size = Vector2(368.0, 32.0)
+	_fusion_confirm_detail.custom_minimum_size = Vector2(text_w, 40.0 if is_mob else 32.0)
+	_fusion_confirm_detail.size = Vector2(text_w, 40.0 if is_mob else 32.0)
 	_fusion_confirm_detail.position = Vector2(12.0, 8.0)
 	box.add_child(_fusion_confirm_detail)
 
@@ -1782,22 +1826,24 @@ func _setup_fusion_confirm_modal() -> void:
 	_fusion_confirm_compare.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fusion_confirm_compare.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_fusion_confirm_compare.add_theme_font_override("font", FONT_HUD)
-	_fusion_confirm_compare.add_theme_font_size_override("font_size", 10)
+	_fusion_confirm_compare.add_theme_font_size_override("font_size", 12 if is_mob else 10)
 	_fusion_confirm_compare.add_theme_color_override("font_color", Color(1.0, 0.84, 0.45))
-	_fusion_confirm_compare.custom_minimum_size = Vector2(368.0, 34.0)
-	_fusion_confirm_compare.size = Vector2(368.0, 34.0)
-	_fusion_confirm_compare.position = Vector2(12.0, 42.0)
+	_fusion_confirm_compare.custom_minimum_size = Vector2(text_w, 44.0 if is_mob else 34.0)
+	_fusion_confirm_compare.size = Vector2(text_w, 44.0 if is_mob else 34.0)
+	_fusion_confirm_compare.position = Vector2(12.0, 50.0 if is_mob else 42.0)
 	box.add_child(_fusion_confirm_compare)
 
+	var btn_sz := Vector2(204.0, 48.0) if is_mob else Vector2(182.0, 42.0)
+	var btn_y := 228.0 if is_mob else 200.0
 	var btn_cancel := Button.new()
 	btn_cancel.name = "CancelMergeBtn"
 	btn_cancel.text = "CANCEL"
-	btn_cancel.position = Vector2(56.0, 200.0)
-	btn_cancel.size = Vector2(182.0, 42.0)
+	btn_cancel.position = Vector2(56.0, btn_y)
+	btn_cancel.size = btn_sz
 	btn_cancel.pivot_offset = btn_cancel.size * 0.5
 	btn_cancel.focus_mode = Control.FOCUS_NONE
 	btn_cancel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	UITheme.style_medieval_button(btn_cancel, 11, Color(0.84, 0.82, 0.86))
+	UITheme.style_medieval_button(btn_cancel, 13 if is_mob else 11, Color(0.84, 0.82, 0.86))
 	btn_cancel.mouse_entered.connect(func(): _tween_button_scale(btn_cancel, 1.04))
 	btn_cancel.mouse_exited.connect(func(): _tween_button_scale(btn_cancel, 1.0))
 	btn_cancel.pressed.connect(_close_fusion_confirm_modal)
@@ -1806,12 +1852,12 @@ func _setup_fusion_confirm_modal() -> void:
 	var btn_confirm := Button.new()
 	btn_confirm.name = "ConfirmMergeBtn"
 	btn_confirm.text = "MERGE"
-	btn_confirm.position = Vector2(258.0, 200.0)
-	btn_confirm.size = Vector2(182.0, 42.0)
+	btn_confirm.position = Vector2(fc_sz.x - 56.0 - btn_sz.x, btn_y)
+	btn_confirm.size = btn_sz
 	btn_confirm.pivot_offset = btn_confirm.size * 0.5
 	btn_confirm.focus_mode = Control.FOCUS_NONE
 	btn_confirm.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	UITheme.style_medieval_button(btn_confirm, 11, Color(1.0, 0.72, 0.68))
+	UITheme.style_medieval_button(btn_confirm, 13 if is_mob else 11, Color(1.0, 0.72, 0.68))
 	btn_confirm.mouse_entered.connect(func(): _tween_button_scale(btn_confirm, 1.04))
 	btn_confirm.mouse_exited.connect(func(): _tween_button_scale(btn_confirm, 1.0))
 	btn_confirm.pressed.connect(_on_fusion_confirm_accepted)
@@ -1820,13 +1866,16 @@ func _setup_fusion_confirm_modal() -> void:
 func _open_fusion_confirm_modal(info: Dictionary, on_confirm: Callable) -> void:
 	if _fusion_confirm_overlay == null:
 		_setup_fusion_confirm_modal()
+	var is_mob := _is_mobile()
+	var inner_w := (564.0 if is_mob else 496.0) - 104.0
+	var text_w := inner_w - 24.0
 	_fusion_confirm_cb = on_confirm
 	_fusion_confirm_headline.text = str(info.get("headline", "Downgrade Detected"))
-	_fusion_confirm_headline.size = Vector2(392.0, 32.0)
+	_fusion_confirm_headline.size = Vector2(inner_w, 34.0 if is_mob else 32.0)
 	_fusion_confirm_detail.text = str(info.get("detail", ""))
-	_fusion_confirm_detail.size = Vector2(368.0, 34.0)
+	_fusion_confirm_detail.size = Vector2(text_w, 42.0 if is_mob else 34.0)
 	_fusion_confirm_compare.text = str(info.get("compare", ""))
-	_fusion_confirm_compare.size = Vector2(368.0, 36.0)
+	_fusion_confirm_compare.size = Vector2(text_w, 44.0 if is_mob else 36.0)
 	_fusion_confirm_overlay.visible = true
 	AudioManager.play("ui_click", 0.04, -3.0)
 	if _fusion_confirm_frame != null:
@@ -2112,8 +2161,7 @@ func _pick_boss_buff(buff_id: String, buff_title: String) -> void:
 func _setup_inspector_sidebar() -> void:
 	_inspector_dim = ColorRect.new()
 	_inspector_dim.color = Color(0.0, 0.0, 0.0, 0.35)
-	_inspector_dim.position = Vector2.ZERO
-	_inspector_dim.size = Vector2(960.0, 540.0)
+	_inspector_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_inspector_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_inspector_dim.visible = false
 	_inspector_dim.gui_input.connect(func(event: InputEvent):
@@ -2122,9 +2170,10 @@ func _setup_inspector_sidebar() -> void:
 	)
 	add_child(_inspector_dim)
 
+	var is_mob := _is_mobile()
 	inspector_panel = Control.new()
-	inspector_panel.size = Vector2(364.0, 440.0)
-	inspector_panel.position = Vector2(524.0, 44.0)
+	inspector_panel.size = Vector2(416.0, 488.0) if is_mob else Vector2(364.0, 440.0)
+	inspector_panel.position = (Vector2(476.0, 24.0) if is_mob else Vector2(524.0, 44.0)) + _center_off()
 	inspector_panel.pivot_offset = inspector_panel.size * 0.5
 	inspector_panel.visible = false
 	inspector_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2143,24 +2192,25 @@ func _setup_inspector_sidebar() -> void:
 
 	var content := VBoxContainer.new()
 	_inspector_content = content
-	content.position = Vector2(36.0, 56.0)
-	content.size = Vector2(292.0, 326.0)
-	content.add_theme_constant_override("separation", 3)
+	content.position = Vector2(40.0, 62.0) if is_mob else Vector2(36.0, 56.0)
+	content.size = Vector2(336.0, 364.0) if is_mob else Vector2(292.0, 326.0)
+	content.add_theme_constant_override("separation", 4 if is_mob else 3)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inspector_panel.add_child(content)
 
 	inspector_image = TextureRect.new()
-	inspector_image.custom_minimum_size = Vector2(292.0, 48.0)
+	inspector_image.custom_minimum_size = Vector2(336.0, 56.0) if is_mob else Vector2(292.0, 48.0)
 	inspector_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	inspector_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	inspector_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	inspector_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_image)
 
+	var is_mob_ins := _is_mobile()
 	inspector_title = Label.new()
 	inspector_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inspector_title.add_theme_font_override("font", FONT_HUD)
-	inspector_title.add_theme_font_size_override("font_size", 17)
+	inspector_title.add_theme_font_size_override("font_size", 20 if is_mob_ins else 17)
 	inspector_title.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
 	inspector_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(inspector_title)
@@ -2176,7 +2226,7 @@ func _setup_inspector_sidebar() -> void:
 	inspector_stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	inspector_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inspector_stats.add_theme_font_override("font", FONT_BODY)
-	inspector_stats.add_theme_font_size_override("font_size", 9)
+	inspector_stats.add_theme_font_size_override("font_size", 12 if is_mob_ins else 9)
 	inspector_stats.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 	inspector_stats.add_theme_constant_override("line_spacing", 4)
 	inspector_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2201,7 +2251,7 @@ func _setup_inspector_sidebar() -> void:
 	_inspector_skill_box.add_child(sk_row)
 
 	_inspector_skill_icon = TextureRect.new()
-	_inspector_skill_icon.custom_minimum_size = Vector2(24.0, 24.0)
+	_inspector_skill_icon.custom_minimum_size = Vector2(28.0, 28.0) if is_mob_ins else Vector2(24.0, 24.0)
 	_inspector_skill_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_inspector_skill_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_inspector_skill_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -2217,7 +2267,7 @@ func _setup_inspector_sidebar() -> void:
 
 	_inspector_skill_name = Label.new()
 	_inspector_skill_name.add_theme_font_override("font", FONT_HUD)
-	_inspector_skill_name.add_theme_font_size_override("font_size", 11)
+	_inspector_skill_name.add_theme_font_size_override("font_size", 13 if is_mob_ins else 11)
 	_inspector_skill_name.add_theme_color_override("font_color", Color(0.32, 0.12, 0.44))
 	_inspector_skill_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sk_col.add_child(_inspector_skill_name)
@@ -2225,13 +2275,13 @@ func _setup_inspector_sidebar() -> void:
 	_inspector_skill_desc = Label.new()
 	_inspector_skill_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_inspector_skill_desc.add_theme_font_override("font", FONT_HUD)
-	_inspector_skill_desc.add_theme_font_size_override("font_size", 10)
+	_inspector_skill_desc.add_theme_font_size_override("font_size", 12 if is_mob_ins else 10)
 	_inspector_skill_desc.add_theme_color_override("font_color", Color(0.24, 0.14, 0.08))
 	_inspector_skill_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sk_col.add_child(_inspector_skill_desc)
 
 	_inspector_combo_scroll = ScrollContainer.new()
-	_inspector_combo_scroll.custom_minimum_size = Vector2(292.0, 68.0)
+	_inspector_combo_scroll.custom_minimum_size = Vector2(336.0, 74.0) if is_mob_ins else Vector2(292.0, 68.0)
 	_inspector_combo_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_inspector_combo_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_inspector_combo_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -2246,24 +2296,25 @@ func _setup_inspector_sidebar() -> void:
 				_inspector_combo_scroll.accept_event()
 	)
 	content.add_child(_inspector_combo_scroll)
+	UITheme.style_scrollbar(_inspector_combo_scroll)
 
 	_inspector_combo_list_lbl = Label.new()
-	_inspector_combo_list_lbl.custom_minimum_size = Vector2(276.0, 0.0)
+	_inspector_combo_list_lbl.custom_minimum_size = Vector2(318.0, 0.0) if is_mob_ins else Vector2(276.0, 0.0)
 	_inspector_combo_list_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_inspector_combo_list_lbl.add_theme_font_override("font", FONT_HUD)
-	_inspector_combo_list_lbl.add_theme_font_size_override("font_size", 10)
+	_inspector_combo_list_lbl.add_theme_font_size_override("font_size", 12 if is_mob_ins else 10)
 	_inspector_combo_list_lbl.add_theme_color_override("font_color", Color(0.26, 0.16, 0.08))
 	_inspector_combo_list_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inspector_combo_scroll.add_child(_inspector_combo_list_lbl)
 
 	_inspector_exclude_btn = Button.new()
 	_inspector_exclude_btn.text = "LOCK CARD"
-	_inspector_exclude_btn.custom_minimum_size = Vector2(190.0, 34.0)
+	_inspector_exclude_btn.custom_minimum_size = Vector2(216.0, 40.0) if is_mob_ins else Vector2(190.0, 34.0)
 	_inspector_exclude_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_inspector_exclude_btn.focus_mode = Control.FOCUS_NONE
 	_inspector_exclude_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_inspector_exclude_btn.add_theme_font_override("font", FONT_HUD)
-	_inspector_exclude_btn.add_theme_font_size_override("font_size", 12)
+	_inspector_exclude_btn.add_theme_font_size_override("font_size", 14 if is_mob_ins else 12)
 	_inspector_exclude_btn.add_theme_color_override("font_color", Color(0.98, 0.92, 0.74))
 	_inspector_exclude_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.86))
 	_inspector_exclude_btn.add_theme_color_override("font_pressed_color", Color(0.92, 0.82, 0.58))
@@ -2603,7 +2654,7 @@ func _slot_fx_at(slot_index: int, card_size: Vector2) -> Vector2:
 			var world: Vector2 = board_manager.pedestal_markers[slot_index].global_position
 			var screen: Vector2 = get_viewport().get_canvas_transform() * world
 			return screen - card_size * 0.5
-	return Vector2(480.0, 270.0) - card_size * 0.5
+	return Vector2(480.0, 270.0) + _center_off() - card_size * 0.5
 
 # Slides the card from `from_center` to the upper-right of the arena, then burns it there.
 func _play_card_to_center_then_burn(from_center: Vector2, card: CardData = null) -> void:
@@ -2919,7 +2970,7 @@ func _play_level_up_banner() -> void:
 	var w := 400.0
 	var h := 120.0
 	overlay.size = Vector2(w, h)
-	overlay.position = Vector2((960.0 - w) * 0.5, 90.0)
+	overlay.position = Vector2((_vp_size().x - w) * 0.5, 90.0)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.z_index = 350
 	add_child(overlay)
@@ -2973,9 +3024,10 @@ func _setup_extra_ui() -> void:
 		draw_stack.add_child(layer)
 		draw_layers.append(layer)
 
+	var is_mob_deck := _is_mobile()
 	_deck_badge_panel = PanelContainer.new()
-	_deck_badge_panel.position = Vector2(-4.0, -24.0)
-	_deck_badge_panel.size = Vector2(132.0 if _is_mobile() else 114.0, 28.0 if _is_mobile() else 24.0)
+	_deck_badge_panel.position = Vector2(-10.0, -28.0) if is_mob_deck else Vector2(-4.0, -24.0)
+	_deck_badge_panel.size = Vector2(146.0, 32.0) if is_mob_deck else Vector2(114.0, 24.0)
 	_deck_badge_panel.z_index = 8
 	_deck_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_deck_badge_panel.add_theme_stylebox_override("panel", _make_nb_wide_plaque_sb(8.0, 3.0, 8.0, 3.0))
@@ -2987,7 +3039,7 @@ func _setup_extra_ui() -> void:
 	deck_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	deck_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	deck_count_label.add_theme_font_override("font", FONT_HUD)
-	deck_count_label.add_theme_font_size_override("font_size", 12 if _is_mobile() else 11)
+	deck_count_label.add_theme_font_size_override("font_size", 14 if is_mob_deck else 11)
 	deck_count_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
 	deck_count_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01))
 	deck_count_label.add_theme_constant_override("outline_size", 3)
@@ -3073,29 +3125,68 @@ func _setup_extra_ui() -> void:
 	if table_rect and is_instance_valid(table_rect) and hud_frame and is_instance_valid(hud_frame):
 		move_child(table_rect, hud_frame.get_index() + 1)
 
+func _make_hud_slice(region: Rect2, dst_pos: Vector2, dst_size: Vector2) -> TextureRect:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = TEX_HUD_FRAME
+	atlas.region = region
+	var tr := TextureRect.new()
+	tr.texture = atlas
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.position = dst_pos
+	tr.size = dst_size
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
 func _setup_hud_frame() -> void:
-	hud_frame = TextureRect.new()
-	hud_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_frame.texture = TEX_HUD_FRAME
-	hud_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hud_frame.stretch_mode = TextureRect.STRETCH_SCALE
-	hud_frame.position = Vector2.ZERO
-	hud_frame.size = Vector2(960.0, 540.0)
-	hud_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var vp := _vp_size()
+	var cx := _cx_off()
+	var bot := _bot_off()
+	hud_frame = Control.new()
+	hud_frame.name = "HUDFrame"
+	hud_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_frame.z_index = 0
 	add_child(hud_frame)
+	if vp.x <= 962.0:
+		var full_tr := TextureRect.new()
+		full_tr.texture = TEX_HUD_FRAME
+		full_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		full_tr.stretch_mode = TextureRect.STRETCH_SCALE
+		full_tr.position = Vector2.ZERO
+		full_tr.size = vp
+		full_tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		full_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud_frame.add_child(full_tr)
+	else:
+		var ox := (vp.x - 960.0) * 0.5
+		var nat := TEX_HUD_FRAME.get_size()
+		var sx := nat.x / 960.0
+		var tx_l := roundf(55.0 * sx)
+		var tx_br_l := roundf(84.0 * sx) - tx_l
+		var tx_center := roundf(905.0 * sx) - tx_l
+		var tx_br_rx := roundf(876.0 * sx)
+		var tx_br_rw := roundf(905.0 * sx) - tx_br_rx
+		var tx_rx := roundf(905.0 * sx)
+		hud_frame.add_child(_make_hud_slice(Rect2(0.0, 0.0, tx_l, nat.y), Vector2(0.0, 0.0), Vector2(55.0, vp.y)))
+		hud_frame.add_child(_make_hud_slice(Rect2(tx_l, 0.0, tx_br_l, nat.y), Vector2(55.0, 0.0), Vector2(ox, vp.y)))
+		hud_frame.add_child(_make_hud_slice(Rect2(tx_l, 0.0, tx_center, nat.y), Vector2(55.0 + ox, 0.0), Vector2(850.0, vp.y)))
+		hud_frame.add_child(_make_hud_slice(Rect2(tx_br_rx, 0.0, tx_br_rw, nat.y), Vector2(905.0 + ox, 0.0), Vector2(ox, vp.y)))
+		hud_frame.add_child(_make_hud_slice(Rect2(tx_rx, 0.0, nat.x - tx_rx, nat.y), Vector2(vp.x - 55.0, 0.0), Vector2(55.0, vp.y)))
 	_setup_hud_torch_fx()
 
+	var is_mob := _is_mobile()
 	$TopBar.visible = false
-	_place_label_in_rect(wave_label, HUD_WAVE_RECT, 11, Color(1.0, 0.93, 0.78))
-	_place_label_in_rect(chips_label, HUD_GOLD_RECT, 11, Color(1.0, 0.86, 0.4))
+	_place_label_in_rect(wave_label, Rect2(HUD_WAVE_RECT.position + cx, HUD_WAVE_RECT.size), 13 if is_mob else 11, Color(1.0, 0.93, 0.78))
+	_place_label_in_rect(chips_label, Rect2(HUD_GOLD_RECT.position + cx, HUD_GOLD_RECT.size), 13 if is_mob else 11, Color(1.0, 0.86, 0.4))
 
 	if wave_type_label == null or not is_instance_valid(wave_type_label):
 		wave_type_label = Label.new()
 		wave_type_label.z_index = 12
 		add_child(wave_type_label)
-	_place_label_in_rect(wave_type_label, HUD_WAVE_TYPE_RECT, 10, Color(0.92, 0.90, 0.82))
+	_place_label_in_rect(wave_type_label, Rect2(HUD_WAVE_TYPE_RECT.position + cx, HUD_WAVE_TYPE_RECT.size), 12 if is_mob else 10, Color(0.92, 0.90, 0.82))
 	var init_wave := 1
 	var init_max := 10
 	if wave_spawner != null:
@@ -3108,7 +3199,7 @@ func _setup_hud_frame() -> void:
 		enemy_feed_label.z_index = 12
 		enemy_feed_label.theme = GameConfig.get_tooltip_theme()
 		add_child(enemy_feed_label)
-	_place_label_in_rect(enemy_feed_label, HUD_ENEMY_FEED_RECT, 10, Color(0.92, 0.88, 0.78))
+	_place_label_in_rect(enemy_feed_label, Rect2(HUD_ENEMY_FEED_RECT.position + cx, HUD_ENEMY_FEED_RECT.size), 12 if is_mob else 10, Color(0.92, 0.88, 0.78))
 	enemy_feed_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	if wave_spawner != null:
 		_on_enemy_count_changed(wave_spawner.alive_enemy_count, wave_spawner.wave_dead_count, wave_spawner.wave_spawned_count)
@@ -3117,11 +3208,10 @@ func _setup_hud_frame() -> void:
 	_setup_run_buffs_bar()
 	_setup_castle_siege_hud()
 
-	var is_mob := _is_mobile()
-	_hand_home = Vector2(290.0, 344.0) if is_mob else Vector2(300.0, 368.0)
-	_hand_status_home = Vector2(302.0, 474.0) if is_mob else Vector2(320.0, 480.0)
-	var hs_size := Vector2(356.0, 32.0) if is_mob else Vector2(320.0, 28.0)
-	var hs_font := 12 if is_mob else 11
+	_hand_home = (Vector2(280.0, 338.0) if is_mob else Vector2(300.0, 368.0)) + cx + Vector2(0.0, bot)
+	_hand_status_home = (Vector2(290.0, 470.0) if is_mob else Vector2(320.0, 480.0)) + cx + Vector2(0.0, bot)
+	var hs_size := Vector2(380.0, 36.0) if is_mob else Vector2(320.0, 28.0)
+	var hs_font := 14 if is_mob else 11
 	if _hand_status_panel == null or not is_instance_valid(_hand_status_panel):
 		_hand_status_panel = PanelContainer.new()
 		_hand_status_panel.position = _hand_status_home
@@ -3159,7 +3249,7 @@ func _setup_hud_frame() -> void:
 
 	if start_wave_button.get_parent() != self:
 		start_wave_button.reparent(self)
-	start_wave_button.position = HUD_START_RECT.position
+	start_wave_button.position = HUD_START_RECT.position + cx
 	start_wave_button.size = HUD_START_RECT.size
 	start_wave_button.custom_minimum_size = HUD_START_RECT.size
 	start_wave_button.pivot_offset = HUD_START_RECT.size * 0.5
@@ -3246,7 +3336,7 @@ void fragment() {
 """
 	_orb_fx_rect = ColorRect.new()
 	_orb_fx_rect.name = "StartOrbFX"
-	_orb_fx_rect.position = Vector2(421.0, -2.0)
+	_orb_fx_rect.position = Vector2(421.0, -2.0) + _cx_off()
 	_orb_fx_rect.size = Vector2(120.0, 114.0)
 	_orb_fx_rect.pivot_offset = Vector2(60.0, 55.0)
 	_orb_fx_rect.color = Color.WHITE
@@ -3343,7 +3433,7 @@ func _setup_run_buffs_bar() -> void:
 		return
 	_run_buffs_bar = HBoxContainer.new()
 	_run_buffs_bar.name = "RunBuffsBar"
-	_run_buffs_bar.position = Vector2(566.0, 109.0)
+	_run_buffs_bar.position = Vector2(566.0, 109.0) + _cx_off()
 	_run_buffs_bar.size = Vector2(300.0, 24.0)
 	_run_buffs_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_run_buffs_bar.add_theme_constant_override("separation", 5)
@@ -3376,12 +3466,13 @@ func _refresh_run_buffs_ui() -> void:
 	var desc_by_id: Dictionary = {}
 	for b in BOSS_BUFF_POOL:
 		desc_by_id[str(b["id"])] = b
+	var is_mob_rb := _is_mobile()
 	_run_buffs_bar.visible = true
 	for i in range(order.size()):
 		if i >= 4 and order.size() > 4:
 			var rem := order.size() - 4
 			var extra_pill := PanelContainer.new()
-			extra_pill.custom_minimum_size = Vector2(38.0, 24.0)
+			extra_pill.custom_minimum_size = Vector2(44.0, 28.0) if is_mob_rb else Vector2(38.0, 24.0)
 			extra_pill.theme = GameConfig.get_tooltip_theme()
 			extra_pill.mouse_filter = Control.MOUSE_FILTER_STOP
 			extra_pill.add_theme_stylebox_override("panel", _make_nb_buff_pill_sb(9.0, 3.0, 9.0, 3.0, Color(1.06, 0.98, 0.80)))
@@ -3397,7 +3488,7 @@ func _refresh_run_buffs_ui() -> void:
 			elbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			elbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			elbl.add_theme_font_override("font", FONT_HUD)
-			elbl.add_theme_font_size_override("font_size", 9)
+			elbl.add_theme_font_size_override("font_size", 11 if is_mob_rb else 9)
 			elbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
 			elbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			extra_pill.add_child(elbl)
@@ -3408,10 +3499,10 @@ func _refresh_run_buffs_ui() -> void:
 		var meta: Dictionary = BUFF_BADGE_META.get(bid, { "short": bid.to_upper(), "color": Color(1.0, 0.90, 0.55) })
 		var binfo: Dictionary = desc_by_id.get(bid, {})
 		var pill := PanelContainer.new()
-		pill.custom_minimum_size = Vector2(0.0, 24.0)
+		pill.custom_minimum_size = Vector2(0.0, 28.0 if is_mob_rb else 24.0)
 		pill.theme = GameConfig.get_tooltip_theme()
 		pill.mouse_filter = Control.MOUSE_FILTER_STOP
-		pill.add_theme_stylebox_override("panel", _make_nb_buff_pill_sb(12.0, 3.0, 12.0, 3.0, Color(1.06, 0.98, 0.82)))
+		pill.add_theme_stylebox_override("panel", _make_nb_buff_pill_sb(14.0 if is_mob_rb else 12.0, 4.0 if is_mob_rb else 3.0, 14.0 if is_mob_rb else 12.0, 4.0 if is_mob_rb else 3.0, Color(1.06, 0.98, 0.82)))
 		var title_s := str(binfo.get("title", bid))
 		var desc_s := str(binfo.get("desc", "")).replace("\n", " ")
 		pill.tooltip_text = "%s%s\n%s" % [title_s, (" (x%d)" % cnt) if cnt > 1 else "", desc_s]
@@ -3420,7 +3511,7 @@ func _refresh_run_buffs_ui() -> void:
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", FONT_HUD)
-		lbl.add_theme_font_size_override("font_size", 8)
+		lbl.add_theme_font_size_override("font_size", 10 if is_mob_rb else 8)
 		lbl.add_theme_color_override("font_color", meta["color"])
 		lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 		lbl.add_theme_constant_override("outline_size", 2)
@@ -3435,15 +3526,16 @@ func _setup_table() -> void:
 	table_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	var table_w := TABLE_SCREEN_W
 	var table_h := table_w * (TABLE_NATIVE.y / TABLE_NATIVE.x) + 32.0
-	_table_home = Vector2(TABLE_SCREEN_X, TABLE_SCREEN_BOTTOM - table_h)
+	var vp := _vp_size()
+	_table_home = Vector2(TABLE_SCREEN_X + _cx_off().x, vp.y - table_h)
 	table_rect.size = Vector2(table_w, table_h)
-	table_rect.position = _table_home + Vector2(0.0, 540.0)
+	table_rect.position = _table_home + Vector2(0.0, vp.y)
 	table_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	table_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	table_rect.z_index = 0
 	table_rect.visible = true
 	add_child(table_rect)
-	_table_offset = Vector2(0.0, 540.0)
+	_table_offset = Vector2(0.0, vp.y)
 
 func _quad_to_screen(quad: Array, scale_vec: Vector2, origin: Vector2 = Vector2.ZERO) -> Array:
 	var out: Array = []
@@ -3602,8 +3694,9 @@ func _place_table_integrations() -> void:
 	draw_button.custom_minimum_size = card_box.size
 	draw_button.pivot_offset = card_box.size * 0.5
 	if _deck_badge_panel != null and is_instance_valid(_deck_badge_panel):
-		var bw := maxf(card_box.size.x + (24.0 if _is_mobile() else 14.0), 134.0 if _is_mobile() else 118.0)
-		var bh := 28.0 if _is_mobile() else 24.0
+		var is_mob_tbl := _is_mobile()
+		var bw := maxf(card_box.size.x + (32.0 if is_mob_tbl else 14.0), 146.0 if is_mob_tbl else 118.0)
+		var bh := 32.0 if is_mob_tbl else 24.0
 		_deck_badge_panel.position = Vector2((card_box.size.x - bw) * 0.5, -bh - 2.0)
 		_deck_badge_panel.size = Vector2(bw, bh)
 	draw_button.rotation = 0.0
@@ -3667,7 +3760,7 @@ func _sync_speed_button_home() -> void:
 	var between_cx := (merge_top_cx + sell_top_cx) * 0.5
 	var table_rim_y := _table_home.y + 504.0 * f.y
 	_speed_home = Vector2(between_cx - btn_sz.x * 0.5, table_rim_y - btn_sz.y - 8.0)
-	_speed_down_pos = Vector2(702.0 - (3.0 if is_mob else 0.0), 434.0)
+	_speed_down_pos = Vector2(_cx_off().x + 702.0 - (3.0 if is_mob else 0.0), 434.0 + _bot_off())
 	if speed_button != null and is_instance_valid(speed_button):
 		var k := clampf(_table_offset.y / 90.0, 0.0, 1.0)
 		speed_button.position = _speed_home if is_prep_phase else _speed_home.lerp(_speed_down_pos, k)
@@ -3862,16 +3955,16 @@ func _tween_button_scale(btn: Button, target: float) -> void:
 
 func _setup_codex_sidebar() -> void:
 	var is_mob := _is_mobile()
-	var btn_w := 92.0 if is_mob else 78.0
-	var btn_h := 80.0 if is_mob else 70.0
+	var btn_w := 96.0 if is_mob else 78.0
+	var btn_h := 84.0 if is_mob else 70.0
 	var notch_d := 10.0 if is_mob else 8.0
-	var top_y := 89.0 if is_mob else 97.0
+	var top_y := 87.0 if is_mob else 97.0
 
 	codex_button = Button.new()
 	codex_button.z_index = 100
 	codex_button.text = ""
 	codex_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	codex_button.position = Vector2(960.0 - btn_w, top_y)
+	codex_button.position = Vector2(_vp_size().x - btn_w, top_y)
 	codex_button.size = Vector2(btn_w, btn_h)
 	codex_button.pivot_offset = Vector2(btn_w, btn_h * 0.5)
 	codex_button.tooltip_text = "Royal Codex"
@@ -3910,7 +4003,7 @@ func _setup_codex_sidebar() -> void:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_HUD)
-	lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+	lbl.add_theme_font_size_override("font_size", 11 if is_mob else 8)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
 	lbl.add_theme_constant_override("outline_size", 3)
@@ -3981,7 +4074,7 @@ func _setup_settings_sidebar() -> void:
 	settings_button.z_index = 100
 	settings_button.text = ""
 	settings_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	settings_button.position = s_rect.position
+	settings_button.position = Vector2(_vp_size().x - s_rect.size.x - (4.0 if is_mob else 6.0), s_rect.position.y)
 	settings_button.size = s_rect.size
 	settings_button.pivot_offset = s_rect.size * 0.5
 	settings_button.tooltip_text = "Settings"
@@ -4095,7 +4188,7 @@ func _setup_wave_banner() -> void:
 	wave_banner = Label.new()
 	wave_banner.text = ""
 	wave_banner.size = Vector2(680.0, 54.0)
-	wave_banner.position = Vector2(480.0 - wave_banner.size.x * 0.5, 270.0 - wave_banner.size.y * 0.5)
+	wave_banner.position = (_vp_size() - wave_banner.size) * 0.5
 	wave_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	wave_banner.add_theme_font_override("font", FONT_HUD)
@@ -4136,7 +4229,7 @@ func _show_split_second_error(msg: String) -> void:
 	if _error_toast_lbl == null or not is_instance_valid(_error_toast_lbl):
 		_error_toast_lbl = Label.new()
 		_error_toast_lbl.name = "SplitSecondErrorToast"
-		_error_toast_lbl.position = Vector2(180.0, 148.0)
+		_error_toast_lbl.position = Vector2((_vp_size().x - 600.0) * 0.5, 148.0)
 		_error_toast_lbl.size = Vector2(600.0, 38.0)
 		_error_toast_lbl.pivot_offset = Vector2(300.0, 19.0)
 		_error_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -4170,7 +4263,8 @@ func _show_split_second_error(msg: String) -> void:
 
 func _setup_merge_banner() -> void:
 	_merge_banner = Control.new()
-	_merge_banner.position = Vector2(-180.0, 178.0)
+	var mb_base := Vector2((_vp_size().x - 1320.0) * 0.5, 178.0 + _center_off().y)
+	_merge_banner.position = mb_base
 	_merge_banner.size = Vector2(1320.0, 146.0)
 	_merge_banner.pivot_offset = Vector2(660.0, 73.0)
 	_merge_banner.z_index = 140
@@ -4247,8 +4341,9 @@ func _play_massive_merge_banner(hand_name: String, result_card: CardData = null)
 
 	if _merge_banner_tween != null and _merge_banner_tween.is_valid():
 		_merge_banner_tween.kill()
+	var mb_base := Vector2((_vp_size().x - 1320.0) * 0.5, 178.0 + _center_off().y)
 	_merge_banner.visible = true
-	_merge_banner.position = Vector2(-180.0, 178.0)
+	_merge_banner.position = mb_base
 	_merge_banner.scale = Vector2(2.15, 2.15)
 	_merge_banner.modulate = Color(1.45, 1.38, 1.15, 0.28)
 
@@ -4259,9 +4354,9 @@ func _play_massive_merge_banner(hand_name: String, result_card: CardData = null)
 	_merge_banner_tween.tween_property(_merge_banner, "modulate:a", 1.0, 0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_merge_banner_tween.set_parallel(false)
 	_merge_banner_tween.tween_property(_merge_banner, "modulate", Color.WHITE, 0.12)
-	_merge_banner_tween.parallel().tween_property(_merge_banner, "position", Vector2(-175.0, 175.0), 0.03)
-	_merge_banner_tween.tween_property(_merge_banner, "position", Vector2(-184.0, 181.0), 0.03)
-	_merge_banner_tween.tween_property(_merge_banner, "position", Vector2(-180.0, 178.0), 0.03)
+	_merge_banner_tween.parallel().tween_property(_merge_banner, "position", mb_base + Vector2(5.0, -3.0), 0.03)
+	_merge_banner_tween.tween_property(_merge_banner, "position", mb_base + Vector2(-4.0, 3.0), 0.03)
+	_merge_banner_tween.tween_property(_merge_banner, "position", mb_base, 0.03)
 	_merge_banner_tween.parallel().tween_property(_merge_banner, "scale", Vector2(1.03, 1.03), 0.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_merge_banner_tween.tween_property(_merge_banner, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_merge_banner_tween.tween_callback(func():
@@ -4286,7 +4381,7 @@ func _setup_victory_overlay() -> void:
 	var panel := Panel.new()
 	_victory_panel = panel
 	panel.size = Vector2(490.0, 384.0)
-	panel.position = Vector2((960.0 - panel.size.x) * 0.5, (540.0 - panel.size.y) * 0.5)
+	panel.position = (_vp_size() - panel.size) * 0.5
 	panel.pivot_offset = panel.size * 0.5
 	panel.add_theme_stylebox_override("panel", UITheme.make_frame_sb())
 	victory_overlay.add_child(panel)
@@ -4309,8 +4404,9 @@ func _setup_victory_overlay() -> void:
 	title.size = Vector2(ribbon.size.x, 38.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var is_mob_v := _is_mobile()
 	title.add_theme_font_override("font", FONT_HUD)
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", 26 if is_mob_v else 24)
 	title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	title.add_theme_constant_override("outline_size", 5)
@@ -4325,7 +4421,7 @@ func _setup_victory_overlay() -> void:
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_override("font", FONT_BODY)
-	subtitle.add_theme_font_size_override("font_size", 11)
+	subtitle.add_theme_font_size_override("font_size", 13 if is_mob_v else 11)
 	subtitle.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	subtitle.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	subtitle.add_theme_constant_override("outline_size", 2)
@@ -4359,7 +4455,7 @@ func _setup_victory_overlay() -> void:
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	stats.add_theme_font_override("font", FONT_BODY)
-	stats.add_theme_font_size_override("font_size", 12)
+	stats.add_theme_font_size_override("font_size", 14 if is_mob_v else 12)
 	stats.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 	stats.add_theme_constant_override("line_spacing", 5)
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4483,14 +4579,15 @@ func _setup_prep_timer() -> void:
 	_prep_timer_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
 	add_child(_prep_timer_pill)
 
+	var is_mob_pt := _is_mobile()
 	prep_timer_label = Label.new()
-	prep_timer_label.position = Vector2(436.0, 100.0)
-	prep_timer_label.size = Vector2(94.0, 20.0)
+	prep_timer_label.position = Vector2(422.0, 100.0) if is_mob_pt else Vector2(436.0, 100.0)
+	prep_timer_label.size = Vector2(122.0, 24.0) if is_mob_pt else Vector2(94.0, 20.0)
 	prep_timer_label.visible = false
 	prep_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prep_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prep_timer_label.add_theme_font_override("font", FONT_HUD)
-	prep_timer_label.add_theme_font_size_override("font_size", 10)
+	prep_timer_label.add_theme_font_size_override("font_size", 12 if is_mob_pt else 10)
 	prep_timer_label.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	prep_timer_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	prep_timer_label.add_theme_constant_override("outline_size", 2)
@@ -4502,8 +4599,9 @@ func _setup_prep_timer() -> void:
 	)
 	add_child(prep_timer_label)
 func _setup_minimap() -> void:
+	var vp := _vp_size()
 	minimap = Control.new()
-	minimap.position = Vector2(850.0, 472.0)
+	minimap.position = Vector2(vp.x - 110.0, vp.y - 68.0)
 	minimap.size = Vector2(100.0, 56.0)
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -4569,10 +4667,10 @@ func _setup_castle_siege_hud() -> void:
 
 	# Top-left Royal Castle HP bar centered cleanly below UNDERLINGS and WAVE plaques
 	var is_mob_c := _is_mobile()
-	var castle_w := 216.0 if is_mob_c else 196.0
-	var castle_h := 28.0 if is_mob_c else 26.0
+	var castle_w := 238.0 if is_mob_c else 196.0
+	var castle_h := 32.0 if is_mob_c else 26.0
 	_castle_hp_panel = PanelContainer.new()
-	_castle_hp_panel.position = Vector2(248.0 - castle_w * 0.5, 78.0)
+	_castle_hp_panel.position = Vector2(248.0 - castle_w * 0.5, 76.0 if is_mob_c else 78.0) + _cx_off()
 	_castle_hp_panel.size = Vector2(castle_w, castle_h)
 	_castle_hp_panel.z_index = 14
 	_castle_hp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4607,7 +4705,7 @@ func _setup_castle_siege_hud() -> void:
 	_castle_hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_castle_hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_castle_hp_lbl.add_theme_font_override("font", FONT_HUD)
-	_castle_hp_lbl.add_theme_font_size_override("font_size", 10)
+	_castle_hp_lbl.add_theme_font_size_override("font_size", 13 if is_mob_c else 10)
 	_castle_hp_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
 	_castle_hp_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 	_castle_hp_lbl.add_theme_constant_override("outline_size", 3)
@@ -4616,14 +4714,14 @@ func _setup_castle_siege_hud() -> void:
 
 	# Side Gate-Switch Buttons centered-middle-left / centered-middle-right inside friend HUD
 	var is_mob := _is_mobile()
-	var g_sz := Vector2(114.0, 42.0) if is_mob else Vector2(96.0, 34.0)
-	var bm_w := 92.0 if is_mob else 78.0
-	var g_y := 218.0 if is_mob else 228.0
-	var g_font := 11 if is_mob else 9
-	var alert_font := 22 if is_mob else 19
-	var flag_sz := 42.0 if is_mob else 34.0
+	var g_sz := Vector2(124.0, 46.0) if is_mob else Vector2(96.0, 34.0)
+	var bm_w := 96.0 if is_mob else 78.0
+	var g_y := 214.0 if is_mob else 228.0
+	var g_font := 12 if is_mob else 9
+	var alert_font := 24 if is_mob else 19
+	var flag_sz := 46.0 if is_mob else 34.0
 	var left_btn_x := 64.0
-	var right_btn_x := 960.0 - bm_w - g_sz.x - 6.0
+	var right_btn_x := _vp_size().x - bm_w - g_sz.x - (16.0 if is_mob else 6.0)
 
 	_side_gate_left_btn = Button.new()
 	_side_gate_left_btn.text = ""
@@ -4922,11 +5020,12 @@ func _update_enemy_flag_positions() -> void:
 	var is_mob := _is_mobile()
 	var bm_w := 92.0 if is_mob else 78.0
 	var flag_sz := 42.0 if is_mob else 34.0
+	var vp_s := _vp_size()
 	var left_edge_x := 64.0
-	var right_edge_x := 960.0 - bm_w - 14.0
+	var right_edge_x := vp_s.x - bm_w - 14.0
 	var min_y := 74.0
-	var max_y := 348.0
-	var bottom_edge_y := 350.0 if is_prep_phase else 458.0
+	var max_y := vp_s.y - 192.0
+	var bottom_edge_y := vp_s.y - (190.0 if is_prep_phase else 82.0)
 
 	var gate_flag_pairs := [
 		[_side_left_enemy_flag, _side_left_enemy_flag_b1],
@@ -5210,6 +5309,8 @@ func export_run_state() -> Dictionary:
 			state["map_branch_tier"] = int(map_node.get_branch_tier())
 		if map_node.has_method("get_path_count"):
 			state["map_path_count"] = int(map_node.get_path_count())
+		if map_node.has_method("get_map_seed"):
+			state["map_seed"] = int(map_node.get_map_seed())
 	if wave_spawner != null:
 		state["threatened_gate_ids"] = wave_spawner.threatened_gate_ids.duplicate()
 		state["threatened_branches"] = wave_spawner.threatened_branches.duplicate(true)
@@ -5251,17 +5352,18 @@ func _restore_loaded_run(state: Dictionary) -> void:
 			wave_spawner.heart_fountain._update_bar()
 		var map_node := get_tree().get_first_node_in_group("arena_map")
 		if map_node != null and map_node.has_method("generate_map"):
+			var saved_seed := int(state.get("map_seed", 0))
 			var is_c := map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
 			if is_c:
 				var saved_tier := int(state.get("map_branch_tier", 0))
 				if saved_tier <= 0:
 					saved_tier = clampi(1 + int(completed_wave / 10), 1, 2) if GameConfig.mode == GameConfig.MODE_INFINITY else 1
-				map_node.generate_map(0, saved_tier)
+				map_node.generate_map(saved_seed, saved_tier)
 			elif GameConfig.mode == GameConfig.MODE_INFINITY:
 				var saved_paths := int(state.get("map_path_count", 0))
 				if saved_paths <= 0:
 					saved_paths = clampi(2 + int(completed_wave / 10), 2, 6)
-				map_node.generate_map(0, saved_paths)
+				map_node.generate_map(saved_seed, saved_paths)
 		if wave_spawner.has_method("restore_threat_state"):
 			wave_spawner.restore_threat_state(state.get("threatened_gate_ids", []), state.get("threatened_branches", {}), completed_wave + 1)
 		_threatened_gate_ids = wave_spawner.threatened_gate_ids.duplicate()
@@ -5438,6 +5540,8 @@ func _on_combat_phase_started(active_wave: int) -> void:
 		prep_gallery.visible = false
 	_animate_table_out()
 	_dragging_idx = -1
+	_card_hold_idx = -1
+	_card_hold_triggered = false
 	sell_zone_panel.visible = false
 	if merge_hover != null and is_instance_valid(merge_hover):
 		merge_hover.visible = false
@@ -5479,7 +5583,8 @@ func _apply_table_offset(offset: Vector2) -> void:
 		var k := clampf(offset.y / 90.0, 0.0, 1.0)
 		speed_button.position = _speed_home.lerp(_speed_down_pos, k)
 	if hand_container and is_instance_valid(hand_container):
-		hand_container.position = _hand_home + Vector2(0.0, lerpf(0.0, 12.0, t))
+		var drop_y := 52.0 if _is_mobile() else 42.0
+		hand_container.position = _hand_home + Vector2(0.0, lerpf(0.0, drop_y, t))
 	if _hand_status_panel and is_instance_valid(_hand_status_panel):
 		_hand_status_panel.position = _hand_status_home + Vector2(0.0, lerpf(0.0, 20.0, t))
 
@@ -5598,8 +5703,8 @@ func _build_starter_deck() -> void:
 func _setup_inspect_drop_slot() -> void:
 	var is_mob := _is_mobile()
 	_inspect_drop_slot = PanelContainer.new()
-	_inspect_drop_slot.position = Vector2(26.0, 428.0) if is_mob else Vector2(34.0, 444.0)
-	_inspect_drop_slot.size = Vector2(84.0, 102.0) if is_mob else Vector2(70.0, 88.0)
+	_inspect_drop_slot.position = (Vector2(20.0, 418.0) if is_mob else Vector2(34.0, 444.0)) + Vector2(0.0, _bot_off())
+	_inspect_drop_slot.size = Vector2(96.0, 112.0) if is_mob else Vector2(70.0, 88.0)
 	_inspect_drop_slot.z_index = 106
 	_inspect_drop_slot.tooltip_text = "Drop a card or unit here to hold & inspect (drag back to hand or close scroll to return)"
 	_inspect_drop_slot.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -5615,7 +5720,7 @@ func _setup_inspect_drop_slot() -> void:
 	_inspect_drop_slot.add_child(vb)
 
 	_inspect_slot_thumb = TextureRect.new()
-	_inspect_slot_thumb.custom_minimum_size = Vector2(48.0, 68.0) if is_mob else Vector2(40.0, 56.0)
+	_inspect_slot_thumb.custom_minimum_size = Vector2(54.0, 74.0) if is_mob else Vector2(40.0, 56.0)
 	_inspect_slot_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_inspect_slot_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_inspect_slot_thumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -5626,7 +5731,7 @@ func _setup_inspect_drop_slot() -> void:
 	_inspect_slot_lbl.text = "INSPECT"
 	_inspect_slot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_inspect_slot_lbl.add_theme_font_override("font", FONT_HUD)
-	_inspect_slot_lbl.add_theme_font_size_override("font_size", 8 if is_mob else 7)
+	_inspect_slot_lbl.add_theme_font_size_override("font_size", 10 if is_mob else 7)
 	_inspect_slot_lbl.add_theme_color_override("font_color", Color(0.95, 0.86, 0.56))
 	_inspect_slot_lbl.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02))
 	_inspect_slot_lbl.add_theme_constant_override("outline_size", 2)
@@ -5745,10 +5850,10 @@ func _on_inspect_slot_gui_input(event: InputEvent) -> void:
 			_inspect_drag_preview.z_index = 220
 			add_child(_inspect_drag_preview)
 		if _inspect_drag_moved and _inspect_drag_preview != null and is_instance_valid(_inspect_drag_preview):
-			var over_arena := mouse_pos.y < ARENA_DROP_Y_LIMIT
-			_inspect_drag_preview.scale = Vector2(0.45, 0.45) if (over_arena and is_prep_phase) else Vector2.ONE
+			var over_arena := mouse_pos.y < _drop_y_limit()
+			_inspect_drag_preview.scale = Vector2(0.45, 0.45) if over_arena else Vector2.ONE
 			_inspect_drag_preview.global_position = mouse_pos - _inspect_drag_preview.size * 0.5
-			if over_arena and is_prep_phase:
+			if over_arena:
 				var hover_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
 				if _inspect_slot_card.exclude_from_fusion:
 					_inspect_drag_swap_slot = -1
@@ -5756,7 +5861,7 @@ func _on_inspect_slot_gui_input(event: InputEvent) -> void:
 					hand_status_label.text = "%s IS LOCKED — UNLOCK TO DEPLOY!" % _inspect_slot_card.card_name.to_upper()
 					hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
 				else:
-					var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0)
+					var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0) if is_prep_phase else -1
 					_inspect_drag_swap_slot = swap_slot
 					board_manager.set_deploy_preview(true, hover_world, board_manager.is_in_deploy_zone(hover_world) or swap_slot != -1, swap_slot == -1, -1, swap_slot)
 					if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
@@ -5783,7 +5888,7 @@ func _finish_inspect_slot_drag(mouse_pos: Vector2) -> void:
 	if _inspect_drop_slot.get_global_rect().has_point(mouse_pos):
 		return
 
-	if is_prep_phase and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+	if mouse_pos.y < _drop_y_limit():
 		var held := _inspect_slot_card
 		if held.exclude_from_fusion:
 			hand_status_label.text = "CARD IS LOCKED — UNLOCK TO DEPLOY!"
@@ -5791,7 +5896,7 @@ func _finish_inspect_slot_drag(mouse_pos: Vector2) -> void:
 			AudioManager.play("ui_click", 0.0, -6.0)
 			return
 		var drop_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
-		var swap_slot := board_manager.find_unit_near_world(drop_world, 38.0)
+		var swap_slot := board_manager.find_unit_near_world(drop_world, 38.0) if is_prep_phase else -1
 		if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
 			var old_card := board_manager.swap_card_with_slot(held, swap_slot)
 			if old_card != null:
@@ -6096,7 +6201,7 @@ func _configure_hand_card_node(card_node: TextureRect, card: CardData, card_size
 	tip += "\nSkill: %s" % BaseUnit.get_card_skill_name(card)
 	if card.evolution_tier >= 2:
 		tip += "\nTier %d ★%d" % [card.evolution_tier, card.evolution_tier]
-	tip += "\n[LOCKED — RMB to Unlock]" if card.exclude_from_fusion else "\n[RMB: Lock Card]"
+	tip += "\n[LOCKED — Hold / RMB to Unlock]" if card.exclude_from_fusion else "\n[Hold / RMB: Lock Card]"
 	if settings_panel == null or settings_panel.show_tooltips:
 		card_node.tooltip_text = tip
 	else:
@@ -6106,17 +6211,18 @@ func _configure_hand_card_node(card_node: TextureRect, card: CardData, card_size
 func _apply_card_excluded_badge(card_node: TextureRect, card: CardData) -> void:
 	if card_node == null or not is_instance_valid(card_node):
 		return
+	var is_mob_ex := _is_mobile()
 	var badge := card_node.get_node_or_null("ExcludeBadge") as Label
 	if card != null and card.exclude_from_fusion:
 		if badge == null:
 			badge = Label.new()
 			badge.name = "ExcludeBadge"
-			badge.position = Vector2(2.0, 41.0)
-			badge.size = Vector2(62.0, 18.0)
+			badge.position = Vector2(2.0, 47.0 if is_mob_ex else 41.0)
+			badge.size = Vector2(74.0 if is_mob_ex else 62.0, 22.0 if is_mob_ex else 18.0)
 			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			badge.add_theme_font_override("font", FONT_HUD)
-			badge.add_theme_font_size_override("font_size", 8)
+			badge.add_theme_font_size_override("font_size", 10 if is_mob_ex else 8)
 			badge.add_theme_color_override("font_color", Color(1.0, 0.35, 0.32))
 			badge.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
 			badge.add_theme_constant_override("outline_size", 4)
@@ -6238,6 +6344,7 @@ func _rebuild_hand_ui() -> void:
 	card_nodes = new_nodes
 	if _dragging_idx >= card_nodes.size():
 		_dragging_idx = -1
+		_card_hold_idx = -1
 	_hovered_idx = -1
 	if _merge_combo_outline != null and is_instance_valid(_merge_combo_outline) and card_nodes.is_empty():
 		_merge_combo_outline.visible = false
@@ -6278,14 +6385,27 @@ func _process(delta: float) -> void:
 	if _orb_fx_mat != null:
 		_orb_fx_mat.set_shader_parameter("time_sec", torch_t)
 		_orb_fx_mat.set_shader_parameter("prep_active", 1.0 if is_prep_phase else 0.0)
+	if _is_mobile() and _card_hold_idx != -1 and _card_hold_idx == _dragging_idx and not _did_drag_move and not _card_hold_triggered and not is_selecting_hand_fusion:
+		if _card_hold_idx < card_nodes.size() and is_instance_valid(card_nodes[_card_hold_idx]):
+			if float(Time.get_ticks_msec() - _card_hold_press_msec) >= CARD_HOLD_LOCK_SEC * 1000.0:
+				var hold_idx := _card_hold_idx
+				_card_hold_triggered = true
+				_card_hold_idx = -1
+				_dragging_idx = -1
+				_hovered_idx = -1
+				var held_node := card_nodes[hold_idx]
+				held_node.pivot_offset = Vector2(held_node.size.x * 0.5, held_node.size.y)
+				held_node.scale = Vector2(1.12, 1.12)
+				_toggle_hand_card_lock(hold_idx)
+		else:
+			_card_hold_idx = -1
 	var count := card_nodes.size()
 	var combo_indices: Array = current_hand_result.get("slot_indices", [])
 	var has_combo := is_prep_phase and int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE
 	var pos_k := 1.0 - exp(-18.0 * ui_delta)
 	var rot_k := 1.0 - exp(-16.0 * ui_delta)
 	var scale_k := 1.0 - exp(-20.0 * ui_delta)
-	var table_offscreen := (not is_prep_phase and table_rect != null and _table_offset.y >= table_rect.size.y + 30.0)
-	if count > 0 and not table_offscreen:
+	if count > 0:
 		var card_size := _get_hand_card_size()
 
 		for i in range(count):
@@ -6311,7 +6431,7 @@ func _process(delta: float) -> void:
 
 			if i == _dragging_idx:
 				var mouse_pos := get_viewport().get_mouse_position()
-				var over_arena := mouse_pos.y < ARENA_DROP_Y_LIMIT
+				var over_arena := mouse_pos.y < _drop_y_limit()
 				var target_scale := Vector2(0.45, 0.45) if (over_arena and _did_drag_move) else Vector2(1.05, 1.05)
 				var drag_vx := (mouse_pos.x - _dragging_prev_x) / maxf(0.001, ui_delta)
 				_dragging_prev_x = mouse_pos.x
@@ -6379,6 +6499,22 @@ func _update_unit_rings() -> void:
 		unit.queue_redraw()
 		unit._setup_rank_badge()
 
+func _toggle_hand_card_lock(idx: int) -> void:
+	if idx < 0 or idx >= hand.size() or hand[idx] == null:
+		return
+	hand[idx].exclude_from_fusion = not hand[idx].exclude_from_fusion
+	var locked_now := hand[idx].exclude_from_fusion
+	AudioManager.play("ui_click", 0.05, -4.0)
+	if idx < card_nodes.size() and is_instance_valid(card_nodes[idx]):
+		var node := card_nodes[idx]
+		if node is TextureRect:
+			_configure_hand_card_node(node as TextureRect, hand[idx], node.size)
+		FloatingText.spawn(self, node.global_position + Vector2(node.size.x * 0.5, -8.0), "LOCKED!" if locked_now else "UNLOCKED!", Color(1.0, 0.42, 0.36) if locked_now else Color(0.55, 1.0, 0.65), true)
+	_refresh_hand_poker_state()
+	if _inspected_card == hand[idx] and inspector_panel != null and inspector_panel.visible:
+		_refresh_inspector()
+
+
 func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 	var idx := card_nodes.find(panel)
 	if idx == -1:
@@ -6394,14 +6530,7 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			_cancel_hand_fusion_selection()
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		if idx < hand.size() and hand[idx] != null:
-			hand[idx].exclude_from_fusion = not hand[idx].exclude_from_fusion
-			AudioManager.play("ui_click", 0.05, -4.0)
-			if panel is TextureRect:
-				_configure_hand_card_node(panel as TextureRect, hand[idx], panel.size)
-			_refresh_hand_poker_state()
-			if _inspected_card == hand[idx] and inspector_panel != null and inspector_panel.visible:
-				_refresh_inspector()
+		_toggle_hand_card_lock(idx)
 		return
 
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -6409,6 +6538,9 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			_dragging_idx = idx
 			_hovered_idx = idx
 			_did_drag_move = false
+			_card_hold_idx = idx if _is_mobile() else -1
+			_card_hold_press_msec = Time.get_ticks_msec()
+			_card_hold_triggered = false
 			_drag_swap_slot = -1
 			_dragging_prev_x = get_viewport().get_mouse_position().x
 			_drag_start_pos = panel.global_position
@@ -6417,18 +6549,23 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			panel.z_index = 100
 			AudioManager.play("ui_click", 0.04, -5.0)
 		else:
+			_card_hold_idx = -1
+			if _card_hold_triggered:
+				_card_hold_triggered = false
+				return
 			if _dragging_idx == idx:
 				_finish_card_drag(idx)
 
 	elif event is InputEventMouseMotion and _dragging_idx == idx:
 		var mouse_pos := get_viewport().get_mouse_position()
-		if _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+		if _did_drag_move and mouse_pos.y < _drop_y_limit():
 			panel.pivot_offset = panel.size * 0.5
 			panel.global_position = mouse_pos - panel.size * 0.5
 		else:
 			panel.global_position = mouse_pos - _drag_offset
 		if not _did_drag_move and (mouse_pos - (_drag_start_pos + _drag_offset)).length() > 6.0:
 			_did_drag_move = true
+			_card_hold_idx = -1
 
 		if _inspect_drop_slot != null and _inspect_drop_slot.visible and _did_drag_move and _inspect_drop_slot.get_global_rect().has_point(mouse_pos):
 			_set_inspect_slot_hover(true)
@@ -6439,21 +6576,21 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			return
 		_set_inspect_slot_hover(false)
 
-		if mouse_pos.y >= ARENA_DROP_Y_LIMIT:
+		if mouse_pos.y >= _drop_y_limit():
 			board_manager.set_deploy_preview(false)
 			if _drag_swap_slot != -1:
 				_drag_swap_slot = -1
 				_refresh_hand_poker_state()
 			_check_live_hand_reorder(idx, panel.global_position.x + panel.size.x * 0.5)
-		elif is_prep_phase:
+		else:
 			var hover_world := get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
 			if idx < hand.size() and hand[idx] != null and hand[idx].exclude_from_fusion:
 				_drag_swap_slot = -1
-				hand_status_label.text = "LOCKED: UNLOCK (RMB) BEFORE DEPLOYING!"
+				hand_status_label.text = "LOCKED: HOLD / RMB TO UNLOCK BEFORE DEPLOYING!"
 				hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
 				board_manager.set_deploy_preview(true, hover_world, false, false)
 			else:
-				var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0)
+				var swap_slot := board_manager.find_unit_near_world(hover_world, 38.0) if is_prep_phase else -1
 				if swap_slot != _drag_swap_slot:
 					_drag_swap_slot = swap_slot
 					if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
@@ -6461,7 +6598,8 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 						hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.38))
 					else:
 						_refresh_hand_poker_state()
-				board_manager.set_deploy_preview(true, hover_world, board_manager.is_in_deploy_zone(hover_world) or swap_slot != -1, swap_slot == -1, -1, swap_slot)
+				var can_place := board_manager.is_in_deploy_zone(hover_world) and board_manager.get_deployed_unit_count() < board_manager.get_max_deployed_units()
+				board_manager.set_deploy_preview(true, hover_world, can_place or swap_slot != -1, swap_slot == -1, -1, swap_slot)
 
 		sell_zone_panel.modulate = SELL_HOVER_MOD if (is_prep_phase and _did_drag_move) else SELL_IDLE_MOD
 
@@ -6524,9 +6662,9 @@ func _finish_card_drag(idx: int) -> void:
 		_rebuild_hand_ui()
 		return
 
-	if is_prep_phase and _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+	if is_prep_phase and _did_drag_move and mouse_pos.y < _drop_y_limit():
 		if card.exclude_from_fusion:
-			hand_status_label.text = "CARD IS LOCKED — UNLOCK (RMB) TO DEPLOY!"
+			hand_status_label.text = "CARD IS LOCKED — HOLD / RMB TO UNLOCK!"
 			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
 			AudioManager.play("ui_click", 0.0, -6.0)
 			return
@@ -6542,9 +6680,9 @@ func _finish_card_drag(idx: int) -> void:
 				_rebuild_hand_ui()
 				return
 
-	if not _did_drag_move or mouse_pos.y < ARENA_DROP_Y_LIMIT:
+	if not _did_drag_move or mouse_pos.y < _drop_y_limit():
 		if card.exclude_from_fusion:
-			hand_status_label.text = "CARD IS LOCKED — UNLOCK (RMB) TO DEPLOY!"
+			hand_status_label.text = "CARD IS LOCKED — HOLD / RMB TO UNLOCK!"
 			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
 			AudioManager.play("ui_click", 0.0, -6.0)
 			return
@@ -6556,7 +6694,7 @@ func _finish_card_drag(idx: int) -> void:
 			return
 
 		var drop_world: Vector2
-		if _did_drag_move and mouse_pos.y < ARENA_DROP_Y_LIMIT:
+		if _did_drag_move and mouse_pos.y < _drop_y_limit():
 			drop_world = get_viewport().get_canvas_transform().affine_inverse() * mouse_pos
 			if not board_manager.is_in_deploy_zone(drop_world):
 				hand_status_label.text = "PLACE INSIDE COURTYARD!"
@@ -6565,7 +6703,11 @@ func _finish_card_drag(idx: int) -> void:
 		else:
 			var angle := float(deployed) * 2.39996
 			var rad := 16.0 + float(deployed) * 9.0
-			drop_world = board_manager.clamp_to_deploy_zone(ArenaBoardManager.DEPLOY_CENTER + Vector2(cos(angle) * rad, sin(angle) * rad * 0.55))
+			var base_center := ArenaBoardManager.DEPLOY_CENTER
+			var gates := board_manager._get_castle_gates()
+			if not gates.is_empty():
+				base_center = board_manager.get_active_gate_config().get("plaza_center", ArenaBoardManager.DEPLOY_CENTER)
+			drop_world = board_manager.clamp_to_deploy_zone(base_center + Vector2(cos(angle) * rad, sin(angle) * rad * 0.55))
 
 		if board_manager.summon_card_to_pos(card, drop_world):
 			var placed_slot: int = board_manager.slot_cards.find(card)

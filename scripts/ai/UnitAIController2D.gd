@@ -254,12 +254,30 @@ func _physics_process(delta: float) -> void:
 				_cached_move = Vector2.ZERO
 				unit.desired_move_dir = Vector2.ZERO
 				return
+		var to_live := (live_enemy.global_position - unit.global_position) if live_enemy != null else Vector2.ZERO
+		var live_dist := to_live.length()
+		var live_dir := (to_live / live_dist) if live_dist > 0.001 else Vector2.ZERO
+		if not unit.is_training_unit and unit.stance == BaseUnit.CombatStance.STAY and not unit.is_post_kill_order_active():
+			if live_enemy == null or live_dist > BaseUnit.STAY_TRIGGER_RADIUS:
+				_cached_move = Vector2.ZERO
+				unit.desired_move_dir = Vector2.ZERO
+				return
+			# Enemy is really close: hold range if ranged, or step in closely for melee without dashing/blinking away
+			if suit_id == CardData.Suit.DIAMOND or suit_id == CardData.Suit.HEART:
+				_cached_move = Vector2.ZERO
+			elif live_dist > unit.attack_range * 0.90:
+				_cached_move = live_dir
+			else:
+				_cached_move = Vector2.ZERO
+			unit.desired_move_dir = _cached_move
+			if unit.skill_cooldown <= 0.0 and live_dist <= BaseUnit.STAY_TRIGGER_RADIUS and (suit_id == CardData.Suit.CLUB or suit_id == CardData.Suit.DIAMOND):
+				unit.trigger_skill()
+			return
 		# Beyond RL training duel distance (>175px) in Castle Siege (e.g. crossing to another branch), march toward enemy.
 		if not unit.is_training_unit and unit.assigned_gate_id != "" and live_enemy != null:
-			var to_live := live_enemy.global_position - unit.global_position
 			var chase_thresh := maxf(unit.attack_range + 45.0, 175.0)
-			if to_live.length() > chase_thresh and not (unit.stance == BaseUnit.CombatStance.DEFENSE):
-				_cached_move = to_live.normalized()
+			if live_dist > chase_thresh and unit.stance == BaseUnit.CombatStance.ATTACK:
+				_cached_move = live_dir
 				unit.desired_move_dir = _cached_move
 				return
 		# Skip expensive raycasts & MLP pass while attack/skill animation locks movement anyway.
@@ -269,7 +287,25 @@ func _physics_process(delta: float) -> void:
 		if (Engine.get_physics_frames() + _ai_tick_offset) % tick_stride == 0:
 			var obs: Array = get_obs()["obs"]
 			var action := _predict_action(obs)
-			_cached_move = Vector2(action["move"][0], action["move"][1]).limit_length(1.0)
+			var nn_move := Vector2(action["move"][0], action["move"][1]).limit_length(1.0)
+			if not unit.is_training_unit and live_enemy != null and unit.stance == BaseUnit.CombatStance.ATTACK:
+				# Fix trained policy left/right gate asymmetry & collapsed skill logits so melee units always contribute.
+				if suit_id == CardData.Suit.SPADE:
+					if unit.skill_cooldown <= 0.0 and live_dist >= 44.0 and live_dist <= 168.0:
+						action["use_skill"] = 1
+					var hp_ratio := unit.hp / maxf(1.0, unit.max_hp)
+					if live_dist > unit.attack_range * 0.90 and (hp_ratio >= 0.35 or unit.skill_cooldown <= 0.0):
+						if nn_move.dot(live_dir) < 0.35 or nn_move.length() < 0.35:
+							var flank_sign := 1.0 if (unit.get_instance_id() % 2 == 0) else -1.0
+							var perp := Vector2(-live_dir.y, live_dir.x) * flank_sign
+							var flank_weight := 0.28 if live_dist <= 90.0 else 0.12
+							nn_move = (live_dir + perp * flank_weight).normalized()
+							action["move"] = [nn_move.x, nn_move.y]
+				elif suit_id == CardData.Suit.CLUB:
+					if live_dist > unit.attack_range * 0.95 and (nn_move.dot(live_dir) < 0.20 or nn_move.length() < 0.30):
+						nn_move = live_dir
+						action["move"] = [nn_move.x, nn_move.y]
+			_cached_move = nn_move
 			set_action(action)
 		else:
 			unit.desired_move_dir = _cached_move

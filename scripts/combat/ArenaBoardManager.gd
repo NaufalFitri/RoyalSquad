@@ -793,7 +793,7 @@ func get_max_deployed_units() -> int:
 	var map_node := get_tree().get_first_node_in_group("arena_map")
 	if map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_total_branch_count"):
 		var total_branches := maxi(2, int(map_node.get_total_branch_count()))
-		return clampi(4 + total_branches, 6, 8) + int(active_run_buffs.get("extra_unit_cap", 0))
+		return total_branches * 3 + int(active_run_buffs.get("extra_unit_cap", 0))
 	var paths := 2
 	if map_node != null and map_node.has_method("get_path_count"):
 		paths = maxi(1, int(map_node.get_path_count()))
@@ -1144,11 +1144,31 @@ func set_selected_order(world_pos: Vector2) -> int:
 func set_slot_stance(slot_idx: int, new_stance: int) -> void:
 	if slot_idx < 0 or slot_idx >= slot_cards.size() or slot_cards[slot_idx] == null:
 		return
-	slot_cards[slot_idx].combat_stance = new_stance
+	if new_stance == BaseUnit.CombatStance.STAY:
+		slot_cards[slot_idx].is_staying = true
+	else:
+		slot_cards[slot_idx].combat_stance = new_stance
 	var u := slot_units[slot_idx]
 	if u != null and is_instance_valid(u) and u.has_method("set_combat_stance"):
 		u.set_combat_stance(new_stance)
 	board_changed.emit()
+
+
+func toggle_selected_stay() -> bool:
+	var any_not_staying := false
+	for slot_idx in selected_tactical_slots:
+		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
+			if not slot_cards[slot_idx].is_staying:
+				any_not_staying = true
+				break
+	for slot_idx in selected_tactical_slots:
+		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
+			slot_cards[slot_idx].is_staying = any_not_staying
+			var u := slot_units[slot_idx]
+			if u != null and is_instance_valid(u) and u.has_method("set_stay_enabled"):
+				u.set_stay_enabled(any_not_staying)
+	board_changed.emit()
+	return any_not_staying
 
 
 func set_slot_order(slot_idx: int, world_pos: Vector2) -> void:
@@ -1183,9 +1203,12 @@ func clear_selected_orders() -> void:
 		if slot_idx >= 0 and slot_idx < slot_cards.size() and slot_cards[slot_idx] != null:
 			slot_cards[slot_idx].has_order_point = false
 			slot_cards[slot_idx].order_target_pos = Vector2.ZERO
+			slot_cards[slot_idx].is_staying = false
 			var u := slot_units[slot_idx]
 			if u != null and is_instance_valid(u) and u.has_method("clear_order_target"):
 				u.clear_order_target()
+			if u != null and is_instance_valid(u) and u.has_method("break_stay"):
+				u.break_stay()
 	board_changed.emit()
 
 
@@ -1194,10 +1217,13 @@ func clear_all_orders() -> void:
 		if slot_cards[i] != null:
 			slot_cards[i].has_order_point = false
 			slot_cards[i].order_target_pos = Vector2.ZERO
+			slot_cards[i].is_staying = false
 		if i < slot_units.size():
 			var u := slot_units[i]
 			if u != null and is_instance_valid(u) and u.has_method("clear_order_target"):
 				u.clear_order_target()
+			if u != null and is_instance_valid(u) and u.has_method("break_stay"):
+				u.break_stay()
 	board_changed.emit()
 
 
@@ -1447,6 +1473,8 @@ func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) 
 
 	if unit_instance.has_method("setup_from_card"):
 		unit_instance.setup_from_card(card, target_slot)
+	if not training_mode and wave_spawner != null and wave_spawner.is_wave_active and unit_instance.has_method("apply_run_buffs"):
+		unit_instance.apply_run_buffs(active_run_buffs)
 	_assign_unit_to_gate_for_pos(unit_instance, target_pos)
 
 	if unit_instance.has_signal("unit_died"):

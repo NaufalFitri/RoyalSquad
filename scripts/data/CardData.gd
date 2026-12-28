@@ -26,6 +26,7 @@ enum AscendedForm { NONE, STRAIGHT_AVATAR, GREATER_FLUSH, FULL_HOUSE_PARAGON, ST
 @export var inherited_suits: Array[int] = []
 @export var merge_history: Array[String] = []
 @export var combat_stance: int = 0 # 0 = ATTACK, 1 = DEFENSE
+@export var is_staying: bool = false
 @export var has_order_point: bool = false
 @export var order_target_pos: Vector2 = Vector2.ZERO
 
