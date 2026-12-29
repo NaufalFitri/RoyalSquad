@@ -206,7 +206,7 @@ func _build_ui() -> void:
 	var btn_w := 96.0 if is_mob else 78.0
 	var btn_h := 84.0 if is_mob else 70.0
 	var notch_d := 10.0 if is_mob else 8.0
-	var top_y := -93.0 if is_mob else -97.0
+	var top_y := 177.0 if is_mob else 173.0
 
 	_toggle_btn = Button.new()
 	_toggle_btn.text = ""
@@ -216,8 +216,8 @@ func _build_ui() -> void:
 	_toggle_btn.custom_minimum_size = Vector2(btn_w, btn_h)
 	_toggle_btn.anchor_left = 0.0
 	_toggle_btn.anchor_right = 0.0
-	_toggle_btn.anchor_top = 0.5
-	_toggle_btn.anchor_bottom = 0.5
+	_toggle_btn.anchor_top = 0.0
+	_toggle_btn.anchor_bottom = 0.0
 	_toggle_btn.offset_left = -btn_w
 	_toggle_btn.offset_right = 0.0
 	_toggle_btn.offset_top = top_y

@@ -211,6 +211,19 @@ func take_damage(amount: float, gate_id: String = "") -> bool:
 	return false
 
 
+func heal(amount: float) -> float:
+	if is_dead or amount <= 0.0 or hp >= max_hp:
+		return 0.0
+	var prev := hp
+	hp = minf(max_hp, hp + amount)
+	var healed := hp - prev
+	_update_bar()
+	castle_damaged.emit(hp, max_hp, "")
+	if healed >= 1.0 and is_inside_tree() and get_parent() != null:
+		FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -78.0), "+%d CASTLE" % roundi(healed), Color(0.42, 0.96, 0.56))
+	return healed
+
+
 func _update_bar() -> void:
 	if _bar_view == null:
 		return

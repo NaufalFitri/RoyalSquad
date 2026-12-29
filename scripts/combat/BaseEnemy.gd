@@ -613,21 +613,39 @@ func _get_separation_force(group_name: String, min_dist: float = 38.0) -> Vector
 			push += diff.normalized() * ((min_dist - d) / min_dist)
 	return push
 
+func _get_frame_clamp_bounds() -> Rect2:
+	if _cached_map == null or not is_instance_valid(_cached_map):
+		_cached_map = get_tree().get_first_node_in_group("arena_map")
+	if _cached_map != null:
+		if _cached_map.has_method("get_playable_unit_bounds"):
+			return _cached_map.call("get_playable_unit_bounds") as Rect2
+		if _cached_map.has_method("get_world_bounds"):
+			return (_cached_map.call("get_world_bounds") as Rect2).grow(-76.0)
+	return Rect2(68.0, 82.0, 824.0, 380.0)
+
+
+func clamp_inside_frame() -> void:
+	if not has_entered_frame or hp <= 0.0:
+		return
+	var fb := _get_frame_clamp_bounds()
+	global_position = Vector2(
+		clampf(global_position.x, fb.position.x, fb.end.x),
+		clampf(global_position.y, fb.position.y, fb.end.y)
+	)
+
+
 func _is_inside_visible_frame() -> bool:
 	var vp := get_viewport()
 	if vp == null:
-		return Rect2(20.0, 68.0, 920.0, 404.0).has_point(global_position)
+		return Rect2(68.0, 82.0, 824.0, 380.0).has_point(global_position)
 	var vp_s := vp.get_visible_rect().size
 	var screen_pos: Vector2 = vp.get_canvas_transform() * global_position
-	# Match the full visible combat HUD opening across standard & expanded screens.
-	if Rect2(56.0, 36.0, maxf(200.0, vp_s.x - 112.0), maxf(180.0, vp_s.y - 104.0)).has_point(screen_pos):
+	var fb := _get_frame_clamp_bounds()
+	# Match the visible interior inside the stone HUD frame (excluding offscreen world margins).
+	if Rect2(62.0, 74.0, maxf(180.0, vp_s.x - 124.0), maxf(150.0, vp_s.y - 140.0)).has_point(screen_pos) and fb.grow(-14.0).has_point(global_position):
 		return true
-	if _cached_map == null or not is_instance_valid(_cached_map):
-		_cached_map = get_tree().get_first_node_in_group("arena_map")
-	if _cached_map != null and _cached_map.has_method("get_world_bounds"):
-		var wb: Rect2 = (_cached_map.call("get_world_bounds") as Rect2).grow(-16.0)
-		if wb.has_point(global_position):
-			return true
+	if fb.grow(-32.0).has_point(global_position):
+		return true
 	return false
 
 
@@ -878,6 +896,7 @@ func _physics_process(delta: float) -> void:
 		var map_node := _cached_map
 		if map_node != null and map_node.has_method("push_outside_moat"):
 			global_position = map_node.push_outside_moat(global_position, 10.0)
+		clamp_inside_frame()
 		if absf(dir.x) > 0.1:
 			var flipped := dir.x < 0.0
 			sprite.flip_h = flipped
@@ -1109,6 +1128,7 @@ func _trigger_boss_summoner_rite(to_target: Vector2) -> void:
 				minion.setup(types[i], summon_scale, 1)
 				minion.chip_reward = 0
 				minion.has_entered_frame = true
+				minion.clamp_inside_frame()
 				if not approach_waypoints.is_empty():
 					minion.set_approach_path(approach_waypoints, _bridge_outer_pos, _gate_anchor_pos)
 				_spawn_boss_sigil_vfx(minion.global_position, Color(0.42, 1.3, 0.68, 0.9), 0.48)

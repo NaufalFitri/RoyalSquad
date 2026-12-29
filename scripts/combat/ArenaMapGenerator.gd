@@ -524,7 +524,11 @@ func get_world_bounds() -> Rect2:
 
 
 func get_playable_unit_bounds() -> Rect2:
-	return get_world_bounds().grow(-10.0)
+	var wb := get_world_bounds()
+	if _is_castle_mode:
+		# Keep units and entered enemies inside the visible HUD frame (away from left/right stone pillars & top/bottom bezel).
+		return Rect2(wb.position.x + 84.0, wb.position.y + 88.0, wb.size.x - 168.0, wb.size.y - 172.0)
+	return Rect2(68.0, 82.0, 824.0, 380.0)
 
 
 func is_in_unit_detection_zone(world_pos: Vector2, gate_id: String = "") -> bool:

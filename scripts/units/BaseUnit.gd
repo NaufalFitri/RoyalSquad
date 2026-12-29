@@ -589,10 +589,16 @@ func _clamp_to_arena(pos: Vector2, allow_tower: bool = false) -> Vector2:
 	)
 
 
+func get_gate_idle_flip_h() -> bool:
+	return assigned_gate_id == "sw_gate"
+
+
 func set_assigned_gate(gate_id: String, s_min: Vector2, s_max: Vector2) -> void:
 	assigned_gate_id = gate_id
 	arena_min = s_min
 	arena_max = s_max
+	if desired_move_dir.length_squared() < 0.01 and _action_anim == "":
+		_set_visual_flip_h(get_gate_idle_flip_h())
 
 func set_tower_stationed(stationed: bool, perch_pos: Vector2 = Vector2.ZERO) -> void:
 	stationed_on_tower = stationed
@@ -2742,7 +2748,7 @@ func snap_to_pedestal(pos: Vector2) -> void:
 	global_position = pos
 	_stay_anchor = pos
 	_stay_anchor_set = true
-	_set_visual_flip_h(false)
+	_set_visual_flip_h(get_gate_idle_flip_h())
 	_set_visual_rotation(0.0)
 	if sprite:
 		sprite.position = Vector2.ZERO

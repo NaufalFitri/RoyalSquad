@@ -2,9 +2,17 @@
 extends CanvasLayer
 
 const BASE_DRAW_COST := 120
+const BASE_DRAW_COST_PER_WAVE := 15
 const DRAW_COST_GROWTH := 1.68
 const MAX_HAND_SIZE := 5
 const ARENA_DROP_Y_LIMIT := 388.0
+
+func _get_wave_base_draw_cost(wave_num: int) -> int:
+	return BASE_DRAW_COST + mini(maxi(0, wave_num - 1), 24) * BASE_DRAW_COST_PER_WAVE
+
+func _get_discounted_draw_cost(raw_base: int) -> int:
+	var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
+	return maxi(30, int(round(float(raw_base) * (1.0 - discount) / 5.0)) * 5)
 
 const TEX_PANEL := preload("res://assets/sprites/ui/ui_panel_9patch.png")
 const CARD_TEX_DIR := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
@@ -59,6 +67,7 @@ const TEX_NB_HAND_BAR := preload("res://assets/sprites/ui/ui_nb_hand_bar.png")
 const TEX_NB_SHOWCASE_FRAME := preload("res://assets/sprites/ui/ui_nb_showcase_frame.png")
 const TEX_NB_CARDLET_FRAME := preload("res://assets/sprites/ui/ui_nb_cardlet_frame.png")
 const TEX_STAMINA_LIGHTNING := preload("res://assets/sprites/ui/stamina_lightning.png")
+const TEX_CASTLE_HEALTH_ICON := preload("res://assets/sprites/ui/castle_health_icon.png")
 
 const HUD_WAVE_TYPE_RECT := Rect2(89, 41, 115, 24)
 const HUD_ENEMY_FEED_RECT := Rect2(759, 41, 111, 24)
@@ -177,8 +186,10 @@ class _MinimapDotsLayer extends Control:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(1.0, 0.3, 0.3))
 
 var _castle_hp_panel: PanelContainer = null
+var _castle_hp_icon: TextureRect = null
 var _castle_hp_fill: ColorRect = null
 var _castle_hp_lbl: Label = null
+var _last_layout_vp: Vector2 = Vector2.ZERO
 var _side_gate_left_btn: Button = null
 var _side_gate_right_btn: Button = null
 var _side_left_label: Label = null
@@ -716,6 +727,11 @@ func _ready() -> void:
 	_setup_minimap()
 	_setup_low_hp_vignette()
 	_apply_gameplay_settings()
+	_last_layout_vp = _vp_size()
+	var vp_root := get_viewport()
+	if vp_root != null and not vp_root.size_changed.is_connected(_on_viewport_size_changed):
+		vp_root.size_changed.connect(_on_viewport_size_changed)
+	_relayout_hud.call_deferred()
 	if has_loaded:
 		_restore_loaded_run.call_deferred(loaded_run)
 	else:
@@ -749,7 +765,7 @@ func _setup_stamina_bar() -> void:
 	_stamina_panel.add_child(row)
 
 	var icon_badge := PanelContainer.new()
-	icon_badge.custom_minimum_size = Vector2(24.0, 24.0) if is_mob else Vector2(20.0, 20.0)
+	icon_badge.custom_minimum_size = Vector2(26.0, 26.0) if is_mob else Vector2(22.0, 22.0)
 	icon_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ib_sb := StyleBoxFlat.new()
@@ -765,7 +781,7 @@ func _setup_stamina_bar() -> void:
 	_stamina_icon.texture = TEX_STAMINA_LIGHTNING
 	_stamina_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_stamina_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_stamina_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_stamina_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_stamina_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon_badge.add_child(_stamina_icon)
 
@@ -2300,8 +2316,8 @@ func _pick_boss_buff(buff_id: String, buff_title: String) -> void:
 	if buff_id == "royal_treasury":
 		if wave_spawner != null:
 			wave_spawner.add_chips(300)
-		var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
-		current_draw_cost = mini(current_draw_cost, maxi(30, int(round(float(BASE_DRAW_COST) * (1.0 - discount) / 10.0)) * 10))
+		var cur_prep_w := (wave_spawner.current_wave + 1) if wave_spawner != null else 1
+		current_draw_cost = mini(current_draw_cost, _get_discounted_draw_cost(_get_wave_base_draw_cost(cur_prep_w)))
 		_update_draw_button_text()
 	elif buff_id == "castle_mason":
 		if wave_spawner != null and wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle):
@@ -3305,41 +3321,71 @@ func _make_hud_slice(region: Rect2, dst_pos: Vector2, dst_size: Vector2) -> Text
 	return tr
 
 
-func _setup_hud_frame() -> void:
-	var vp := _vp_size()
-	var cx := _cx_off()
-	var bot := _bot_off()
-	hud_frame = Control.new()
-	hud_frame.name = "HUDFrame"
-	hud_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hud_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_frame.z_index = 0
-	add_child(hud_frame)
-	if vp.x <= 962.0:
-		var full_tr := TextureRect.new()
-		full_tr.texture = TEX_HUD_FRAME
-		full_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		full_tr.stretch_mode = TextureRect.STRETCH_SCALE
-		full_tr.position = Vector2.ZERO
-		full_tr.size = vp
-		full_tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		full_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hud_frame.add_child(full_tr)
+func _add_hud_band_slices(vp_w: float, nat_y: float, nat_h: float, dst_y: float, dst_h: float) -> void:
+	if vp_w <= 962.0:
+		_hud_add_row(Rect2(0.0, nat_y, TEX_HUD_FRAME.get_size().x, nat_h), Vector2(0.0, dst_y), Vector2(vp_w, dst_h))
 	else:
-		var ox := (vp.x - 960.0) * 0.5
-		var nat := TEX_HUD_FRAME.get_size()
-		var sx := nat.x / 960.0
+		var ox := (vp_w - 960.0) * 0.5
+		var nat_w := TEX_HUD_FRAME.get_size().x
+		var sx := nat_w / 960.0
 		var tx_l := roundf(55.0 * sx)
 		var tx_br_l := roundf(84.0 * sx) - tx_l
 		var tx_center := roundf(905.0 * sx) - tx_l
 		var tx_br_rx := roundf(876.0 * sx)
 		var tx_br_rw := roundf(905.0 * sx) - tx_br_rx
 		var tx_rx := roundf(905.0 * sx)
-		hud_frame.add_child(_make_hud_slice(Rect2(0.0, 0.0, tx_l, nat.y), Vector2(0.0, 0.0), Vector2(55.0, vp.y)))
-		hud_frame.add_child(_make_hud_slice(Rect2(tx_l, 0.0, tx_br_l, nat.y), Vector2(55.0, 0.0), Vector2(ox, vp.y)))
-		hud_frame.add_child(_make_hud_slice(Rect2(tx_l, 0.0, tx_center, nat.y), Vector2(55.0 + ox, 0.0), Vector2(850.0, vp.y)))
-		hud_frame.add_child(_make_hud_slice(Rect2(tx_br_rx, 0.0, tx_br_rw, nat.y), Vector2(905.0 + ox, 0.0), Vector2(ox, vp.y)))
-		hud_frame.add_child(_make_hud_slice(Rect2(tx_rx, 0.0, nat.x - tx_rx, nat.y), Vector2(vp.x - 55.0, 0.0), Vector2(55.0, vp.y)))
+		_hud_add_row(Rect2(0.0, nat_y, tx_l, nat_h), Vector2(0.0, dst_y), Vector2(55.0, dst_h))
+		_hud_add_row(Rect2(tx_l, nat_y, tx_br_l, nat_h), Vector2(55.0, dst_y), Vector2(ox, dst_h))
+		_hud_add_row(Rect2(tx_l, nat_y, tx_center, nat_h), Vector2(55.0 + ox, dst_y), Vector2(850.0, dst_h))
+		_hud_add_row(Rect2(tx_br_rx, nat_y, tx_br_rw, nat_h), Vector2(905.0 + ox, dst_y), Vector2(ox, dst_h))
+		_hud_add_row(Rect2(tx_rx, nat_y, nat_w - tx_rx, nat_h), Vector2(vp_w - 55.0, dst_y), Vector2(55.0, dst_h))
+
+
+func _hud_add_row(region: Rect2, dst_pos: Vector2, dst_size: Vector2) -> void:
+	if hud_frame == null or not is_instance_valid(hud_frame):
+		return
+	hud_frame.add_child(_make_hud_slice(region, dst_pos, dst_size))
+
+
+func _rebuild_hud_frame_slices() -> void:
+	var vp := _vp_size()
+	if hud_frame == null or not is_instance_valid(hud_frame):
+		hud_frame = Control.new()
+		hud_frame.name = "HUDFrame"
+		hud_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hud_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hud_frame.z_index = 0
+		add_child(hud_frame)
+	for ch in hud_frame.get_children():
+		ch.queue_free()
+
+	var nat := TEX_HUD_FRAME.get_size()
+	var sy := nat.y / 540.0
+	if vp.y <= 542.0:
+		_add_hud_band_slices(vp.x, 0.0, nat.y, 0.0, vp.y)
+	else:
+		# Keep top plaques/orb and bottom stone ledge at native 1:1 pixel height on taller tablet aspects; stretch only middle side-pillar stone courses.
+		var n_top := roundf(182.0)
+		var n_torch0 := roundf(258.0)
+		var n_torch1 := roundf(410.0)
+		var n_bot0 := roundf(690.0)
+		var h_top := n_top / sy
+		var h_torch := (n_torch1 - n_torch0) / sy
+		var h_bot := (nat.y - n_bot0) / sy
+		var torch_y := (n_torch0 / sy) + (vp.y - 540.0) * 0.5
+		var bot_y := vp.y - h_bot
+		_add_hud_band_slices(vp.x, 0.0, n_top, 0.0, h_top)
+		_add_hud_band_slices(vp.x, n_top, n_torch0 - n_top, h_top, maxf(1.0, torch_y - h_top))
+		_add_hud_band_slices(vp.x, n_torch0, n_torch1 - n_torch0, torch_y, h_torch)
+		_add_hud_band_slices(vp.x, n_torch1, n_bot0 - n_torch1, torch_y + h_torch, maxf(1.0, bot_y - (torch_y + h_torch)))
+		_add_hud_band_slices(vp.x, n_bot0, nat.y - n_bot0, bot_y, h_bot)
+
+
+func _setup_hud_frame() -> void:
+	var vp := _vp_size()
+	var cx := _cx_off()
+	var bot := _bot_off()
+	_rebuild_hud_frame_slices()
 	_setup_hud_torch_fx()
 
 	var is_mob := _is_mobile()
@@ -4008,8 +4054,9 @@ void fragment() {
 	COLOR = vec4(1.0, 0.48, 0.12, glow);
 }
 """
+	var torch_mid_off := maxf(0.0, (_vp_size().y - 540.0) * 0.5)
 	_torch_halo_rect = ColorRect.new()
-	_torch_halo_rect.position = Vector2(-14.0, 166.0)
+	_torch_halo_rect.position = Vector2(-14.0, 166.0 + torch_mid_off)
 	_torch_halo_rect.size = Vector2(92.0, 134.0)
 	_torch_halo_rect.color = Color.WHITE
 	_torch_halo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4021,7 +4068,7 @@ void fragment() {
 	add_child(_torch_halo_rect)
 
 	_torch_flame_rect = ColorRect.new()
-	_torch_flame_rect.position = Vector2(18.0, 206.0)
+	_torch_flame_rect.position = Vector2(18.0, 206.0 + torch_mid_off)
 	_torch_flame_rect.size = Vector2(24.0, 44.0)
 	_torch_flame_rect.color = Color.WHITE
 	_torch_flame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4031,6 +4078,81 @@ void fragment() {
 	_torch_flame_mat.set_shader_parameter("time_sec", 0.01)
 	_torch_flame_rect.material = _torch_flame_mat
 	add_child(_torch_flame_rect)
+
+
+func _on_viewport_size_changed() -> void:
+	_relayout_hud()
+
+
+func _relayout_hud() -> void:
+	if not is_inside_tree():
+		return
+	var vp := _vp_size()
+	var cx := _cx_off()
+	var bot := _bot_off()
+	var is_mob := _is_mobile()
+	_last_layout_vp = vp
+
+	_rebuild_hud_frame_slices()
+	var torch_mid_off := maxf(0.0, (vp.y - 540.0) * 0.5)
+	if _torch_halo_rect != null and is_instance_valid(_torch_halo_rect):
+		_torch_halo_rect.position = Vector2(-14.0, 166.0 + torch_mid_off)
+	if _torch_flame_rect != null and is_instance_valid(_torch_flame_rect):
+		_torch_flame_rect.position = Vector2(18.0, 206.0 + torch_mid_off)
+
+	if wave_label != null and is_instance_valid(wave_label):
+		wave_label.position = HUD_WAVE_RECT.position + cx
+	if chips_label != null and is_instance_valid(chips_label):
+		chips_label.position = HUD_GOLD_RECT.position + cx
+	if wave_type_label != null and is_instance_valid(wave_type_label):
+		wave_type_label.position = HUD_WAVE_TYPE_RECT.position + cx
+	if enemy_feed_label != null and is_instance_valid(enemy_feed_label):
+		enemy_feed_label.position = HUD_ENEMY_FEED_RECT.position + cx
+	if start_wave_button != null and is_instance_valid(start_wave_button):
+		start_wave_button.position = HUD_START_RECT.position + cx
+	if _orb_fx_rect != null and is_instance_valid(_orb_fx_rect):
+		_orb_fx_rect.position = Vector2(421.0, -2.0) + cx
+	if _run_buffs_bar != null and is_instance_valid(_run_buffs_bar):
+		_run_buffs_bar.position = Vector2(566.0, 109.0) + cx
+	if _stamina_panel != null and is_instance_valid(_stamina_panel):
+		var stam_w := _stamina_panel.size.x
+		_stamina_home = Vector2(716.0 - stam_w * 0.5, 76.0 if is_mob else 78.0) + cx
+		_stamina_panel.position = _stamina_home
+	if _castle_hp_panel != null and is_instance_valid(_castle_hp_panel):
+		var castle_w := _castle_hp_panel.size.x
+		_castle_hp_panel.position = Vector2(248.0 - castle_w * 0.5, 76.0 if is_mob else 78.0) + cx
+	if codex_button != null and is_instance_valid(codex_button):
+		codex_button.position = Vector2(vp.x - codex_button.size.x, 87.0 if is_mob else 97.0)
+	if settings_button != null and is_instance_valid(settings_button):
+		settings_button.position = Vector2(vp.x - settings_button.size.x - (4.0 if is_mob else 6.0), 2.0 if is_mob else HUD_SETTINGS_RECT.position.y)
+	if shop_button != null and is_instance_valid(shop_button):
+		shop_button.position = Vector2(0.0, 127.0 if is_mob else 135.0)
+
+	if table_rect != null and is_instance_valid(table_rect):
+		_table_home = Vector2(TABLE_SCREEN_X + cx.x, vp.y - table_rect.size.y)
+		_place_table_integrations()
+	_hand_home = (Vector2(280.0, 338.0) if is_mob else Vector2(300.0, 368.0)) + cx + Vector2(0.0, bot)
+	_hand_status_home = (Vector2(290.0, 470.0) if is_mob else Vector2(320.0, 480.0)) + cx + Vector2(0.0, bot)
+	_apply_table_offset(_table_offset)
+	if _inspect_drop_slot != null and is_instance_valid(_inspect_drop_slot):
+		_inspect_drop_slot.position = (Vector2(20.0, 418.0) if is_mob else Vector2(34.0, 444.0)) + Vector2(0.0, bot)
+
+	var bm_w := 96.0 if is_mob else 78.0
+	var g_y := (214.0 if is_mob else 228.0) + maxf(0.0, (vp.y - 540.0) * 0.5)
+	if _side_gate_left_btn != null and is_instance_valid(_side_gate_left_btn):
+		_side_gate_left_btn.position = Vector2(64.0, g_y)
+	if _side_gate_right_btn != null and is_instance_valid(_side_gate_right_btn):
+		var right_btn_x := vp.x - bm_w - _side_gate_right_btn.size.x - (16.0 if is_mob else 6.0)
+		_side_gate_right_btn.position = Vector2(right_btn_x, g_y)
+	_update_enemy_flag_positions()
+
+	if wave_banner != null and is_instance_valid(wave_banner):
+		wave_banner.position = (vp - wave_banner.size) * 0.5
+	if _error_toast_lbl != null and is_instance_valid(_error_toast_lbl):
+		_error_toast_lbl.position = Vector2((vp.x - _error_toast_lbl.size.x) * 0.5, 148.0)
+	if _cam_lock_pill != null and is_instance_valid(_cam_lock_pill):
+		_cam_lock_pill.position = Vector2((vp.x - _cam_lock_pill.size.x) * 0.5, 84.0)
+	_rebuild_hand_ui()
 
 func _setup_shop_sidebar() -> void:
 	var is_mob := _is_mobile()
@@ -4931,7 +5053,7 @@ func _setup_castle_siege_hud() -> void:
 	_side_left_enemy_flags.clear()
 	_side_right_enemy_flags.clear()
 
-	# Top-left Royal Castle HP bar centered cleanly below UNDERLINGS and WAVE plaques
+	# Top-left Royal Castle HP bar matching Stamina's high-res crest badge styling
 	var is_mob_c := _is_mobile()
 	var castle_w := 238.0 if is_mob_c else 196.0
 	var castle_h := 32.0 if is_mob_c else 26.0
@@ -4940,8 +5062,36 @@ func _setup_castle_siege_hud() -> void:
 	_castle_hp_panel.size = Vector2(castle_w, castle_h)
 	_castle_hp_panel.z_index = 14
 	_castle_hp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_castle_hp_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 14.0, 6.0, 14.0, 6.0, 5.0, 5.0, 5.0, 5.0))
+	_castle_hp_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_BORDER_SELECT_PANEL, 14.0, 6.0, 14.0, 6.0, 5.0, 3.0, 5.0, 3.0))
 	add_child(_castle_hp_panel)
+
+	var chp_row := HBoxContainer.new()
+	chp_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chp_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	chp_row.add_theme_constant_override("separation", 5)
+	chp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_castle_hp_panel.add_child(chp_row)
+
+	var chp_badge := PanelContainer.new()
+	chp_badge.custom_minimum_size = Vector2(26.0, 26.0) if is_mob_c else Vector2(22.0, 22.0)
+	chp_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chp_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chp_sb := StyleBoxFlat.new()
+	chp_sb.bg_color = Color(0.14, 0.10, 0.06, 0.95)
+	chp_sb.border_color = Color(0.86, 0.66, 0.24, 0.9)
+	chp_sb.set_border_width_all(1)
+	chp_sb.set_corner_radius_all(4)
+	chp_sb.set_content_margin_all(1)
+	chp_badge.add_theme_stylebox_override("panel", chp_sb)
+	chp_row.add_child(chp_badge)
+
+	_castle_hp_icon = TextureRect.new()
+	_castle_hp_icon.texture = TEX_CASTLE_HEALTH_ICON
+	_castle_hp_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_castle_hp_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_castle_hp_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_castle_hp_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chp_badge.add_child(_castle_hp_icon)
 
 	var bar_wrap := Panel.new()
 	bar_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4952,7 +5102,7 @@ func _setup_castle_siege_hud() -> void:
 	track_sb.border_color = Color(0.55, 0.44, 0.22, 0.90)
 	track_sb.set_border_width_all(1)
 	bar_wrap.add_theme_stylebox_override("panel", track_sb)
-	_castle_hp_panel.add_child(bar_wrap)
+	chp_row.add_child(bar_wrap)
 
 	_castle_hp_fill = ColorRect.new()
 	_castle_hp_fill.position = Vector2(1.0, 1.0)
@@ -5623,7 +5773,7 @@ func _restore_loaded_run(state: Dictionary) -> void:
 	GameConfig.difficulty = str(state.get("difficulty", GameConfig.difficulty))
 	var completed_wave := maxi(0, int(state.get("completed_wave", 0)))
 	var saved_chips := int(state.get("chips", wave_spawner.starting_chips if wave_spawner != null else 360))
-	var saved_draw_cost := int(state.get("current_draw_cost", BASE_DRAW_COST))
+	var saved_draw_cost := int(state.get("current_draw_cost", _get_wave_base_draw_cost(completed_wave + 1)))
 
 	if wave_spawner != null:
 		wave_spawner.current_wave = completed_wave
@@ -5791,8 +5941,7 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	prep_countdown = prep_timer_seconds
 	_update_prep_timer_label()
 	_pending_draws = 0
-	var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
-	current_draw_cost = maxi(30, int(round(float(BASE_DRAW_COST) * (1.0 - discount) / 10.0)) * 10)
+	current_draw_cost = _get_discounted_draw_cost(_get_wave_base_draw_cost(next_wave))
 	is_selecting_hand_fusion = false
 	board_manager.reset_units_to_pedestals()
 	if prep_gallery:
@@ -6615,35 +6764,53 @@ func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), ste
 	add_child(fly_card)
 
 	var future_count := mini(MAX_HAND_SIZE, hand.size() + 1)
-	var slot_tf := _get_hand_slot_transform(future_count - 1, future_count, false, false)
-	var target_local: Vector2 = slot_tf["pos"]
-	var target_rot: float = float(slot_tf["rot"])
-	var target_global := hand_container.global_position + target_local
-	var mid_global := deck_origin.lerp(target_global, 0.48) + Vector2(0.0, -48.0)
+	var target_idx := maxi(0, future_count - 1)
 	var front_tex := _get_card_texture(card)
+	var flipped_front := [false]
 
 	var tw := create_tween()
 	tw.set_ignore_time_scale(true)
 	var flight_entry := {"node": fly_card, "card": joker_final_card if was_joker_draw else card, "tween": tw}
 	_in_flight_deals.append(flight_entry)
-	tw.set_parallel(true)
-	tw.tween_property(fly_card, "global_position", mid_global, step_flip).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(fly_card, "scale", Vector2(0.05, 1.12), step_flip).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(fly_card, "rotation_degrees", -4.0, step_flip)
-	tw.chain().tween_callback(func():
-		if is_instance_valid(fly_card):
-			fly_card.texture = front_tex
-		AudioManager.play("card_flip", 0.08, -4.0)
-	)
-	tw.set_parallel(true)
-	tw.tween_property(fly_card, "global_position", target_global, step_land).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(fly_card, "scale", Vector2(1.04, 1.04), step_land).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(fly_card, "rotation_degrees", target_rot, step_land).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var total_dur := maxf(0.04, step_flip + step_land)
+	var flip_split := clampf(step_flip / total_dur, 0.2, 0.8)
+	tw.tween_method(func(p: float):
+		if not is_instance_valid(fly_card):
+			return
+		var live_origin := (draw_stack.global_position + (draw_stack.size - card_size) * 0.5) if is_instance_valid(draw_stack) else deck_origin
+		var live_count := clampi(hand.size() + 1, 1, MAX_HAND_SIZE)
+		var live_idx := clampi(target_idx, 0, live_count - 1)
+		var live_tf := _get_hand_slot_transform(live_idx, live_count, false, false)
+		var live_target := (hand_container.global_position if is_instance_valid(hand_container) else Vector2.ZERO) + (live_tf["pos"] as Vector2)
+		var live_mid := live_origin.lerp(live_target, 0.48) + Vector2(0.0, -48.0)
+		var live_rot := float(live_tf["rot"])
+		if p < flip_split:
+			var k := p / flip_split
+			var ek := 1.0 - pow(1.0 - k, 2.0)
+			fly_card.global_position = live_origin.lerp(live_mid, ek)
+			fly_card.scale = Vector2(lerpf(0.88, 0.05, k * k), lerpf(0.88, 1.12, k * k))
+			fly_card.rotation_degrees = lerpf(-12.0, -4.0, k)
+		else:
+			if not flipped_front[0]:
+				flipped_front[0] = true
+				fly_card.texture = front_tex
+				AudioManager.play("card_flip", 0.08, -4.0)
+			var k2 := (p - flip_split) / maxf(0.001, 1.0 - flip_split)
+			var ek2 := 1.0 - pow(1.0 - k2, 3.0)
+			fly_card.global_position = live_mid.lerp(live_target, ek2)
+			var s_x := lerpf(0.05, 1.04, ek2)
+			var s_y := lerpf(1.12, 1.04, ek2)
+			fly_card.scale = Vector2(s_x, s_y)
+			fly_card.rotation_degrees = lerpf(-4.0, live_rot, ek2)
+	, 0.0, 1.0, total_dur)
 	tw.chain().tween_callback(func():
 		_in_flight_deals.erase(flight_entry)
 		_pending_draws = maxi(0, _pending_draws - 1)
-		var final_local_pos := fly_card.global_position - hand_container.global_position if is_instance_valid(fly_card) else target_local
-		var final_rot := fly_card.rotation_degrees if is_instance_valid(fly_card) else target_rot
+		var final_tf := _get_hand_slot_transform(mini(target_idx, MAX_HAND_SIZE - 1), mini(MAX_HAND_SIZE, hand.size() + 1), false, false)
+		var fallback_local: Vector2 = final_tf["pos"]
+		var fallback_rot := float(final_tf["rot"])
+		var final_local_pos := (fly_card.global_position - hand_container.global_position) if is_instance_valid(fly_card) else fallback_local
+		var final_rot := fly_card.rotation_degrees if is_instance_valid(fly_card) else fallback_rot
 		if is_instance_valid(fly_card):
 			fly_card.queue_free()
 		if hand.size() < MAX_HAND_SIZE:

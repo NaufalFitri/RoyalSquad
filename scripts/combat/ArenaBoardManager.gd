@@ -413,12 +413,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
-		if mb.position.y < ARENA_TABLE_Y_LIMIT:
+		if mb.position.y < _get_table_y_limit():
 			var hud_node := get_tree().get_first_node_in_group("combat_hud")
 			if hud_node != null and hud_node.has_method("try_tap_deploy_at_world") and bool(hud_node.call("try_tap_deploy_at_world", click_world)):
 				get_viewport().set_input_as_handled()
 				return
-		if tactical_pick_mode == "order" and not selected_tactical_slots.is_empty() and mb.position.y < ARENA_TABLE_Y_LIMIT:
+		if tactical_pick_mode == "order" and not selected_tactical_slots.is_empty() and mb.position.y < _get_table_y_limit():
 			_order_tap_pending = true
 			_order_tap_origin_screen = mb.position
 			get_viewport().set_input_as_handled()
@@ -428,7 +428,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if slot_cards[i] != null and slot_units[i] != null and is_instance_valid(slot_units[i]):
 				occupied.append(i)
 		var clicked_slot: int = _find_best_slot_at(click_world, occupied, 36.0)
-		if clicked_slot != -1 and mb.position.y < ARENA_TABLE_Y_LIMIT:
+		if clicked_slot != -1 and mb.position.y < _get_table_y_limit():
 			_pressed_slot = clicked_slot
 			_pressed_origin_screen = mb.position
 			_unit_hold_slot = clicked_slot
@@ -465,7 +465,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_dragging_group_offsets[gs] = gp - anchor_pos
 			get_viewport().set_input_as_handled()
 			return
-		if mb.position.y < ARENA_TABLE_Y_LIMIT:
+		if mb.position.y < _get_table_y_limit():
 			_marquee_active = true
 			_marquee_moved = false
 			_marquee_touch_mode = (mb.device == InputEvent.DEVICE_ID_EMULATION) or DisplayServer.is_touchscreen_available()
@@ -513,7 +513,7 @@ func _input(event: InputEvent) -> void:
 
 	if tactical_pick_mode == "order" and event is InputEventMouseMotion:
 		var m_hover := event as InputEventMouseMotion
-		if m_hover.position.y < ARENA_TABLE_Y_LIMIT and get_tree().get_first_node_in_group("modal_open") == null:
+		if m_hover.position.y < _get_table_y_limit() and get_tree().get_first_node_in_group("modal_open") == null:
 			var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * m_hover.position
 			if _select_overlay != null:
 				_select_overlay.call("update_cursor", true, hover_w, "order")
@@ -597,7 +597,7 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventMouseButton:
 			var mb_ord := event as InputEventMouseButton
 			if mb_ord.button_index == MOUSE_BUTTON_LEFT and not mb_ord.pressed:
-				var should_emit := _order_tap_pending and mb_ord.position.distance_to(_order_tap_origin_screen) <= 8.0 and mb_ord.position.y < ARENA_TABLE_Y_LIMIT
+				var should_emit := _order_tap_pending and mb_ord.position.distance_to(_order_tap_origin_screen) <= 8.0 and mb_ord.position.y < _get_table_y_limit()
 				_order_tap_pending = false
 				if should_emit:
 					var release_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb_ord.position
@@ -667,7 +667,7 @@ func _input(event: InputEvent) -> void:
 		if _is_unit_dragging:
 			var world_pos: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mm.position
 			var is_group := _dragging_group_slots.size() > 1
-			var over_table := mm.position.y >= ARENA_TABLE_Y_LIMIT
+			var over_table := mm.position.y >= _get_table_y_limit()
 			var over_tower := GameConfig.mode == GameConfig.MODE_TOWER and Rect2(416.0, 128.0, 128.0, 165.0).has_point(world_pos)
 			var single_in_zone := is_in_deploy_zone(world_pos) or over_tower
 			var in_zone := ((not over_table) or over_tower) if is_group else single_in_zone
@@ -704,7 +704,7 @@ func _input(event: InputEvent) -> void:
 				var is_group_move := moved_group.size() > 1
 				last_drag_was_group = is_group_move
 				var drop_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
-				if mb.position.y < ARENA_TABLE_Y_LIMIT and (is_group_move or is_in_deploy_zone(drop_world)):
+				if mb.position.y < _get_table_y_limit() and (is_group_move or is_in_deploy_zone(drop_world)):
 					relocate_slots_to_world_pos(moved_group, drop_world, released_slot)
 				else:
 					for gs in moved_group:
@@ -950,6 +950,14 @@ func clamp_to_arena_bounds(world_pos: Vector2) -> Vector2:
 	return Vector2(clampf(world_pos.x, 30.0, 930.0), clampf(world_pos.y, 75.0, 465.0))
 
 
+func _get_table_y_limit() -> float:
+	if is_inside_tree():
+		var vp := get_viewport()
+		if vp != null:
+			return ARENA_TABLE_Y_LIMIT + maxf(0.0, vp.get_visible_rect().size.y - 540.0)
+	return ARENA_TABLE_Y_LIMIT
+
+
 func set_select_mode(enabled: bool) -> void:
 	select_mode_active = enabled
 	_marquee_active = false
@@ -958,7 +966,7 @@ func set_select_mode(enabled: bool) -> void:
 		var mouse_screen := get_viewport().get_mouse_position()
 		if _select_overlay != null:
 			var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mouse_screen
-			_select_overlay.call("update_cursor", mouse_screen.y < ARENA_TABLE_Y_LIMIT, hover_w, tactical_brush)
+			_select_overlay.call("update_cursor", mouse_screen.y < _get_table_y_limit(), hover_w, tactical_brush)
 	else:
 		tactical_pick_mode = ""
 		tactical_brush = "select"
@@ -975,7 +983,7 @@ func set_tactical_brush(brush: String) -> void:
 	if _select_overlay != null:
 		var mouse_screen := get_viewport().get_mouse_position()
 		var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mouse_screen
-		_select_overlay.call("update_cursor", select_mode_active and mouse_screen.y < ARENA_TABLE_Y_LIMIT, hover_w, tactical_brush)
+		_select_overlay.call("update_cursor", select_mode_active and mouse_screen.y < _get_table_y_limit(), hover_w, tactical_brush)
 	board_changed.emit()
 
 
@@ -1703,9 +1711,9 @@ func reset_units_to_pedestals() -> void:
 			if unit.get("stationed_on_tower") == true:
 				continue
 			var home := _get_slot_home_position(i)
+			_assign_unit_to_gate_for_pos(unit, home)
 			if unit.has_method("snap_to_pedestal"):
 				unit.snap_to_pedestal(home)
-			_assign_unit_to_gate_for_pos(unit, home)
 
 	if not _fallen_slots.is_empty():
 		var pending := _fallen_slots.duplicate()

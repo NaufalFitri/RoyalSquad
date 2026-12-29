@@ -329,6 +329,9 @@ func _finish_current_wave() -> void:
 	_emit_enemy_count()
 	var clear_bonus := 120 + current_wave * 40
 	add_chips(clear_bonus)
+	if royal_castle != null and is_instance_valid(royal_castle) and not royal_castle.is_dead and royal_castle.has_method("heal"):
+		var heal_amt := maxf(25.0, roundf(royal_castle.max_hp * 0.08))
+		royal_castle.heal(heal_amt)
 	wave_cleared.emit(current_wave)
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	AudioManager.play("coin_bag", 0.06, -4.0)
