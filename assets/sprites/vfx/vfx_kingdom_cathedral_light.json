@@ -1,0 +1,391 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-cathedral-light 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 1.png",
+   "frame": {
+    "x": 88,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 2.png",
+   "frame": {
+    "x": 176,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 3.png",
+   "frame": {
+    "x": 264,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 4.png",
+   "frame": {
+    "x": 0,
+    "y": 142,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 5.png",
+   "frame": {
+    "x": 88,
+    "y": 142,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 6.png",
+   "frame": {
+    "x": 176,
+    "y": 142,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 7.png",
+   "frame": {
+    "x": 264,
+    "y": 142,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 8.png",
+   "frame": {
+    "x": 0,
+    "y": 284,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 9.png",
+   "frame": {
+    "x": 88,
+    "y": 284,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 10.png",
+   "frame": {
+    "x": 176,
+    "y": 284,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 11.png",
+   "frame": {
+    "x": 264,
+    "y": 284,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 12.png",
+   "frame": {
+    "x": 0,
+    "y": 426,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-cathedral-light 13.png",
+   "frame": {
+    "x": 88,
+    "y": 426,
+    "w": 88,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 88,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 88,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7112676056338029
+   },
+   "duration": 71
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-cathedral-light.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 352,
+   "h": 568
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 44,
+   "y": 101
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-cathedral-light",
+    "from": 0,
+    "to": 13,
+    "direction": "forward"
+   }
+  ]
+ }
+}

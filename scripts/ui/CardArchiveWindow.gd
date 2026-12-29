@@ -5,6 +5,7 @@ extends Control
 signal closed
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const TEX_ARCHIVE_BG := preload("res://assets/sprites/ui/tavern/workstations/card_archive_bg.png")
 const TEX_WAX_SEAL := preload("res://assets/sprites/ui/tavern/workstations/wax_seal_gold.png")
 const TEX_CARD_BACK := preload("res://assets/sprites/ui/codex_sheet/card_back.png")
@@ -18,6 +19,8 @@ const SORT_MODES := ["RANK", "RARITY", "LEVEL", "FOUND"]
 
 var _dim: ColorRect
 var _win: Panel
+var _win_w: float = WINDOW_W
+var _win_h: float = WINDOW_H
 var _header_lbl: Label
 var _sort_btn: Button
 var _sort_idx: int = 0
@@ -58,20 +61,23 @@ func _ready() -> void:
 	add_child(_dim)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var y_bias := 14.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else WINDOW_Y_BIAS
+	var is_mob := UITheme._is_mobile_layout()
+	_win_w = 816.0 if is_mob else WINDOW_W
+	_win_h = 398.0 if is_mob else WINDOW_H
+	var y_bias := 14.0 if is_mob else WINDOW_Y_BIAS
 	_win = Panel.new()
 	_win.anchor_left = 0.5
 	_win.anchor_right = 0.5
 	_win.anchor_top = 0.5
 	_win.anchor_bottom = 0.5
-	_win.offset_left = -WINDOW_W * 0.5
-	_win.offset_right = WINDOW_W * 0.5
-	_win.offset_top = -WINDOW_H * 0.5 + y_bias
-	_win.offset_bottom = WINDOW_H * 0.5 + y_bias
-	_win.size = Vector2(WINDOW_W, WINDOW_H)
+	_win.offset_left = -_win_w * 0.5
+	_win.offset_right = _win_w * 0.5
+	_win.offset_top = -_win_h * 0.5 + y_bias
+	_win.offset_bottom = _win_h * 0.5 + y_bias
+	_win.size = Vector2(_win_w, _win_h)
 	_win.pivot_offset = _win.size * 0.5
 	_win.mouse_filter = Control.MOUSE_FILTER_STOP
-	UITheme.attach_shaped_frame(_win, UITheme.TEX_FRAME_CARD_ARCHIVE, Rect2(16.0, 36.0, 327.0, 183.0), Vector2(WINDOW_W, WINDOW_H))
+	UITheme.attach_shaped_frame(_win, UITheme.TEX_FRAME_CARD_ARCHIVE, Rect2(16.0, 36.0, 327.0, 183.0), Vector2(_win_w, _win_h))
 	add_child(_win)
 
 	# Atmospheric study backdrop fitted inside the carved mahogany frame
@@ -80,7 +86,7 @@ func _ready() -> void:
 	study_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	study_bg.texture = TEX_ARCHIVE_BG
 	study_bg.position = Vector2(2.0, 2.0)
-	study_bg.size = Vector2(WINDOW_W - 4.0, WINDOW_H - 4.0)
+	study_bg.size = Vector2(_win_w - 4.0, _win_h - 4.0)
 	study_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	study_bg.modulate = Color(0.55, 0.48, 0.44, 0.45)
 	study_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -97,9 +103,10 @@ func _ready() -> void:
 
 
 func _build_header() -> void:
+	var is_mob := UITheme._is_mobile_layout()
 	var bar := Panel.new()
 	bar.position = Vector2(12.0, 10.0)
-	bar.size = Vector2(WINDOW_W - 24.0, 38.0)
+	bar.size = Vector2(_win_w - 24.0, 42.0 if is_mob else 38.0)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.06, 0.08, 0.055, 0.94), UITheme.GOLD_BORDER, 1, 6))
 	_win.add_child(bar)
@@ -108,28 +115,29 @@ func _build_header() -> void:
 	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ico.texture = TEX_CARDS_ICO
-	ico.position = Vector2(10.0, 7.0)
+	ico.position = Vector2(10.0, 9.0 if is_mob else 7.0)
 	ico.size = Vector2(24.0, 24.0)
 	ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bar.add_child(ico)
 
 	_header_lbl = Label.new()
 	_header_lbl.text = "MAGICAL CARD ARCHIVE (0 / 84)"
-	_header_lbl.position = Vector2(40.0, 7.0)
-	_header_lbl.size = Vector2(360.0, 24.0)
+	_header_lbl.position = Vector2(40.0, 9.0 if is_mob else 7.0)
+	_header_lbl.size = Vector2(440.0 if is_mob else 360.0, 24.0)
 	_header_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_header_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_header_lbl.add_theme_font_size_override("font_size", 13)
+	_header_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(13, 16))
 	_header_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_header_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	_header_lbl.add_theme_constant_override("outline_size", 3)
 	bar.add_child(_header_lbl)
 
+	var sbtn_w := 138.0 if is_mob else 118.0
 	_sort_btn = Button.new()
 	_sort_btn.text = "SORT: RANK"
-	_sort_btn.position = Vector2(bar.size.x - 166.0, 6.0)
-	_sort_btn.size = Vector2(118.0, 26.0)
-	UITheme.style_tab_button(_sort_btn, false, 8)
+	_sort_btn.position = Vector2(bar.size.x - sbtn_w - 48.0, 6.0)
+	_sort_btn.size = Vector2(sbtn_w, 30.0 if is_mob else 26.0)
+	UITheme.style_tab_button(_sort_btn, false, UITheme.mob_font(8, 11))
 	_sort_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.05, -5.0)
 		_sort_idx = (_sort_idx + 1) % SORT_MODES.size()
@@ -165,9 +173,12 @@ func _build_header() -> void:
 
 
 func _build_shelves() -> void:
+	var is_mob := UITheme._is_mobile_layout()
+	var top_y := 54.0 if is_mob else 50.0
+	var cab_w := 492.0 if is_mob else 404.0
 	var cabinet := Panel.new()
-	cabinet.position = Vector2(8.0, 50.0)
-	cabinet.size = Vector2(404.0, WINDOW_H - 56.0)
+	cabinet.position = Vector2(8.0, top_y)
+	cabinet.size = Vector2(cab_w, _win_h - top_y - 6.0)
 	cabinet.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.06, 0.13, 0.08, 0.90), UITheme.GOLD_BORDER, 2, 8))
 	_win.add_child(cabinet)
 
@@ -179,19 +190,20 @@ func _build_shelves() -> void:
 		{"id": CardData.Suit.DIAMOND, "label": "ARCHER"},
 		{"id": -1, "label": "JOKERS"},
 	]
+	var fbar_h := 28.0 if is_mob else 24.0
 	var filter_bar := HBoxContainer.new()
 	filter_bar.position = Vector2(8.0, 8.0)
-	filter_bar.size = Vector2(cabinet.size.x - 16.0, 24.0)
-	filter_bar.add_theme_constant_override("separation", 4)
+	filter_bar.size = Vector2(cabinet.size.x - 16.0, fbar_h)
+	filter_bar.add_theme_constant_override("separation", 5 if is_mob else 4)
 	cabinet.add_child(filter_bar)
 
 	for i in range(filters.size()):
 		var f: Dictionary = filters[i]
 		var fbtn := Button.new()
-		UITheme.style_tab_button(fbtn, false, 7)
+		UITheme.style_tab_button(fbtn, false, UITheme.mob_font(7, 10))
 		fbtn.text = str(f["label"])
 		fbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		fbtn.custom_minimum_size = Vector2(44.0, 24.0)
+		fbtn.custom_minimum_size = Vector2(44.0, fbar_h)
 		var fid: int = int(f["id"])
 		fbtn.pressed.connect(func():
 			AudioManager.play("ui_click", 0.05, -5.0)
@@ -200,29 +212,30 @@ func _build_shelves() -> void:
 		filter_bar.add_child(fbtn)
 		_filter_btns.append(fbtn)
 
+	var leg_h := 24.0 if is_mob else 20.0
 	var sc := ScrollContainer.new()
-	sc.position = Vector2(8.0, 38.0)
-	sc.size = Vector2(cabinet.size.x - 16.0, cabinet.size.y - 68.0)
+	sc.position = Vector2(8.0, fbar_h + 14.0)
+	sc.size = Vector2(cabinet.size.x - 16.0, cabinet.size.y - (fbar_h + leg_h + 24.0))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	cabinet.add_child(sc)
 	UITheme.style_scrollbar(sc)
 
 	_grid = GridContainer.new()
 	_grid.columns = 5
-	_grid.add_theme_constant_override("h_separation", 7)
-	_grid.add_theme_constant_override("v_separation", 8)
+	_grid.add_theme_constant_override("h_separation", 8 if is_mob else 7)
+	_grid.add_theme_constant_override("v_separation", 9 if is_mob else 8)
 	sc.add_child(_grid)
 
 	# Rarity strip along bottom of emerald velvet archive
 	var legend := Panel.new()
-	legend.position = Vector2(8.0, cabinet.size.y - 26.0)
-	legend.size = Vector2(cabinet.size.x - 16.0, 20.0)
+	legend.position = Vector2(8.0, cabinet.size.y - leg_h - 6.0)
+	legend.size = Vector2(cabinet.size.x - 16.0, leg_h)
 	legend.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.035, 0.025, 0.92), UITheme.GOLD_BORDER_SUBTLE, 1, 4))
 	cabinet.add_child(legend)
 
 	var leg_row := HBoxContainer.new()
 	leg_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	leg_row.add_theme_constant_override("separation", 8)
+	leg_row.add_theme_constant_override("separation", 10 if is_mob else 8)
 	legend.add_child(leg_row)
 	leg_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -231,25 +244,28 @@ func _build_shelves() -> void:
 		var rinfo: Dictionary = TavernOverlays.RARITY_TIERS[ri]
 		var rcol: Color = rinfo["color"]
 		var item := HBoxContainer.new()
-		item.add_theme_constant_override("separation", 3)
+		item.add_theme_constant_override("separation", 4 if is_mob else 3)
 		var sw := ColorRect.new()
-		sw.custom_minimum_size = Vector2(7.0, 7.0)
+		sw.custom_minimum_size = Vector2(8.0, 8.0) if is_mob else Vector2(7.0, 7.0)
 		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sw.color = rcol
 		item.add_child(sw)
 		var rl := Label.new()
 		rl.text = leg_short[ri]
 		rl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		rl.add_theme_font_size_override("font_size", 7)
+		rl.add_theme_font_size_override("font_size", UITheme.mob_font(7, 9))
 		rl.add_theme_color_override("font_color", rcol)
 		item.add_child(rl)
 		leg_row.add_child(item)
 
 
 func _build_lectern() -> void:
+	var is_mob := UITheme._is_mobile_layout()
+	var top_y := 54.0 if is_mob else 50.0
+	var insp_x := 508.0 if is_mob else 420.0
 	var insp := Panel.new()
-	insp.position = Vector2(420.0, 50.0)
-	insp.size = Vector2(WINDOW_W - 428.0, WINDOW_H - 56.0)
+	insp.position = Vector2(insp_x, top_y)
+	insp.size = Vector2(_win_w - insp_x - 8.0, _win_h - top_y - 6.0)
 	insp.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.065, 0.042, 0.034, 0.94), UITheme.GOLD_BORDER, 2, 8))
 	_win.add_child(insp)
 
@@ -291,7 +307,7 @@ func _build_lectern() -> void:
 	_insp_lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_lvl_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_insp_lvl_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_insp_lvl_lbl.add_theme_font_size_override("font_size", 8)
+	_insp_lvl_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 	_insp_lvl_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	_insp_lvl_pill.add_child(_insp_lvl_lbl)
 
@@ -305,64 +321,64 @@ func _build_lectern() -> void:
 	insp.add_child(seal)
 
 	_insp_rarity = Label.new()
-	_insp_rarity.position = Vector2(8.0, 133.0)
-	_insp_rarity.size = Vector2(insp.size.x - 16.0, 14.0)
+	_insp_rarity.position = Vector2(8.0, 134.0)
+	_insp_rarity.size = Vector2(insp.size.x - 16.0, 16.0)
 	_insp_rarity.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_rarity.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_insp_rarity.add_theme_font_size_override("font_size", 8)
+	_insp_rarity.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	insp.add_child(_insp_rarity)
 
 	_insp_name = Label.new()
-	_insp_name.position = Vector2(8.0, 147.0)
-	_insp_name.size = Vector2(insp.size.x - 16.0, 19.0)
+	_insp_name.position = Vector2(8.0, 150.0)
+	_insp_name.size = Vector2(insp.size.x - 16.0, 22.0)
 	_insp_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_name.clip_text = true
 	_insp_name.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_insp_name.add_theme_font_size_override("font_size", 11)
+	_insp_name.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
 	insp.add_child(_insp_name)
 
 	_insp_role = Label.new()
-	_insp_role.position = Vector2(8.0, 166.0)
-	_insp_role.size = Vector2(insp.size.x - 16.0, 15.0)
+	_insp_role.position = Vector2(8.0, 173.0 if is_mob else 166.0)
+	_insp_role.size = Vector2(insp.size.x - 16.0, 18.0)
 	_insp_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_role.add_theme_font_override("font", UITheme.FONT_BODY)
-	_insp_role.add_theme_font_size_override("font_size", 10)
+	_insp_role.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_insp_role.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	insp.add_child(_insp_role)
 
 	_insp_skill = Label.new()
-	_insp_skill.position = Vector2(8.0, 182.0)
-	_insp_skill.size = Vector2(insp.size.x - 16.0, 16.0)
+	_insp_skill.position = Vector2(8.0, 192.0 if is_mob else 182.0)
+	_insp_skill.size = Vector2(insp.size.x - 16.0, 18.0)
 	_insp_skill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_skill.add_theme_font_override("font", UITheme.FONT_BODY)
-	_insp_skill.add_theme_font_size_override("font_size", 10)
+	_insp_skill.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_insp_skill.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	insp.add_child(_insp_skill)
 
 	var stat_panel := Panel.new()
-	stat_panel.position = Vector2(10.0, 202.0)
-	stat_panel.size = Vector2(insp.size.x - 20.0, 48.0)
+	stat_panel.position = Vector2(10.0, 214.0 if is_mob else 202.0)
+	stat_panel.size = Vector2(insp.size.x - 20.0, 54.0 if is_mob else 48.0)
 	stat_panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 	insp.add_child(stat_panel)
 
 	_insp_stats = Label.new()
 	_insp_stats.position = Vector2(6.0, 3.0)
-	_insp_stats.size = Vector2(stat_panel.size.x - 12.0, 42.0)
+	_insp_stats.size = Vector2(stat_panel.size.x - 12.0, stat_panel.size.y - 6.0)
 	_insp_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_stats.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_insp_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_insp_stats.add_theme_font_override("font", UITheme.FONT_BODY)
-	_insp_stats.add_theme_font_size_override("font_size", 10)
+	_insp_stats.add_theme_font_size_override("font_size", UITheme.mob_font(10, 13))
 	_insp_stats.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	stat_panel.add_child(_insp_stats)
 
 	_insp_note = Label.new()
-	_insp_note.position = Vector2(10.0, 254.0)
-	_insp_note.size = Vector2(insp.size.x - 20.0, 48.0)
+	_insp_note.position = Vector2(10.0, 274.0 if is_mob else 254.0)
+	_insp_note.size = Vector2(insp.size.x - 20.0, 56.0 if is_mob else 48.0)
 	_insp_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_insp_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_note.add_theme_font_override("font", UITheme.FONT_BODY)
-	_insp_note.add_theme_font_size_override("font_size", 9)
+	_insp_note.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 	_insp_note.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	insp.add_child(_insp_note)
 
@@ -375,8 +391,13 @@ func _build_pool() -> void:
 		{"form": CardData.AscendedForm.STRAIGHT_AVATAR, "tier": 3},
 		{"form": CardData.AscendedForm.GREATER_FLUSH, "tier": 4},
 		{"form": CardData.AscendedForm.FULL_HOUSE_PARAGON, "tier": 4},
+		{"form": CardData.AscendedForm.FOUR_KIND_CHAMPION, "tier": 5},
 		{"form": CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, "tier": 6},
 		{"form": CardData.AscendedForm.ROYAL_MONARCH, "tier": 7},
+		{"form": CardData.AscendedForm.MYTH_FIVE_KIND, "tier": 8},
+		{"form": CardData.AscendedForm.MYTH_FOUR_FLUSH, "tier": 9},
+		{"form": CardData.AscendedForm.MYTH_FLUSH_HOUSE, "tier": 9},
+		{"form": CardData.AscendedForm.MYTH_FIVE_FLUSH, "tier": 10},
 	]
 	for r in rank_order:
 		for suit in suits:
@@ -445,7 +466,7 @@ func _set_filter(fid: int) -> void:
 			active = (i == 5)
 		else:
 			active = (i == fid + 1)
-		UITheme.style_tab_button(_filter_btns[i], active, 8)
+		UITheme.style_tab_button(_filter_btns[i], active, UITheme.mob_font(8, 10))
 	_rebuild_grid()
 
 
@@ -472,6 +493,9 @@ func _rebuild_grid() -> void:
 		3:
 			filtered.sort_custom(func(a: CardData, b: CardData): return int(GameConfig.is_card_discovered(a)) > int(GameConfig.is_card_discovered(b)))
 
+	var is_mob := UITheme._is_mobile_layout()
+	var cw := 84.0 if is_mob else 68.0
+	var ch := 112.0 if is_mob else 98.0
 	for c in filtered:
 		var found := GameConfig.is_card_discovered(c)
 		var forge_lvl := GameConfig.get_card_upgrade_level(c) if c.ascended_form == CardData.AscendedForm.NONE else 0
@@ -481,8 +505,8 @@ func _rebuild_grid() -> void:
 		var border_col := UITheme.GOLD_BORDER_BRIGHT if is_sel else (rcol if found else Color(rcol.r * 0.55, rcol.g * 0.55, rcol.b * 0.55, 0.80))
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(68.0, 98.0)
-		btn.pivot_offset = Vector2(34.0, 49.0)
+		btn.custom_minimum_size = Vector2(cw, ch)
+		btn.pivot_offset = Vector2(cw * 0.5, ch * 0.5)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.OAK_HOVER if is_sel else (UITheme.OAK_DARK if found else UITheme.OAK_MUTED), border_col, 2 if (found or is_sel) else 1, 5))
@@ -493,31 +517,27 @@ func _rebuild_grid() -> void:
 		# Shelf shadow ledge below card
 		var rbar := ColorRect.new()
 		rbar.position = Vector2(4.0, 3.0)
-		rbar.size = Vector2(60.0, 3.0)
+		rbar.size = Vector2(cw - 8.0, 3.0)
 		rbar.color = rcol if found else Color(rcol.r, rcol.g, rcol.b, 0.45)
 		rbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(rbar)
 
 		if found:
-			var tex: Texture2D = null
-			if c.ascended_form != CardData.AscendedForm.NONE:
-				tex = TavernOverlays._evolution_portrait_texture(c)
-			else:
-				tex = load(TavernOverlays._card_texture_path(c.suit, c.rank, c.is_joker, c.card_name)) as Texture2D
+			var tex: Texture2D = CardArt.get_card_texture(c)
 			var tr := TextureRect.new()
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			tr.texture = tex
 			tr.position = Vector2(5.0, 8.0)
-			tr.size = Vector2(58.0, 84.0)
+			tr.size = Vector2(cw - 10.0, ch - 14.0)
 			tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(tr)
 
 			if forge_lvl > 0:
 				var fbadge := Panel.new()
-				fbadge.position = Vector2(40.0, 6.0)
-				fbadge.size = Vector2(24.0, 14.0)
+				fbadge.position = Vector2(cw - 30.0, 6.0)
+				fbadge.size = Vector2(26.0, 16.0)
 				fbadge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				fbadge.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.GREEN_BG, UITheme.GREEN_BORDER, 1, 3))
 				btn.add_child(fbadge)
@@ -526,30 +546,17 @@ func _rebuild_grid() -> void:
 				flbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				flbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				flbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-				flbl.add_theme_font_size_override("font_size", 7)
+				flbl.add_theme_font_size_override("font_size", UITheme.mob_font(7, 10))
 				flbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 				fbadge.add_child(flbl)
 				flbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			elif c.ascended_form != CardData.AscendedForm.NONE:
-				var tlbl := Label.new()
-				tlbl.text = "★%d" % c.evolution_tier
-				tlbl.position = Vector2(4.0, 78.0)
-				tlbl.size = Vector2(60.0, 14.0)
-				tlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				tlbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-				tlbl.add_theme_font_size_override("font_size", 8)
-				tlbl.add_theme_color_override("font_color", rcol.lightened(0.2))
-				tlbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
-				tlbl.add_theme_constant_override("outline_size", 3)
-				tlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				btn.add_child(tlbl)
 		else:
 			var back := TextureRect.new()
 			back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			back.texture = TEX_CARD_BACK
 			back.position = Vector2(6.0, 8.0)
-			back.size = Vector2(56.0, 82.0)
+			back.size = Vector2(cw - 12.0, ch - 16.0)
 			back.modulate = Color(0.55, 0.52, 0.60, 0.85)
 			back.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			back.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -557,11 +564,11 @@ func _rebuild_grid() -> void:
 			var q := Label.new()
 			q.text = "?"
 			q.position = Vector2(0.0, 4.0)
-			q.size = Vector2(68.0, 88.0)
+			q.size = Vector2(cw, ch - 10.0)
 			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			q.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			q.add_theme_font_size_override("font_size", 22)
+			q.add_theme_font_size_override("font_size", UITheme.mob_font(22, 26))
 			q.add_theme_color_override("font_color", rcol.lightened(0.22))
 			q.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 			q.add_theme_constant_override("outline_size", 3)
@@ -622,8 +629,8 @@ func _inspect_card(c: CardData) -> void:
 	_insp_lvl_pill.visible = forge_lvl > 0 and c.ascended_form == CardData.AscendedForm.NONE
 	_insp_lvl_lbl.text = "+%d" % forge_lvl
 
+	_insp_tex.texture = CardArt.get_card_texture(c)
 	if c.ascended_form != CardData.AscendedForm.NONE:
-		_insp_tex.texture = TavernOverlays._evolution_portrait_texture(c)
 		_insp_name.text = "%s ★%d" % [c.card_name, c.evolution_tier]
 		if c.is_joker:
 			_insp_role.text = "Evolved Wildcard"
@@ -642,7 +649,6 @@ func _inspect_card(c: CardData) -> void:
 			_insp_note.text = "Forged via Poker Fusion in battle. Inherits %s stats." % str(meta["faction"]).capitalize()
 		return
 
-	_insp_tex.texture = load(TavernOverlays._card_texture_path(c.suit, c.rank, c.is_joker, c.card_name)) as Texture2D
 	var bonus := GameConfig.get_card_upgrade_bonus(c.suit, c.is_joker, forge_lvl)
 	if c.is_joker:
 		_insp_name.text = c.card_name.to_upper()

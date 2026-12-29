@@ -10,6 +10,7 @@ extends Control
 @export var wave_amp: float = 1.6
 
 var _wave_phase: float = 0.0
+var _redraw_acc: float = 0.0
 
 
 func _ready() -> void:
@@ -25,9 +26,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	var ui_dt := delta / maxf(Engine.time_scale, 0.01)
 	_wave_phase += ui_dt * 2.1
-	queue_redraw()
+	_redraw_acc += ui_dt
+	if _redraw_acc >= 0.06:
+		_redraw_acc = 0.0
+		queue_redraw()
 
 
 func _sync_to_parent() -> void:

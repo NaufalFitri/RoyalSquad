@@ -8,6 +8,7 @@ uniform float border_width : hint_range(1.0, 8.0) = 2.5;
 uniform float corner_radius : hint_range(0.0, 12.0) = 4.0;
 uniform float shimmer_speed : hint_range(0.0, 6.0) = 2.2;
 uniform float glow_intensity : hint_range(0.0, 2.0) = 1.0;
+uniform float time_sec = -1.0;
 uniform int border_mode : hint_range(0, 2) = 0; // 0 = solid+shimmer, 1 = gradient, 2 = rainbow
 
 float sd_rounded_box(vec2 p, vec2 b, float r) {
@@ -27,15 +28,16 @@ void fragment() {
 
 	float border_mask = smoothstep(0.6, -0.4, d) * smoothstep(-border_width - 0.4, -border_width + 0.6, d);
 
-	float wave = sin((UV.x * 4.5 + UV.y * 3.0) - TIME * shimmer_speed) * 0.5 + 0.5;
+	float t_val = time_sec >= 0.0 ? time_sec : TIME;
+	float wave = sin((UV.x * 4.5 + UV.y * 3.0) - t_val * shimmer_speed) * 0.5 + 0.5;
 	float shine = pow(wave, 4.0) * 0.65;
 
 	vec3 base_rgb = border_color.rgb;
 	if (border_mode == 1) {
-		float grad = sin((UV.x * 3.5 + UV.y * 2.5) - TIME * shimmer_speed * 0.7) * 0.5 + 0.5;
+		float grad = sin((UV.x * 3.5 + UV.y * 2.5) - t_val * shimmer_speed * 0.7) * 0.5 + 0.5;
 		base_rgb = mix(border_color.rgb, border_color_b.rgb, grad);
 	} else if (border_mode == 2) {
-		float hue = fract((UV.x * 0.7 + UV.y * 0.45) - TIME * 0.55);
+		float hue = fract((UV.x * 0.7 + UV.y * 0.45) - t_val * 0.55);
 		base_rgb = hsv_to_rgb(vec3(hue, 0.9, 1.0));
 	}
 

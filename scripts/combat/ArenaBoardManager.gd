@@ -3,6 +3,7 @@ extends Node
 
 signal hand_evaluated(hand_result: Dictionary)
 signal merge_executed(hand_name: String)
+signal royal_fusion_completed(hand_name: String, result_card: CardData)
 signal board_reordered(slot_a: int, slot_b: int)
 signal board_changed
 
@@ -72,10 +73,14 @@ var _unit_hold_slot: int = -1
 var _unit_hold_press_msec: int = 0
 var _unit_hold_origin_screen: Vector2 = Vector2.ZERO
 var _unit_hold_touch_mode: bool = false
+var _order_tap_pending: bool = false
+var _order_tap_origin_screen: Vector2 = Vector2.ZERO
 var _dragging_group_slots: Array[int] = []
 var _dragging_group_offsets: Dictionary = {}
 var last_drag_was_group: bool = false
 var _select_overlay: Node2D = null
+const DRL_POLICY_VARIANTS := ["200k", "400k", "600k", "800k"]
+
 var active_run_buffs: Dictionary = {
 	"hp_mult": 1.0,
 	"atk_mult": 1.0,
@@ -87,6 +92,18 @@ var active_run_buffs: Dictionary = {
 	"extra_unit_cap": 0,
 	"draw_discount": 0.0,
 	"skill_dmg_mult": 1.0,
+	"damage_reduction": 0.0,
+	"thorn_reflect": 0.0,
+	"skill_cd_mult": 1.0,
+	"skill_stam_mult": 1.0,
+	"execute_bonus": 0.0,
+	"full_respawn": false,
+	"free_draws": 0,
+	"evo_power_mult": 1.0,
+	"base_tier_atk_mult": 1.0,
+	"castle_bonus_hp": 0.0,
+	"drl_relic_level": 0,
+	"drl_policy_variant": "200k",
 	"chosen_buffs": [],
 }
 
@@ -396,8 +413,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 		var click_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb.position
+		if mb.position.y < ARENA_TABLE_Y_LIMIT:
+			var hud_node := get_tree().get_first_node_in_group("combat_hud")
+			if hud_node != null and hud_node.has_method("try_tap_deploy_at_world") and bool(hud_node.call("try_tap_deploy_at_world", click_world)):
+				get_viewport().set_input_as_handled()
+				return
 		if tactical_pick_mode == "order" and not selected_tactical_slots.is_empty() and mb.position.y < ARENA_TABLE_Y_LIMIT:
-			arena_point_clicked.emit(click_world)
+			_order_tap_pending = true
+			_order_tap_origin_screen = mb.position
 			get_viewport().set_input_as_handled()
 			return
 		var occupied: Array[int] = []
@@ -455,10 +478,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not _marquee_touch_mode:
 				get_viewport().set_input_as_handled()
 			return
+		tactical_pick_mode = ""
+		tactical_brush = "select"
+		clear_tactical_selection()
+		tactical_scroll_closed.emit()
 		unit_deselected.emit()
 
 
 func _input(event: InputEvent) -> void:
+	if not training_mode and get_tree().get_first_node_in_group("modal_open") != null:
+		if _select_overlay != null and _select_overlay.get("hover_active") == true:
+			_select_overlay.call("update_cursor", false, Vector2.ZERO, tactical_brush)
+		if _marquee_active:
+			_marquee_active = false
+			_marquee_moved = false
+			if _select_overlay != null:
+				_select_overlay.call("update_box", false, Rect2())
+		_cancel_unit_hold()
+		return
 	if not training_mode and event is InputEventMouseButton:
 		var rmb := event as InputEventMouseButton
 		if rmb.pressed and rmb.button_index == MOUSE_BUTTON_RIGHT and get_tree().get_first_node_in_group("modal_open") == null:
@@ -548,6 +585,26 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 
+	if _order_tap_pending:
+		if tactical_pick_mode != "order" or selected_tactical_slots.is_empty():
+			_order_tap_pending = false
+		elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed and (event as InputEventScreenTouch).index >= 1:
+			_order_tap_pending = false
+		elif event is InputEventScreenDrag and (event as InputEventScreenDrag).position.distance_to(_order_tap_origin_screen) > 8.0:
+			_order_tap_pending = false
+		elif event is InputEventMouseMotion and (event as InputEventMouseMotion).position.distance_to(_order_tap_origin_screen) > 8.0:
+			_order_tap_pending = false
+		elif event is InputEventMouseButton:
+			var mb_ord := event as InputEventMouseButton
+			if mb_ord.button_index == MOUSE_BUTTON_LEFT and not mb_ord.pressed:
+				var should_emit := _order_tap_pending and mb_ord.position.distance_to(_order_tap_origin_screen) <= 8.0 and mb_ord.position.y < ARENA_TABLE_Y_LIMIT
+				_order_tap_pending = false
+				if should_emit:
+					var release_world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mb_ord.position
+					arena_point_clicked.emit(release_world)
+				get_viewport().set_input_as_handled()
+				return
+
 	if _unit_hold_slot != -1 and event is InputEventMouseMotion:
 		var mm_hold := event as InputEventMouseMotion
 		if mm_hold.position.distance_to(_unit_hold_origin_screen) > 8.0:
@@ -563,7 +620,20 @@ func _input(event: InputEvent) -> void:
 				_pressed_slot = -1
 				_cancel_unit_hold()
 				if mb.position.distance_to(origin) <= 6.0 and clicked >= 0 and clicked < slot_units.size() and slot_units[clicked] != null and is_instance_valid(slot_units[clicked]):
-					_select_single_tactical_slot(clicked)
+					var u_clicked := slot_units[clicked] as Node2D
+					var cam := get_viewport().get_camera_2d()
+					if wave_spawner != null and wave_spawner.is_wave_active and cam != null and cam.has_method("toggle_follow_unit"):
+						var now_locked := bool(cam.call("toggle_follow_unit", u_clicked))
+						GameConfig.haptic(14 if now_locked else 12)
+						if now_locked:
+							_select_single_tactical_slot(clicked)
+							FloatingText.spawn(get_tree().current_scene, u_clicked.global_position + Vector2(0.0, -38.0), "CAM LOCKED", Color(0.55, 0.95, 1.0), true)
+						else:
+							clear_tactical_selection()
+							tactical_scroll_closed.emit()
+							FloatingText.spawn(get_tree().current_scene, u_clicked.global_position + Vector2(0.0, -38.0), "CAM UNLOCKED", Color(0.95, 0.85, 0.55), true)
+					else:
+						_select_single_tactical_slot(clicked)
 					get_viewport().set_input_as_handled()
 					return
 
@@ -649,6 +719,7 @@ func _input(event: InputEvent) -> void:
 
 func cancel_active_touch_interactions() -> void:
 	_cancel_unit_hold()
+	_order_tap_pending = false
 	_pressed_slot = -1
 	_dragging_slot = -1
 	_is_unit_dragging = false
@@ -793,7 +864,7 @@ func get_max_deployed_units() -> int:
 	var map_node := get_tree().get_first_node_in_group("arena_map")
 	if map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_total_branch_count"):
 		var total_branches := maxi(2, int(map_node.get_total_branch_count()))
-		return total_branches * 3 + int(active_run_buffs.get("extra_unit_cap", 0))
+		return total_branches * 2 + int(active_run_buffs.get("extra_unit_cap", 0))
 	var paths := 2
 	if map_node != null and map_node.has_method("get_path_count"):
 		paths = maxi(1, int(map_node.get_path_count()))
@@ -900,6 +971,7 @@ func set_select_mode(enabled: bool) -> void:
 func set_tactical_brush(brush: String) -> void:
 	tactical_brush = brush if brush in ["select", "attack", "defense", "order"] else "select"
 	tactical_pick_mode = "order" if tactical_brush == "order" else ""
+	_order_tap_pending = false
 	if _select_overlay != null:
 		var mouse_screen := get_viewport().get_mouse_position()
 		var hover_w: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * mouse_screen
@@ -1233,27 +1305,64 @@ func apply_run_buff(buff_id: String) -> void:
 	active_run_buffs["chosen_buffs"] = chosen
 	match buff_id:
 		"titan_vitality":
-			active_run_buffs["hp_mult"] = float(active_run_buffs["hp_mult"]) * 1.30
+			active_run_buffs["hp_mult"] = float(active_run_buffs["hp_mult"]) * 1.35
+			active_run_buffs["move_speed_mult"] = maxf(0.50, float(active_run_buffs["move_speed_mult"]) * 0.88)
 		"warlord_might":
-			active_run_buffs["atk_mult"] = float(active_run_buffs["atk_mult"]) * 1.25
+			active_run_buffs["atk_mult"] = float(active_run_buffs["atk_mult"]) * 1.30
+			active_run_buffs["hp_mult"] = maxf(0.45, float(active_run_buffs["hp_mult"]) * 0.85)
 		"quicksilver_tempo":
-			active_run_buffs["atk_speed_mult"] = float(active_run_buffs["atk_speed_mult"]) * 1.20
-			active_run_buffs["move_speed_mult"] = float(active_run_buffs["move_speed_mult"]) * 1.18
+			active_run_buffs["atk_speed_mult"] = float(active_run_buffs["atk_speed_mult"]) * 1.24
+			active_run_buffs["move_speed_mult"] = float(active_run_buffs["move_speed_mult"]) * 1.20
+			active_run_buffs["damage_reduction"] = clampf(float(active_run_buffs.get("damage_reduction", 0.0)) - 0.12, -0.45, 0.50)
 		"arcane_conduit":
-			active_run_buffs["stamina_bonus"] = float(active_run_buffs["stamina_bonus"]) + 40.0
+			active_run_buffs["stamina_bonus"] = float(active_run_buffs["stamina_bonus"]) + 45.0
 			active_run_buffs["stamina_regen_mult"] = float(active_run_buffs["stamina_regen_mult"]) * 1.50
-			max_squad_stamina = 100.0 + float(active_run_buffs["stamina_bonus"])
-			squad_stamina = max_squad_stamina
-			stamina_regen_per_sec = 16.0 * float(active_run_buffs["stamina_regen_mult"])
+			active_run_buffs["atk_mult"] = maxf(0.50, float(active_run_buffs["atk_mult"]) * 0.90)
+			max_squad_stamina = maxf(40.0, 100.0 + float(active_run_buffs["stamina_bonus"]))
+			squad_stamina = minf(max_squad_stamina, squad_stamina + 45.0)
+			stamina_regen_per_sec = maxf(6.0, 16.0 * float(active_run_buffs["stamina_regen_mult"]))
 			stamina_changed.emit(squad_stamina, max_squad_stamina)
 		"commanders_banner":
 			active_run_buffs["extra_unit_cap"] = int(active_run_buffs["extra_unit_cap"]) + 1
+			active_run_buffs["atk_speed_mult"] = maxf(0.55, float(active_run_buffs["atk_speed_mult"]) * 0.85)
 		"vampiric_pact":
-			active_run_buffs["lifesteal_bonus"] = minf(0.50, float(active_run_buffs["lifesteal_bonus"]) + 0.14)
+			active_run_buffs["lifesteal_bonus"] = minf(0.50, float(active_run_buffs["lifesteal_bonus"]) + 0.16)
+			active_run_buffs["castle_bonus_hp"] = float(active_run_buffs.get("castle_bonus_hp", 0.0)) - 100.0
 		"royal_treasury":
 			active_run_buffs["draw_discount"] = minf(0.50, float(active_run_buffs["draw_discount"]) + 0.25)
+			active_run_buffs["skill_dmg_mult"] = maxf(0.50, float(active_run_buffs["skill_dmg_mult"]) * 0.88)
 		"arcane_mastery":
-			active_run_buffs["skill_dmg_mult"] = float(active_run_buffs["skill_dmg_mult"]) * 1.35
+			active_run_buffs["skill_dmg_mult"] = float(active_run_buffs["skill_dmg_mult"]) * 1.40
+			active_run_buffs["skill_stam_mult"] = minf(1.80, float(active_run_buffs.get("skill_stam_mult", 1.0)) * 1.20)
+		"iron_bulwark":
+			active_run_buffs["damage_reduction"] = clampf(float(active_run_buffs.get("damage_reduction", 0.0)) + 0.20, -0.45, 0.55)
+			active_run_buffs["atk_speed_mult"] = maxf(0.55, float(active_run_buffs["atk_speed_mult"]) * 0.86)
+		"thornmail_edict":
+			active_run_buffs["thorn_reflect"] = minf(0.85, float(active_run_buffs.get("thorn_reflect", 0.0)) + 0.32)
+			active_run_buffs["move_speed_mult"] = maxf(0.50, float(active_run_buffs["move_speed_mult"]) * 0.85)
+		"crown_tactician":
+			active_run_buffs["skill_cd_mult"] = maxf(0.45, float(active_run_buffs.get("skill_cd_mult", 1.0)) * 0.75)
+			active_run_buffs["skill_stam_mult"] = maxf(0.50, float(active_run_buffs.get("skill_stam_mult", 1.0)) * 0.80)
+			active_run_buffs["hp_mult"] = maxf(0.45, float(active_run_buffs["hp_mult"]) * 0.86)
+		"castle_mason":
+			active_run_buffs["castle_bonus_hp"] = float(active_run_buffs.get("castle_bonus_hp", 0.0)) + 240.0
+			active_run_buffs["atk_mult"] = maxf(0.50, float(active_run_buffs["atk_mult"]) * 0.90)
+		"executioners_oath":
+			active_run_buffs["execute_bonus"] = minf(1.20, float(active_run_buffs.get("execute_bonus", 0.0)) + 0.35)
+			active_run_buffs["stamina_regen_mult"] = maxf(0.45, float(active_run_buffs["stamina_regen_mult"]) * 0.82)
+			stamina_regen_per_sec = maxf(6.0, 16.0 * float(active_run_buffs["stamina_regen_mult"]))
+		"phoenix_blessing":
+			active_run_buffs["full_respawn"] = true
+			active_run_buffs["hp_mult"] = maxf(0.45, float(active_run_buffs["hp_mult"]) * 0.85)
+		"chronicle_draw":
+			active_run_buffs["free_draws"] = int(active_run_buffs.get("free_draws", 0)) + 1
+			active_run_buffs["stamina_bonus"] = maxf(-60.0, float(active_run_buffs.get("stamina_bonus", 0.0)) - 20.0)
+			max_squad_stamina = maxf(40.0, 100.0 + float(active_run_buffs["stamina_bonus"]))
+			squad_stamina = minf(squad_stamina, max_squad_stamina)
+			stamina_changed.emit(squad_stamina, max_squad_stamina)
+		"sovereign_forge":
+			active_run_buffs["evo_power_mult"] = float(active_run_buffs.get("evo_power_mult", 1.0)) * 1.30
+			active_run_buffs["base_tier_atk_mult"] = maxf(0.50, float(active_run_buffs.get("base_tier_atk_mult", 1.0)) * 0.85)
 
 	for u in slot_units:
 		if u != null and is_instance_valid(u) and not u.get("is_dead") and u.has_method("apply_run_buffs"):
@@ -1262,6 +1371,23 @@ func apply_run_buff(buff_id: String) -> void:
 				u.heal(u.max_hp)
 				if u.card_data != null:
 					u.card_data.spawn_hp_ratio = 1.0
+	board_changed.emit()
+
+
+func get_drl_policy_variant() -> String:
+	var lvl := clampi(int(active_run_buffs.get("drl_relic_level", 0)), 0, DRL_POLICY_VARIANTS.size() - 1)
+	return str(DRL_POLICY_VARIANTS[lvl])
+
+
+func set_drl_policy_level(level: int) -> void:
+	var clamped := clampi(level, 0, DRL_POLICY_VARIANTS.size() - 1)
+	var variant := str(DRL_POLICY_VARIANTS[clamped])
+	active_run_buffs["drl_relic_level"] = clamped
+	active_run_buffs["drl_policy_variant"] = variant
+	for u in slot_units:
+		if u != null and is_instance_valid(u) and not u.get("is_dead") and u.card_data != null and u.ai_controller != null:
+			if not training_mode and u.ai_controller.has_method("load_suit_policy"):
+				u.ai_controller.load_suit_policy(u.card_data.suit, variant)
 	board_changed.emit()
 
 
@@ -1488,6 +1614,7 @@ func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) 
 	if not training_mode:
 		AudioManager.play("card_flip", 0.04, -2.0)
 		AudioManager.play("magic_ui_1", 0.05, -7.0)
+		GameConfig.haptic(14)
 	_refresh_board_state()
 	return true
 
@@ -1514,6 +1641,8 @@ func recall_unit_from_slot(slot_index: int) -> CardData:
 	_clear_slot(slot_index)
 	_refresh_board_state()
 	AudioManager.play("card_flip", 0.05, -3.0)
+	if not training_mode:
+		GameConfig.haptic(12)
 	return card
 	
 func sell_unit_from_slot(slot_index: int) -> int:
@@ -1530,7 +1659,12 @@ func sell_unit_from_slot(slot_index: int) -> int:
 func get_card_sell_value(card: CardData) -> int:
 	if card == null:
 		return 0
-	return 60 * maxi(1, card.evolution_tier)
+	var tier := maxi(1, card.evolution_tier)
+	var evo_val := 60.0 * pow(float(tier), 1.45)
+	var num_val := 16.0 if card.is_joker else float(clampi(card.rank, 2, 14))
+	var rank_bonus := num_val * 5.0 * float(tier)
+	var asc_bonus := float(80 * tier) if card.ascended_form != CardData.AscendedForm.NONE else 0.0
+	return int(round((evo_val + rank_bonus + asc_bonus) / 5.0)) * 5
 	
 # Snap surviving units back onto their home positions when combat ends, clear corpses, and revive fallen units at 50% HP
 func register_fallen_corpse(_slot_idx: int, corpse: Node2D) -> void:
@@ -1585,7 +1719,8 @@ func reset_units_to_pedestals() -> void:
 			if fallen_card == null:
 				continue
 			fallen_card.awakened_this_prep = false
-			fallen_card.spawn_hp_ratio = 0.5
+			var full_revive: bool = bool(active_run_buffs.get("full_respawn", false))
+			fallen_card.spawn_hp_ratio = 1.0 if full_revive else 0.5
 			var home: Vector2 = info.get("home", _get_slot_home_position(slot_idx))
 			_ensure_slot_capacity(slot_idx)
 			var spawn_slot := slot_idx
@@ -1597,7 +1732,7 @@ func reset_units_to_pedestals() -> void:
 			if _spawn_unit_at_slot(fallen_card, spawn_slot, home):
 				var revived_unit := slot_units[spawn_slot] as BaseUnit
 				if revived_unit != null and is_instance_valid(revived_unit):
-					FloatingText.spawn(revived_unit.get_parent(), home + Vector2(0.0, -14.0), "REVIVED 50% HP", Color(0.58, 0.92, 1.0))
+					FloatingText.spawn(revived_unit.get_parent(), home + Vector2(0.0, -14.0), "REVIVED 100% HP" if full_revive else "REVIVED 50% HP", Color(1.0, 0.88, 0.45) if full_revive else Color(0.58, 0.92, 1.0))
 
 func begin_fusion_selection() -> void:
 	var hand_type: int = current_hand_result["hand_type"]
@@ -1632,17 +1767,33 @@ func _resolve_card_hand_rank(card: CardData) -> int:
 	if card.highest_fusion_hand > 0:
 		return card.highest_fusion_hand
 	match card.ascended_form:
+		CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			return PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			return PokerEvaluator.HandType.FLUSH_HOUSE
+		CardData.AscendedForm.MYTH_FOUR_FLUSH:
+			return PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH
+		CardData.AscendedForm.MYTH_FIVE_KIND:
+			return PokerEvaluator.HandType.FIVE_OF_A_KIND
 		CardData.AscendedForm.ROYAL_MONARCH:
 			return PokerEvaluator.HandType.ROYAL_FLUSH
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			return PokerEvaluator.HandType.STRAIGHT_FLUSH
+		CardData.AscendedForm.FOUR_KIND_CHAMPION:
+			return PokerEvaluator.HandType.FOUR_OF_A_KIND
 		CardData.AscendedForm.FULL_HOUSE_PARAGON:
 			return PokerEvaluator.HandType.FULL_HOUSE
 		CardData.AscendedForm.GREATER_FLUSH:
 			return PokerEvaluator.HandType.FLUSH
 		CardData.AscendedForm.STRAIGHT_AVATAR:
 			return PokerEvaluator.HandType.STRAIGHT
-	if card.evolution_tier >= 7:
+	if card.evolution_tier >= 10:
+		return PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH
+	if card.evolution_tier == 9:
+		return PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH
+	if card.evolution_tier == 8:
+		return PokerEvaluator.HandType.FIVE_OF_A_KIND
+	if card.evolution_tier == 7:
 		return PokerEvaluator.HandType.ROYAL_FLUSH
 	if card.evolution_tier == 6:
 		return PokerEvaluator.HandType.STRAIGHT_FLUSH
@@ -1674,64 +1825,31 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 
 	var result_card: CardData = slot_cards[anchor_slot].duplicate()
 	var prev_hand := _resolve_card_hand_rank(result_card)
-	var is_higher_combo: bool = hand_type > prev_hand
-	var inherit_ratio := 0.15
+	var meta := PokerEvaluator.get_fusion_meta(hand_type)
+	var new_power := int(meta["power"])
+	var prev_power := PokerEvaluator.hand_power_rank(prev_hand)
+	var is_higher_combo: bool = new_power > prev_power
+	var inherit_ratio: float = float(meta["inherit"])
 	var is_moon: bool = result_card.is_moon_joker()
 
-	# Determine inherit ratio per hand type; only upgrade outline rank & form when the new combination is strictly higher
-	match hand_type:
-		PokerEvaluator.HandType.PAIR:
-			inherit_ratio = 0.15
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 2)
-		PokerEvaluator.HandType.TWO_PAIR:
-			inherit_ratio = 0.12
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
-		PokerEvaluator.HandType.THREE_OF_A_KIND:
-			inherit_ratio = 0.15
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
-		PokerEvaluator.HandType.STRAIGHT:
-			inherit_ratio = 0.15
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
-				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
-		PokerEvaluator.HandType.FLUSH:
-			inherit_ratio = 0.18
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
-				result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
-		PokerEvaluator.HandType.FULL_HOUSE:
-			inherit_ratio = 0.20
-			for idx in indices:
-				var sc := slot_cards[idx]
-				if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
-					result_card.inherited_suits.append(sc.suit)
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
-				result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
-		PokerEvaluator.HandType.FOUR_OF_A_KIND:
-			inherit_ratio = 0.22
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 5)
-		PokerEvaluator.HandType.STRAIGHT_FLUSH:
-			inherit_ratio = 0.28
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 6)
-				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
-		PokerEvaluator.HandType.ROYAL_FLUSH:
-			inherit_ratio = 0.35
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 7)
-				result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
+	if hand_type == PokerEvaluator.HandType.FULL_HOUSE or hand_type == PokerEvaluator.HandType.FLUSH_HOUSE:
+		for idx in indices:
+			var sc := slot_cards[idx]
+			if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
+				result_card.inherited_suits.append(sc.suit)
+
+	if is_higher_combo:
+		result_card.evolution_tier = maxi(result_card.evolution_tier, int(meta["tier"]))
+		var new_form: CardData.AscendedForm = meta["form"]
+		if new_form != CardData.AscendedForm.NONE:
+			result_card.ascended_form = new_form
 
 	result_card.is_fusion_locked = false
 	result_card.spawn_hp_ratio = 1.0
 	if is_higher_combo and result_card.ascended_form != CardData.AscendedForm.NONE:
 		result_card.card_name = CardData.get_creature_name_for(result_card.suit, result_card.ascended_form, result_card.is_joker, is_moon)
 
-	result_card.highest_fusion_hand = maxi(prev_hand, hand_type)
+	result_card.highest_fusion_hand = hand_type if is_higher_combo else prev_hand
 
 	# Absorb a percentage of stats + secondary suit tags from all sacrificed units
 	for idx in indices:
@@ -1781,10 +1899,13 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 		AudioManager.play("magic_ui_2", 0.04, -3.0)
 		if result_card.ascended_form != CardData.AscendedForm.NONE:
 			AudioManager.play("hand_synergy", 0.0, -2.0)
+			GameConfig.haptic(36)
 		else:
 			AudioManager.play("wave_clear", 0.0, -2.0)
+			GameConfig.haptic(22)
 	unit_deselected.emit()
 	merge_executed.emit(current_hand_result["name"])
+	royal_fusion_completed.emit(current_hand_result["name"], result_card)
 	_refresh_board_state()
 
 func swap_board_slots(slot_a: int, slot_b: int, keep_b_dragging: bool = false) -> void:
@@ -1975,7 +2096,7 @@ func _on_unit_died(slot_index: int) -> void:
 
 	if not training_mode and slot_index >= 0 and slot_index < slot_cards.size() and slot_cards[slot_index] != null:
 		var fallen_card := slot_cards[slot_index]
-		fallen_card.spawn_hp_ratio = 0.5
+		fallen_card.spawn_hp_ratio = 1.0 if bool(active_run_buffs.get("full_respawn", false)) else 0.5
 		_fallen_slots[slot_index] = {
 			"card": fallen_card,
 			"home": _get_slot_home_position(slot_index),

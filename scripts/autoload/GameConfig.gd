@@ -28,6 +28,7 @@ const BASE_CARD_STATS := {
 
 var _tooltip_theme: Theme = null
 var discovered_card_ids: Dictionary = {}
+var seen_evolution_showcases: Dictionary = {}
 var pending_loaded_run: Dictionary = {}
 
 var treasury_gold: int = 120
@@ -55,6 +56,11 @@ var run_history: Array[Dictionary] = []
 static func get_run_save_path(mode_id: String) -> String:
 	var clean := mode_id if mode_id in [MODE_NORMAL, MODE_INFINITY, MODE_TOWER] else MODE_NORMAL
 	return RUN_SAVE_FMT % clean
+
+
+static func haptic(ms: int = 16) -> void:
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available():
+		Input.vibrate_handheld(clampi(ms, 8, 80))
 
 
 static func serialize_card(card: CardData) -> Dictionary:
@@ -385,6 +391,7 @@ static func get_card_discovery_id(card: CardData) -> String:
 
 func load_discovered_cards() -> void:
 	discovered_card_ids.clear()
+	seen_evolution_showcases.clear()
 	var cfg := ConfigFile.new()
 	if cfg.load(DISCOVERY_SAVE_PATH) == OK:
 		var saved: Variant = cfg.get_value("cards", "discovered_ids", [])
@@ -393,6 +400,12 @@ func load_discovered_cards() -> void:
 				var key := str(cid)
 				if key != "":
 					discovered_card_ids[key] = true
+		var seen: Variant = cfg.get_value("cards", "showcase_seen_ids", [])
+		if seen is Array:
+			for sid in seen:
+				var skey := str(sid)
+				if skey != "":
+					seen_evolution_showcases[skey] = true
 
 
 func save_discovered_cards() -> void:
@@ -402,7 +415,23 @@ func save_discovered_cards() -> void:
 		list.append(str(k))
 	list.sort()
 	cfg.set_value("cards", "discovered_ids", list)
+	var seen_list: Array[String] = []
+	for k in seen_evolution_showcases.keys():
+		seen_list.append(str(k))
+	seen_list.sort()
+	cfg.set_value("cards", "showcase_seen_ids", seen_list)
 	cfg.save(DISCOVERY_SAVE_PATH)
+
+
+func mark_evolution_showcase_seen(card: CardData) -> bool:
+	if card == null or card.ascended_form == CardData.AscendedForm.NONE:
+		return false
+	var cid := get_card_discovery_id(card)
+	if cid == "" or seen_evolution_showcases.has(cid):
+		return false
+	seen_evolution_showcases[cid] = true
+	save_discovered_cards()
+	return true
 
 
 func discover_card(card: CardData) -> void:

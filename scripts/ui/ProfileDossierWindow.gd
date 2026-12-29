@@ -19,6 +19,8 @@ const WINDOW_Y_BIAS := 34.0
 
 var _dim: ColorRect
 var _win: Panel
+var _win_w: float = WINDOW_W
+var _win_h: float = WINDOW_H
 var _tab_btns: Array[Button] = []
 var _pages: Array[Control] = []
 var _active_tab: int = 0
@@ -47,20 +49,23 @@ func _ready() -> void:
 	add_child(_dim)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var y_bias := 8.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else WINDOW_Y_BIAS
+	var is_mob := UITheme._is_mobile_layout()
+	_win_w = 796.0 if is_mob else WINDOW_W
+	_win_h = 426.0 if is_mob else WINDOW_H
+	var y_bias := 8.0 if is_mob else WINDOW_Y_BIAS
 	_win = Panel.new()
 	_win.anchor_left = 0.5
 	_win.anchor_right = 0.5
 	_win.anchor_top = 0.5
 	_win.anchor_bottom = 0.5
-	_win.offset_left = -WINDOW_W * 0.5
-	_win.offset_right = WINDOW_W * 0.5
-	_win.offset_top = -WINDOW_H * 0.5 + y_bias
-	_win.offset_bottom = WINDOW_H * 0.5 + y_bias
-	_win.size = Vector2(WINDOW_W, WINDOW_H)
+	_win.offset_left = -_win_w * 0.5
+	_win.offset_right = _win_w * 0.5
+	_win.offset_top = -_win_h * 0.5 + y_bias
+	_win.offset_bottom = _win_h * 0.5 + y_bias
+	_win.size = Vector2(_win_w, _win_h)
 	_win.pivot_offset = _win.size * 0.5
 	_win.mouse_filter = Control.MOUSE_FILTER_STOP
-	UITheme.attach_shaped_frame(_win, UITheme.TEX_FRAME_PROFILE_DOSSIER, Rect2(22.0, 24.0, 292.0, 189.0), Vector2(WINDOW_W, WINDOW_H))
+	UITheme.attach_shaped_frame(_win, UITheme.TEX_FRAME_PROFILE_DOSSIER, Rect2(22.0, 24.0, 292.0, 189.0), Vector2(_win_w, _win_h))
 	add_child(_win)
 
 	var desk_bg := TextureRect.new()
@@ -68,7 +73,7 @@ func _ready() -> void:
 	desk_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	desk_bg.texture = TEX_DOSSIER_BG
 	desk_bg.position = Vector2(2.0, 2.0)
-	desk_bg.size = Vector2(WINDOW_W - 4.0, WINDOW_H - 4.0)
+	desk_bg.size = Vector2(_win_w - 4.0, _win_h - 4.0)
 	desk_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	desk_bg.modulate = Color(0.55, 0.48, 0.44, 0.42)
 	desk_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -84,9 +89,10 @@ func _ready() -> void:
 
 
 func _build_header() -> void:
+	var is_mob := UITheme._is_mobile_layout()
 	var bar := Panel.new()
 	bar.position = Vector2(12.0, 10.0)
-	bar.size = Vector2(WINDOW_W - 24.0, 38.0)
+	bar.size = Vector2(_win_w - 24.0, 42.0 if is_mob else 38.0)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.11, 0.055, 0.042, 0.94), UITheme.GOLD_BORDER, 1, 6))
 	_win.add_child(bar)
@@ -95,18 +101,18 @@ func _build_header() -> void:
 	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	seal.texture = TEX_WAX_SEAL
-	seal.position = Vector2(8.0, 5.0)
+	seal.position = Vector2(8.0, 7.0 if is_mob else 5.0)
 	seal.size = Vector2(28.0, 28.0)
 	seal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bar.add_child(seal)
 
 	var title := Label.new()
 	title.text = "ADVENTURER'S DOSSIER"
-	title.position = Vector2(42.0, 7.0)
-	title.size = Vector2(230.0, 24.0)
+	title.position = Vector2(42.0, 9.0 if is_mob else 7.0)
+	title.size = Vector2(276.0 if is_mob else 230.0, 24.0)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_font_size_override("font_size", UITheme.mob_font(13, 16))
 	title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	title.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	title.add_theme_constant_override("outline_size", 3)
@@ -114,13 +120,14 @@ func _build_header() -> void:
 
 	var tab_names := ["CAREER", "COLLECTION", "HISTORY"]
 	var tab_row := HBoxContainer.new()
-	tab_row.position = Vector2(262.0, 6.0)
-	tab_row.size = Vector2(298.0, 26.0)
-	tab_row.add_theme_constant_override("separation", 5)
+	var t_row_w := 378.0 if is_mob else 298.0
+	tab_row.position = Vector2(bar.size.x - t_row_w - 48.0 if is_mob else 262.0, 6.0)
+	tab_row.size = Vector2(t_row_w, 30.0 if is_mob else 26.0)
+	tab_row.add_theme_constant_override("separation", 6 if is_mob else 5)
 	bar.add_child(tab_row)
 	for i in range(tab_names.size()):
 		var tbtn := Button.new()
-		UITheme.style_tab_button(tbtn, i == 0, 8)
+		UITheme.style_tab_button(tbtn, i == 0, UITheme.mob_font(8, 11))
 		tbtn.text = tab_names[i]
 		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var idx := i
@@ -158,9 +165,12 @@ func _build_header() -> void:
 
 
 func _build_left_folio() -> void:
+	var is_mob := UITheme._is_mobile_layout()
+	var top_y := 56.0 if is_mob else 52.0
+	var folio_w := 248.0 if is_mob else 204.0
 	var folio := Panel.new()
-	folio.position = Vector2(10.0, 52.0)
-	folio.size = Vector2(204.0, WINDOW_H - 60.0)
+	folio.position = Vector2(10.0, top_y)
+	folio.size = Vector2(folio_w, _win_h - top_y - 8.0)
 	folio.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.11, 0.055, 0.044, 0.94), UITheme.GOLD_BORDER, 2, 8))
 	_win.add_child(folio)
 
@@ -183,26 +193,26 @@ func _build_left_folio() -> void:
 	var name_lbl := Label.new()
 	name_lbl.text = "ROYAL COMMANDER"
 	name_lbl.position = Vector2(8.0, 120.0)
-	name_lbl.size = Vector2(folio.size.x - 16.0, 18.0)
+	name_lbl.size = Vector2(folio.size.x - 16.0, 20.0)
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	name_lbl.add_theme_font_size_override("font_size", 11)
+	name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
 	name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	folio.add_child(name_lbl)
 
 	_rank_lbl = Label.new()
-	_rank_lbl.position = Vector2(8.0, 138.0)
-	_rank_lbl.size = Vector2(folio.size.x - 16.0, 16.0)
+	_rank_lbl.position = Vector2(8.0, 142.0 if is_mob else 138.0)
+	_rank_lbl.size = Vector2(folio.size.x - 16.0, 18.0)
 	_rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rank_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-	_rank_lbl.add_theme_font_size_override("font_size", 10)
+	_rank_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_rank_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	folio.add_child(_rank_lbl)
 
 	# Purse Bar
 	var purse := Panel.new()
-	purse.position = Vector2(12.0, 160.0)
-	purse.size = Vector2(folio.size.x - 24.0, 32.0)
+	purse.position = Vector2(12.0, 164.0 if is_mob else 160.0)
+	purse.size = Vector2(folio.size.x - 24.0, 34.0 if is_mob else 32.0)
 	purse.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 	folio.add_child(purse)
 
@@ -217,10 +227,10 @@ func _build_left_folio() -> void:
 
 	_gold_lbl = Label.new()
 	_gold_lbl.position = Vector2(30.0, 6.0)
-	_gold_lbl.size = Vector2(66.0, 20.0)
+	_gold_lbl.size = Vector2(84.0 if is_mob else 66.0, 20.0)
 	_gold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_gold_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_gold_lbl.add_theme_font_size_override("font_size", 10)
+	_gold_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_gold_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	purse.add_child(_gold_lbl)
 
@@ -228,57 +238,62 @@ func _build_left_folio() -> void:
 	e_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	e_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	e_ico.texture = TEX_EMBER
-	e_ico.position = Vector2(104.0, 7.0)
+	e_ico.position = Vector2(folio.size.x * 0.56 if is_mob else 104.0, 7.0)
 	e_ico.size = Vector2(18.0, 18.0)
 	e_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	purse.add_child(e_ico)
 
 	_ember_lbl = Label.new()
-	_ember_lbl.position = Vector2(126.0, 6.0)
-	_ember_lbl.size = Vector2(46.0, 20.0)
+	_ember_lbl.position = Vector2(e_ico.position.x + 22.0, 6.0)
+	_ember_lbl.size = Vector2(60.0 if is_mob else 46.0, 20.0)
 	_ember_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ember_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_ember_lbl.add_theme_font_size_override("font_size", 10)
+	_ember_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_ember_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	purse.add_child(_ember_lbl)
 
 	# 4 Key Headline Pills
 	var keys := ["RUNS PLAYED", "VICTORIES", "BEST SCORE", "BEST WAVE"]
-	var ky := 202.0
+	var ky := 206.0 if is_mob else 202.0
+	var row_h_f := 34.0 if is_mob else 29.0
+	var row_step_f := 38.0 if is_mob else 33.0
 	for k in keys:
 		var row := Panel.new()
 		row.position = Vector2(12.0, ky)
-		row.size = Vector2(folio.size.x - 24.0, 29.0)
+		row.size = Vector2(folio.size.x - 24.0, row_h_f)
 		row.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
 		folio.add_child(row)
 
 		var kl := Label.new()
 		kl.text = k
-		kl.position = Vector2(8.0, 4.0)
-		kl.size = Vector2(100.0, 20.0)
+		kl.position = Vector2(10.0 if is_mob else 8.0, 5.0 if is_mob else 4.0)
+		kl.size = Vector2(130.0 if is_mob else 100.0, 22.0)
 		kl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		kl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		kl.add_theme_font_size_override("font_size", 8)
+		kl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 		kl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 		row.add_child(kl)
 
 		var vl := Label.new()
-		vl.position = Vector2(106.0, 4.0)
-		vl.size = Vector2(66.0, 20.0)
+		vl.position = Vector2(row.size.x - 80.0 if is_mob else 106.0, 5.0 if is_mob else 4.0)
+		vl.size = Vector2(70.0 if is_mob else 66.0, 22.0)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		vl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		vl.add_theme_font_size_override("font_size", 10)
+		vl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		vl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 		row.add_child(vl)
 		_headline_vals.append(vl)
-		ky += 33.0
+		ky += row_step_f
 
 
 func _build_right_chronicle() -> void:
+	var is_mob := UITheme._is_mobile_layout()
+	var top_y := 56.0 if is_mob else 52.0
+	var sheet_x := 268.0 if is_mob else 222.0
 	var sheet := Panel.new()
-	sheet.position = Vector2(222.0, 52.0)
-	sheet.size = Vector2(WINDOW_W - 232.0, WINDOW_H - 60.0)
+	sheet.position = Vector2(sheet_x, top_y)
+	sheet.size = Vector2(_win_w - sheet_x - 10.0, _win_h - top_y - 8.0)
 	sheet.clip_contents = true
 	sheet.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.92, 0.85, 0.70, 1.0), Color(0.46, 0.30, 0.16, 0.96), 2, 8))
 	_win.add_child(sheet)
@@ -305,7 +320,7 @@ func _build_right_chronicle() -> void:
 func _select_tab(idx: int) -> void:
 	_active_tab = clampi(idx, 0, _pages.size() - 1)
 	for i in range(_tab_btns.size()):
-		UITheme.style_tab_button(_tab_btns[i], i == _active_tab, 8)
+		UITheme.style_tab_button(_tab_btns[i], i == _active_tab, UITheme.mob_font(8, 11))
 	for i in range(_pages.size()):
 		_pages[i].visible = (i == _active_tab)
 
@@ -320,41 +335,43 @@ func _add_ink_heading(parent: Control, text: String, y: float) -> void:
 	var lbl := Label.new()
 	lbl.clip_text = true
 	lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
 	lbl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.position = Vector2(0.0, y)
-	lbl.size = Vector2(parent.size.x, 18.0)
+	lbl.size = Vector2(parent.size.x, 20.0)
 	lbl.text = text
 	parent.add_child(lbl)
-	UITheme.add_panel_divider(parent, Vector2(parent.size.x * 0.5 - 90.0, y + 18.0), 180.0, Color(0.55, 0.36, 0.18, 0.85))
+	UITheme.add_panel_divider(parent, Vector2(parent.size.x * 0.5 - 100.0, y + 20.0), 200.0, Color(0.55, 0.36, 0.18, 0.85))
 
 
 func _add_ink_row(parent: Control, k: String, v: String, y: float, alt: bool) -> void:
+	var is_mob := UITheme._is_mobile_layout()
+	var row_h := 22.0 if is_mob else 20.0
 	if alt:
 		var band := ColorRect.new()
 		band.position = Vector2(12.0, y)
-		band.size = Vector2(parent.size.x - 24.0, 20.0)
+		band.size = Vector2(parent.size.x - 24.0, row_h)
 		band.color = Color(0.45, 0.30, 0.14, 0.08)
 		parent.add_child(band)
 	var kl := Label.new()
 	kl.text = k
 	kl.position = Vector2(18.0, y + 1.0)
-	kl.size = Vector2(174.0, 18.0)
+	kl.size = Vector2(214.0 if is_mob else 174.0, row_h - 2.0)
 	kl.add_theme_font_override("font", UITheme.FONT_BODY)
-	kl.add_theme_font_size_override("font_size", 10)
+	kl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	kl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 	parent.add_child(kl)
 
 	var vl := Label.new()
 	vl.clip_text = true
-	vl.position = Vector2(194.0, y + 1.0)
-	vl.size = Vector2(parent.size.x - 216.0, 18.0)
+	vl.position = Vector2(234.0 if is_mob else 194.0, y + 1.0)
+	vl.size = Vector2(parent.size.x - (254.0 if is_mob else 216.0), row_h - 2.0)
 	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	vl.text = v
 	vl.add_theme_font_override("font", UITheme.FONT_BODY)
-	vl.add_theme_font_size_override("font_size", 10)
+	vl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	vl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
 	parent.add_child(vl)
 
@@ -460,7 +477,7 @@ func _rebuild_pages() -> void:
 		var ico := TextureRect.new()
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.texture = load(ShopPanelScript.resolve_relic_icon_path(str(r["file"]))) as Texture2D
+		ico.texture = ShopPanelScript.load_relic_icon_texture(str(r["file"]))
 		ico.position = Vector2(5.0, 5.0)
 		ico.size = Vector2(32.0, 32.0)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -482,13 +499,14 @@ func _rebuild_pages() -> void:
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty.text = "No completed expeditions recorded yet.\nStep through the tavern door to begin your chronicle!"
 		empty.add_theme_font_override("font", UITheme.FONT_BODY)
-		empty.add_theme_font_size_override("font_size", 11)
+		empty.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
 		empty.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_DIM)
 		p2.add_child(empty)
 	else:
+		var is_mob_h := UITheme._is_mobile_layout()
 		var sc := ScrollContainer.new()
-		sc.position = Vector2(0.0, 34.0)
-		sc.size = Vector2(p2.size.x, p2.size.y - 36.0)
+		sc.position = Vector2(0.0, 36.0 if is_mob_h else 34.0)
+		sc.size = Vector2(p2.size.x, p2.size.y - 38.0)
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		p2.add_child(sc)
 		UITheme.style_scrollbar(sc)
@@ -501,26 +519,26 @@ func _rebuild_pages() -> void:
 		for entry in GameConfig.run_history:
 			var win_flag := bool(entry.get("victory", false))
 			var row := Panel.new()
-			row.custom_minimum_size = Vector2(p2.size.x - 14.0, 44.0)
+			row.custom_minimum_size = Vector2(p2.size.x - 14.0, 50.0 if is_mob_h else 44.0)
 			row.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.24, 0.34, 0.18, 0.18) if win_flag else Color(0.36, 0.14, 0.12, 0.14), UITheme.GREEN_INK if win_flag else UITheme.PARCHMENT_INK_HEAD, 1, 5))
 			vb.add_child(row)
 
 			var res_lbl := Label.new()
 			res_lbl.text = ("VICTORY" if win_flag else "DEFEAT") + " · " + str(entry.get("mode", "normal")).to_upper()
 			res_lbl.position = Vector2(10.0, 4.0)
-			res_lbl.size = Vector2(210.0, 16.0)
+			res_lbl.size = Vector2(240.0 if is_mob_h else 210.0, 18.0)
 			res_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			res_lbl.add_theme_font_size_override("font_size", 9)
+			res_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 			res_lbl.add_theme_color_override("font_color", UITheme.GREEN_INK if win_flag else UITheme.PARCHMENT_INK_HEAD)
 			row.add_child(res_lbl)
 
 			var sc_lbl := Label.new()
 			sc_lbl.text = "SCORE %d" % int(entry.get("score", 0))
-			sc_lbl.position = Vector2(220.0, 4.0)
-			sc_lbl.size = Vector2(row.custom_minimum_size.x - 230.0, 16.0)
+			sc_lbl.position = Vector2(250.0 if is_mob_h else 220.0, 4.0)
+			sc_lbl.size = Vector2(row.custom_minimum_size.x - (262.0 if is_mob_h else 230.0), 18.0)
 			sc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			sc_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			sc_lbl.add_theme_font_size_override("font_size", 9)
+			sc_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 			sc_lbl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 			row.add_child(sc_lbl)
 
@@ -531,10 +549,10 @@ func _rebuild_pages() -> void:
 				int(entry.get("fusions", 0)),
 				str(entry.get("best_hand", "No Hand")),
 			]
-			sub_lbl.position = Vector2(10.0, 22.0)
-			sub_lbl.size = Vector2(row.custom_minimum_size.x - 20.0, 16.0)
+			sub_lbl.position = Vector2(10.0, 25.0 if is_mob_h else 22.0)
+			sub_lbl.size = Vector2(row.custom_minimum_size.x - 20.0, 18.0)
 			sub_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-			sub_lbl.add_theme_font_size_override("font_size", 9)
+			sub_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 			sub_lbl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_DIM)
 			row.add_child(sub_lbl)
 

@@ -5,6 +5,7 @@ signal codex_opened
 signal codex_closed
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const TEX_BOOK := preload("res://assets/sprites/HUD/book/open/frames/open_15.png")
 const TEX_CLOSE := UITheme.TEX_CLOSE_BTN
 
@@ -986,6 +987,8 @@ func _build_profile() -> void:
 	var stamina_cur: int = roundi(board_manager.squad_stamina) if board_manager != null else 100
 	var stamina_max: int = roundi(board_manager.max_squad_stamina) if board_manager != null else 100
 	_heading(_left_page, "COMMANDER")
+	var ai_lvl: int = int(shop_panel.get("drl_relic_level")) if shop_panel != null and shop_panel.get("drl_relic_level") != null else 0
+	var ai_var: String = str(board_manager.get_drl_policy_variant()).to_upper() if board_manager != null and board_manager.has_method("get_drl_policy_variant") else "200K"
 	_stat_rows(_left_page, [
 		["WAVE", wave_text],
 		["PHASE", phase],
@@ -995,6 +998,7 @@ func _build_profile() -> void:
 		["HAND", "%d / %d" % [hand_count, hand_max]],
 		["DECK", str(deck_count)],
 		["RELICS", "%d / %d" % [_owned_relics().size(), relics.size()]],
+		["AI DOCTRINE", "LV.%d (%s)" % [ai_lvl, ai_var]],
 	], 64.0, 21.0, 11, 106.0)
 
 	_heading(_right_page, "SQUAD")
@@ -1227,8 +1231,11 @@ func _build_relics() -> void:
 			btn.add_theme_constant_override("icon_max_width", 16)
 			var file := str(entry.get("file", ""))
 			if file != "":
-				var icon_path := file if file.begins_with("res://") else RELIC_DIR + file
-				btn.icon = load(icon_path) as Texture2D
+				if file.begins_with("card:"):
+					btn.icon = CardArt.load_icon_spec(file)
+				else:
+					var icon_path := file if file.begins_with("res://") else RELIC_DIR + file
+					btn.icon = load(icon_path) as Texture2D
 			btn.add_theme_font_override("font", FONT_PIXEL)
 			btn.add_theme_font_size_override("font_size", 9 if (GameConfig != null and GameConfig.is_mobile_layout()) else 8)
 			btn.add_theme_color_override("font_color", COLOR_HEADING if id == selected_relic_id else COLOR_BODY)
@@ -1256,8 +1263,12 @@ func _build_relics() -> void:
 	var icon_y := 62.0
 	if file_sel != "":
 		# Relic art only, centered on the right page (no card border frame).
-		var icon_path_sel := file_sel if file_sel.begins_with("res://") else RELIC_DIR + file_sel
-		var tex := load(icon_path_sel) as Texture2D
+		var tex: Texture2D = null
+		if file_sel.begins_with("card:"):
+			tex = CardArt.load_icon_spec(file_sel)
+		else:
+			var icon_path_sel := file_sel if file_sel.begins_with("res://") else RELIC_DIR + file_sel
+			tex = load(icon_path_sel) as Texture2D
 		if tex != null:
 			_make_icon(_right_page, tex, Vector2(_right_page.size.x * 0.5 - 28.0, icon_y), 56.0)
 		icon_y += 60.0

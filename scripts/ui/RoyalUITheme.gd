@@ -112,7 +112,7 @@ static func style_scrollbar(scroll: ScrollContainer) -> void:
 	if scroll == null:
 		return
 	var bar := scroll.get_v_scroll_bar()
-	bar.custom_minimum_size = Vector2(10.0, 0.0)
+	bar.custom_minimum_size = Vector2(14.0 if _is_mobile_layout() else 10.0, 0.0)
 	var sb_bg := StyleBoxFlat.new()
 	sb_bg.bg_color = Color(0.45, 0.32, 0.16, 0.14)
 	sb_bg.set_corner_radius_all(4)
@@ -248,6 +248,14 @@ static func make_workstation_sb(bg: Color, border: Color, border_w: int = 3, rad
 	sb.shadow_size = 18
 	sb.shadow_offset = Vector2(0.0, 8.0)
 	return sb
+
+
+static func mob_font(desktop_sz: int, mob_sz: int = -1) -> int:
+	if not _is_mobile_layout():
+		return desktop_sz
+	if mob_sz > 0:
+		return mob_sz
+	return maxi(desktop_sz + 3, roundi(float(desktop_sz) * 1.35))
 
 
 static func _is_mobile_layout() -> bool:

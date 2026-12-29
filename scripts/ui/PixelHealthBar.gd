@@ -17,6 +17,7 @@ func _ready() -> void:
 	z_as_relative = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	visible = false
+	set_process(false)
 
 func set_hp(current: float, maximum: float, instant: bool = false) -> void:
 	var new_ratio := clampf(current / maxf(1.0, maximum), 0.0, 1.0)
@@ -41,11 +42,17 @@ func _process(delta: float) -> void:
 	if _ratio > 0.0 and _ratio <= 0.35:
 		_pulse_t += delta * 4.5
 		queue_redraw()
+	else:
+		_update_process_state()
 
 func _update_visibility() -> void:
 	# Hide when dead (<= 0) OR when completely full and damage trail has finished
 	var is_full := (_ratio >= 0.999 and _ghost_ratio >= 0.999)
 	visible = (_ratio > 0.0 and not is_full)
+	_update_process_state()
+
+func _update_process_state() -> void:
+	set_process(visible and (_ghost_ratio > _ratio or (_ratio > 0.0 and _ratio <= 0.35)))
 
 func _draw() -> void:
 	var frame_tex := TEX_ENEMY_FRAME if is_enemy else TEX_UNIT_FRAME

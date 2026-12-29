@@ -1,0 +1,391 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-solar-mandate 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 1.png",
+   "frame": {
+    "x": 83,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 2.png",
+   "frame": {
+    "x": 166,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 3.png",
+   "frame": {
+    "x": 249,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 4.png",
+   "frame": {
+    "x": 0,
+    "y": 146,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 5.png",
+   "frame": {
+    "x": 83,
+    "y": 146,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 6.png",
+   "frame": {
+    "x": 166,
+    "y": 146,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 7.png",
+   "frame": {
+    "x": 249,
+    "y": 146,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 8.png",
+   "frame": {
+    "x": 0,
+    "y": 292,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 9.png",
+   "frame": {
+    "x": 83,
+    "y": 292,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 10.png",
+   "frame": {
+    "x": 166,
+    "y": 292,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 11.png",
+   "frame": {
+    "x": 249,
+    "y": 292,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 12.png",
+   "frame": {
+    "x": 0,
+    "y": 438,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-solar-mandate 13.png",
+   "frame": {
+    "x": 83,
+    "y": 438,
+    "w": 83,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.43373493975903615,
+    "y": 0.6917808219178082
+   },
+   "duration": 71
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-solar-mandate.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 332,
+   "h": 584
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 36,
+   "y": 101
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-solar-mandate",
+    "from": 0,
+    "to": 13,
+    "direction": "forward"
+   }
+  ]
+ }
+}

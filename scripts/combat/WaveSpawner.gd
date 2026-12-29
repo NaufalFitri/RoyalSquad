@@ -44,6 +44,36 @@ var alive_enemy_count: int = 0
 var wave_spawned_count: int = 0
 var wave_dead_count: int = 0
 
+const BOSS_VARIANT_POOL: Array[BaseEnemy.EnemyType] = [
+	BaseEnemy.EnemyType.BOSS_OVERLORD,
+	BaseEnemy.EnemyType.BOSS_NECROMANCER,
+	BaseEnemy.EnemyType.BOSS_ARCHMAGE,
+	BaseEnemy.EnemyType.BOSS_BLOOD_LORD,
+	BaseEnemy.EnemyType.BOSS_FROST_COLOSSUS,
+]
+var _used_boss_types: Array[int] = []
+var current_boss_type: BaseEnemy.EnemyType = BaseEnemy.EnemyType.BOSS_OVERLORD
+
+
+func _pick_next_boss_variant() -> BaseEnemy.EnemyType:
+	var candidates: Array[BaseEnemy.EnemyType] = []
+	for bt in BOSS_VARIANT_POOL:
+		if not _used_boss_types.has(int(bt)):
+			candidates.append(bt)
+	if candidates.is_empty():
+		_used_boss_types.clear()
+		candidates = BOSS_VARIANT_POOL.duplicate()
+	var chosen: BaseEnemy.EnemyType = candidates[randi() % candidates.size()]
+	_used_boss_types.append(int(chosen))
+	current_boss_type = chosen
+	return chosen
+
+
+func get_boss_banner_name(wave: int = current_wave) -> String:
+	if is_boss_wave(wave):
+		return BaseEnemy.get_boss_display_name(current_boss_type)
+	return "ABYSSAL OVERLORD"
+
 func _emit_enemy_count() -> void:
 	enemy_count_changed.emit(alive_enemy_count, wave_dead_count, wave_spawned_count)
 
@@ -132,12 +162,14 @@ func _pick_wave_gates(next_wave: int) -> void:
 
 	var chosen: Array[String] = []
 	var desired_count := 1
-	if next_wave <= 2:
+	var boss_wave := is_boss_wave(next_wave)
+	if boss_wave:
+		desired_count = 1
+		_pick_next_boss_variant()
+	elif next_wave <= 2:
 		desired_count = 1
 	elif next_wave <= 4:
 		desired_count = 1 if randf() < 0.35 else 2
-	elif is_boss_wave(next_wave):
-		desired_count = 1 if next_wave <= 10 else 2
 	else:
 		var max_c := mini(candidates.size(), 3 if GameConfig.mode == GameConfig.MODE_INFINITY else 2)
 		desired_count = randi_range(1, maxi(1, max_c))
@@ -153,14 +185,22 @@ func _pick_wave_gates(next_wave: int) -> void:
 	for gid in threatened_gate_ids:
 		var g_cfg: Dictionary = map_node.get_gate_by_id(gid)
 		var br_list: Array = g_cfg.get("branches", [])
-		if br_list.size() >= 2:
-			# Multi-branch wave: sometimes send enemies from only 1 branch, sometimes from both branches.
+		if boss_wave:
+			var boss_bi := (randi() % br_list.size()) if not br_list.is_empty() else 0
+			threatened_branches[gid] = [boss_bi]
+		elif br_list.size() >= 2:
+			# Multi-branch wave: vary between 1 branch and up to all branches dynamically.
 			var active_b: Array[int] = []
-			if randf() < 0.55:
+			if randf() < 0.35:
 				active_b.append(randi() % br_list.size())
 			else:
+				var all_idx: Array[int] = []
 				for bi in range(br_list.size()):
-					active_b.append(bi)
+					all_idx.append(bi)
+				all_idx.shuffle()
+				var pick_n := randi_range(2, br_list.size())
+				for bi in range(pick_n):
+					active_b.append(all_idx[bi])
 			threatened_branches[gid] = active_b
 		else:
 			threatened_branches[gid] = [0]
@@ -256,6 +296,8 @@ func start_next_wave() -> bool:
 	wave_dead_count = 0
 	_emit_enemy_count()
 	if is_boss_wave(current_wave):
+		if not BOSS_VARIANT_POOL.has(current_boss_type):
+			_pick_next_boss_variant()
 		_enemies_to_spawn = 1
 		_elite_quota = 0
 		_spawn_interval = 0.5
@@ -298,7 +340,7 @@ func _finish_current_wave() -> void:
 			if is_castle:
 				if GameConfig.mode == GameConfig.MODE_INFINITY:
 					var cur_tier: int = int(map_node.get_branch_tier()) if map_node.has_method("get_branch_tier") else 1
-					var want_tier := clampi(1 + int(current_wave / 10), 1, 2)
+					var want_tier := clampi(1 + int(current_wave / 10), 1, ArenaMapGenerator.MAX_BRANCHES_PER_GATE)
 					if want_tier > cur_tier:
 						map_node.generate_map(0, want_tier)
 			elif GameConfig.mode == GameConfig.MODE_INFINITY and current_wave > 0 and current_wave % 10 == 0:
@@ -309,7 +351,14 @@ func _finish_current_wave() -> void:
 		wave_changed.emit(next_wave, max_waves)
 		prep_phase_started.emit(next_wave)
 		if is_boss_wave(current_wave):
-			boss_buff_choice_requested.emit(current_wave)
+			var won_wave := current_wave
+			if is_inside_tree():
+				get_tree().create_timer(1.35, true, false, true).timeout.connect(func():
+					if is_instance_valid(self):
+						boss_buff_choice_requested.emit(won_wave)
+				, CONNECT_ONE_SHOT)
+			else:
+				boss_buff_choice_requested.emit(won_wave)
 
 func add_chips(amount: int) -> void:
 	chips += amount
@@ -398,7 +447,8 @@ func _spawn_one_enemy() -> void:
 	var boss_cycle := maxi(1, int(current_wave / 10))
 	var type := BaseEnemy.EnemyType.GOBLIN
 	if is_boss_wave(current_wave):
-		type = BaseEnemy.EnemyType.BOSS_OVERLORD
+		type = current_boss_type
+		GameConfig.haptic(34)
 	elif is_elite_wave(current_wave) and _elite_quota > 0 and (_enemies_to_spawn <= _elite_quota or randf() < 0.30):
 		var elite_pool: Array[BaseEnemy.EnemyType] = [
 			BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT,
@@ -418,7 +468,10 @@ func _spawn_one_enemy() -> void:
 	alive_enemy_count += 1
 	wave_spawned_count += 1
 	var death_tracked := [false]
+	var is_boss_enemy := BaseEnemy._is_boss_type(type)
 	enemy.enemy_died.connect(func(_pos, reward):
+		if is_boss_enemy:
+			GameConfig.haptic(42)
 		add_chips(reward)
 		if not death_tracked[0]:
 			death_tracked[0] = true

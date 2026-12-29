@@ -22,6 +22,13 @@ var _policy_data: Dictionary = {}
 var _smooth_move: Vector2 = Vector2.ZERO
 var _cached_move: Vector2 = Vector2.ZERO
 var _ai_tick_offset: int = 0
+var _cached_board: ArenaBoardManager = null
+var _cached_map: Node = null
+
+func _get_board() -> ArenaBoardManager:
+	if _cached_board == null or not is_instance_valid(_cached_board):
+		_cached_board = get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	return _cached_board
 
 func load_suit_policy(suit: int, variant: String = "") -> void:
 	var prefix: String = SUIT_PREFIXES.get(suit, "")
@@ -81,7 +88,7 @@ func notify_stamina_attempt(action_type: String, success: bool, context_value: f
 			else:
 				var mult := 1.2 if context_value >= 2.0 else 1.0
 				reward += 0.25 * context_value * mult * aggression_multiplier
-				var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+				var board := _get_board()
 				if board and board.get_stamina_ratio() < 0.35 and context_value < 2.0 and suit_id != CardData.Suit.HEART:
 					reward -= 0.12 # Discourage draining low reserve stamina on single-target casts
 
@@ -94,7 +101,7 @@ func get_obs() -> Dictionary:
 	var stamina_ratio := 1.0
 	var can_dash := 1.0
 	var can_skill := 1.0
-	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+	var board := _get_board()
 	if board and unit:
 		stamina_ratio = board.get_stamina_ratio()
 		can_dash = 1.0 if board.can_spend_stamina(unit.DASH_STAMINA_COST) else 0.0
@@ -273,24 +280,31 @@ func _physics_process(delta: float) -> void:
 			if unit.skill_cooldown <= 0.0 and live_dist <= BaseUnit.STAY_TRIGGER_RADIUS and (suit_id == CardData.Suit.CLUB or suit_id == CardData.Suit.DIAMOND):
 				unit.trigger_skill()
 			return
-		# Beyond RL training duel distance (>175px) in Castle Siege (e.g. crossing to another branch), march toward enemy.
+		# Beyond RL training duel distance (>175px) in Castle Siege, march toward enemy using map pathfinding.
 		if not unit.is_training_unit and unit.assigned_gate_id != "" and live_enemy != null:
 			var chase_thresh := maxf(unit.attack_range + 45.0, 175.0)
 			if live_dist > chase_thresh and unit.stance == BaseUnit.CombatStance.ATTACK:
-				_cached_move = live_dir
+				_cached_move = unit._steer_with_nav(live_enemy.global_position) if unit.has_method("_steer_with_nav") else live_dir
 				unit.desired_move_dir = _cached_move
 				return
 		# Skip expensive raycasts & MLP pass while attack/skill animation locks movement anyway.
 		if not unit.is_training_unit and unit.has_method("_is_action_locked") and unit._is_action_locked():
 			return
-		var tick_stride := 4 if (not unit.is_training_unit and Engine.time_scale > 1.5) else 3
+		var tick_stride := 5 if (not unit.is_training_unit and Engine.time_scale > 1.5) else 4
 		if (Engine.get_physics_frames() + _ai_tick_offset) % tick_stride == 0:
 			var obs: Array = get_obs()["obs"]
 			var action := _predict_action(obs)
 			var nn_move := Vector2(action["move"][0], action["move"][1]).limit_length(1.0)
 			if not unit.is_training_unit and live_enemy != null and unit.stance == BaseUnit.CombatStance.ATTACK:
+				# Use A* pathfinding when moat/castle/obstacles block straight path to enemy
+				if _cached_map == null or not is_instance_valid(_cached_map):
+					_cached_map = get_tree().get_first_node_in_group("arena_map")
+				var blocked_line := _cached_map != null and _cached_map.has_method("_has_clear_nav_line") and not bool(_cached_map.call("_has_clear_nav_line", unit.global_position, live_enemy.global_position))
+				if blocked_line and unit.has_method("_steer_with_nav"):
+					nn_move = unit._steer_with_nav(live_enemy.global_position)
+					action["move"] = [nn_move.x, nn_move.y]
 				# Fix trained policy left/right gate asymmetry & collapsed skill logits so melee units always contribute.
-				if suit_id == CardData.Suit.SPADE:
+				elif suit_id == CardData.Suit.SPADE:
 					if unit.skill_cooldown <= 0.0 and live_dist >= 44.0 and live_dist <= 168.0:
 						action["use_skill"] = 1
 					var hp_ratio := unit.hp / maxf(1.0, unit.max_hp)
@@ -305,6 +319,9 @@ func _physics_process(delta: float) -> void:
 					if live_dist > unit.attack_range * 0.95 and (nn_move.dot(live_dir) < 0.20 or nn_move.length() < 0.30):
 						nn_move = live_dir
 						action["move"] = [nn_move.x, nn_move.y]
+			elif not unit.is_training_unit and unit.stance == BaseUnit.CombatStance.DEFENSE:
+				# Let BaseUnit defense positioning hold safe backline without NN dashing/charging into enemy mobs
+				action["dash"] = 0
 			_cached_move = nn_move
 			set_action(action)
 		else:

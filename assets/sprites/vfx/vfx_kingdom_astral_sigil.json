@@ -1,0 +1,391 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-astral-sigil 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 1.png",
+   "frame": {
+    "x": 152,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 2.png",
+   "frame": {
+    "x": 304,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 3.png",
+   "frame": {
+    "x": 456,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 4.png",
+   "frame": {
+    "x": 0,
+    "y": 192,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 5.png",
+   "frame": {
+    "x": 152,
+    "y": 192,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 6.png",
+   "frame": {
+    "x": 304,
+    "y": 192,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 7.png",
+   "frame": {
+    "x": 456,
+    "y": 192,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 8.png",
+   "frame": {
+    "x": 0,
+    "y": 384,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 9.png",
+   "frame": {
+    "x": 152,
+    "y": 384,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 10.png",
+   "frame": {
+    "x": 304,
+    "y": 384,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 11.png",
+   "frame": {
+    "x": 456,
+    "y": 384,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 12.png",
+   "frame": {
+    "x": 0,
+    "y": 576,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kingdom-astral-sigil 13.png",
+   "frame": {
+    "x": 152,
+    "y": 576,
+    "w": 152,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 152,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 152,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6458333333333334
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-astral-sigil.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 608,
+   "h": 768
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 76,
+   "y": 124
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-astral-sigil",
+    "from": 0,
+    "to": 13,
+    "direction": "forward"
+   }
+  ]
+ }
+}

@@ -170,5 +170,141 @@
   "boss_overlord": {
     "strike": 5,
     "count": 9
+  },
+  "champion_wyvern": {
+    "strike": 3,
+    "count": 9
+  },
+  "champion_phoenix": {
+    "strike": 4,
+    "count": 9
+  },
+  "champion_golem": {
+    "strike": 4,
+    "count": 9
+  },
+  "champion_elf": {
+    "strike": 4,
+    "count": 9
+  },
+  "champion_sun_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "champion_moon_joker": {
+    "strike": 4,
+    "count": 9
+  },
+  "myth5k_wyvern": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth5k_phoenix": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth5k_golem": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth5k_elf": {
+    "strike": 5,
+    "count": 9
+  },
+  "myth5k_sun_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth5k_moon_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth4f_wyvern": {
+    "strike": 4,
+    "count": 9
+  },
+  "myth4f_phoenix": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth4f_golem": {
+    "strike": 4,
+    "count": 9
+  },
+  "myth4f_elf": {
+    "strike": 5,
+    "count": 9
+  },
+  "myth4f_sun_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth4f_moon_joker": {
+    "strike": 6,
+    "count": 9
+  },
+  "mythfh_wyvern": {
+    "strike": 4,
+    "count": 9
+  },
+  "mythfh_phoenix": {
+    "strike": 4,
+    "count": 9
+  },
+  "mythfh_golem": {
+    "strike": 3,
+    "count": 9
+  },
+  "mythfh_elf": {
+    "strike": 6,
+    "count": 9
+  },
+  "mythfh_sun_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "mythfh_moon_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth5f_wyvern": {
+    "strike": 4,
+    "count": 9
+  },
+  "myth5f_phoenix": {
+    "strike": 3,
+    "count": 9
+  },
+  "myth5f_golem": {
+    "strike": 4,
+    "count": 9
+  },
+  "myth5f_elf": {
+    "strike": 5,
+    "count": 9
+  },
+  "myth5f_sun_joker": {
+    "strike": 4,
+    "count": 9
+  },
+  "myth5f_moon_joker": {
+    "strike": 3,
+    "count": 9
+  },
+  "boss_necromancer": {
+    "strike": 4,
+    "count": 9
+  },
+  "boss_archmage": {
+    "strike": 4,
+    "count": 9
+  },
+  "boss_blood_lord": {
+    "strike": 4,
+    "count": 9
+  },
+  "boss_frost_colossus": {
+    "strike": 4,
+    "count": 9
   }
 }

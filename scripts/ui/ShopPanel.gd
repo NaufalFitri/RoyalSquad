@@ -3,8 +3,10 @@ extends Control
 
 signal shop_opened
 signal shop_closed
+signal drl_policy_upgraded(new_variant: String, new_level: int)
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const TEX_SHOP := preload("res://assets/sprites/shop/shop_medieval.png")
 const TEX_SUN_SHEET := preload("res://assets/sprites/ui/tavern/sun_joker_disguised_idle_sheet.png")
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
@@ -46,6 +48,9 @@ const COLOR_TEXT := Color(0.98, 0.93, 0.80)
 const COLOR_SUN := Color(1.0, 0.74, 0.30)
 
 const SUN_JOKER_RELIC_ID := "sun_joker_relic"
+const DRL_CODEX_RELIC_ID := "drl_war_grimoire"
+const MAX_DRL_RELIC_LEVEL := 3
+const DRL_POLICY_VARIANTS := ["200k", "400k", "600k", "800k"]
 
 const RELICS := [
 	{
@@ -123,10 +128,18 @@ const RELICS := [
 	{
 		"id": SUN_JOKER_RELIC_ID,
 		"name": "Sun Joker",
-		"file": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_sun.png",
+		"file": "card:joker_sun",
 		"desc": "Wild Joker Relic of radiant fortune. Sold by an ordinary bearded merchant with zero bells on him.",
 	},
+	{
+		"id": DRL_CODEX_RELIC_ID,
+		"name": "Tactician's War Codex",
+		"file": "drl_war_grimoire.png",
+		"desc": "Upgrades Squad AI neural policy: Lv.1 -> 400k, Lv.2 -> 600k, Lv.3 (MAX) -> 800k (starts at 200k). Buy again to upgrade!",
+	},
 ]
+
+var drl_relic_level: int = 0
 
 const GREETING := "Welcome! Click a shelf to inspect, or click 160G / BUY to purchase."
 const BOUGHT_LINE := "Fine taste, commander! That relic is yours."
@@ -189,6 +202,13 @@ static func resolve_relic_icon_path(file_val: String) -> String:
 	if file_val.begins_with("res://"):
 		return file_val
 	return RELIC_DIR + file_val
+
+static func load_relic_icon_texture(file_val: String) -> Texture2D:
+	if file_val == "":
+		return null
+	if file_val.begins_with("card:"):
+		return CardArt.load_icon_spec(file_val)
+	return load(resolve_relic_icon_path(file_val)) as Texture2D
 
 func setup(spawner: WaveSpawner) -> void:
 	wave_spawner = spawner
@@ -780,7 +800,12 @@ func _refresh_offers() -> void:
 
 	offers.clear()
 	var pool := RELICS.duplicate(true)
-	pool = pool.filter(func(e): return not owned_relic_ids.has(str(e.get("id", ""))))
+	pool = pool.filter(func(e):
+		var rid := str(e.get("id", ""))
+		if rid == DRL_CODEX_RELIC_ID:
+			return drl_relic_level < MAX_DRL_RELIC_LEVEL
+		return not owned_relic_ids.has(rid)
+	)
 	if pool.is_empty():
 		pool = RELICS.duplicate(true)
 	pool.shuffle()
@@ -824,15 +849,39 @@ func _update_owned_label() -> void:
 	if owned_label != null and is_instance_valid(owned_label):
 		owned_label.text = "RELICS %d/%d" % [owned_relic_ids.size(), RELICS.size()]
 
+func _is_relic_maxed_or_owned(id_str: String) -> bool:
+	if id_str == DRL_CODEX_RELIC_ID:
+		return drl_relic_level >= MAX_DRL_RELIC_LEVEL
+	return owned_relic_ids.has(id_str)
+
+func get_drl_policy_variant() -> String:
+	var idx := clampi(drl_relic_level, 0, DRL_POLICY_VARIANTS.size() - 1)
+	return str(DRL_POLICY_VARIANTS[idx])
+
+func get_relic_level(id_str: String) -> int:
+	if id_str == DRL_CODEX_RELIC_ID:
+		return drl_relic_level
+	return 1 if owned_relic_ids.has(id_str) else 0
+
 func _update_detail_plaque() -> void:
 	if detail_title_label == null or detail_desc_label == null:
 		return
 	var active_idx := hovered_offer if hovered_offer >= 0 else selected_offer
 	if active_idx >= 0 and active_idx < offers.size():
 		var offer := offers[active_idx]
-		var is_joker := str(offer.get("id", "")) == SUN_JOKER_RELIC_ID
-		detail_title_label.text = str(offer.get("name", "")).to_upper()
-		detail_title_label.add_theme_color_override("font_color", COLOR_SUN if is_joker else COLOR_GOLD)
+		var id_str := str(offer.get("id", ""))
+		var is_joker := id_str == SUN_JOKER_RELIC_ID
+		var is_drl := id_str == DRL_CODEX_RELIC_ID
+		var title_txt := str(offer.get("name", "")).to_upper()
+		if is_drl:
+			var cur_v := get_drl_policy_variant().to_upper()
+			if drl_relic_level < MAX_DRL_RELIC_LEVEL:
+				var nxt_v := str(DRL_POLICY_VARIANTS[drl_relic_level + 1]).to_upper()
+				title_txt += "  [LV.%d -> %d  (%s -> %s)]" % [drl_relic_level, drl_relic_level + 1, cur_v, nxt_v]
+			else:
+				title_txt += "  [MAX LV.%d (%s)]" % [drl_relic_level, cur_v]
+		detail_title_label.text = title_txt
+		detail_title_label.add_theme_color_override("font_color", COLOR_SUN if is_joker else (Color(0.55, 0.96, 1.0) if is_drl else COLOR_GOLD))
 		detail_desc_label.text = str(offer.get("desc", ""))
 	else:
 		detail_title_label.text = "SELECT A RELIC SHELF"
@@ -853,13 +902,13 @@ func _update_cards() -> void:
 		var state_label: Label = card.get_node_or_null("Holder/State")
 		var id_str := str(offer.get("id", ""))
 		var sold := bool(offer.get("sold", false))
-		var owned := owned_relic_ids.has(id_str)
+		var owned := _is_relic_maxed_or_owned(id_str)
 		var gone := sold or owned
 		var hovered := i == hovered_offer and not gone
 		var selected := i == selected_offer and not gone
 		if icon != null:
 			if offer.has("file") and offer["file"] != "":
-				icon.texture = load(resolve_relic_icon_path(str(offer["file"]))) as Texture2D
+				icon.texture = load_relic_icon_texture(str(offer["file"]))
 			else:
 				icon.texture = null
 			icon.modulate = Color(0.35, 0.35, 0.42, 0.72) if gone else Color.WHITE
@@ -874,7 +923,10 @@ func _update_cards() -> void:
 			else:
 				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 4))
 		if name_label != null:
-			name_label.text = str(offer.get("name", ""))
+			var disp_name := str(offer.get("name", ""))
+			if id_str == DRL_CODEX_RELIC_ID and not gone and drl_relic_level >= 1:
+				disp_name = "%s +%d" % [disp_name, drl_relic_level]
+			name_label.text = disp_name
 			if gone:
 				name_label.add_theme_color_override("font_color", Color(0.54, 0.52, 0.58))
 			elif hovered or selected:
@@ -885,7 +937,10 @@ func _update_cards() -> void:
 			price_pill.visible = not gone
 		if state_label != null:
 			state_label.visible = gone
-			state_label.text = "OWNED" if owned else "SOLD"
+			if id_str == DRL_CODEX_RELIC_ID and drl_relic_level >= MAX_DRL_RELIC_LEVEL:
+				state_label.text = "MAXED"
+			else:
+				state_label.text = "OWNED" if owned else "SOLD"
 
 func _say_sun_joker_denial() -> void:
 	var line := str(SUN_JOKER_DENIALS[_deny_idx % SUN_JOKER_DENIALS.size()])
@@ -904,11 +959,13 @@ func _inspect_offer(slot_index: int, play_sound: bool = false) -> void:
 	if changed:
 		var relic_name := str(offer.get("name", "this relic"))
 		var sold := bool(offer.get("sold", false))
-		var owned := owned_relic_ids.has(id_str)
+		var owned := _is_relic_maxed_or_owned(id_str)
 		if sold or owned:
 			_set_bubble_text(GONE_LINE)
 		elif id_str == SUN_JOKER_RELIC_ID:
 			_say_sun_joker_denial()
+		elif id_str == DRL_CODEX_RELIC_ID and drl_relic_level >= 1:
+			_set_bubble_text("Upgrade %s to Lv.%d (%s policy) for %d gold!" % [relic_name, drl_relic_level + 1, str(DRL_POLICY_VARIANTS[drl_relic_level + 1]).to_upper(), RELIC_PRICE])
 		else:
 			var tmpl: String = INSPECT_LINES[slot_index % INSPECT_LINES.size()]
 			if tmpl.count("%") == 2:
@@ -946,14 +1003,18 @@ func _buy(slot_index: int) -> void:
 	selected_offer = slot_index
 	var offer := offers[slot_index]
 	var id_str := str(offer.get("id", ""))
-	if bool(offer.get("sold", false)) or owned_relic_ids.has(id_str):
+	if bool(offer.get("sold", false)) or _is_relic_maxed_or_owned(id_str):
 		_set_bubble_text(GONE_LINE)
 		return
 	if wave_spawner == null or not wave_spawner.spend_chips(RELIC_PRICE):
 		_set_bubble_text(NO_GOLD_LINE)
 		return
 	offers[slot_index]["sold"] = true
-	owned_relic_ids.append(id_str)
+	if not owned_relic_ids.has(id_str):
+		owned_relic_ids.append(id_str)
+	if id_str == DRL_CODEX_RELIC_ID:
+		drl_relic_level = clampi(drl_relic_level + 1, 1, MAX_DRL_RELIC_LEVEL)
+		drl_policy_upgraded.emit(get_drl_policy_variant(), drl_relic_level)
 	GameConfig.discover_relic(id_str)
 	AudioManager.play("shop_purchase", 0.04, -3.0)
 	AudioManager.play("coins_clink", 0.06, -5.0)
@@ -964,6 +1025,9 @@ func _buy(slot_index: int) -> void:
 	if id_str == SUN_JOKER_RELIC_ID:
 		_bounce_merchant(9.0)
 		_set_bubble_text(BOUGHT_SUN_JOKER_LINE)
+	elif id_str == DRL_CODEX_RELIC_ID:
+		_bounce_merchant(7.0)
+		_set_bubble_text("Splendid! Your squad now commands the %s tactical AI doctrine (Lv.%d/%d)!" % [get_drl_policy_variant().to_upper(), drl_relic_level, MAX_DRL_RELIC_LEVEL])
 	else:
 		_set_bubble_text(BOUGHT_LINE)
 
@@ -978,7 +1042,7 @@ func _update_buttons() -> void:
 		if selected_offer >= 0 and selected_offer < offers.size():
 			var offer := offers[selected_offer]
 			var id_str := str(offer.get("id", ""))
-			is_gone = bool(offer.get("sold", false)) or owned_relic_ids.has(id_str) or id_str == ""
+			is_gone = bool(offer.get("sold", false)) or _is_relic_maxed_or_owned(id_str) or id_str == ""
 		buy_button.disabled = is_gone
 
 func _on_card_mouse_entered(slot_index: int) -> void:
@@ -988,7 +1052,7 @@ func _on_card_mouse_entered(slot_index: int) -> void:
 		var icon: Control = card.get_node_or_null("Holder/Icon")
 		if icon != null:
 			var offer := offers[slot_index] if slot_index < offers.size() else {}
-			var gone := bool(offer.get("sold", false)) or owned_relic_ids.has(str(offer.get("id", "")))
+			var gone := bool(offer.get("sold", false)) or _is_relic_maxed_or_owned(str(offer.get("id", "")))
 			if not gone:
 				AudioManager.play("ui_hover", 0.05, -14.0)
 				_tween_icon(icon, 1.08, float(icon.get_meta("_home_y", icon.position.y)) - 3.0)

@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-siege-bastion 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 1.png",
+   "frame": {
+    "x": 143,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 2.png",
+   "frame": {
+    "x": 286,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 3.png",
+   "frame": {
+    "x": 429,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 4.png",
+   "frame": {
+    "x": 0,
+    "y": 85,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 5.png",
+   "frame": {
+    "x": 143,
+    "y": 85,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 6.png",
+   "frame": {
+    "x": 286,
+    "y": 85,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 7.png",
+   "frame": {
+    "x": 429,
+    "y": 85,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 8.png",
+   "frame": {
+    "x": 0,
+    "y": 170,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 9.png",
+   "frame": {
+    "x": 143,
+    "y": 170,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 10.png",
+   "frame": {
+    "x": 286,
+    "y": 170,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  },
+  {
+   "filename": "kingdom-siege-bastion 11.png",
+   "frame": {
+    "x": 429,
+    "y": 170,
+    "w": 143,
+    "h": 85
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 143,
+    "h": 85
+   },
+   "sourceSize": {
+    "w": 143,
+    "h": 85
+   },
+   "pivot": {
+    "x": 0.46153846153846156,
+    "y": 0.38823529411764707
+   },
+   "duration": 71
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-siege-bastion.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 572,
+   "h": 255
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 66,
+   "y": 33
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-siege-bastion",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

@@ -55,13 +55,13 @@ shader_type canvas_item;
 uniform vec2 box_origin;
 uniform vec2 box_size;
 uniform vec2 moat_center;
-uniform vec2 road_a[36];
-uniform vec2 road_b[36];
+uniform vec2 road_a[72];
+uniform vec2 road_b[72];
 uniform int road_count = 0;
-uniform vec2 threat_a[36];
-uniform vec2 threat_b[36];
-uniform float threat_prog_a[36];
-uniform float threat_prog_b[36];
+uniform vec2 threat_a[72];
+uniform vec2 threat_b[72];
+uniform float threat_prog_a[72];
+uniform float threat_prog_b[72];
 uniform int threat_count = 0;
 uniform float threat_alpha = 0.0;
 uniform sampler2D water_tex : repeat_enable, filter_nearest;
@@ -139,7 +139,7 @@ void fragment() {
 
 	// 2. Smooth continuous medieval sandy-earth road network
 	float min_rd = 9999.0;
-	for (int i = 0; i < 36; i++) {
+	for (int i = 0; i < 72; i++) {
 		if (i >= road_count) {
 			break;
 		}
@@ -172,7 +172,7 @@ void fragment() {
 	if (threat_alpha > 0.005 && threat_count > 0 && md > 125.0) {
 		float min_trd = 9999.0;
 		float best_prog = 0.0;
-		for (int i = 0; i < 36; i++) {
+		for (int i = 0; i < 72; i++) {
 			if (i >= threat_count) {
 				break;
 			}
@@ -260,7 +260,7 @@ void fragment() {
 const DEFAULT_INITIAL_PATHS: int = 2
 const MAX_PROCEDURAL_PATHS: int = 6
 const MAX_CASTLE_GATES: int = 2
-const MAX_BRANCHES_PER_GATE: int = 2
+const MAX_BRANCHES_PER_GATE: int = 4
 
 const TERRAIN_GRASS: int = 0
 const TERRAIN_COBBLE: int = 1
@@ -401,8 +401,15 @@ var _threat_alpha_tween: Tween = null
 var _threat_alpha: float = 0.0
 var _ws_bound: bool = false
 var _active_map_seed: int = 0
+var _obstacle_entries: Array[Dictionary] = []
+var _nav_grid: AStarGrid2D = null
+var _nav_origin: Vector2 = Vector2.ZERO
+var _nav_cols: int = 0
+var _nav_rows: int = 0
 
 const TREE_CELL_SIZE: float = 128.0
+const NAV_CELL_SIZE: float = 48.0
+const CASTLE_DETECTION_RADIUS: float = 470.0
 
 
 func get_map_seed() -> int:
@@ -449,7 +456,7 @@ func _process(delta: float) -> void:
 	if not _is_castle_mode or _tree_occluders.is_empty():
 		return
 	_tree_occlude_timer += delta
-	if _tree_occlude_timer < 0.085:
+	if _tree_occlude_timer < 0.11:
 		return
 	var step_dt := _tree_occlude_timer
 	_tree_occlude_timer = 0.0
@@ -517,10 +524,129 @@ func get_world_bounds() -> Rect2:
 
 
 func get_playable_unit_bounds() -> Rect2:
-	if _is_castle_mode:
-		var max_y: float = 1395.0 if _branch_tier >= 2 else 1300.0
-		return Rect2(36.0, 150.0, 2328.0, max_y - 150.0)
-	return Rect2(72.0, 56.0, 816.0, 396.0)
+	return get_world_bounds().grow(-10.0)
+
+
+func is_in_unit_detection_zone(world_pos: Vector2, gate_id: String = "") -> bool:
+	if not _is_castle_mode or _castle_gates.is_empty():
+		return true
+	if gate_id != "":
+		var g := get_gate_by_id(gate_id)
+		var plaza: Vector2 = g.get("plaza_center", CASTLE_CENTER)
+		return world_pos.distance_to(plaza) <= CASTLE_DETECTION_RADIUS
+	for g in _castle_gates:
+		var plaza_g: Vector2 = g.get("plaza_center", CASTLE_CENTER)
+		if world_pos.distance_to(plaza_g) <= CASTLE_DETECTION_RADIUS:
+			return true
+	return false
+
+
+func get_cached_obstacles() -> Array[Dictionary]:
+	return _obstacle_entries
+
+
+func _is_nav_point_blocked(pt: Vector2, pad: float = 6.0) -> bool:
+	if is_point_in_moat_water(pt, pad):
+		return true
+	if _is_castle_mode and is_inside_tree():
+		var castle := get_tree().get_first_node_in_group("royal_castle")
+		if castle != null and is_instance_valid(castle) and castle.has_method("push_outside_castle"):
+			if (castle.call("push_outside_castle", pt, 0.0) as Vector2).distance_squared_to(pt) > 1.0:
+				return true
+	for obs in _obstacle_entries:
+		var op: Vector2 = obs["pos"]
+		var r: float = float(obs["radius"]) + pad
+		var diff := pt - op
+		if absf(diff.x) <= r and absf(diff.y) <= r and (diff.x * diff.x + (diff.y * 1.35) * (diff.y * 1.35)) < r * r:
+			return true
+	return false
+
+
+func _has_clear_nav_line(from_pos: Vector2, to_pos: Vector2) -> bool:
+	var dist := from_pos.distance_to(to_pos)
+	if dist <= 18.0:
+		return true
+	var steps := clampi(int(ceil(dist / 28.0)), 2, 16)
+	for i in range(1, steps):
+		var t := float(i) / float(steps)
+		var pt := from_pos.lerp(to_pos, t)
+		if _is_nav_point_blocked(pt, 5.0):
+			return false
+	return true
+
+
+func _rebuild_nav_grid() -> void:
+	var wb := get_world_bounds()
+	_nav_origin = wb.position
+	_nav_cols = maxi(4, int(ceil(wb.size.x / NAV_CELL_SIZE)))
+	_nav_rows = maxi(4, int(ceil(wb.size.y / NAV_CELL_SIZE)))
+	_nav_grid = AStarGrid2D.new()
+	_nav_grid.region = Rect2i(0, 0, _nav_cols, _nav_rows)
+	_nav_grid.cell_size = Vector2(NAV_CELL_SIZE, NAV_CELL_SIZE)
+	_nav_grid.offset = _nav_origin + Vector2(NAV_CELL_SIZE * 0.5, NAV_CELL_SIZE * 0.5)
+	_nav_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_nav_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_nav_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_nav_grid.update()
+	for gy in range(_nav_rows):
+		for gx in range(_nav_cols):
+			var c_pt := _nav_origin + Vector2((float(gx) + 0.5) * NAV_CELL_SIZE, (float(gy) + 0.5) * NAV_CELL_SIZE)
+			if _is_nav_point_blocked(c_pt, 4.0):
+				_nav_grid.set_point_solid(Vector2i(gx, gy), true)
+
+
+func _world_to_nav_cell(pos: Vector2) -> Vector2i:
+	var gx := clampi(int(floor((pos.x - _nav_origin.x) / NAV_CELL_SIZE)), 0, maxi(0, _nav_cols - 1))
+	var gy := clampi(int(floor((pos.y - _nav_origin.y) / NAV_CELL_SIZE)), 0, maxi(0, _nav_rows - 1))
+	var c := Vector2i(gx, gy)
+	if _nav_grid == null or not _nav_grid.is_point_solid(c):
+		return c
+	var best_c := c
+	var best_d := INF
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var nc := Vector2i(clampi(gx + dx, 0, _nav_cols - 1), clampi(gy + dy, 0, _nav_rows - 1))
+				if not _nav_grid.is_point_solid(nc):
+					var w_pt := _nav_grid.get_point_position(nc)
+					var d2 := pos.distance_squared_to(w_pt)
+					if d2 < best_d:
+						best_d = d2
+						best_c = nc
+		if best_d < INF:
+			return best_c
+	return best_c
+
+
+func find_nav_direction(from_pos: Vector2, to_pos: Vector2) -> Vector2:
+	var raw := to_pos - from_pos
+	if raw.length_squared() <= 9.0:
+		return Vector2.ZERO
+	var direct := raw.normalized()
+	if _has_clear_nav_line(from_pos, to_pos):
+		return direct
+	if _nav_grid == null or _nav_cols <= 0:
+		_rebuild_nav_grid()
+	if _nav_grid == null:
+		return direct
+	var c0 := _world_to_nav_cell(from_pos)
+	var c1 := _world_to_nav_cell(to_pos)
+	if c0 == c1:
+		return direct
+	var path: PackedVector2Array = _nav_grid.get_point_path(c0, c1)
+	if path.size() < 2:
+		return direct
+	# Pick farthest line-of-sight waypoint along A* path for smooth corner cutting
+	var chosen_wp: Vector2 = path[1]
+	var max_look := mini(path.size() - 1, 5)
+	for i in range(max_look, 0, -1):
+		if _has_clear_nav_line(from_pos, path[i]):
+			chosen_wp = path[i]
+			break
+	var to_wp := chosen_wp - from_pos
+	return to_wp.normalized() if to_wp.length_squared() > 4.0 else direct
 
 
 func get_gate_configs() -> Array[Dictionary]:
@@ -741,6 +867,8 @@ func generate_map(seed_override: int = 0, path_count_override: int = 0) -> void:
 	else:
 		_generate_classic_map(path_count_override)
 	_sync_arena_walls()
+	_rebuild_nav_grid()
+	_rebuild_nav_grid.call_deferred()
 
 
 func _clear_moat_visuals() -> void:
@@ -837,7 +965,7 @@ func _build_castle_terrain_surface() -> void:
 	for path_arr in _generated_paths:
 		var pts: Array = path_arr
 		for i in range(pts.size() - 1):
-			if seg_a.size() >= 36:
+			if seg_a.size() >= 72:
 				break
 			var a := pts[i] as Vector2
 			var b_pt := pts[i + 1] as Vector2
@@ -846,7 +974,7 @@ func _build_castle_terrain_surface() -> void:
 			seg_a.append(a)
 			seg_b.append(b_pt)
 	var count := seg_a.size()
-	while seg_a.size() < 36:
+	while seg_a.size() < 72:
 		seg_a.append(Vector2(-9999.0, -9999.0))
 		seg_b.append(Vector2(-9999.0, -9999.0))
 
@@ -918,7 +1046,7 @@ func update_threatened_paths(gate_ids_var: Variant, branches_var: Variant, show_
 				continue
 			var denom := float(maxi(1, pts.size() - 1))
 			for i in range(pts.size() - 1):
-				if t_a.size() >= 36:
+				if t_a.size() >= 72:
 					break
 				var a := pts[i] as Vector2
 				var b_pt := pts[i + 1] as Vector2
@@ -929,7 +1057,7 @@ func update_threatened_paths(gate_ids_var: Variant, branches_var: Variant, show_
 				p_a.append(float(i) / denom)
 				p_b.append(float(i + 1) / denom)
 	var t_cnt := t_a.size()
-	while t_a.size() < 36:
+	while t_a.size() < 72:
 		t_a.append(Vector2(-9999.0, -9999.0))
 		t_b.append(Vector2(-9999.0, -9999.0))
 		p_a.append(0.0)
@@ -1009,36 +1137,74 @@ func _build_castle_procedural_branch(gate_side: int, branch_idx: int, junc: Vect
 	var pts: Array[Vector2] = []
 	var spawn_pos := Vector2.ZERO
 	if branch_idx == 0:
+		# Branch 1 (Mid West / East)
 		var sx: float = -150.0 if gate_side < 0 else 2550.0
-		var sy: float = br.randf_range(640.0, 910.0)
+		var sy: float = br.randf_range(640.0, 820.0)
 		var off_x: float = -240.0 if gate_side < 0 else 2640.0
-		var off_y: float = clampf(sy + br.randf_range(-18.0, 18.0), 580.0, 960.0)
+		var off_y: float = clampf(sy + br.randf_range(-18.0, 18.0), 600.0, 860.0)
 		spawn_pos = Vector2(sx, sy)
 		pts.append(Vector2(off_x, off_y))
 		pts.append(spawn_pos)
 		var wave_sign: float = -1.0 if br.randf() < 0.5 else 1.0
-		var amp: float = br.randf_range(38.0, 88.0)
+		var amp: float = br.randf_range(34.0, 76.0)
 		for t in [0.27, 0.53, 0.78]:
 			var base: Vector2 = spawn_pos.lerp(junc, t)
-			var bend: float = sin(t * PI * 1.45) * amp * wave_sign + br.randf_range(-24.0, 24.0)
-			var wy: float = clampf(base.y + bend, 455.0, 975.0)
-			var wp := Vector2(base.x + br.randf_range(-22.0, 22.0), wy)
+			var bend: float = sin(t * PI * 1.45) * amp * wave_sign + br.randf_range(-20.0, 20.0)
+			var wy: float = clampf(base.y + bend, 520.0, 880.0)
+			var wp := Vector2(base.x + br.randf_range(-20.0, 20.0), wy)
 			if _moat_shape_distance(wp - MOAT_CENTER) < (MOAT_BANK_OUT_D + 55.0):
 				wp.y = maxf(wp.y, 645.0)
 			pts.append(wp)
-	else:
-		var sx_s: float = br.randf_range(280.0, 650.0) if gate_side < 0 else br.randf_range(1750.0, 2120.0)
-		var off_xs: float = clampf(sx_s + (gate_side * br.randf_range(35.0, 75.0)), 140.0, 2260.0)
+	elif branch_idx == 1:
+		# Branch 2 (Bottom Left / Right)
+		var sx_s: float = br.randf_range(380.0, 680.0) if gate_side < 0 else br.randf_range(1720.0, 2020.0)
+		var off_xs: float = clampf(sx_s + (gate_side * br.randf_range(30.0, 70.0)), 180.0, 2220.0)
 		spawn_pos = Vector2(sx_s, 1390.0)
 		pts.append(Vector2(off_xs, 1492.0))
 		pts.append(spawn_pos)
 		var wave_sign_s: float = -1.0 if br.randf() < 0.5 else 1.0
-		var amp_s: float = br.randf_range(35.0, 82.0)
+		var amp_s: float = br.randf_range(34.0, 78.0)
 		for t in [0.26, 0.52, 0.77]:
 			var base_s: Vector2 = spawn_pos.lerp(junc, t)
-			var bend_s: float = sin(t * PI * 1.5) * amp_s * wave_sign_s + br.randf_range(-22.0, 22.0)
-			var wx: float = clampf(base_s.x + bend_s, 190.0, 1020.0) if gate_side < 0 else clampf(base_s.x + bend_s, 1380.0, 2210.0)
+			var bend_s: float = sin(t * PI * 1.5) * amp_s * wave_sign_s + br.randf_range(-20.0, 20.0)
+			var wx: float = clampf(base_s.x + bend_s, 220.0, 1020.0) if gate_side < 0 else clampf(base_s.x + bend_s, 1380.0, 2180.0)
 			pts.append(Vector2(wx, base_s.y + br.randf_range(-16.0, 16.0)))
+	elif branch_idx == 2:
+		# Branch 3 (Upper-Side Left / Right, high flank without going to the very top edge)
+		var sx_u: float = -150.0 if gate_side < 0 else 2550.0
+		var sy_u: float = br.randf_range(265.0, 410.0)
+		var off_xu: float = -240.0 if gate_side < 0 else 2640.0
+		var off_yu: float = clampf(sy_u + br.randf_range(-16.0, 16.0), 235.0, 435.0)
+		spawn_pos = Vector2(sx_u, sy_u)
+		pts.append(Vector2(off_xu, off_yu))
+		pts.append(spawn_pos)
+		var wave_sign_u: float = -1.0 if br.randf() < 0.5 else 1.0
+		var amp_u: float = br.randf_range(26.0, 58.0)
+		for t in [0.27, 0.54, 0.79]:
+			var base_u: Vector2 = spawn_pos.lerp(junc, t)
+			var bend_u: float = sin(t * PI * 1.35) * amp_u * wave_sign_u + br.randf_range(-16.0, 16.0)
+			var wy_u: float = clampf(base_u.y + bend_u, 220.0, 620.0)
+			var wx_u: float = base_u.x + br.randf_range(-18.0, 18.0)
+			var wp_u := Vector2(wx_u, wy_u)
+			if _moat_shape_distance(wp_u - MOAT_CENTER) < (MOAT_BANK_OUT_D + 62.0):
+				wp_u.x = minf(wp_u.x, MOAT_CENTER.x - 490.0) if gate_side < 0 else maxf(wp_u.x, MOAT_CENTER.x + 490.0)
+			pts.append(wp_u)
+	else:
+		# Branch 4 (Lower-Corner West / East)
+		var sx_l: float = -150.0 if gate_side < 0 else 2550.0
+		var sy_l: float = br.randf_range(980.0, 1180.0)
+		var off_xl: float = -240.0 if gate_side < 0 else 2640.0
+		var off_yl: float = clampf(sy_l + br.randf_range(-20.0, 20.0), 940.0, 1220.0)
+		spawn_pos = Vector2(sx_l, sy_l)
+		pts.append(Vector2(off_xl, off_yl))
+		pts.append(spawn_pos)
+		var wave_sign_l: float = -1.0 if br.randf() < 0.5 else 1.0
+		var amp_l: float = br.randf_range(34.0, 74.0)
+		for t in [0.27, 0.54, 0.78]:
+			var base_l: Vector2 = spawn_pos.lerp(junc, t)
+			var bend_l: float = sin(t * PI * 1.45) * amp_l * wave_sign_l + br.randf_range(-20.0, 20.0)
+			var wy_l: float = clampf(base_l.y + bend_l, 660.0, 1240.0)
+			pts.append(Vector2(base_l.x + br.randf_range(-20.0, 20.0), wy_l))
 	pts.append(junc)
 	pts.append(pre_bridge)
 	pts.append(bridge_outer)
@@ -1070,11 +1236,12 @@ func _build_castle_gates(branch_tier: int) -> void:
 	var se_b0 := _build_castle_procedural_branch(1, 0, se_junc, se_pre, se_bridge, se_anchor)
 	var sw_branches: Array = [sw_b0]
 	var se_branches: Array = [se_b0]
-	if branch_tier >= 2:
-		sw_branches.append(_build_castle_procedural_branch(-1, 1, sw_junc, sw_pre, sw_bridge, sw_anchor))
-		se_branches.append(_build_castle_procedural_branch(1, 1, se_junc, se_pre, se_bridge, se_anchor))
+	var capped_tier := clampi(branch_tier, 1, MAX_BRANCHES_PER_GATE)
+	for bi in range(1, capped_tier):
+		sw_branches.append(_build_castle_procedural_branch(-1, bi, sw_junc, sw_pre, sw_bridge, sw_anchor))
+		se_branches.append(_build_castle_procedural_branch(1, bi, se_junc, se_pre, se_bridge, se_anchor))
 
-	var is_multi_branch := branch_tier >= 2
+	var is_multi_branch := capped_tier >= 2
 	var sw_def := {
 		"id": "sw_gate",
 		"label": "SW GATE",
@@ -1088,7 +1255,7 @@ func _build_castle_gates(branch_tier: int) -> void:
 		"arc_end_deg": 216.0 if is_multi_branch else 206.0,
 		"arc_iso_y": 0.58,
 		"deploy_rect": Rect2(660.0, 455.0, 360.0, 260.0) if is_multi_branch else Rect2(700.0, 475.0, 310.0, 220.0),
-		"sector_min": Vector2(36.0, 160.0),
+		"sector_min": Vector2(36.0, 120.0),
 		"sector_max": Vector2(1195.0, 1395.0 if is_multi_branch else 1300.0),
 		"cam_prep_pos": Vector2(875.0, 640.0),
 		"cam_combat_pos": Vector2(915.0, 595.0),
@@ -1108,7 +1275,7 @@ func _build_castle_gates(branch_tier: int) -> void:
 		"arc_end_deg": 76.0 if is_multi_branch else 68.0,
 		"arc_iso_y": 0.58,
 		"deploy_rect": Rect2(1380.0, 455.0, 360.0, 260.0) if is_multi_branch else Rect2(1390.0, 475.0, 310.0, 220.0),
-		"sector_min": Vector2(1205.0, 160.0),
+		"sector_min": Vector2(1205.0, 120.0),
 		"sector_max": Vector2(2364.0, 1395.0 if is_multi_branch else 1300.0),
 		"cam_prep_pos": Vector2(1525.0, 640.0),
 		"cam_combat_pos": Vector2(1485.0, 595.0),
@@ -1316,6 +1483,7 @@ func _populate_castle_forest_props() -> void:
 	_tree_occluders.clear()
 	_tree_grid.clear()
 	_faded_tree_indices.clear()
+	_obstacle_entries.clear()
 	var props_root: Node = get_node_or_null("../Entities/MapProps")
 	if props_root == null:
 		return
@@ -1463,6 +1631,7 @@ func _populate_castle_forest_props() -> void:
 
 
 func _populate_classic_props() -> void:
+	_obstacle_entries.clear()
 	var props_root: Node = get_node_or_null("../Entities/MapProps")
 	if props_root == null:
 		return
@@ -1614,6 +1783,7 @@ void fragment() {
 	if kind.begins_with("iso_tree_") or kind == "iso_bush":
 		col_radius = 0.0
 	if col_radius > 0.0:
+		_obstacle_entries.append({ "pos": world_pos, "radius": col_radius })
 		prop.add_to_group("map_obstacles")
 		prop.set_meta("obstacle_radius", col_radius)
 		var body := StaticBody2D.new()

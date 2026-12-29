@@ -491,10 +491,10 @@ func _refresh_rows() -> void:
 		top.add_child(name_lbl)
 
 		var status_pill := Label.new()
-		status_pill.text = "DEAD" if is_dead else "ALIVE"
+		status_pill.text = "FALLEN" if is_dead else "ALIVE"
 		status_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		status_pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		status_pill.custom_minimum_size = Vector2(52.0, 18.0) if is_mob else Vector2(46.0, 16.0)
+		status_pill.custom_minimum_size = Vector2(58.0, 18.0) if is_mob else Vector2(50.0, 16.0)
 		status_pill.add_theme_font_override("font", FONT_PIXEL)
 		status_pill.add_theme_font_size_override("font_size", 11 if is_mob else 9)
 		status_pill.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if is_dead else Color(0.45, 0.98, 0.56))
@@ -514,13 +514,7 @@ func _format_rank_tag(r: int) -> String:
 
 
 func _resolve_unit_portrait(suit: int, is_joker: bool, is_moon: bool, ascended: int) -> Texture2D:
-	var form_prefix: String = {
-		CardData.AscendedForm.STRAIGHT_AVATAR: "Ascend",
-		CardData.AscendedForm.GREATER_FLUSH: "Greater",
-		CardData.AscendedForm.FULL_HOUSE_PARAGON: "Paragon",
-		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign",
-		CardData.AscendedForm.ROYAL_MONARCH: "Monarch",
-	}.get(ascended, "")
+	var form_prefix: String = CardData.get_form_portrait_prefix(ascended as CardData.AscendedForm)
 	if is_joker:
 		var variant := "MoonJoker" if is_moon else "SunJoker"
 		var j_path := ("res://assets/sprites/units/%s%s.png" % [form_prefix, variant]) if form_prefix != "" else ("res://assets/sprites/units/moonJoker.png" if is_moon else "res://assets/sprites/units/sunJoker.png")

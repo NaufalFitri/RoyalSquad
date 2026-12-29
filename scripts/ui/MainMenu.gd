@@ -22,6 +22,7 @@ const TITLE_DOOR_SCALE := 960.0 / 1344.0
 const TITLE_DOOR_GLOW_CENTER := Vector2(480.4, 359.3)
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const FONT_PIXEL := UITheme.FONT_DISPLAY
 const FONT_CODEX := UITheme.FONT_BODY
 const SettingsPanelScript := preload("res://scripts/ui/SettingsPanel.gd")
@@ -76,42 +77,42 @@ const EMPORIUM_CHAMPIONS := [
 		"name": "Footpad (Spade)",
 		"tag": "ASSASSIN · 85 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/wyvern_ace.png",
+		"icon": "card:spade:14",
 		"desc": "24 ATK · Shadow Blink assassin that dives weakened enemies (25 Stamina, 6s CD).",
 	},
 	{
 		"name": "Herbalist Monk (Heart)",
 		"tag": "MEDIC · 90 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/phoenix_ace.png",
+		"icon": "card:heart:14",
 		"desc": "14 ATK · Heals lowest-HP ally and pulses Solar AoE (30 Stamina, 7s CD).",
 	},
 	{
 		"name": "Militia Woodsman (Club)",
 		"tag": "BRUISER · 165 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/golem_ace.png",
+		"icon": "card:club:14",
 		"desc": "22 ATK · Heavy frontline tank with Seismic Slam AoE (25 Stamina, 6s CD).",
 	},
 	{
 		"name": "Village Hunter (Diamond)",
 		"tag": "MARKSMAN · 80 HP",
 		"price": "10 G",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/archer_ace.png",
+		"icon": "card:diamond:14",
 		"desc": "26 ATK · Long-range 140px marksman with Piercing Volley (25 Stamina, 5s CD).",
 	},
 	{
 		"name": "Court Jester (Sun)",
 		"tag": "WILDCARD · ROYAL",
 		"price": "WILD",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_sun.png",
+		"icon": "card:joker_sun",
 		"desc": "Counts as any suit or rank in Poker Fusion and adopts the hand's champion suit.",
 	},
 	{
 		"name": "Apprentice Seer (Moon)",
 		"tag": "WILDCARD · ARCANE",
 		"price": "WILD",
-		"icon": "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/joker_moon.png",
+		"icon": "card:joker_moon",
 		"desc": "Arcane wildcard that bends suit synergies on any pedestal.",
 	},
 ]
@@ -1443,7 +1444,7 @@ func _add_book_heading(parent: Control, text: String, x: float, y: float, w: flo
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(14, 16))
 	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(lbl)
@@ -1463,7 +1464,7 @@ func _add_book_body(parent: Control, text: String, x: float, y: float, w: float,
 	body.text = text
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_override("font", FONT_CODEX)
-	body.add_theme_font_size_override("font_size", maxi(font_size, 10))
+	body.add_theme_font_size_override("font_size", UITheme.mob_font(maxi(font_size, 10), maxi(font_size + 2, 12)))
 	body.add_theme_color_override("font_color", COLOR_BOOK_INK)
 	body.add_theme_constant_override("line_spacing", 3)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1501,7 +1502,7 @@ func _add_book_note_box(parent: Control, text: String, x: float, y: float, w: fl
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.add_theme_font_override("font", FONT_CODEX)
-	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(font_size, font_size + 2))
 	lbl.add_theme_color_override("font_color", text_color)
 	lbl.add_theme_constant_override("line_spacing", 3)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1516,7 +1517,7 @@ func _add_book_subheading(parent: Control, text: String, x: float, y: float, w: 
 	lbl.position = Vector2(x, y)
 	lbl.size = Vector2(w, 18.0)
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(lbl)
@@ -1595,8 +1596,6 @@ func _build_book_spread_cards() -> void:
 	_book_content_root.add_child(page)
 	_book_pages.append(page)
 
-	var card_dir := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
-
 	# Left Page: Overview of all 6 card kinds (4 Suits + 2 Joker Wildcards).
 	_add_book_heading(page, "CARD KINDS", 68.0, 64.0, 224.0)
 	var sub_l := Label.new()
@@ -1613,17 +1612,17 @@ func _build_book_spread_cards() -> void:
 	page.add_child(sub_l)
 
 	var kind_rows := [
-		["wyvern_ace.png", "WYVERN (SPADE)", "Assassin · Shadow Blink", COLOR_BOOK_HEAD],
-		["phoenix_ace.png", "PHOENIX (HEART)", "Medic · Solar Pulse", COLOR_BOOK_HEAD],
-		["golem_ace.png", "GOLEM (CLUB)", "Bruiser · Seismic Slam", COLOR_BOOK_HEAD],
-		["archer_ace.png", "ARCHER (DIAMOND)", "Marksman · Piercing Volley", COLOR_BOOK_HEAD],
-		["joker_sun.png", "SUN JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
-		["joker_moon.png", "MOON JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
+		["card:spade:14", "WYVERN (SPADE)", "Assassin · Shadow Blink", COLOR_BOOK_HEAD],
+		["card:heart:14", "PHOENIX (HEART)", "Medic · Solar Pulse", COLOR_BOOK_HEAD],
+		["card:club:14", "GOLEM (CLUB)", "Bruiser · Seismic Slam", COLOR_BOOK_HEAD],
+		["card:diamond:14", "ARCHER (DIAMOND)", "Marksman · Piercing Volley", COLOR_BOOK_HEAD],
+		["card:joker_sun", "SUN JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
+		["card:joker_moon", "MOON JOKER", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
 	]
 	var ky := 112.0
 	for kr in kind_rows:
 		var card_box := _add_book_panel(page, 72.0, ky, 216.0, 38.0)
-		var ctex := load(card_dir + str(kr[0])) as Texture2D
+		var ctex := CardArt.load_icon_spec(str(kr[0]))
 		if ctex != null:
 			var thumb := TextureRect.new()
 			thumb.texture = ctex
@@ -1693,26 +1692,26 @@ func _build_book_spread_cards() -> void:
 	margin.add_child(grid)
 
 	var tiers := [
-		{"prefix": "wyvern", "tag": "W"},
-		{"prefix": "phoenix", "tag": "P"},
-		{"prefix": "golem", "tag": "G"},
-		{"prefix": "archer", "tag": "A"},
+		{"suit": CardData.Suit.SPADE, "tag": "W"},
+		{"suit": CardData.Suit.HEART, "tag": "P"},
+		{"suit": CardData.Suit.CLUB, "tag": "G"},
+		{"suit": CardData.Suit.DIAMOND, "tag": "A"},
 	]
 	var ranks := [
-		["ace", "A"], ["king", "K"], ["queen", "Q"], ["jack", "J"],
-		["10", "10"], ["9", "9"], ["8", "8"], ["7", "7"],
-		["6", "6"], ["5", "5"], ["4", "4"], ["3", "3"], ["2", "2"],
+		[14, "A"], [13, "K"], [12, "Q"], [11, "J"],
+		[10, "10"], [9, "9"], [8, "8"], [7, "7"],
+		[6, "6"], [5, "5"], [4, "4"], [3, "3"], [2, "2"],
 	]
 	for r in ranks:
 		for tier in tiers:
-			var tex := load(card_dir + "%s_%s.png" % [tier["prefix"], r[0]]) as Texture2D
+			var tex := CardArt.get_representative_card_texture(int(tier["suit"]), int(r[0]))
 			if tex != null:
 				grid.add_child(_make_guide_card_cell(tex, "%s %s" % [r[1], tier["tag"]]))
-		if r[0] == "ace":
-			for joker in [["joker_sun.png", "SUN"], ["joker_moon.png", "MOON"]]:
-				var jtex := load(card_dir + joker[0]) as Texture2D
+		if int(r[0]) == 14:
+			for is_moon in [false, true]:
+				var jtex := CardArt.get_representative_card_texture(CardData.Suit.SPADE, 14, true, is_moon)
 				if jtex != null:
-					grid.add_child(_make_guide_card_cell(jtex, joker[1], COLOR_BOOK_ARCANE))
+					grid.add_child(_make_guide_card_cell(jtex, "MOON" if is_moon else "SUN", COLOR_BOOK_ARCANE))
 
 func _build_book_spread_bestiary() -> void:
 	var page := Control.new()
@@ -1857,7 +1856,7 @@ func _build_book_spread_relics() -> void:
 		var ico := TextureRect.new()
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.texture = load(ShopPanelScript.resolve_relic_icon_path(str(rel["file"]))) as Texture2D
+		ico.texture = ShopPanelScript.load_relic_icon_texture(str(rel["file"]))
 		ico.position = Vector2(5.0, 8.0)
 		ico.size = Vector2(34.0, 34.0)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -2016,9 +2015,10 @@ func _build_cards_overlay() -> void:
 	)
 	_cards_overlay.add_child(dim)
 
-	var win_w := 640.0
-	var win_h := 338.0
-	var cards_y_bias := 30.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else 48.0
+	var is_mob := UITheme._is_mobile_layout()
+	var win_w := 816.0 if is_mob else 640.0
+	var win_h := 368.0 if is_mob else 338.0
+	var cards_y_bias := 24.0 if is_mob else 48.0
 	_cards_window = Panel.new()
 	_cards_window.anchor_left = 0.5
 	_cards_window.anchor_right = 0.5
@@ -2035,23 +2035,24 @@ func _build_cards_overlay() -> void:
 	_cards_overlay.add_child(_cards_window)
 
 	# Ornate Top Header Banner inside carved oak War Table
+	var rib_w := 304.0 if is_mob else 264.0
 	var ribbon := TextureRect.new()
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.texture = TEX_RIBBON_GOLD
-	ribbon.position = Vector2((win_w - 264.0) * 0.5, 2.0)
-	ribbon.size = Vector2(264.0, 36.0)
+	ribbon.position = Vector2((win_w - rib_w) * 0.5, 2.0)
+	ribbon.size = Vector2(rib_w, 40.0 if is_mob else 36.0)
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cards_window.add_child(ribbon)
 
 	var header := Label.new()
 	header.text = "CHOOSE YOUR BATTLE"
 	header.position = Vector2(0.0, 2.0)
-	header.size = Vector2(264.0, 28.0)
+	header.size = Vector2(rib_w, 32.0 if is_mob else 28.0)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_theme_font_override("font", FONT_PIXEL)
-	header.add_theme_font_size_override("font_size", 14)
+	header.add_theme_font_size_override("font_size", UITheme.mob_font(14, 17))
 	header.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	header.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	header.add_theme_constant_override("outline_size", 4)
@@ -2060,12 +2061,12 @@ func _build_cards_overlay() -> void:
 
 	var sub_hdr := Label.new()
 	sub_hdr.text = "SELECT GAME MODE & DIFFICULTY TO ENTER THE ARENA"
-	sub_hdr.position = Vector2(40.0, 38.0)
-	sub_hdr.set_meta("_wsize", Vector2(win_w - 80.0, 15.0))
-	sub_hdr.size = Vector2(win_w - 80.0, 15.0)
+	sub_hdr.position = Vector2(40.0, 42.0 if is_mob else 38.0)
+	sub_hdr.set_meta("_wsize", Vector2(win_w - 80.0, 18.0))
+	sub_hdr.size = Vector2(win_w - 80.0, 18.0)
 	sub_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_hdr.add_theme_font_override("font", FONT_PIXEL)
-	sub_hdr.add_theme_font_size_override("font_size", 8)
+	sub_hdr.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	sub_hdr.add_theme_color_override("font_color", COLOR_GOLD)
 	sub_hdr.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	sub_hdr.add_theme_constant_override("outline_size", 3)
@@ -2110,11 +2111,11 @@ func _build_cards_overlay() -> void:
 		},
 	]
 
-	var card_w := 198.0
-	var card_h := 272.0
-	var gap := 11.0
+	var card_w := 250.0 if is_mob else 198.0
+	var card_h := 296.0 if is_mob else 272.0
+	var gap := 14.0 if is_mob else 11.0
 	var start_x := (win_w - (card_w * 3.0 + gap * 2.0)) * 0.5
-	var base_y := 58.0
+	var base_y := 64.0 if is_mob else 58.0
 
 	for i in range(card_specs.size()):
 		var spec: Dictionary = card_specs[i]
@@ -2179,14 +2180,14 @@ func _build_cards_overlay() -> void:
 		tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		tag_lbl.add_theme_font_override("font", FONT_PIXEL)
-		tag_lbl.add_theme_font_size_override("font_size", 8)
+		tag_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 		tag_lbl.add_theme_color_override("font_color", spec["tag_color"])
 		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag_pill.add_child(tag_lbl)
 
 		var save_pill := Panel.new()
-		save_pill.position = Vector2(8.0, art_frame.size.y - 22.0)
-		save_pill.size = Vector2(art_frame.size.x - 16.0, 18.0)
+		save_pill.position = Vector2(8.0, art_frame.size.y - (24.0 if is_mob else 22.0))
+		save_pill.size = Vector2(art_frame.size.x - 16.0, 20.0 if is_mob else 18.0)
 		save_pill.visible = false
 		save_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		save_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.06, 0.11, 0.08, 0.94), UITheme.GREEN_BORDER, 1, 4))
@@ -2201,7 +2202,7 @@ func _build_cards_overlay() -> void:
 		save_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		save_lbl.clip_text = true
 		save_lbl.add_theme_font_override("font", FONT_PIXEL)
-		save_lbl.add_theme_font_size_override("font_size", 7)
+		save_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(7, 9))
 		save_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 		save_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		save_pill.add_child(save_lbl)
@@ -2210,32 +2211,32 @@ func _build_cards_overlay() -> void:
 		var title_lbl := Label.new()
 		title_lbl.text = spec["title"]
 		title_lbl.position = Vector2(8.0, 86.0)
-		title_lbl.set_meta("_wsize", Vector2(card_w - 16.0, 20.0))
-		title_lbl.size = Vector2(card_w - 16.0, 20.0)
+		title_lbl.set_meta("_wsize", Vector2(card_w - 16.0, 24.0 if is_mob else 20.0))
+		title_lbl.size = Vector2(card_w - 16.0, 24.0 if is_mob else 20.0)
 		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title_lbl.add_theme_font_override("font", FONT_PIXEL)
-		title_lbl.add_theme_font_size_override("font_size", 12)
+		title_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(12, 15))
 		title_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 		title_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 		title_lbl.add_theme_constant_override("outline_size", 4)
 		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(title_lbl)
 
-		UITheme.add_panel_divider(card, Vector2(card_w * 0.5 - 52.0, 106.0), 104.0)
+		UITheme.add_panel_divider(card, Vector2(card_w * 0.5 - 52.0, 110.0 if is_mob else 106.0), 104.0)
 
 		var desc := Label.new()
 		desc.text = spec["desc"]
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		desc.add_theme_font_override("font", FONT_CODEX)
-		desc.add_theme_font_size_override("font_size", 9)
+		desc.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 		desc.add_theme_color_override("font_color", COLOR_TEXT)
 		desc.add_theme_constant_override("line_spacing", 2)
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		desc.position = Vector2(8.0, 114.0)
-		desc.set_meta("_wsize", Vector2(card_w - 16.0, 34.0))
-		desc.size = Vector2(card_w - 16.0, 34.0)
+		desc.position = Vector2(8.0, 118.0 if is_mob else 114.0)
+		desc.set_meta("_wsize", Vector2(card_w - 16.0, 42.0 if is_mob else 34.0))
+		desc.size = Vector2(card_w - 16.0, 42.0 if is_mob else 34.0)
 		card.add_child(desc)
 
 		var on_card_leave := func():
@@ -2250,8 +2251,8 @@ func _build_cards_overlay() -> void:
 
 		# Mode-Specific Chamber (Difficulty buttons or Rule Summary)
 		var chamber := Panel.new()
-		chamber.position = Vector2(8.0, 150.0)
-		chamber.size = Vector2(card_w - 16.0, 48.0)
+		chamber.position = Vector2(8.0, 162.0 if is_mob else 150.0)
+		chamber.size = Vector2(card_w - 16.0, 54.0 if is_mob else 48.0)
 		chamber.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chamber.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		card.add_child(chamber)
@@ -2259,27 +2260,29 @@ func _build_cards_overlay() -> void:
 		if bool(spec["has_diff"]):
 			var diff_row := HBoxContainer.new()
 			diff_row.position = Vector2(4.0, 6.0)
-			diff_row.size = Vector2(chamber.size.x - 8.0, 24.0)
+			diff_row.size = Vector2(chamber.size.x - 8.0, 26.0 if is_mob else 24.0)
 			diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			diff_row.add_theme_constant_override("separation", 4)
+			diff_row.add_theme_constant_override("separation", 5 if is_mob else 4)
 			diff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chamber.add_child(diff_row)
+			var dw := 72.0 if is_mob else 56.0
+			var dh := 26.0 if is_mob else 22.0
 			for d in DIFFICULTIES:
 				var did: String = d["id"]
-				var dbtn := _make_word_button(d["label"], Vector2.ZERO, Vector2(56.0, 22.0), 8)
-				dbtn.custom_minimum_size = Vector2(56.0, 22.0)
+				var dbtn := _make_word_button(d["label"], Vector2.ZERO, Vector2(dw, dh), UITheme.mob_font(8, 10))
+				dbtn.custom_minimum_size = Vector2(dw, dh)
 				dbtn.pressed.connect(_on_difficulty_pressed.bind(did))
 				dbtn.mouse_exited.connect(on_card_leave)
 				diff_row.add_child(dbtn)
 				_diff_buttons[did] = dbtn
 
 			_diff_scale_lbl = Label.new()
-			_diff_scale_lbl.position = Vector2(4.0, 32.0)
-			_diff_scale_lbl.set_meta("_wsize", Vector2(chamber.size.x - 8.0, 16.0))
-			_diff_scale_lbl.size = Vector2(chamber.size.x - 8.0, 16.0)
+			_diff_scale_lbl.position = Vector2(4.0, 34.0 if is_mob else 32.0)
+			_diff_scale_lbl.set_meta("_wsize", Vector2(chamber.size.x - 8.0, 18.0))
+			_diff_scale_lbl.size = Vector2(chamber.size.x - 8.0, 18.0)
 			_diff_scale_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_diff_scale_lbl.add_theme_font_override("font", FONT_CODEX)
-			_diff_scale_lbl.add_theme_font_size_override("font_size", 9)
+			_diff_scale_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 			_diff_scale_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 			_diff_scale_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chamber.add_child(_diff_scale_lbl)
@@ -2287,13 +2290,13 @@ func _build_cards_overlay() -> void:
 			var info_lbl := Label.new()
 			info_lbl.text = spec["info"]
 			info_lbl.position = Vector2(6.0, 4.0)
-			info_lbl.set_meta("_wsize", Vector2(chamber.size.x - 12.0, 44.0))
-			info_lbl.size = Vector2(chamber.size.x - 12.0, 44.0)
+			info_lbl.set_meta("_wsize", Vector2(chamber.size.x - 12.0, chamber.size.y - 6.0))
+			info_lbl.size = Vector2(chamber.size.x - 12.0, chamber.size.y - 6.0)
 			info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			info_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			info_lbl.add_theme_font_override("font", FONT_CODEX)
-			info_lbl.add_theme_font_size_override("font_size", 9)
+			info_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 			info_lbl.add_theme_color_override("font_color", spec["tag_color"])
 			info_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chamber.add_child(info_lbl)
@@ -2586,6 +2589,7 @@ func _animate_card_hover(card: Control, target_y: float, target_scale: Vector2) 
 	card.set_meta("_card_tw", tw)
 
 func _refresh_mode_save_states() -> void:
+	var is_mob := UITheme._is_mobile_layout()
 	for mode_id in _mode_save_controls.keys():
 		var ctrl: Dictionary = _mode_save_controls[mode_id]
 		var card_w: float = float(ctrl["card_w"])
@@ -2605,20 +2609,21 @@ func _refresh_mode_save_states() -> void:
 			else:
 				save_lbl.text = "SAVED - WAVE %d - %d G" % [wave_num, gold_num]
 			play_btn.text = "LOAD (WAVE %d)" % wave_num
-			play_btn.position = Vector2(12.0, 204.0)
-			play_btn.size = Vector2(card_w - 24.0, 30.0)
+			play_btn.position = Vector2(12.0, 222.0 if is_mob else 204.0)
+			play_btn.size = Vector2(card_w - 24.0, 34.0 if is_mob else 30.0)
 			play_btn.pivot_offset = play_btn.size * 0.5
-			UITheme.style_medieval_button(play_btn, 10)
+			UITheme.style_medieval_button(play_btn, UITheme.mob_font(10, 12))
 			new_btn.text = "NEW GAME"
-			new_btn.position = Vector2(12.0, 236.0)
-			new_btn.size = Vector2(card_w - 24.0, 28.0)
+			new_btn.position = Vector2(12.0, 259.0 if is_mob else 236.0)
+			new_btn.size = Vector2(card_w - 24.0, 30.0 if is_mob else 28.0)
 			new_btn.pivot_offset = new_btn.size * 0.5
+			UITheme.style_medieval_button(new_btn, UITheme.mob_font(9, 11), Color(1.0, 0.72, 0.68))
 		else:
 			play_btn.text = "ENTER BATTLE"
-			play_btn.position = Vector2(12.0, 218.0)
-			play_btn.size = Vector2(card_w - 24.0, 34.0)
+			play_btn.position = Vector2(12.0, 236.0 if is_mob else 218.0)
+			play_btn.size = Vector2(card_w - 24.0, 38.0 if is_mob else 34.0)
 			play_btn.pivot_offset = play_btn.size * 0.5
-			UITheme.style_medieval_button(play_btn, 11)
+			UITheme.style_medieval_button(play_btn, UITheme.mob_font(11, 13))
 
 
 func _build_overwrite_confirm() -> void:
@@ -2916,10 +2921,10 @@ func _build_shop_overlay() -> void:
 
 	var vp_sh := _vp_size()
 	var is_mob_shop := GameConfig != null and GameConfig.is_mobile_layout()
-	var panel_w := 542.0 if is_mob_shop else 518.0
-	var panel_h := 496.0 if is_mob_shop else 472.0
-	var shop_x := maxf(vp_sh.x - panel_w - 18.0, 406.0) if is_mob_shop else maxf(vp_sh.x - panel_w - 14.0, 428.0)
-	var shop_y := clampf((vp_sh.y - panel_h) * 0.5, 16.0, 34.0)
+	var panel_w := 568.0 if is_mob_shop else 518.0
+	var panel_h := 508.0 if is_mob_shop else 472.0
+	var shop_x := maxf(vp_sh.x - panel_w - 14.0, 378.0) if is_mob_shop else maxf(vp_sh.x - panel_w - 14.0, 428.0)
+	var shop_y := clampf((vp_sh.y - panel_h) * 0.5, 14.0, 34.0)
 	_shop_panel = Panel.new()
 	_shop_panel.position = Vector2(shop_x, shop_y)
 	_shop_panel.pivot_offset = Vector2(panel_w * 0.5, panel_h * 0.5)
@@ -2956,21 +2961,21 @@ func _build_shop_overlay() -> void:
 
 	_shop_dialogue_lbl = Label.new()
 	_shop_dialogue_lbl.text = ""
-	_shop_dialogue_lbl.custom_minimum_size = Vector2(376.0, 48.0 if is_mob_shop else 40.0)
+	_shop_dialogue_lbl.custom_minimum_size = Vector2(360.0 if is_mob_shop else 376.0, 52.0 if is_mob_shop else 40.0)
 	_shop_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_dialogue_lbl.add_theme_font_override("font", FONT_CODEX)
-	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 13 if is_mob_shop else 11)
+	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 14 if is_mob_shop else 11)
 	_shop_dialogue_lbl.add_theme_color_override("font_color", COLOR_TEXT)
 	_shop_dialogue_lbl.add_theme_constant_override("line_spacing", 3)
 	_shop_dialogue_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bubble_box.add_child(_shop_dialogue_lbl)
 
-	TavernOverlaysScript._add_ribbon_header(_shop_panel, panel_w, "ARCANE EMPORIUM", 300.0)
+	TavernOverlaysScript._add_ribbon_header(_shop_panel, panel_w, "ARCANE EMPORIUM", 320.0 if is_mob_shop else 300.0)
 
 	# 3 Category Tabs
 	_shop_tab_buttons.clear()
-	var tab_w := 162.0 if is_mob_shop else 152.0
-	var tab_h := 32.0 if is_mob_shop else 28.0
+	var tab_w := 170.0 if is_mob_shop else 152.0
+	var tab_h := 34.0 if is_mob_shop else 28.0
 	var tab_gap := 8.0
 	var tab_x0 := (panel_w - (tab_w * 3.0 + tab_gap * 2.0)) * 0.5
 	for i in range(EMPORIUM_CATEGORIES.size()):
@@ -2981,16 +2986,16 @@ func _build_shop_overlay() -> void:
 		tbtn.size = Vector2(tab_w, tab_h)
 		tbtn.custom_minimum_size = Vector2(tab_w, tab_h)
 		tbtn.set_meta("_bsize", Vector2(tab_w, tab_h))
-		UITheme.style_tab_button(tbtn, i == 0, 11 if is_mob_shop else 9)
+		UITheme.style_tab_button(tbtn, i == 0, 12 if is_mob_shop else 9)
 		var idx := i
 		tbtn.pressed.connect(func(): _select_shop_category(idx, true))
 		_shop_panel.add_child(tbtn)
 		_shop_tab_buttons.append(tbtn)
 
 	# Scrollable Catalog Grid inside recessed oak chamber
-	var cat_h := 348.0 if is_mob_shop else 326.0
+	var cat_h := 356.0 if is_mob_shop else 326.0
 	var catalog_box := Panel.new()
-	catalog_box.position = Vector2(18.0, 104.0)
+	catalog_box.position = Vector2(18.0, 106.0 if is_mob_shop else 104.0)
 	catalog_box.size = Vector2(panel_w - 36.0, cat_h)
 	catalog_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
 	_shop_panel.add_child(catalog_box)
@@ -3010,12 +3015,12 @@ func _build_shop_overlay() -> void:
 
 	var foot_lbl := Label.new()
 	foot_lbl.text = "Tap any entry to inspect its combat effect. Wave Shop opens between waves." if is_mob_shop else "Click any entry to inspect its combat effect. Wave Shop opens between waves."
-	foot_lbl.position = Vector2(18.0, 458.0 if is_mob_shop else 436.0)
-	foot_lbl.set_meta("_wsize", Vector2(panel_w - 36.0, 22.0))
-	foot_lbl.size = Vector2(panel_w - 36.0, 22.0)
+	foot_lbl.position = Vector2(18.0, 468.0 if is_mob_shop else 436.0)
+	foot_lbl.set_meta("_wsize", Vector2(panel_w - 36.0, 24.0))
+	foot_lbl.size = Vector2(panel_w - 36.0, 24.0)
 	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot_lbl.add_theme_font_override("font", FONT_CODEX)
-	foot_lbl.add_theme_font_size_override("font_size", 11 if is_mob_shop else 10)
+	foot_lbl.add_theme_font_size_override("font_size", 12 if is_mob_shop else 10)
 	foot_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	_shop_panel.add_child(foot_lbl)
 
@@ -3032,7 +3037,7 @@ func _current_shop_items() -> Array:
 					"name": str(rel["name"]),
 					"tag": "WAVE RELIC",
 					"price": "%d G" % ShopPanelScript.RELIC_PRICE,
-					"icon": ShopPanelScript.resolve_relic_icon_path(str(rel["file"])),
+					"icon": str(rel["file"]) if str(rel["file"]).begins_with("card:") else ShopPanelScript.resolve_relic_icon_path(str(rel["file"])),
 					"desc": str(rel["desc"]),
 				})
 			return out
@@ -3051,7 +3056,7 @@ func _style_shop_ware_card(card: Panel, selected: bool) -> void:
 func _select_shop_category(cat_idx: int, animate_cast: bool = true) -> void:
 	_shop_cat_idx = clampi(cat_idx, 0, EMPORIUM_CATEGORIES.size() - 1)
 	_shop_selected_idx = -1
-	var tab_fs := 11 if (GameConfig != null and GameConfig.is_mobile_layout()) else 9
+	var tab_fs := 12 if (GameConfig != null and GameConfig.is_mobile_layout()) else 9
 	for i in range(_shop_tab_buttons.size()):
 		UITheme.style_tab_button(_shop_tab_buttons[i], i == _shop_cat_idx, tab_fs)
 	if animate_cast:
@@ -3069,8 +3074,8 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 
 	var is_mob_items := GameConfig != null and GameConfig.is_mobile_layout()
 	var items: Array = _current_shop_items()
-	var card_w := 152.0 if is_mob_items else 144.0
-	var card_h := 160.0 if is_mob_items else 148.0
+	var card_w := 162.0 if is_mob_items else 144.0
+	var card_h := 168.0 if is_mob_items else 148.0
 	for i in range(items.size()):
 		var item: Dictionary = items[i]
 		var card := Panel.new()
@@ -3089,7 +3094,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		tag.size = Vector2(card_w - 12.0, 14.0)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.add_theme_font_override("font", FONT_PIXEL)
-		tag.add_theme_font_size_override("font_size", 10 if is_mob_items else 8)
+		tag.add_theme_font_size_override("font_size", 11 if is_mob_items else 8)
 		tag.add_theme_color_override("font_color", Color(0.76, 0.68, 0.96))
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(tag)
@@ -3102,7 +3107,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		card.add_child(icon_frame)
 
 		var icon := TextureRect.new()
-		icon.texture = load(str(item.get("icon", ""))) as Texture2D
+		icon.texture = CardArt.load_icon_spec(str(item.get("icon", "")))
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.position = Vector2(6.0, 6.0)
@@ -3120,7 +3125,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.add_theme_font_override("font", FONT_CODEX)
-		title.add_theme_font_size_override("font_size", 12 if is_mob_items else 10)
+		title.add_theme_font_size_override("font_size", 13 if is_mob_items else 10)
 		title.add_theme_color_override("font_color", COLOR_TEXT)
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(title)
@@ -3140,7 +3145,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		price_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		price_lbl.add_theme_font_override("font", FONT_PIXEL)
-		price_lbl.add_theme_font_size_override("font_size", 11 if is_mob_items else 9)
+		price_lbl.add_theme_font_size_override("font_size", 12 if is_mob_items else 9)
 		price_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(price_lbl)

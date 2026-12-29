@@ -39,6 +39,7 @@ const TEX_HUD_SELL := preload("res://assets/sprites/HUD/HUD_sell.png")
 const TEX_HUD_DECK := preload("res://assets/sprites/HUD/HUD_card.png")
 const TEX_HUD_CARD := preload("res://assets/sprites/HUD/HUD_card.png")
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const TEX_HUD_FRAME := preload("res://assets/sprites/shop/HUD.png")
 const TEX_CLOSE_MEDAL := UITheme.TEX_CLOSE_BTN
 const FONT_HUD := UITheme.FONT_DISPLAY
@@ -55,6 +56,8 @@ const TEX_NB_BUFF_CARD := preload("res://assets/sprites/ui/ui_nb_buff_card.png")
 const TEX_NB_BUFF_PILL := preload("res://assets/sprites/ui/ui_nb_buff_pill.png")
 const TEX_NB_SPEED_BTN := preload("res://assets/sprites/ui/ui_nb_speed_btn.png")
 const TEX_NB_HAND_BAR := preload("res://assets/sprites/ui/ui_nb_hand_bar.png")
+const TEX_NB_SHOWCASE_FRAME := preload("res://assets/sprites/ui/ui_nb_showcase_frame.png")
+const TEX_NB_CARDLET_FRAME := preload("res://assets/sprites/ui/ui_nb_cardlet_frame.png")
 const TEX_STAMINA_LIGHTNING := preload("res://assets/sprites/ui/stamina_lightning.png")
 
 const HUD_WAVE_TYPE_RECT := Rect2(89, 41, 115, 24)
@@ -182,10 +185,8 @@ var _side_left_label: Label = null
 var _side_right_label: Label = null
 var _side_left_alert: Label = null
 var _side_right_alert: Label = null
-var _side_left_enemy_flag: TextureButton = null
-var _side_left_enemy_flag_b1: TextureButton = null
-var _side_right_enemy_flag: TextureButton = null
-var _side_right_enemy_flag_b1: TextureButton = null
+var _side_left_enemy_flags: Array[TextureButton] = []
+var _side_right_enemy_flags: Array[TextureButton] = []
 var _torch_flame_rect: ColorRect = null
 var _torch_halo_rect: ColorRect = null
 var _torch_flame_mat: ShaderMaterial = null
@@ -222,7 +223,10 @@ var _victory_subtitle: Label
 const CARD_BORDER_SHADER := preload("res://shaders/card_border_outline.gdshader")
 
 const GAME_SPEED_LEVELS: Array[float] = [1.0, 2.0, 3.0, 4.0]
-var speed_button: Button = null
+var speed_button: Control = null
+var _speed_dec_btn: Button = null
+var _speed_inc_btn: Button = null
+var _speed_val_lbl: Label = null
 var _speed_index: int = 0
 var start_wave_button: Button
 var sell_zone_panel: TextureRect
@@ -254,7 +258,11 @@ var current_hand_result: Dictionary = {"hand_type": PokerEvaluator.HandType.NONE
 var is_selecting_hand_fusion: bool = false
 var is_prep_phase: bool = true
 
-const CARD_HOLD_LOCK_SEC: float = 0.45
+const CARD_PREVIEW_HOLD_SEC: float = 0.28
+const CARD_FULL_INSPECT_HOLD_SEC: float = 0.72
+const CARD_DOUBLE_TAP_MS: int = 340
+const MERGE_HOLD_CHAIN_SEC: float = 0.38
+const MERGE_CHAIN_DELAY_SEC: float = 0.58
 
 var _drag_swap_slot: int = -1
 var _hovered_idx: int = -1
@@ -267,6 +275,35 @@ var _did_drag_move: bool = false
 var _card_hold_idx: int = -1
 var _card_hold_press_msec: int = 0
 var _card_hold_triggered: bool = false
+var _card_hold_ready: bool = false
+var _card_hold_preview_shown: bool = false
+var _selected_deploy_card_idx: int = -1
+var _mob_last_tap_idx: int = -1
+var _mob_last_tap_msec: int = 0
+var _best_anchor_idx: int = -1
+var _merge_btn_held: bool = false
+var _merge_hold_press_msec: int = 0
+var _merge_chain_active: bool = false
+var _merge_chain_next_msec: int = 0
+var _merge_chain_did_merge: bool = false
+var _suppress_next_fusion_click: bool = false
+var _mobile_card_preview: PanelContainer = null
+var _mobile_preview_icon: TextureRect = null
+var _mobile_preview_title: Label = null
+var _mobile_preview_sub: Label = null
+var _mobile_preview_stats: Label = null
+var _mobile_preview_skill: Label = null
+var _mobile_preview_charge: ColorRect = null
+var _mobile_preview_hint: Label = null
+var _evo_showcase_panel: PanelContainer = null
+var _evo_showcase_icon: TextureRect = null
+var _evo_showcase_tier: Label = null
+var _evo_showcase_name: Label = null
+var _evo_showcase_meta: Label = null
+var _evo_showcase_close_btn: Button = null
+var _evo_showcase_tween: Tween = null
+var _evo_showcase_closing: bool = false
+var _cam_lock_pill: Button = null
 
 var stamina_bar: ProgressBar
 var stamina_label: Label
@@ -278,6 +315,7 @@ const ENERGY_BAR_SHADER_CODE := """
 shader_type canvas_item;
 
 uniform float fill_ratio : hint_range(0.0, 1.0) = 1.0;
+uniform float time_sec = 0.0;
 
 void fragment() {
 	float segs = 10.0;
@@ -308,8 +346,8 @@ void fragment() {
 	core = mix(core, low_col, smoothstep(0.52, 0.92, v_grad));
 	// Top glossy highlight strip inside each energy cell
 	float spec = (1.0 - step(0.28, UV.y)) * smoothstep(0.10, 0.22, UV.y) * 0.32;
-	// Flowing charge pulse across active cells
-	float wave = pow(sin(UV.x * 14.0 - TIME * 4.2) * 0.5 + 0.5, 3.0) * 0.24;
+	// Flowing charge pulse across active cells (driven by unscaled UI time_sec)
+	float wave = pow(sin(UV.x * 14.0 - time_sec * 4.2) * 0.5 + 0.5, 3.0) * 0.24;
 	core += vec3(spec + wave);
 
 	float filled = 1.0 - step(fill_ratio, UV.x);
@@ -340,6 +378,7 @@ varying vec4 v_mod;
 uniform float sheen_strength : hint_range(0.0, 2.0) = 0.0;
 uniform float sheen_speed : hint_range(0.1, 3.0) = 0.68;
 uniform float phase_offset : hint_range(0.0, 6.28) = 0.0;
+uniform float time_sec = 0.0;
 
 void vertex() {
 	v_mod = COLOR;
@@ -349,7 +388,7 @@ void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	vec4 col = tex * v_mod;
 	if (sheen_strength > 0.01 && tex.a > 0.05) {
-		float sweep = fract(TIME * sheen_speed + phase_offset) * 1.95 - 0.35;
+		float sweep = fract(time_sec * sheen_speed + phase_offset) * 1.95 - 0.35;
 		float coord = UV.y * 0.86 + UV.x * 0.32;
 		float d = abs(coord - sweep);
 		float core = exp(-pow(d / 0.048, 2.0));
@@ -481,28 +520,50 @@ const HAND_RANK_NAMES := {
 	PokerEvaluator.HandType.FOUR_OF_A_KIND: "Four of a Kind",
 	PokerEvaluator.HandType.STRAIGHT_FLUSH: "Straight Flush",
 	PokerEvaluator.HandType.ROYAL_FLUSH: "Royal Flush",
+	PokerEvaluator.HandType.FIVE_OF_A_KIND: "Myth: 5 of a Kind",
+	PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH: "Myth: 4 of a Kind Flush",
+	PokerEvaluator.HandType.FLUSH_HOUSE: "Myth: Flush House",
+	PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH: "Myth: 5 of a Kind Flush",
 }
 
 const BUFF_BADGE_META := {
-	"titan_vitality": { "short": "HP +30%", "color": Color(0.50, 1.0, 0.58) },
-	"warlord_might": { "short": "ATK +25%", "color": Color(1.0, 0.55, 0.36) },
-	"quicksilver_tempo": { "short": "SPD +20%", "color": Color(0.45, 0.90, 1.0) },
-	"arcane_conduit": { "short": "STAM +40", "color": Color(1.0, 0.88, 0.40) },
+	"titan_vitality": { "short": "HP +35%", "color": Color(0.50, 1.0, 0.58) },
+	"warlord_might": { "short": "ATK +30%", "color": Color(1.0, 0.55, 0.36) },
+	"quicksilver_tempo": { "short": "SPD +24%", "color": Color(0.45, 0.90, 1.0) },
+	"arcane_conduit": { "short": "STAM +45", "color": Color(1.0, 0.88, 0.40) },
 	"commanders_banner": { "short": "CAP +1", "color": Color(0.92, 0.72, 1.0) },
-	"vampiric_pact": { "short": "LEECH +14%", "color": Color(1.0, 0.44, 0.55) },
+	"vampiric_pact": { "short": "LEECH +16%", "color": Color(1.0, 0.44, 0.55) },
 	"royal_treasury": { "short": "GOLD -25%", "color": Color(1.0, 0.84, 0.32) },
-	"arcane_mastery": { "short": "SKILL +35%", "color": Color(0.78, 0.55, 1.0) },
+	"arcane_mastery": { "short": "SKILL +40%", "color": Color(0.78, 0.55, 1.0) },
+	"iron_bulwark": { "short": "ARMOR +20%", "color": Color(0.68, 0.80, 1.0) },
+	"thornmail_edict": { "short": "THORN +32%", "color": Color(1.0, 0.65, 0.42) },
+	"crown_tactician": { "short": "CD -25%", "color": Color(0.55, 0.98, 0.86) },
+	"castle_mason": { "short": "CASTLE +240", "color": Color(0.65, 0.86, 1.0) },
+	"executioners_oath": { "short": "EXEC +35%", "color": Color(1.0, 0.40, 0.48) },
+	"phoenix_blessing": { "short": "REVIVE 100%", "color": Color(1.0, 0.82, 0.45) },
+	"chronicle_draw": { "short": "FREE DRAW", "color": Color(0.75, 0.92, 1.0) },
+	"sovereign_forge": { "short": "EVO +30%", "color": Color(1.0, 0.72, 0.35) },
 }
 
+const JOKER_TRUE_CHANCE: float = 0.08
+
 const BOSS_BUFF_POOL := [
-	{ "id": "titan_vitality", "title": "TITAN VITALITY", "desc": "+30% Squad Max HP\nand heals squad to full HP." },
-	{ "id": "warlord_might", "title": "WARLORD MIGHT", "desc": "+25% Attack Damage\nfor all units this run." },
-	{ "id": "quicksilver_tempo", "title": "QUICKSILVER TEMPO", "desc": "+20% Attack Speed and\n+18% Move Speed for all units." },
-	{ "id": "arcane_conduit", "title": "ARCANE CONDUIT", "desc": "+40 Max Stamina and\n+50% Stamina Regen rate." },
-	{ "id": "commanders_banner", "title": "WAR BANNER", "desc": "+1 Max Deployed Unit Cap\nfor this entire run." },
-	{ "id": "vampiric_pact", "title": "VAMPIRIC PACT", "desc": "All units heal for +14%\nof attack damage dealt." },
-	{ "id": "royal_treasury", "title": "ROYAL TREASURY", "desc": "+300 Gold immediately and\n25% cheaper Deck draws." },
-	{ "id": "arcane_mastery", "title": "ARCANE MASTERY", "desc": "+35% Skill Damage\nfor every Hero & Joker." },
+	{ "id": "titan_vitality", "title": "TITAN VITALITY", "desc": "+35% Squad Max HP & full heal.", "curse": "-12% Unit Move Speed." },
+	{ "id": "warlord_might", "title": "WARLORD MIGHT", "desc": "+30% Attack Damage all units.", "curse": "-15% Squad Max HP." },
+	{ "id": "quicksilver_tempo", "title": "QUICKSILVER TEMPO", "desc": "+24% Atk Spd & +20% Move Spd.", "curse": "Units take +12% damage." },
+	{ "id": "arcane_conduit", "title": "ARCANE CONDUIT", "desc": "+45 Max Stamina & +50% Regen.", "curse": "-10% Basic Attack Damage." },
+	{ "id": "commanders_banner", "title": "WAR BANNER", "desc": "+1 Max Deployed Unit Cap.", "curse": "-15% Squad Attack Speed." },
+	{ "id": "vampiric_pact", "title": "VAMPIRIC PACT", "desc": "+16% Lifesteal on all attacks.", "curse": "Castle loses 100 Max HP." },
+	{ "id": "royal_treasury", "title": "ROYAL TREASURY", "desc": "+300 Gold & 25% cheaper Draws.", "curse": "-12% Unit Skill Damage." },
+	{ "id": "arcane_mastery", "title": "ARCANE MASTERY", "desc": "+40% Skill Damage all Heroes.", "curse": "+20% Skill Stamina cost." },
+	{ "id": "iron_bulwark", "title": "IRON BULWARK", "desc": "+20% Damage Reduction.", "curse": "-14% Squad Attack Speed." },
+	{ "id": "thornmail_edict", "title": "THORNMAIL EDICT", "desc": "Reflect 32% melee damage.", "curse": "-15% Unit Move Speed." },
+	{ "id": "crown_tactician", "title": "CROWN TACTICIAN", "desc": "-25% Skill CD & -20% Stamina.", "curse": "-14% Squad Max HP." },
+	{ "id": "castle_mason", "title": "ROYAL MASONRY", "desc": "+240 Castle Max HP & heal.", "curse": "-10% Unit Attack Damage." },
+	{ "id": "executioners_oath", "title": "EXECUTIONER OATH", "desc": "+35% DMG vs foes < 50% HP.", "curse": "-18% Stamina Regen rate." },
+	{ "id": "phoenix_blessing", "title": "PHOENIX REVIVAL", "desc": "Fallen heroes revive at 100% HP.", "curse": "-15% Squad Max HP." },
+	{ "id": "chronicle_draw", "title": "ROYAL ARCHIVE", "desc": "+1 Free Draw every Prep (+1 now).", "curse": "-20 Max Squad Stamina." },
+	{ "id": "sovereign_forge", "title": "SOVEREIGN FORGE", "desc": "Evolved (T2+) gain +30% HP/ATK.", "curse": "Base (T1) units -15% ATK." },
 ]
 
 func _vp_size() -> Vector2:
@@ -546,9 +607,13 @@ func _ready() -> void:
 
 	draw_button.pressed.connect(_on_draw_pressed)
 	fusion_button.pressed.connect(_on_fusion_pressed)
+	fusion_button.button_down.connect(_on_fusion_button_down)
+	fusion_button.button_up.connect(_on_fusion_button_up)
 
 	board_manager.board_reordered.connect(_on_board_reordered)
 	board_manager.board_changed.connect(_on_board_changed)
+	if board_manager.has_signal("royal_fusion_completed"):
+		board_manager.royal_fusion_completed.connect(_on_board_royal_fusion_completed)
 	board_manager.unit_selected.connect(_on_unit_selected)
 	board_manager.unit_deselected.connect(_close_inspector)
 	board_manager.unit_recall_requested.connect(_on_unit_recall_requested)
@@ -608,7 +673,12 @@ func _ready() -> void:
 		codex_stats["waves_cleared"] = maxi(int(codex_stats["waves_cleared"]), w)
 		var clear_bonus := 120 + w * 40
 		GameConfig.award_wave_clear_resources(w, clear_bonus)
-		if GameConfig.mode == GameConfig.MODE_INFINITY and w > 0 and w % 10 == 0:
+		if wave_spawner != null and wave_spawner.is_boss_wave(w):
+			AudioManager.play("wave_clear", 0.0, -1.0)
+			AudioManager.play("hand_synergy", 0.04, -2.0)
+			AudioManager.play("magic_ui_2", 0.06, -3.0)
+			_play_boss_victory_banner(w, clear_bonus)
+		elif GameConfig.mode == GameConfig.MODE_INFINITY and w > 0 and w % 10 == 0:
 			show_wave_banner("WAVE %d CLEARED — NEW REALM PATHS!" % w, Color(0.45, 0.95, 1.0), 2.4)
 		else:
 			show_wave_banner("WAVE %d CLEARED  +%d G" % [w, clear_bonus], Color(0.55, 1.0, 0.65), 2.2)
@@ -637,6 +707,10 @@ func _ready() -> void:
 		else:
 			_needs_initial_hand_deal = true
 	_setup_wave_banner()
+	_setup_evo_showcase()
+	_setup_mobile_card_preview()
+	_setup_cam_lock_pill()
+	_connect_camera_signals.call_deferred()
 	_setup_victory_overlay()
 	_setup_prep_timer()
 	_setup_minimap()
@@ -879,6 +953,7 @@ func _build_card_border_fx_node(card: CardData, base_pos: Vector2, base_size: Ve
 	var fx_size := base_size + Vector2(pad * 2.0, pad * 2.0)
 
 	var border_fx := ColorRect.new()
+	border_fx.name = "CardBorderFX"
 	border_fx.position = base_pos - Vector2(pad, pad)
 	border_fx.size = fx_size
 	border_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -905,20 +980,52 @@ func _apply_card_border_params(mat: ShaderMaterial, card: CardData) -> void:
 	var hand_rank: int = card.highest_fusion_hand
 	if hand_rank == 0:
 		match card.ascended_form:
+			CardData.AscendedForm.MYTH_FIVE_FLUSH: hand_rank = PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH
+			CardData.AscendedForm.MYTH_FLUSH_HOUSE: hand_rank = PokerEvaluator.HandType.FLUSH_HOUSE
+			CardData.AscendedForm.MYTH_FOUR_FLUSH: hand_rank = PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH
+			CardData.AscendedForm.MYTH_FIVE_KIND: hand_rank = PokerEvaluator.HandType.FIVE_OF_A_KIND
 			CardData.AscendedForm.ROYAL_MONARCH: hand_rank = PokerEvaluator.HandType.ROYAL_FLUSH
 			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: hand_rank = PokerEvaluator.HandType.STRAIGHT_FLUSH
+			CardData.AscendedForm.FOUR_KIND_CHAMPION: hand_rank = PokerEvaluator.HandType.FOUR_OF_A_KIND
 			CardData.AscendedForm.FULL_HOUSE_PARAGON: hand_rank = PokerEvaluator.HandType.FULL_HOUSE
 			CardData.AscendedForm.GREATER_FLUSH: hand_rank = PokerEvaluator.HandType.FLUSH
 			CardData.AscendedForm.STRAIGHT_AVATAR: hand_rank = PokerEvaluator.HandType.STRAIGHT
 			_:
-				if card.evolution_tier >= 7: hand_rank = PokerEvaluator.HandType.ROYAL_FLUSH
+				if card.evolution_tier >= 10: hand_rank = PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH
+				elif card.evolution_tier == 9: hand_rank = PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH
+				elif card.evolution_tier == 8: hand_rank = PokerEvaluator.HandType.FIVE_OF_A_KIND
+				elif card.evolution_tier == 7: hand_rank = PokerEvaluator.HandType.ROYAL_FLUSH
 				elif card.evolution_tier == 6: hand_rank = PokerEvaluator.HandType.STRAIGHT_FLUSH
 				elif card.evolution_tier == 5: hand_rank = PokerEvaluator.HandType.FOUR_OF_A_KIND
 				elif card.evolution_tier == 4: hand_rank = PokerEvaluator.HandType.THREE_OF_A_KIND
 				elif card.evolution_tier == 3: hand_rank = PokerEvaluator.HandType.TWO_PAIR
 				elif card.evolution_tier == 2: hand_rank = PokerEvaluator.HandType.PAIR
 
-	if hand_rank == PokerEvaluator.HandType.ROYAL_FLUSH or card.ascended_form == CardData.AscendedForm.ROYAL_MONARCH or card.evolution_tier >= 7:
+	if hand_rank == PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH or card.ascended_form == CardData.AscendedForm.MYTH_FIVE_FLUSH or card.evolution_tier >= 10:
+		b_col = Color(1.0, 0.32, 0.62, 1.0)
+		b_col_b = Color(1.0, 0.92, 0.34, 1.0)
+		s_col = Color(1.0, 0.96, 0.72, 1.0)
+		speed = 5.2
+		mode = 2
+	elif hand_rank == PokerEvaluator.HandType.FLUSH_HOUSE or card.ascended_form == CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+		b_col = Color(1.0, 0.18, 0.32, 1.0)
+		b_col_b = Color(1.0, 0.88, 0.24, 1.0)
+		s_col = Color(1.0, 0.95, 0.78, 1.0)
+		speed = 4.6
+		mode = 1
+	elif hand_rank == PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH or card.ascended_form == CardData.AscendedForm.MYTH_FOUR_FLUSH or card.evolution_tier == 9:
+		b_col = Color(1.0, 0.22, 0.84, 1.0)
+		b_col_b = Color(0.46, 0.28, 1.0, 1.0)
+		s_col = Color(0.98, 0.86, 1.0, 1.0)
+		speed = 4.4
+		mode = 1
+	elif hand_rank == PokerEvaluator.HandType.FIVE_OF_A_KIND or card.ascended_form == CardData.AscendedForm.MYTH_FIVE_KIND or card.evolution_tier == 8:
+		b_col = Color(0.18, 0.96, 1.0, 1.0)
+		b_col_b = Color(1.0, 0.86, 0.28, 1.0)
+		s_col = Color(0.95, 0.99, 1.0, 1.0)
+		speed = 4.2
+		mode = 1
+	elif hand_rank == PokerEvaluator.HandType.ROYAL_FLUSH or card.ascended_form == CardData.AscendedForm.ROYAL_MONARCH or card.evolution_tier == 7:
 		b_col = Color(1.0, 0.3, 0.4, 1.0)
 		s_col = Color(1.0, 0.98, 0.85, 1.0)
 		speed = 4.0
@@ -929,7 +1036,7 @@ func _apply_card_border_params(mat: ShaderMaterial, card: CardData) -> void:
 		s_col = Color(0.92, 0.96, 1.0, 1.0)
 		speed = 3.2
 		mode = 1
-	elif hand_rank == PokerEvaluator.HandType.FOUR_OF_A_KIND or card.evolution_tier == 5:
+	elif hand_rank == PokerEvaluator.HandType.FOUR_OF_A_KIND or card.ascended_form == CardData.AscendedForm.FOUR_KIND_CHAMPION or card.evolution_tier == 5:
 		b_col = Color(1.0, 0.48, 0.14, 1.0)
 		s_col = Color(1.0, 0.92, 0.65, 1.0)
 		speed = 3.0
@@ -1027,6 +1134,10 @@ func _on_gallery_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 					gallery_slots[i].modulate = Color.WHITE
 
 func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: Vector2) -> void:
+	var old_fx := card_node.get_node_or_null("CardBorderFX")
+	if old_fx != null and is_instance_valid(old_fx):
+		card_node.remove_child(old_fx)
+		old_fx.queue_free()
 	if not _is_card_outline_eligible(card):
 		return
 
@@ -1037,7 +1148,9 @@ func _attach_card_border_fx(card_node: TextureRect, card: CardData, card_size: V
 		draw_size = tex_size * scale_factor
 	var draw_pos := (card_size - draw_size) * 0.5
 
-	card_node.add_child(_build_card_border_fx_node(card, draw_pos, draw_size, true))
+	var fx_node := _build_card_border_fx_node(card, draw_pos, draw_size, true)
+	fx_node.name = "CardBorderFX"
+	card_node.add_child(fx_node)
 
 func _refresh_prep_gallery() -> void:
 	if prep_gallery == null or board_manager == null:
@@ -1404,7 +1517,7 @@ func _setup_tactics_dock() -> void:
 	_order_mode_btn.custom_minimum_size = Vector2(0.0, btn_h)
 	_order_mode_btn.focus_mode = Control.FOCUS_NONE
 	_order_mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_order_mode_btn.tooltip_text = "Click then point anywhere in the arena for post-kill rally"
+	_order_mode_btn.tooltip_text = "Toggle continuous rally orders until turned off"
 	_order_mode_btn.add_theme_font_override("font", FONT_HUD)
 	_order_mode_btn.add_theme_font_size_override("font_size", f_sz)
 	_order_mode_btn.pressed.connect(func(): _toggle_tactical_tool("order"))
@@ -1488,7 +1601,7 @@ func _open_tactical_map_scroll(_slots: Array = []) -> void:
 		_tactical_scroll_content.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_tactical_scroll_tex.texture = _scroll_unroll_frames[0]
 	AudioManager.play("card_flip", 0.05, -4.0)
-	_tactical_scroll_tween = create_tween()
+	_tactical_scroll_tween = _ui_tween()
 	var step := 0.015
 	for i in range(_scroll_unroll_frames.size()):
 		_tactical_scroll_tween.tween_callback(_set_tactical_scroll_unroll_frame.bind(i)).set_delay(step if i > 0 else 0.0)
@@ -1512,7 +1625,7 @@ func _close_tactical_map_scroll() -> void:
 		return
 	_tactical_scroll_closing = true
 	_tactical_scroll_tex.texture = _scroll_rollup_frames[0]
-	_tactical_scroll_tween = create_tween()
+	_tactical_scroll_tween = _ui_tween()
 	var step := 0.012
 	for i in range(_scroll_rollup_frames.size()):
 		_tactical_scroll_tween.tween_callback(_set_tactical_scroll_rollup_frame.bind(i)).set_delay(step if i > 0 else 0.0)
@@ -1589,6 +1702,7 @@ func _style_tactics_buttons() -> void:
 		_def_mode_btn.add_theme_color_override("font_color", Color(0.84, 0.95, 1.0))
 	if _order_mode_btn != null:
 		var ord_on := brush == "order"
+		_order_mode_btn.text = "ORDER: ON" if ord_on else "ORDER"
 		var bg := Color(0.10, 0.48, 0.46, 0.98) if ord_on else Color(0.14, 0.34, 0.34, 0.88)
 		var bd := Color(0.32, 0.98, 0.92) if ord_on else Color(0.24, 0.52, 0.50)
 		_order_mode_btn.add_theme_stylebox_override("normal", _make_tactic_btn_sb(bg, bd))
@@ -1636,7 +1750,6 @@ func _on_tactical_arena_point_clicked(world_pos: Vector2) -> void:
 	else:
 		board_manager.set_all_order(world_pos)
 	AudioManager.play("ui_click", 0.05, -3.0)
-	_set_tactical_pick_mode("")
 	_refresh_tactics_dock()
 
 
@@ -1648,7 +1761,7 @@ func _refresh_tactics_dock() -> void:
 	var sel_n := board_manager.selected_tactical_slots.size()
 	if brush == "order":
 		_tactics_status_lbl.add_theme_color_override("font_color", Color(0.06, 0.36, 0.36))
-		_tactics_status_lbl.text = "CLICK TARGET"
+		_tactics_status_lbl.text = "ORDERING"
 	elif sel_n == 1:
 		var s0: int = board_manager.selected_tactical_slots[0]
 		var cname := "UNIT"
@@ -1681,7 +1794,7 @@ func _setup_boss_buff_modal() -> void:
 	_boss_buff_overlay.add_child(dim)
 
 	var is_mob := _is_mobile()
-	var frame_sz := Vector2(720.0, 392.0) if is_mob else Vector2(580.0, 316.0)
+	var frame_sz := Vector2(780.0, 412.0) if is_mob else Vector2(720.0, 342.0)
 	var frame := Control.new()
 	frame.size = frame_sz
 	frame.position = (_vp_size() - frame_sz) * 0.5
@@ -1699,8 +1812,8 @@ func _setup_boss_buff_modal() -> void:
 
 	_boss_buff_title = Label.new()
 	_boss_buff_title.text = "BOSS SLAIN — CHOOSE A BLESSING"
-	_boss_buff_title.position = Vector2(28.0, 26.0)
-	_boss_buff_title.size = Vector2(frame_sz.x - 56.0, 30.0)
+	_boss_buff_title.position = Vector2(28.0, 24.0)
+	_boss_buff_title.size = Vector2(frame_sz.x - 56.0, 28.0)
 	_boss_buff_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_buff_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_boss_buff_title.add_theme_font_override("font", FONT_HUD)
@@ -1712,11 +1825,19 @@ func _setup_boss_buff_modal() -> void:
 	frame.add_child(_boss_buff_title)
 
 	_boss_buff_cards_row = HBoxContainer.new()
-	_boss_buff_cards_row.position = Vector2(24.0, 66.0)
-	_boss_buff_cards_row.size = Vector2(frame_sz.x - 48.0, frame_sz.y - 92.0)
-	_boss_buff_cards_row.add_theme_constant_override("separation", 14)
+	_boss_buff_cards_row.position = Vector2(22.0, 58.0)
+	_boss_buff_cards_row.size = Vector2(frame_sz.x - 44.0, frame_sz.y - 82.0)
+	_boss_buff_cards_row.add_theme_constant_override("separation", 10)
 	_boss_buff_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	frame.add_child(_boss_buff_cards_row)
+
+
+func _ui_tween(parallel: bool = false) -> Tween:
+	var tw := create_tween()
+	tw.set_ignore_time_scale(true)
+	if parallel:
+		tw.set_parallel(true)
+	return tw
 
 
 func _setup_fusion_confirm_modal() -> void:
@@ -1732,10 +1853,9 @@ func _setup_fusion_confirm_modal() -> void:
 	dim.color = Color(0.0, 0.0, 0.0, 0.72)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	dim.gui_input.connect(func(ev: InputEvent):
-		var mb := ev as InputEventMouseButton
-		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			_close_fusion_confirm_modal()
+	dim.gui_input.connect(func(_ev: InputEvent):
+		# Consume background pointer events so the game behind stays locked while open.
+		get_viewport().set_input_as_handled()
 	)
 	_fusion_confirm_overlay.add_child(dim)
 
@@ -1870,18 +1990,25 @@ func _open_fusion_confirm_modal(info: Dictionary, on_confirm: Callable) -> void:
 	_fusion_confirm_compare.text = str(info.get("compare", ""))
 	_fusion_confirm_compare.size = Vector2(text_w, 44.0 if is_mob else 36.0)
 	_fusion_confirm_overlay.visible = true
+	_fusion_confirm_overlay.move_to_front()
+	if not _fusion_confirm_overlay.is_in_group("modal_open"):
+		_fusion_confirm_overlay.add_to_group("modal_open")
+	_hovered_idx = -1
+	_dragging_idx = -1
+	_card_hold_idx = -1
 	AudioManager.play("ui_click", 0.04, -3.0)
 	if _fusion_confirm_frame != null:
 		_fusion_confirm_frame.scale = Vector2(0.92, 0.92)
 		_fusion_confirm_frame.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		var tw := create_tween().set_parallel(true)
-		tw.set_ignore_time_scale(true)
+		var tw := _ui_tween(true)
 		tw.tween_property(_fusion_confirm_frame, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_fusion_confirm_frame, "modulate:a", 1.0, 0.12)
 
 func _close_fusion_confirm_modal() -> void:
 	_fusion_confirm_cb = Callable()
 	if _fusion_confirm_overlay != null:
+		if _fusion_confirm_overlay.is_in_group("modal_open"):
+			_fusion_confirm_overlay.remove_from_group("modal_open")
 		_fusion_confirm_overlay.visible = false
 	AudioManager.play("ui_click", 0.04, -6.0)
 
@@ -1889,6 +2016,8 @@ func _on_fusion_confirm_accepted() -> void:
 	var cb := _fusion_confirm_cb
 	_fusion_confirm_cb = Callable()
 	if _fusion_confirm_overlay != null:
+		if _fusion_confirm_overlay.is_in_group("modal_open"):
+			_fusion_confirm_overlay.remove_from_group("modal_open")
 		_fusion_confirm_overlay.visible = false
 	if cb.is_valid():
 		cb.call()
@@ -1897,28 +2026,21 @@ func _inspect_merge_downgrade(anchor_card: CardData, participants: Array, new_ha
 	if anchor_card == null:
 		return { "is_downgrade": false }
 	var a_rank := board_manager._resolve_card_hand_rank(anchor_card) if board_manager != null else int(anchor_card.highest_fusion_hand)
+	var a_power_rank := PokerEvaluator.hand_power_rank(a_rank)
 	var a_tier := anchor_card.evolution_tier
 	var a_est := _estimate_card_base_stats(anchor_card)
 	var a_power := a_est.x + a_est.y * 3.0
 	var a_bonus := anchor_card.bonus_hp + anchor_card.bonus_atk * 3.0
-	var hand_tiers := {
-		PokerEvaluator.HandType.NONE: 1,
-		PokerEvaluator.HandType.PAIR: 2,
-		PokerEvaluator.HandType.TWO_PAIR: 3,
-		PokerEvaluator.HandType.THREE_OF_A_KIND: 4,
-		PokerEvaluator.HandType.STRAIGHT: 3,
-		PokerEvaluator.HandType.FLUSH: 4,
-		PokerEvaluator.HandType.FULL_HOUSE: 4,
-		PokerEvaluator.HandType.FOUR_OF_A_KIND: 5,
-		PokerEvaluator.HandType.STRAIGHT_FLUSH: 6,
-		PokerEvaluator.HandType.ROYAL_FLUSH: 7,
-	}
-	var new_tier := int(hand_tiers.get(new_hand_type, 1))
-	var result_rank := maxi(a_rank, new_hand_type)
-	var result_tier := maxi(a_tier, new_tier) if new_hand_type > a_rank else a_tier
+	var new_power_rank := PokerEvaluator.hand_power_rank(new_hand_type)
+	var new_tier := int(PokerEvaluator.get_fusion_meta(new_hand_type)["tier"])
+	var is_up := new_power_rank > a_power_rank
+	var result_rank := new_hand_type if is_up else a_rank
+	var result_power_rank := maxi(a_power_rank, new_power_rank)
+	var result_tier := maxi(a_tier, new_tier) if is_up else a_tier
 
 	var best_evo_card: CardData = null
 	var best_evo_rank := 0
+	var best_evo_power_rank := 0
 	var best_evo_tier := 0
 	var best_evo_est := Vector2.ZERO
 	var best_evo_power := -1.0
@@ -1934,21 +2056,23 @@ func _inspect_merge_downgrade(anchor_card: CardData, participants: Array, new_ha
 		if p == null or p == anchor_card:
 			continue
 		var p_rank := board_manager._resolve_card_hand_rank(p) if board_manager != null else int(p.highest_fusion_hand)
+		var p_power_rank := PokerEvaluator.hand_power_rank(p_rank)
 		var p_est := _estimate_card_base_stats(p)
 		var p_power := p_est.x + p_est.y * 3.0
 		var p_bonus := p.bonus_hp + p.bonus_atk * 3.0
 		var p_upgraded := (p_rank > 0 or p.evolution_tier > 1 or p_bonus > 1.0)
-		if p_rank > best_evo_rank or (p_rank == best_evo_rank and p.evolution_tier > best_evo_tier) or (p_rank == best_evo_rank and p.evolution_tier == best_evo_tier and p_power > best_evo_power):
+		if p_power_rank > best_evo_power_rank or (p_power_rank == best_evo_power_rank and p.evolution_tier > best_evo_tier) or (p_power_rank == best_evo_power_rank and p.evolution_tier == best_evo_tier and p_power > best_evo_power):
 			best_evo_card = p
 			best_evo_rank = p_rank
+			best_evo_power_rank = p_power_rank
 			best_evo_tier = p.evolution_tier
 			best_evo_est = p_est
 			best_evo_power = p_power
 
 		# Check if clicking this sacrificed card would give the same or better evolution AND keep strictly higher stats
-		var sac_result_rank := maxi(p_rank, new_hand_type)
+		var sac_result_power := maxi(p_power_rank, new_power_rank)
 		var has_higher_stats := (p_bonus > a_bonus + 8.0 and p_power >= a_power - 5.0) or ((p_upgraded or p.suit == anchor_card.suit) and p_power > a_power + 10.0)
-		if sac_result_rank >= result_rank and has_higher_stats and p_power > best_stat_power:
+		if sac_result_power >= result_power_rank and has_higher_stats and p_power > best_stat_power:
 			best_stat_card = p
 			best_stat_rank = p_rank
 			best_stat_tier = p.evolution_tier
@@ -1956,11 +2080,11 @@ func _inspect_merge_downgrade(anchor_card: CardData, participants: Array, new_ha
 			best_stat_power = p_power
 
 	if best_evo_card != null:
-		var loses_evolution := (result_rank < best_evo_rank) or (result_rank == best_evo_rank and result_tier < best_evo_tier)
-		var wastes_royal := (best_evo_rank >= PokerEvaluator.HandType.ROYAL_FLUSH and a_rank < best_evo_rank)
+		var loses_evolution := (result_power_rank < best_evo_power_rank) or (result_power_rank == best_evo_power_rank and result_tier < best_evo_tier)
+		var wastes_royal := (best_evo_power_rank >= 11 and a_power_rank < best_evo_power_rank)
 		if loses_evolution or wastes_royal:
-			var sac_rank_name := str(HAND_RANK_NAMES.get(best_evo_rank, "Higher Evolution"))
-			var res_rank_name := str(HAND_RANK_NAMES.get(result_rank, new_hand_name))
+			var sac_rank_name := PokerEvaluator.get_display_name(best_evo_rank)
+			var res_rank_name := PokerEvaluator.get_display_name(result_rank) if result_rank > 0 else new_hand_name
 			return {
 				"is_downgrade": true,
 				"headline": "Downgrades %s -> %s" % [sac_rank_name, res_rank_name],
@@ -1984,6 +2108,7 @@ func _inspect_merge_downgrade(anchor_card: CardData, participants: Array, new_ha
 	return { "is_downgrade": false }
 
 func _try_execute_hand_fusion(anchor_idx: int) -> void:
+	_resolve_all_joker_morphs_immediately()
 	var hand_type: int = int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE))
 	var indices: Array = current_hand_result.get("slot_indices", [])
 	if hand_type == PokerEvaluator.HandType.NONE or indices.is_empty() or not (anchor_idx in indices):
@@ -2049,15 +2174,20 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 	for ch in _boss_buff_cards_row.get_children():
 		ch.queue_free()
 
-	var pool := BOSS_BUFF_POOL.duplicate()
+	var has_phoenix := board_manager != null and bool(board_manager.active_run_buffs.get("full_respawn", false))
+	var pool: Array = []
+	for item in BOSS_BUFF_POOL:
+		if has_phoenix and str(item.get("id", "")) == "phoenix_blessing":
+			continue
+		pool.append(item)
 	pool.shuffle()
-	var picks: Array = pool.slice(0, 3)
+	var picks: Array = pool.slice(0, mini(4, pool.size()))
 
 	if _boss_buff_title != null:
 		_boss_buff_title.text = "WAVE %d BOSS SLAIN — CHOOSE 1 BLESSING" % cleared_wave
 
 	var is_mob := _is_mobile()
-	var card_sz := Vector2(186.0, 224.0) if is_mob else Vector2(168.0, 204.0)
+	var card_sz := Vector2(170.0, 234.0) if is_mob else Vector2(158.0, 214.0)
 
 	for b_info in picks:
 		var card_btn := Button.new()
@@ -2066,9 +2196,9 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 		card_btn.pivot_offset = card_sz * 0.5
 		card_btn.focus_mode = Control.FOCUS_NONE
 		card_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var card_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 18.0, 24.0, 18.0, 20.0, Color.WHITE)
-		var hover_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 18.0, 24.0, 18.0, 20.0, Color(1.18, 1.14, 1.24))
-		var press_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 18.0, 24.0, 18.0, 20.0, Color(0.90, 0.88, 0.96))
+		var card_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 14.0, 18.0, 14.0, 14.0, Color.WHITE)
+		var hover_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 14.0, 18.0, 14.0, 14.0, Color(1.18, 1.14, 1.24))
+		var press_sb := _make_nb_full_sb(TEX_NB_BUFF_CARD, 14.0, 18.0, 14.0, 14.0, Color(0.90, 0.88, 0.96))
 		card_btn.add_theme_stylebox_override("normal", card_sb)
 		card_btn.add_theme_stylebox_override("hover", hover_sb)
 		card_btn.add_theme_stylebox_override("pressed", press_sb)
@@ -2076,21 +2206,20 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 
 		var vb := VBoxContainer.new()
 		vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		vb.add_theme_constant_override("separation", 8)
+		vb.offset_left = 14.0
+		vb.offset_top = 18.0
+		vb.offset_right = -14.0
+		vb.offset_bottom = -14.0
+		vb.add_theme_constant_override("separation", 5 if is_mob else 4)
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_btn.add_child(vb)
-
-		var pad_top := Control.new()
-		pad_top.custom_minimum_size = Vector2(0.0, 12.0)
-		pad_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(pad_top)
 
 		var t_lbl := Label.new()
 		t_lbl.text = str(b_info["title"])
 		t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t_lbl.add_theme_font_override("font", FONT_HUD)
-		t_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 11)
+		t_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 10)
 		t_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
 		t_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
 		t_lbl.add_theme_constant_override("outline_size", 3)
@@ -2104,10 +2233,38 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 		d_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d_lbl.add_theme_font_override("font", FONT_BODY)
-		d_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 10)
-		d_lbl.add_theme_color_override("font_color", Color(0.94, 0.92, 0.98))
+		d_lbl.add_theme_font_size_override("font_size", 10 if is_mob else 9)
+		d_lbl.add_theme_color_override("font_color", Color(0.94, 0.96, 0.98))
 		d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(d_lbl)
+
+		var curse_txt := str(b_info.get("curse", ""))
+		if curse_txt != "":
+			var curse_box := PanelContainer.new()
+			curse_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var c_sb := StyleBoxFlat.new()
+			c_sb.bg_color = Color(0.24, 0.04, 0.04, 0.88)
+			c_sb.border_color = Color(0.88, 0.24, 0.22, 0.90)
+			c_sb.set_border_width_all(1)
+			c_sb.set_corner_radius_all(3)
+			c_sb.content_margin_left = 4.0
+			c_sb.content_margin_right = 4.0
+			c_sb.content_margin_top = 3.0
+			c_sb.content_margin_bottom = 3.0
+			curse_box.add_theme_stylebox_override("panel", c_sb)
+			vb.add_child(curse_box)
+
+			var c_lbl := Label.new()
+			c_lbl.text = "CURSE: %s" % curse_txt
+			c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			c_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c_lbl.add_theme_font_override("font", FONT_BODY)
+			c_lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+			c_lbl.add_theme_color_override("font_color", Color(1.0, 0.56, 0.50))
+			c_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.02))
+			c_lbl.add_theme_constant_override("outline_size", 2)
+			c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			curse_box.add_child(c_lbl)
 
 		var s_lbl := Label.new()
 		s_lbl.text = "CHOOSE"
@@ -2146,6 +2303,21 @@ func _pick_boss_buff(buff_id: String, buff_title: String) -> void:
 		var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
 		current_draw_cost = mini(current_draw_cost, maxi(30, int(round(float(BASE_DRAW_COST) * (1.0 - discount) / 10.0)) * 10))
 		_update_draw_button_text()
+	elif buff_id == "castle_mason":
+		if wave_spawner != null and wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle):
+			wave_spawner.royal_castle.max_hp += 240.0
+			wave_spawner.royal_castle.hp = minf(wave_spawner.royal_castle.max_hp, wave_spawner.royal_castle.hp + 240.0)
+			wave_spawner.royal_castle._update_bar()
+			_on_castle_hp_updated(wave_spawner.royal_castle.hp, wave_spawner.royal_castle.max_hp, "")
+	elif buff_id == "vampiric_pact":
+		if wave_spawner != null and wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle):
+			wave_spawner.royal_castle.max_hp = maxf(150.0, wave_spawner.royal_castle.max_hp - 100.0)
+			wave_spawner.royal_castle.hp = minf(wave_spawner.royal_castle.max_hp, wave_spawner.royal_castle.hp)
+			wave_spawner.royal_castle._update_bar()
+			_on_castle_hp_updated(wave_spawner.royal_castle.hp, wave_spawner.royal_castle.max_hp, "")
+	elif buff_id == "chronicle_draw":
+		if is_prep_phase and not _needs_initial_hand_deal and not _initial_deal_running:
+			_deal_free_bonus_draws(1)
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	show_wave_banner("BLESSING GAINED: %s!" % buff_title, Color(1.0, 0.88, 0.36), 2.0)
 	_refresh_run_buffs_ui()
@@ -2746,7 +2918,8 @@ func _composite_card_frames(card: CardData, source_frames: Array, mode: String =
 	var card_tex := _get_card_texture(card)
 	if card_tex == null:
 		return result
-	var cache_key := "%s|%s" % [card_tex.resource_path, mode]
+	var tex_id := CardArt.get_card_key(card) if card_tex.resource_path == "" else card_tex.resource_path
+	var cache_key := "%s|%s" % [tex_id, mode]
 	if _fx_tex_cache.has(cache_key):
 		return _fx_tex_cache[cache_key]
 	var card_img := _fx_frame_image(card_tex)
@@ -3497,7 +3670,8 @@ func _refresh_run_buffs_ui() -> void:
 		pill.add_theme_stylebox_override("panel", _make_nb_buff_pill_sb(14.0 if is_mob_rb else 12.0, 4.0 if is_mob_rb else 3.0, 14.0 if is_mob_rb else 12.0, 4.0 if is_mob_rb else 3.0, Color(1.06, 0.98, 0.82)))
 		var title_s := str(binfo.get("title", bid))
 		var desc_s := str(binfo.get("desc", "")).replace("\n", " ")
-		pill.tooltip_text = "%s%s\n%s" % [title_s, (" (x%d)" % cnt) if cnt > 1 else "", desc_s]
+		var curse_s := str(binfo.get("curse", "")).replace("\n", " ")
+		pill.tooltip_text = "%s%s\n%s%s" % [title_s, (" (x%d)" % cnt) if cnt > 1 else "", desc_s, ("\nCurse: %s" % curse_s) if curse_s != "" else ""]
 		var lbl := Label.new()
 		lbl.text = "%s%s" % [str(meta["short"]), (" x%d" % cnt) if cnt > 1 else ""]
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3743,16 +3917,15 @@ func _sync_speed_button_home() -> void:
 	if fusion_button == null or sell_zone_panel == null:
 		return
 	var is_mob := _is_mobile()
-	var btn_sz := speed_button.size if (speed_button != null and is_instance_valid(speed_button)) else (Vector2(52.0, 28.0) if is_mob else Vector2(46.0, 26.0))
+	var btn_sz := speed_button.size if (speed_button != null and is_instance_valid(speed_button)) else (Vector2(116.0, 32.0) if is_mob else Vector2(102.0, 26.0))
 	var f := Vector2(table_rect.size.x / TABLE_NATIVE.x, table_rect.size.y / TABLE_NATIVE.y) if (table_rect != null and is_instance_valid(table_rect)) else Vector2(TABLE_SCREEN_W / TABLE_NATIVE.x, (TABLE_SCREEN_W * (TABLE_NATIVE.y / TABLE_NATIVE.x) + 32.0) / TABLE_NATIVE.y)
 	var m_pts := _quad_to_screen(TABLE_MERGE_QUAD, f, _table_home)
 	var s_pts := _quad_to_screen(TABLE_SELL_QUAD, f, _table_home)
-	var merge_top_cx := (float(m_pts[0].x) + float(m_pts[1].x)) * 0.5
 	var sell_top_cx := (float(s_pts[0].x) + float(s_pts[1].x)) * 0.5
-	var between_cx := (merge_top_cx + sell_top_cx) * 0.5
+	var target_cx := sell_top_cx + (20.0 if is_mob else 16.0)
 	var table_rim_y := _table_home.y + 504.0 * f.y
-	_speed_home = Vector2(between_cx - btn_sz.x * 0.5, table_rim_y - btn_sz.y - 8.0)
-	_speed_down_pos = Vector2(_cx_off().x + 702.0 - (3.0 if is_mob else 0.0), 434.0 + _bot_off())
+	_speed_home = Vector2(target_cx - btn_sz.x * 0.5, table_rim_y - btn_sz.y - 8.0)
+	_speed_down_pos = Vector2(_cx_off().x + (746.0 if is_mob else 748.0), 434.0 + _bot_off())
 	if speed_button != null and is_instance_valid(speed_button):
 		var k := clampf(_table_offset.y / 90.0, 0.0, 1.0)
 		speed_button.position = _speed_home if is_prep_phase else _speed_home.lerp(_speed_down_pos, k)
@@ -3904,7 +4077,14 @@ func _setup_shop_sidebar() -> void:
 	shop_panel.setup(wave_spawner)
 	shop_panel.shop_opened.connect(_on_shop_opened)
 	shop_panel.shop_closed.connect(_on_shop_closed)
+	shop_panel.drl_policy_upgraded.connect(_on_drl_policy_upgraded)
 	add_child(shop_panel)
+
+
+func _on_drl_policy_upgraded(new_variant: String, new_level: int) -> void:
+	if board_manager != null and board_manager.has_method("set_drl_policy_level"):
+		board_manager.set_drl_policy_level(new_level)
+	show_wave_banner("AI DOCTRINE LV.%d — %s POLICY!" % [new_level, new_variant.to_upper()], Color(0.55, 0.96, 1.0), 2.0)
 
 func _on_shop_button_pressed() -> void:
 	if shop_panel.visible:
@@ -4110,36 +4290,92 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 
 
+func _make_speed_arrow_btn(arrow_txt: String, is_mob: bool, sz: Vector2, tip: String) -> Button:
+	var btn := Button.new()
+	btn.text = arrow_txt
+	btn.custom_minimum_size = sz
+	btn.size = sz
+	btn.pivot_offset = sz * 0.5
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.theme = GameConfig.get_tooltip_theme()
+	btn.tooltip_text = tip
+	btn.add_theme_font_override("font", FONT_HUD)
+	btn.add_theme_font_size_override("font_size", 11 if is_mob else 10)
+	btn.add_theme_color_override("font_color", Color(0.98, 0.92, 0.78))
+	btn.add_theme_color_override("font_disabled_color", Color(0.50, 0.48, 0.46, 0.55))
+	btn.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+	btn.add_theme_constant_override("outline_size", 2)
+	btn.add_theme_stylebox_override("normal", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0))
+	btn.add_theme_stylebox_override("hover", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(1.18, 1.12, 0.96)))
+	btn.add_theme_stylebox_override("pressed", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(0.88, 0.84, 0.76)))
+	btn.add_theme_stylebox_override("disabled", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(0.62, 0.60, 0.58, 0.75)))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	btn.mouse_entered.connect(func():
+		if not btn.disabled:
+			_tween_button_scale(btn, 1.07)
+	)
+	btn.mouse_exited.connect(func(): _tween_button_scale(btn, 1.0))
+	return btn
+
+
 func _setup_speed_button() -> void:
 	if speed_button != null and is_instance_valid(speed_button):
 		return
 	var is_mob := _is_mobile()
-	_speed_home = Vector2(656.0, 365.0)
-	_speed_down_pos = Vector2(702.0 - (3.0 if is_mob else 0.0), 434.0)
-	speed_button = Button.new()
-	speed_button.name = "GameSpeedButton"
-	speed_button.position = _speed_home
-	speed_button.size = Vector2(52.0, 28.0) if is_mob else Vector2(46.0, 26.0)
-	speed_button.pivot_offset = speed_button.size * 0.5
-	speed_button.focus_mode = Control.FOCUS_NONE
-	speed_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	speed_button.z_index = 14
-	speed_button.theme = GameConfig.get_tooltip_theme()
-	speed_button.add_theme_font_override("font", FONT_HUD)
-	speed_button.add_theme_font_size_override("font_size", 12 if is_mob else 11)
-	speed_button.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
-	speed_button.add_theme_constant_override("outline_size", 2)
-	speed_button.add_theme_stylebox_override("normal", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0))
-	speed_button.add_theme_stylebox_override("hover", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(1.18, 1.12, 0.96)))
-	speed_button.add_theme_stylebox_override("pressed", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(0.88, 0.84, 0.76)))
-	speed_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	speed_button.mouse_entered.connect(func(): _tween_button_scale(speed_button, 1.07))
-	speed_button.mouse_exited.connect(func(): _tween_button_scale(speed_button, 1.0))
-	speed_button.pressed.connect(cycle_game_speed)
-	add_child(speed_button)
+	var total_sz := Vector2(116.0, 32.0) if is_mob else Vector2(102.0, 26.0)
+	_speed_home = Vector2(735.0 - total_sz.x * 0.5, 365.0)
+	_speed_down_pos = Vector2(746.0 if is_mob else 748.0, 434.0)
+	var row := HBoxContainer.new()
+	row.name = "GameSpeedButton"
+	row.position = _speed_home
+	row.size = total_sz
+	row.z_index = 14
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 2)
+	add_child(row)
+	speed_button = row
+
+	var arrow_w := 34.0 if is_mob else 29.0
+	var val_w := total_sz.x - arrow_w * 2.0 - 4.0
+	_speed_dec_btn = _make_speed_arrow_btn("<<", is_mob, Vector2(arrow_w, total_sz.y), "Decrease Game Speed")
+	_speed_dec_btn.pressed.connect(func(): _step_game_speed(-1))
+	row.add_child(_speed_dec_btn)
+
+	var val_box := PanelContainer.new()
+	val_box.custom_minimum_size = Vector2(val_w, total_sz.y)
+	val_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	val_box.add_theme_stylebox_override("panel", _make_nb_full_sb(TEX_NB_SPEED_BTN, 4.0, 2.0, 4.0, 2.0, Color(0.86, 0.84, 0.82)))
+	row.add_child(val_box)
+
+	_speed_val_lbl = Label.new()
+	_speed_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_speed_val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_speed_val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_speed_val_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_speed_val_lbl.add_theme_font_override("font", FONT_HUD)
+	_speed_val_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 10)
+	_speed_val_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.02))
+	_speed_val_lbl.add_theme_constant_override("outline_size", 2)
+	_speed_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	val_box.add_child(_speed_val_lbl)
+
+	_speed_inc_btn = _make_speed_arrow_btn(">>", is_mob, Vector2(arrow_w, total_sz.y), "Increase Game Speed")
+	_speed_inc_btn.pressed.connect(func(): _step_game_speed(1))
+	row.add_child(_speed_inc_btn)
+
 	_sync_speed_button_home()
 	_speed_index = 0
 	_apply_speed_ui()
+
+
+func _step_game_speed(delta_idx: int) -> void:
+	var next_idx := clampi(_speed_index + delta_idx, 0, GAME_SPEED_LEVELS.size() - 1)
+	if next_idx == _speed_index:
+		return
+	_speed_index = next_idx
+	set_game_speed(GAME_SPEED_LEVELS[_speed_index])
+	AudioManager.play("ui_click", 0.04, -4.0)
 
 
 func cycle_game_speed() -> void:
@@ -4167,14 +4403,18 @@ func _apply_speed_ui() -> void:
 	if speed_button == null or not is_instance_valid(speed_button):
 		return
 	var cur := int(round(GAME_SPEED_LEVELS[_speed_index]))
-	speed_button.text = "%dX" % cur
 	var col := Color(0.96, 0.92, 0.80)
 	match cur:
 		2: col = Color(1.0, 0.88, 0.36)
 		3: col = Color(1.0, 0.62, 0.24)
 		4: col = Color(0.42, 0.98, 1.0)
-	speed_button.add_theme_color_override("font_color", col)
-	speed_button.tooltip_text = "Game Speed: %dx\nClick to cycle 1x / 2x / 3x / 4x" % cur
+	if _speed_val_lbl != null and is_instance_valid(_speed_val_lbl):
+		_speed_val_lbl.text = "%dX" % cur
+		_speed_val_lbl.add_theme_color_override("font_color", col)
+	if _speed_dec_btn != null and is_instance_valid(_speed_dec_btn):
+		_speed_dec_btn.disabled = _speed_index <= 0
+	if _speed_inc_btn != null and is_instance_valid(_speed_inc_btn):
+		_speed_inc_btn.disabled = _speed_index >= GAME_SPEED_LEVELS.size() - 1
 
 func _setup_wave_banner() -> void:
 	wave_banner = Label.new()
@@ -4310,6 +4550,39 @@ func _setup_merge_banner() -> void:
 	_merge_banner_sub.add_theme_constant_override("outline_size", 5)
 	_merge_banner_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_merge_banner.add_child(_merge_banner_sub)
+
+
+func _play_boss_victory_banner(wave_num: int, bonus_gold: int) -> void:
+	if _merge_banner == null or not is_instance_valid(_merge_banner):
+		show_wave_banner("BOSS VANQUISHED!  +%d G" % bonus_gold, Color(1.0, 0.88, 0.36), 2.4)
+		return
+	_merge_banner_title.text = "BOSS VANQUISHED!"
+	if GameConfig.mode == GameConfig.MODE_INFINITY and wave_num > 0 and wave_num % 10 == 0:
+		_merge_banner_sub.text = "WAVE %d CLEARED  +%d G  •  NEW REALM PATHS OPEN!" % [wave_num, bonus_gold]
+	else:
+		_merge_banner_sub.text = "WAVE %d CLEARED  •  +%d GOLD REWARD" % [wave_num, bonus_gold]
+	_merge_banner_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.32))
+	if _merge_banner_tween != null and _merge_banner_tween.is_valid():
+		_merge_banner_tween.kill()
+	var mb_base := Vector2((_vp_size().x - 1320.0) * 0.5, 178.0 + _center_off().y)
+	_merge_banner.visible = true
+	_merge_banner.position = mb_base
+	_merge_banner.scale = Vector2(2.05, 2.05)
+	_merge_banner.modulate = Color(1.5, 1.4, 1.0, 0.30)
+
+	_merge_banner_tween = create_tween()
+	_merge_banner_tween.set_ignore_time_scale(true)
+	_merge_banner_tween.set_parallel(true)
+	_merge_banner_tween.tween_property(_merge_banner, "scale", Vector2(0.98, 0.98), 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_merge_banner_tween.tween_property(_merge_banner, "modulate:a", 1.0, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_merge_banner_tween.set_parallel(false)
+	_merge_banner_tween.tween_property(_merge_banner, "modulate", Color.WHITE, 0.14)
+	_merge_banner_tween.parallel().tween_property(_merge_banner, "scale", Vector2(1.04, 1.04), 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_merge_banner_tween.tween_property(_merge_banner, "modulate:a", 0.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_merge_banner_tween.tween_callback(func():
+		if is_instance_valid(_merge_banner):
+			_merge_banner.visible = false
+	)
 
 
 func _play_massive_merge_banner(hand_name: String, result_card: CardData = null) -> void:
@@ -4516,7 +4789,7 @@ func _show_victory(cleared_wave: int) -> void:
 	victory_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	if _victory_panel != null:
 		_victory_panel.scale = Vector2(0.88, 0.88)
-	var tw := create_tween().set_parallel(true)
+	var tw := _ui_tween(true)
 	tw.tween_property(victory_overlay, "modulate:a", 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _victory_panel != null:
 		tw.tween_property(_victory_panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -4646,16 +4919,17 @@ func _setup_castle_siege_hud() -> void:
 	if not is_castle:
 		return
 
-	for old_n in [_castle_hp_panel, _side_gate_left_btn, _side_gate_right_btn, _side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]:
+	for old_n in [_castle_hp_panel, _side_gate_left_btn, _side_gate_right_btn]:
 		if old_n != null and is_instance_valid(old_n):
 			old_n.queue_free()
+	for old_fl in _side_left_enemy_flags + _side_right_enemy_flags:
+		if old_fl != null and is_instance_valid(old_fl):
+			old_fl.queue_free()
 	_castle_hp_panel = null
 	_side_gate_left_btn = null
 	_side_gate_right_btn = null
-	_side_left_enemy_flag = null
-	_side_left_enemy_flag_b1 = null
-	_side_right_enemy_flag = null
-	_side_right_enemy_flag_b1 = null
+	_side_left_enemy_flags.clear()
+	_side_right_enemy_flags.clear()
 
 	# Top-left Royal Castle HP bar centered cleanly below UNDERLINGS and WAVE plaques
 	var is_mob_c := _is_mobile()
@@ -4711,11 +4985,12 @@ func _setup_castle_siege_hud() -> void:
 	var g_y := 214.0 if is_mob else 228.0
 	var g_font := 12 if is_mob else 9
 	var alert_font := 24 if is_mob else 19
-	var flag_sz := 46.0 if is_mob else 34.0
+	var flag_sz := 48.0 if is_mob else 34.0
 	var left_btn_x := 64.0
 	var right_btn_x := _vp_size().x - bm_w - g_sz.x - (16.0 if is_mob else 6.0)
 
 	_side_gate_left_btn = Button.new()
+	_side_gate_left_btn.visible = false
 	_side_gate_left_btn.text = ""
 	_side_gate_left_btn.position = Vector2(left_btn_x, g_y)
 	_side_gate_left_btn.custom_minimum_size = g_sz
@@ -4750,8 +5025,9 @@ func _setup_castle_siege_hud() -> void:
 	_side_left_label.position = Vector2(22.0, 0.0)
 	_side_left_label.size = Vector2(g_sz.x - 30.0, g_sz.y)
 
-	_side_left_enemy_flag = _make_enemy_flag_btn(0, flag_sz, false, Vector2(left_btn_x + (g_sz.x - flag_sz) * 0.5, g_y - flag_sz - 2.0))
-	_side_left_enemy_flag_b1 = _make_enemy_flag_btn(0, flag_sz, false, Vector2(left_btn_x + g_sz.x * 0.5 + 4.0, g_y - flag_sz - 2.0))
+	_side_left_enemy_flags.clear()
+	for fi in range(ArenaMapGenerator.MAX_BRANCHES_PER_GATE):
+		_side_left_enemy_flags.append(_make_enemy_flag_btn(0, flag_sz, false, Vector2(left_btn_x + (g_sz.x - flag_sz) * 0.5 + float(fi) * 14.0, g_y - flag_sz - 2.0)))
 
 	_side_left_alert = Label.new()
 	_side_left_alert.text = "!"
@@ -4768,6 +5044,7 @@ func _setup_castle_siege_hud() -> void:
 	_side_gate_left_btn.add_child(_side_left_alert)
 
 	_side_gate_right_btn = Button.new()
+	_side_gate_right_btn.visible = false
 	_side_gate_right_btn.text = ""
 	_side_gate_right_btn.position = Vector2(right_btn_x, g_y)
 	_side_gate_right_btn.custom_minimum_size = g_sz
@@ -4802,8 +5079,9 @@ func _setup_castle_siege_hud() -> void:
 	_side_right_label.position = Vector2(8.0, 0.0)
 	_side_right_label.size = Vector2(g_sz.x - 30.0, g_sz.y)
 
-	_side_right_enemy_flag = _make_enemy_flag_btn(1, flag_sz, true, Vector2(right_btn_x + (g_sz.x - flag_sz) * 0.5, g_y - flag_sz - 2.0))
-	_side_right_enemy_flag_b1 = _make_enemy_flag_btn(1, flag_sz, true, Vector2(right_btn_x - flag_sz * 0.4, g_y - flag_sz - 2.0))
+	_side_right_enemy_flags.clear()
+	for fi in range(ArenaMapGenerator.MAX_BRANCHES_PER_GATE):
+		_side_right_enemy_flags.append(_make_enemy_flag_btn(1, flag_sz, true, Vector2(right_btn_x + (g_sz.x - flag_sz) * 0.5 - float(fi) * 14.0, g_y - flag_sz - 2.0)))
 
 	_side_right_alert = Label.new()
 	_side_right_alert.text = "!"
@@ -4841,11 +5119,13 @@ func _make_enemy_flag_btn(gate_idx: int, flag_sz: float, flip: bool, init_pos: V
 	btn.z_index = 15
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.tooltip_text = "Click to switch to %s threat" % ("SW Gate" if gate_idx == 0 else "SE Gate")
 	btn.visible = false
 	btn.pressed.connect(func():
 		if board_manager != null:
 			board_manager.select_gate(gate_idx)
 			AudioManager.play("ui_click", 0.04, -5.0)
+			GameConfig.haptic(14)
 			_refresh_castle_siege_hud()
 	)
 	add_child(btn)
@@ -4895,15 +5175,20 @@ func _refresh_castle_siege_hud() -> void:
 	var idx := clampi(board_manager.active_gate_index, 0, gates.size() - 1)
 	var left_gid := str(gates[0].get("id", "sw_gate")) if gates.size() > 0 else "sw_gate"
 	var right_gid := str(gates[1].get("id", "se_gate")) if gates.size() > 1 else "se_gate"
-	var sw_branches_on: Array = [false, false]
-	var se_branches_on: Array = [false, false]
-	var sw_cnt := mini(2, (gates[0].get("branches", []) as Array).size()) if gates.size() > 0 else 1
-	var se_cnt := mini(2, (gates[1].get("branches", []) as Array).size()) if gates.size() > 1 else 1
+	var max_br := ArenaMapGenerator.MAX_BRANCHES_PER_GATE
+	var sw_branches_on: Array[bool] = []
+	var se_branches_on: Array[bool] = []
+	sw_branches_on.resize(max_br)
+	se_branches_on.resize(max_br)
+	sw_branches_on.fill(false)
+	se_branches_on.fill(false)
+	var sw_cnt := mini(max_br, (gates[0].get("branches", []) as Array).size()) if gates.size() > 0 else 1
+	var se_cnt := mini(max_br, (gates[1].get("branches", []) as Array).size()) if gates.size() > 1 else 1
 	if not is_prep_phase:
 		for e in get_tree().get_nodes_in_group("enemies"):
 			if is_instance_valid(e):
 				var eg := str(e.get("target_gate_id"))
-				var eb := clampi(int(e.get("target_branch_index")) if e.get("target_branch_index") != null else 0, 0, 1)
+				var eb := clampi(int(e.get("target_branch_index")) if e.get("target_branch_index") != null else 0, 0, max_br - 1)
 				if eg == left_gid:
 					sw_branches_on[mini(eb, sw_cnt - 1)] = true
 				elif eg == right_gid:
@@ -4916,7 +5201,7 @@ func _refresh_castle_siege_hud() -> void:
 				if brs.is_empty():
 					brs = [0]
 				for bi in brs:
-					var cbi := clampi(int(bi), 0, 1)
+					var cbi := clampi(int(bi), 0, max_br - 1)
 					if gid_key == left_gid:
 						sw_branches_on[mini(cbi, sw_cnt - 1)] = true
 					else:
@@ -4937,15 +5222,23 @@ func _refresh_castle_siege_hud() -> void:
 				for bi in rbrs:
 					se_branches_on[clampi(int(bi), 0, se_cnt - 1)] = true
 
-	var sw_threat: bool = sw_branches_on[0] or sw_branches_on[1]
-	var se_threat: bool = se_branches_on[0] or se_branches_on[1]
+	var sw_threat := false
+	for bi in range(sw_cnt):
+		if sw_branches_on[bi]:
+			sw_threat = true
+			break
+	var se_threat := false
+	for bi in range(se_cnt):
+		if se_branches_on[bi]:
+			se_threat = true
+			break
 	var left_alert_on := is_prep_phase and (idx != 0 and sw_threat)
 	var right_alert_on := is_prep_phase and (idx == 0 and se_threat)
 
 	if _side_gate_left_btn != null:
-		_side_gate_left_btn.visible = is_prep_phase and (gates.size() > 1 and idx != 0)
+		_side_gate_left_btn.visible = false
 	if _side_gate_right_btn != null:
-		_side_gate_right_btn.visible = is_prep_phase and (gates.size() > 1 and idx == 0)
+		_side_gate_right_btn.visible = false
 	if _side_left_alert != null:
 		_side_left_alert.visible = left_alert_on
 	if _side_right_alert != null:
@@ -4958,28 +5251,34 @@ func _refresh_castle_siege_hud() -> void:
 		var r_sz := _side_gate_right_btn.size
 		_side_right_label.position = Vector2(22.0, 0.0) if right_alert_on else Vector2(8.0, 0.0)
 		_side_right_label.size = Vector2(r_sz.x - 44.0, r_sz.y) if right_alert_on else Vector2(r_sz.x - 30.0, r_sz.y)
-	var flag_nodes := [_side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]
-	var flag_states := [sw_branches_on[0], sw_branches_on[1] and sw_cnt >= 2, se_branches_on[0], se_branches_on[1] and se_cnt >= 2]
+	var flag_nodes: Array[TextureButton] = []
+	var flag_states: Array[bool] = []
+	for bi in range(mini(_side_left_enemy_flags.size(), max_br)):
+		flag_nodes.append(_side_left_enemy_flags[bi])
+		flag_states.append(sw_branches_on[bi] and bi < sw_cnt)
+	for bi in range(mini(_side_right_enemy_flags.size(), max_br)):
+		flag_nodes.append(_side_right_enemy_flags[bi])
+		flag_states.append(se_branches_on[bi] and bi < se_cnt)
 	if is_prep_phase:
 		if _enemy_flag_fade_tween != null and _enemy_flag_fade_tween.is_valid():
 			_enemy_flag_fade_tween.kill()
 		for fi in range(flag_nodes.size()):
-			var fl := flag_nodes[fi] as TextureButton
+			var fl := flag_nodes[fi]
 			if fl != null:
 				fl.modulate.a = 1.0
-				fl.visible = bool(flag_states[fi])
+				fl.visible = flag_states[fi]
 		_update_enemy_flag_positions()
 	elif _enemy_flag_fade_tween == null or not _enemy_flag_fade_tween.is_valid():
 		for fl in flag_nodes:
 			if fl != null:
-				(fl as TextureButton).visible = false
+				fl.visible = false
 
 
 func _fade_out_enemy_flags() -> void:
 	if _enemy_flag_fade_tween != null and _enemy_flag_fade_tween.is_valid():
 		_enemy_flag_fade_tween.kill()
 	var targets: Array[TextureButton] = []
-	for fl in [_side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]:
+	for fl in _side_left_enemy_flags + _side_right_enemy_flags:
 		if fl != null and fl.visible:
 			targets.append(fl)
 	if targets.is_empty():
@@ -5011,7 +5310,7 @@ func _update_enemy_flag_positions() -> void:
 	var xform := vp.get_canvas_transform()
 	var is_mob := _is_mobile()
 	var bm_w := 92.0 if is_mob else 78.0
-	var flag_sz := 42.0 if is_mob else 34.0
+	var flag_sz := 48.0 if is_mob else 34.0
 	var vp_s := _vp_size()
 	var left_edge_x := 64.0
 	var right_edge_x := vp_s.x - bm_w - 14.0
@@ -5019,16 +5318,13 @@ func _update_enemy_flag_positions() -> void:
 	var max_y := vp_s.y - 192.0
 	var bottom_edge_y := vp_s.y - (190.0 if is_prep_phase else 82.0)
 
-	var gate_flag_pairs := [
-		[_side_left_enemy_flag, _side_left_enemy_flag_b1],
-		[_side_right_enemy_flag, _side_right_enemy_flag_b1],
-	]
+	var gate_flag_lists := [_side_left_enemy_flags, _side_right_enemy_flags]
 	for gate_idx in range(mini(2, gates.size())):
 		var g: Dictionary = gates[gate_idx]
 		var branches: Array = g.get("branches", [])
-		var pair: Array = gate_flag_pairs[gate_idx]
+		var pair: Array = gate_flag_lists[gate_idx]
 		var edge_x := left_edge_x if gate_idx == 0 else right_edge_x
-		for bi in range(mini(2, branches.size())):
+		for bi in range(mini(pair.size(), branches.size())):
 			var flag := pair[bi] as TextureButton
 			if flag == null or not is_instance_valid(flag) or not flag.visible:
 				continue
@@ -5067,7 +5363,7 @@ func _update_enemy_flag_positions() -> void:
 			else:
 				var g_btn := _side_gate_left_btn if gate_idx == 0 else _side_gate_right_btn
 				if g_btn != null and is_instance_valid(g_btn):
-					var x_off := 0.0 if bi == 0 else (flag_sz * 0.9 if gate_idx == 0 else -flag_sz * 0.9)
+					var x_off := float(bi) * flag_sz * 0.85 * (1.0 if gate_idx == 0 else -1.0)
 					flag.position = Vector2(g_btn.position.x + (g_btn.size.x - flag_sz) * 0.5 + x_off, g_btn.position.y - flag_sz - 2.0)
 
 
@@ -5165,6 +5461,8 @@ func _update_minimap(force: bool = false) -> void:
 	dots_layer.enemy_pts = e_pts
 	dots_layer.queue_redraw()
 
+var _low_hp_target_alpha: float = 0.0
+
 func _setup_low_hp_vignette() -> void:
 	_low_hp_vignette = ColorRect.new()
 	_low_hp_vignette.color = Color(0.9, 0.15, 0.15, 0.0)
@@ -5173,20 +5471,22 @@ func _setup_low_hp_vignette() -> void:
 	_low_hp_vignette.z_index = 60
 	add_child(_low_hp_vignette)
 
-func _update_low_hp_vignette() -> void:
-	if _low_hp_vignette == null or not is_instance_valid(_low_hp_vignette):
+func _update_low_hp_vignette(rescan: bool = true) -> void:
+	if _low_hp_vignette == null or not is_instance_valid(_low_hp_vignette) or not _low_hp_vignette.visible:
 		return
-	var low := false
-	if board_manager != null:
-		for u in board_manager.slot_units:
-			if u != null and is_instance_valid(u) and u.max_hp > 0 and (u.hp / u.max_hp) < 0.3:
-				low = true
-				break
-	var target := 0.22 if low else 0.0
-	if absf(_low_hp_vignette.color.a - target) < 0.004:
-		_low_hp_vignette.color.a = target
+	if rescan:
+		var low := false
+		if board_manager != null:
+			for u in board_manager.slot_units:
+				if u != null and is_instance_valid(u) and u.max_hp > 0 and (u.hp / u.max_hp) < 0.3:
+					low = true
+					break
+		_low_hp_target_alpha = 0.22 if low else 0.0
+	if absf(_low_hp_vignette.color.a - _low_hp_target_alpha) < 0.004:
+		if _low_hp_vignette.color.a != _low_hp_target_alpha:
+			_low_hp_vignette.color.a = _low_hp_target_alpha
 		return
-	_low_hp_vignette.color.a = lerpf(_low_hp_vignette.color.a, target, 0.15)
+	_low_hp_vignette.color.a = lerpf(_low_hp_vignette.color.a, _low_hp_target_alpha, 0.15)
 
 func _apply_gameplay_settings() -> void:
 	if settings_panel == null or not is_instance_valid(settings_panel):
@@ -5291,6 +5591,7 @@ func export_run_state() -> Dictionary:
 		"slot_homes": serialized_homes,
 		"active_run_buffs": board_manager.active_run_buffs.duplicate(true) if board_manager != null else {},
 		"owned_relic_ids": shop_panel.owned_relic_ids.duplicate() if shop_panel != null else [],
+		"drl_relic_level": int(shop_panel.get("drl_relic_level")) if shop_panel != null else 0,
 		"codex_stats": codex_stats.duplicate(true),
 		"discovered_cards": discovered_cards.duplicate(),
 		"speed_index": _speed_index,
@@ -5349,7 +5650,7 @@ func _restore_loaded_run(state: Dictionary) -> void:
 			if is_c:
 				var saved_tier := int(state.get("map_branch_tier", 0))
 				if saved_tier <= 0:
-					saved_tier = clampi(1 + int(completed_wave / 10), 1, 2) if GameConfig.mode == GameConfig.MODE_INFINITY else 1
+					saved_tier = clampi(1 + int(completed_wave / 10), 1, ArenaMapGenerator.MAX_BRANCHES_PER_GATE) if GameConfig.mode == GameConfig.MODE_INFINITY else 1
 				map_node.generate_map(saved_seed, saved_tier)
 			elif GameConfig.mode == GameConfig.MODE_INFINITY:
 				var saved_paths := int(state.get("map_path_count", 0))
@@ -5428,6 +5729,10 @@ func _restore_loaded_run(state: Dictionary) -> void:
 		if raw_relics is Array:
 			for rid in raw_relics:
 				shop_panel.owned_relic_ids.append(str(rid))
+		var saved_drl_lvl := int(state.get("drl_relic_level", 1 if shop_panel.owned_relic_ids.has(ShopPanelScript.DRL_CODEX_RELIC_ID) else 0))
+		shop_panel.drl_relic_level = clampi(saved_drl_lvl, 0, ShopPanelScript.MAX_DRL_RELIC_LEVEL)
+		if board_manager != null and board_manager.has_method("set_drl_policy_level"):
+			board_manager.set_drl_policy_level(shop_panel.drl_relic_level)
 		shop_panel.refresh_for_round()
 
 	var spd_idx := clampi(int(state.get("speed_index", 0)), 0, GAME_SPEED_LEVELS.size() - 1)
@@ -5474,6 +5779,11 @@ func _make_medieval_sb(tex: Texture2D, tint: Color = Color.WHITE) -> StyleBoxTex
 
 func _on_prep_phase_started(next_wave: int) -> void:
 	is_prep_phase = true
+	_selected_deploy_card_idx = -1
+	_hide_mobile_card_preview()
+	_stop_merge_chain()
+	if board_manager != null:
+		board_manager.set_deploy_preview(false)
 	var in_battle := wave_spawner != null and wave_spawner.is_wave_active
 	AudioManager.set_music_mode("battle" if in_battle else "prep")
 	AudioManager.set_ambient_mode("battle" if in_battle else "prep")
@@ -5502,10 +5812,19 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	_set_all_unit_badges_visible(true)
 	_refresh_tactics_dock()
 	_refresh_castle_siege_hud()
+	_resolve_all_joker_morphs_immediately()
 	_rebuild_hand_ui()
+	if board_manager != null and not _needs_initial_hand_deal and not _initial_deal_running:
+		var bonus_draws := int(board_manager.active_run_buffs.get("free_draws", 0))
+		if bonus_draws > 0:
+			_deal_free_bonus_draws(bonus_draws)
 
 func _on_combat_phase_started(active_wave: int) -> void:
 	_return_held_inspect_card()
+	_selected_deploy_card_idx = -1
+	_hide_mobile_card_preview()
+	_stop_merge_chain()
+	GameConfig.haptic(20)
 	is_prep_phase = false
 	is_selecting_hand_fusion = false
 	board_manager.set_deploy_preview(false)
@@ -5515,13 +5834,15 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	AudioManager.set_ambient_mode("storm" if active_wave >= 5 else "battle")
 	_update_wave_type_label(active_wave)
 	if active_wave > 0 and active_wave % 10 == 0:
-		show_wave_banner("BOSS WAVE %d — ABYSSAL OVERLORD!" % active_wave, Color(1.0, 0.36, 0.24), 2.2)
+		var bname: String = wave_spawner.get_boss_banner_name(active_wave) if (wave_spawner != null and wave_spawner.has_method("get_boss_banner_name")) else "ABYSSAL OVERLORD"
+		show_wave_banner("BOSS WAVE %d — %s!" % [active_wave, bname], Color(1.0, 0.36, 0.24), 2.4)
 	elif active_wave > 0 and active_wave % 5 == 0:
 		show_wave_banner("ELITE WAVE %d!" % active_wave, Color(1.0, 0.62, 0.25), 1.9)
 	else:
 		show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
 	_refresh_hand_poker_state()
 	_finish_initial_hand_deal_immediately()
+	_resolve_all_joker_morphs_immediately()
 	_shuffle_on_table_in = false
 	_pending_draws = 0
 	if _deck_anim_tween and _deck_anim_tween.is_valid():
@@ -5699,8 +6020,9 @@ func _setup_inspect_drop_slot() -> void:
 	_inspect_drop_slot.size = Vector2(96.0, 112.0) if is_mob else Vector2(70.0, 88.0)
 	_inspect_drop_slot.z_index = 106
 	_inspect_drop_slot.tooltip_text = "Drop a card or unit here to hold & inspect (drag back to hand or close scroll to return)"
-	_inspect_drop_slot.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inspect_drop_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE if is_mob else Control.MOUSE_FILTER_STOP
 	_inspect_drop_slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_inspect_drop_slot.visible = not is_mob
 	_set_inspect_slot_hover(false)
 	_inspect_drop_slot.gui_input.connect(_on_inspect_slot_gui_input)
 	add_child(_inspect_drop_slot)
@@ -5949,14 +6271,7 @@ func _card_id(card: CardData) -> String:
 	return "s%d_r%d" % [card.suit, card.rank]
 
 func _get_card_texture(card: CardData) -> Texture2D:
-	if card == null:
-		return null
-	if card.is_joker:
-		var joker_file := "joker_moon.png" if card.is_moon_joker() else "joker_sun.png"
-		return load(CARD_TEX_DIR + joker_file) as Texture2D
-	var prefix: String = CARD_SUIT_PREFIX.get(card.suit, "wyvern")
-	var suffix: String = CARD_RANK_SUFFIX.get(card.rank, str(card.rank))
-	return load(CARD_TEX_DIR + "%s_%s.png" % [prefix, suffix]) as Texture2D
+	return CardArt.get_card_texture(card)
 
 func _get_next_draw_cost(cost: int) -> int:
 	var discount: float = float(board_manager.active_run_buffs.get("draw_discount", 0.0)) if board_manager != null else 0.0
@@ -5977,6 +6292,7 @@ func _draw_one_card(free_draw: bool = false) -> void:
 		current_draw_cost = _get_next_draw_cost(current_draw_cost)
 		_pending_draws += 1
 		AudioManager.play("bag_handle", 0.06, -5.0)
+		GameConfig.haptic(12)
 
 	if deck.is_empty():
 		_update_draw_button_text()
@@ -6102,8 +6418,150 @@ func _finish_initial_hand_deal_immediately() -> void:
 		while hand.size() < MAX_HAND_SIZE:
 			_deal_one_card(true)
 		_deck_draw_count = 0
+	_resolve_all_joker_morphs_immediately()
 	_rebuild_hand_ui()
 	_update_draw_button_text()
+
+
+func _deal_free_bonus_draws(remaining: int) -> void:
+	if remaining <= 0 or not is_prep_phase:
+		return
+	var reserved_slot := 1 if (_inspect_slot_card != null and _inspect_slot_source == -1) else 0
+	if hand.size() + reserved_slot + _pending_draws >= MAX_HAND_SIZE:
+		return
+	_pending_draws += 1
+	_update_draw_button_text()
+	_deal_one_card(false, func():
+		if remaining > 1:
+			_deal_free_bonus_draws(remaining - 1)
+	, 0.08, 0.10)
+
+
+func _roll_joker_draw_card(joker_card: CardData) -> CardData:
+	if joker_card == null or not joker_card.is_joker:
+		return joker_card
+	if randf() < JOKER_TRUE_CHANCE:
+		return joker_card
+	var suit_names := {
+		CardData.Suit.SPADE: "Footpad",
+		CardData.Suit.HEART: "Herbalist Monk",
+		CardData.Suit.CLUB: "Militia Woodsman",
+		CardData.Suit.DIAMOND: "Village Hunter",
+	}
+	var suits := [CardData.Suit.SPADE, CardData.Suit.HEART, CardData.Suit.CLUB, CardData.Suit.DIAMOND]
+	var rolled_suit: CardData.Suit = suits[randi() % suits.size()]
+	var rolled := CardData.new()
+	rolled.suit = rolled_suit
+	rolled.rank = randi_range(2, 14)
+	rolled.card_name = str(suit_names[rolled_suit])
+	var forge_lvl := GameConfig.get_card_upgrade_level(rolled)
+	if forge_lvl > 0:
+		var bonus := GameConfig.get_card_upgrade_bonus(rolled.suit, false, forge_lvl)
+		rolled.bonus_hp += float(bonus["hp"])
+		rolled.bonus_atk += float(bonus["atk"])
+		rolled.merge_history.append("Forged +%d" % forge_lvl)
+	return rolled
+
+
+func _build_joker_roulette_samples() -> Array[Texture2D]:
+	var pool: Array[Texture2D] = []
+	var suits := [CardData.Suit.SPADE, CardData.Suit.HEART, CardData.Suit.CLUB, CardData.Suit.DIAMOND]
+	for i in range(6):
+		var c := CardData.new()
+		c.suit = suits[randi() % suits.size()]
+		c.rank = randi_range(2, 14)
+		pool.append(_get_card_texture(c))
+	var sj := CardData.new()
+	sj.is_joker = true
+	sj.is_moon_variant = false
+	sj.rank = 14
+	sj.card_name = "Sun Joker"
+	pool.append(_get_card_texture(sj))
+	return pool
+
+
+func _resolve_joker_morph_node(card_node: TextureRect, with_feedback: bool = false) -> void:
+	if card_node == null or not is_instance_valid(card_node) or not card_node.has_meta("joker_morphing"):
+		return
+	var final_card: CardData = card_node.get_meta("joker_final_card") as CardData
+	var tw: Variant = card_node.get_meta("joker_morph_tween", null)
+	if tw is Tween and (tw as Tween).is_valid():
+		(tw as Tween).kill()
+	card_node.remove_meta("joker_morphing")
+	card_node.remove_meta("joker_final_card")
+	card_node.remove_meta("joker_morph_tween")
+	if final_card == null:
+		return
+	var slot := card_nodes.find(card_node)
+	if slot != -1 and slot < hand.size():
+		hand[slot] = final_card
+	card_node.set_meta("card_ref", final_card)
+	card_node.texture = _get_card_texture(final_card)
+	card_node.scale = Vector2.ONE
+	_configure_hand_card_node(card_node, final_card, _get_hand_card_size())
+	var f_cid := _card_id(final_card)
+	if not discovered_cards.has(f_cid):
+		discovered_cards.append(f_cid)
+	GameConfig.discover_card(final_card)
+	if with_feedback and is_inside_tree():
+		var stayed := final_card.is_joker
+		AudioManager.play("hand_synergy" if stayed else "magic_ui_1", 0.05, -3.0 if stayed else -5.0)
+		var pop := _ui_tween()
+		pop.tween_property(card_node, "scale", Vector2(1.22, 1.22), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		pop.tween_property(card_node, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		var fx_lbl := Label.new()
+		fx_lbl.text = "TRUE JOKER!" if stayed else ("FATE -> %s%s!" % [final_card.get_rank_label(), final_card.get_suit_symbol()])
+		fx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fx_lbl.size = Vector2(120.0, 22.0)
+		fx_lbl.global_position = card_node.global_position + Vector2((card_node.size.x - 120.0) * 0.5, -22.0)
+		fx_lbl.z_index = 140
+		fx_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fx_lbl.add_theme_font_override("font", FONT_HUD)
+		fx_lbl.add_theme_font_size_override("font_size", 11 if _is_mobile() else 10)
+		fx_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.30) if stayed else Color(0.62, 0.94, 1.0))
+		fx_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.03))
+		fx_lbl.add_theme_constant_override("outline_size", 4)
+		add_child(fx_lbl)
+		var ltw := _ui_tween(true)
+		ltw.tween_property(fx_lbl, "global_position:y", fx_lbl.global_position.y - 24.0, 0.72).set_ease(Tween.EASE_OUT)
+		ltw.tween_property(fx_lbl, "modulate:a", 0.0, 0.72).set_delay(0.20)
+		ltw.chain().tween_callback(func():
+			if is_instance_valid(fx_lbl):
+				fx_lbl.queue_free()
+		)
+	_refresh_hand_poker_state()
+	_update_draw_button_text()
+
+
+func _resolve_all_joker_morphs_immediately() -> void:
+	for cn in card_nodes:
+		if cn is TextureRect and is_instance_valid(cn) and cn.has_meta("joker_morphing"):
+			_resolve_joker_morph_node(cn as TextureRect, false)
+
+
+func _start_joker_roulette_morph(card_node: TextureRect, final_card: CardData) -> void:
+	if card_node == null or not is_instance_valid(card_node):
+		return
+	card_node.set_meta("joker_morphing", true)
+	card_node.set_meta("joker_final_card", final_card)
+	var samples := _build_joker_roulette_samples()
+	var step_durations := [0.055, 0.060, 0.070, 0.080, 0.095, 0.110, 0.125]
+	var tw := _ui_tween()
+	card_node.set_meta("joker_morph_tween", tw)
+	for step_i in range(step_durations.size()):
+		var half_d: float = float(step_durations[step_i]) * 0.5
+		var sample_tex: Texture2D = samples[step_i % samples.size()]
+		tw.tween_property(card_node, "scale:x", 0.14, half_d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			if is_instance_valid(card_node):
+				card_node.texture = sample_tex
+				AudioManager.play("ui_hover", 0.06, -14.0)
+		)
+		tw.tween_property(card_node, "scale:x", 1.05, half_d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card_node, "scale:x", 0.12, 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		_resolve_joker_morph_node(card_node, true)
+	)
 
 
 func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), step_flip: float = 0.11, step_land: float = 0.13) -> void:
@@ -6117,11 +6575,18 @@ func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), ste
 	if deck.is_empty():
 		_build_starter_deck()
 	var card: CardData = deck.pop_back()
+	var joker_final_card: CardData = card
+	var was_joker_draw := card.is_joker
+	if was_joker_draw:
+		joker_final_card = _roll_joker_draw_card(card)
 	codex_stats["cards_drawn"] = int(codex_stats["cards_drawn"]) + 1
-	var cid := _card_id(card)
-	if not discovered_cards.has(cid):
-		discovered_cards.append(cid)
-	GameConfig.discover_card(card)
+	if not was_joker_draw or instant:
+		if instant and was_joker_draw:
+			card = joker_final_card
+		var cid := _card_id(card)
+		if not discovered_cards.has(cid):
+			discovered_cards.append(cid)
+		GameConfig.discover_card(card)
 	_deck_draw_count += 1
 	_update_draw_stack()
 
@@ -6159,7 +6624,7 @@ func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), ste
 
 	var tw := create_tween()
 	tw.set_ignore_time_scale(true)
-	var flight_entry := {"node": fly_card, "card": card, "tween": tw}
+	var flight_entry := {"node": fly_card, "card": joker_final_card if was_joker_draw else card, "tween": tw}
 	_in_flight_deals.append(flight_entry)
 	tw.set_parallel(true)
 	tw.tween_property(fly_card, "global_position", mid_global, step_flip).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -6184,6 +6649,10 @@ func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), ste
 		if hand.size() < MAX_HAND_SIZE:
 			hand.append(card)
 			_append_single_card_node(card, final_local_pos, final_rot)
+			if was_joker_draw and not card_nodes.is_empty():
+				var landed_node := card_nodes[card_nodes.size() - 1] as TextureRect
+				if landed_node != null and is_instance_valid(landed_node):
+					_start_joker_roulette_morph(landed_node, joker_final_card)
 		_update_draw_button_text()
 		if deck.is_empty():
 			_play_deck_shuffle(Callable(), true)
@@ -6192,8 +6661,7 @@ func _deal_one_card(instant: bool = false, on_landed: Callable = Callable(), ste
 	)
 
 func _configure_hand_card_node(card_node: TextureRect, card: CardData, card_size: Vector2) -> void:
-	if _is_card_outline_eligible(card):
-		_attach_card_border_fx(card_node, card, card_size)
+	_attach_card_border_fx(card_node, card, card_size)
 	_apply_card_excluded_badge(card_node, card)
 	var tip := "%s  %s\n%s" % [card.get_rank_label(), card.get_suit_symbol(), card.card_name]
 	if not card.is_joker:
@@ -6201,7 +6669,10 @@ func _configure_hand_card_node(card_node: TextureRect, card: CardData, card_size
 	tip += "\nSkill: %s" % BaseUnit.get_card_skill_name(card)
 	if card.evolution_tier >= 2:
 		tip += "\nTier %d ★%d" % [card.evolution_tier, card.evolution_tier]
-	tip += "\n[LOCKED — Hold / RMB to Unlock]" if card.exclude_from_fusion else "\n[Hold / RMB: Lock Card]"
+	if _is_mobile():
+		tip += "\n[Hold: Preview / Inspect • Double-tap: %s]" % ("Unlock" if card.exclude_from_fusion else "Lock")
+	else:
+		tip += "\n[LOCKED — RMB to Unlock]" if card.exclude_from_fusion else "\n[RMB: Lock Card]"
 	if settings_panel == null or settings_panel.show_tooltips:
 		card_node.tooltip_text = tip
 	else:
@@ -6255,6 +6726,11 @@ func _input(event: InputEvent) -> void:
 	if _boss_buff_overlay != null and _boss_buff_overlay.visible:
 		return
 	if _fusion_confirm_overlay != null and _fusion_confirm_overlay.visible:
+		if event is InputEventKey:
+			var kev := event as InputEventKey
+			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
+				_close_fusion_confirm_modal()
+			get_viewport().set_input_as_handled()
 		return
 	if not is_selecting_hand_fusion:
 		return
@@ -6275,9 +6751,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _boss_buff_overlay != null and _boss_buff_overlay.visible:
 		get_viewport().set_input_as_handled()
 		return
+	if _fusion_confirm_overlay != null and _fusion_confirm_overlay.visible:
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and get_tree().get_first_node_in_group("modal_open") == null:
 		var kc: int = (event as InputEventKey).keycode
-		if _side_gate_left_btn != null and is_instance_valid(_side_gate_left_btn) and board_manager != null:
+		var map_node_k := get_tree().get_first_node_in_group("arena_map")
+		var is_castle_k := map_node_k != null and map_node_k.has_method("is_castle_siege_map") and bool(map_node_k.is_castle_siege_map())
+		if is_castle_k and board_manager != null:
 			if kc == KEY_Q:
 				board_manager.prev_gate()
 				AudioManager.play("ui_click", 0.04, -5.0)
@@ -6345,13 +6826,15 @@ func _rebuild_hand_ui() -> void:
 	if _dragging_idx >= card_nodes.size():
 		_dragging_idx = -1
 		_card_hold_idx = -1
+	if _selected_deploy_card_idx >= card_nodes.size():
+		_selected_deploy_card_idx = -1
 	_hovered_idx = -1
 	if _merge_combo_outline != null and is_instance_valid(_merge_combo_outline) and card_nodes.is_empty():
 		_merge_combo_outline.visible = false
 	_refresh_hand_poker_state()
 
 func _process(delta: float) -> void:
-	for fl in [_side_left_enemy_flag, _side_left_enemy_flag_b1, _side_right_enemy_flag, _side_right_enemy_flag_b1]:
+	for fl in _side_left_enemy_flags + _side_right_enemy_flags:
 		if fl != null and fl.visible:
 			var cur_xf := get_viewport().get_canvas_transform()
 			if cur_xf != _last_flag_xform:
@@ -6363,6 +6846,11 @@ func _process(delta: float) -> void:
 		_torch_flame_mat.set_shader_parameter("time_sec", torch_t)
 	if _torch_halo_mat != null:
 		_torch_halo_mat.set_shader_parameter("time_sec", torch_t)
+	if _stamina_energy_mat != null:
+		_stamina_energy_mat.set_shader_parameter("time_sec", torch_t)
+	var modal_blocking := _fusion_confirm_overlay != null and _fusion_confirm_overlay.visible
+	if modal_blocking:
+		_hovered_idx = -1
 	var ui_delta := delta / maxf(Engine.time_scale, 0.01)
 	if _orb_click_elapsed < 0.56:
 		_orb_click_elapsed += minf(ui_delta, 0.05)
@@ -6386,19 +6874,40 @@ func _process(delta: float) -> void:
 		_orb_fx_mat.set_shader_parameter("time_sec", torch_t)
 		_orb_fx_mat.set_shader_parameter("prep_active", 1.0 if is_prep_phase else 0.0)
 	if _is_mobile() and _card_hold_idx != -1 and _card_hold_idx == _dragging_idx and not _did_drag_move and not _card_hold_triggered and not is_selecting_hand_fusion:
-		if _card_hold_idx < card_nodes.size() and is_instance_valid(card_nodes[_card_hold_idx]):
-			if float(Time.get_ticks_msec() - _card_hold_press_msec) >= CARD_HOLD_LOCK_SEC * 1000.0:
-				var hold_idx := _card_hold_idx
-				_card_hold_triggered = true
-				_card_hold_idx = -1
-				_dragging_idx = -1
-				_hovered_idx = -1
-				var held_node := card_nodes[hold_idx]
-				held_node.pivot_offset = Vector2(held_node.size.x * 0.5, held_node.size.y)
-				held_node.scale = Vector2(1.12, 1.12)
-				_toggle_hand_card_lock(hold_idx)
+		if _card_hold_idx < card_nodes.size() and is_instance_valid(card_nodes[_card_hold_idx]) and _card_hold_idx < hand.size() and hand[_card_hold_idx] != null:
+			var held_sec := float(Time.get_ticks_msec() - _card_hold_press_msec) * 0.001
+			var hold_idx := _card_hold_idx
+			var held_node := card_nodes[hold_idx]
+			if held_sec >= CARD_PREVIEW_HOLD_SEC:
+				var charge_r := clampf((held_sec - CARD_PREVIEW_HOLD_SEC) / maxf(0.05, CARD_FULL_INSPECT_HOLD_SEC - CARD_PREVIEW_HOLD_SEC), 0.0, 1.0)
+				if not _card_hold_preview_shown:
+					_card_hold_preview_shown = true
+					GameConfig.haptic(14)
+				if charge_r >= 1.0 and not _card_hold_ready:
+					_card_hold_ready = true
+					GameConfig.haptic(16)
+				# Keep cardlet visible while held; wait for release to open full inspector scroll.
+				_show_mobile_card_preview(hand[hold_idx], held_node, charge_r)
 		else:
 			_card_hold_idx = -1
+			_card_hold_ready = false
+			_hide_mobile_card_preview()
+	if _merge_btn_held:
+		var modal_on := modal_blocking or (_boss_buff_overlay != null and _boss_buff_overlay.visible)
+		if not is_prep_phase or modal_on or fusion_button == null or not is_instance_valid(fusion_button) or not fusion_button.button_pressed:
+			_stop_merge_chain()
+		else:
+			var now_ms := Time.get_ticks_msec()
+			if not _merge_chain_active:
+				if now_ms - _merge_hold_press_msec >= int(MERGE_HOLD_CHAIN_SEC * 1000.0):
+					_merge_chain_active = true
+					_cancel_hand_fusion_selection()
+					_step_hold_chain_merge()
+					_merge_chain_next_msec = now_ms + int(MERGE_CHAIN_DELAY_SEC * 1000.0)
+			elif now_ms >= _merge_chain_next_msec:
+				_step_hold_chain_merge()
+				if _merge_chain_active:
+					_merge_chain_next_msec = now_ms + int(MERGE_CHAIN_DELAY_SEC * 1000.0)
 	var count := card_nodes.size()
 	var combo_indices: Array = current_hand_result.get("slot_indices", [])
 	var has_combo := is_prep_phase and int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE
@@ -6423,11 +6932,25 @@ func _process(delta: float) -> void:
 					target_mod = Color(0.62, 0.62, 0.68, 1.0)
 			elif is_excluded:
 				target_mod = Color(0.55, 0.55, 0.62, 0.92)
-			node.modulate = node.modulate.lerp(target_mod, pos_k)
+			if not node.modulate.is_equal_approx(target_mod):
+				var nm := node.modulate.lerp(target_mod, pos_k)
+				node.modulate = target_mod if (absf(nm.r - target_mod.r) + absf(nm.g - target_mod.g) + absf(nm.b - target_mod.b) + absf(nm.a - target_mod.a)) < 0.01 else nm
 			if node.material is ShaderMaterial:
 				var sm := node.material as ShaderMaterial
-				sm.set_shader_parameter("sheen_strength", 1.0 if (in_combo and not is_excluded) else 0.0)
-				sm.set_shader_parameter("phase_offset", float(i) * 0.04)
+				var want_sheen := in_combo and not is_excluded
+				var had_sheen := bool(node.get_meta("_sheen_on", false))
+				if want_sheen:
+					if not had_sheen:
+						sm.set_shader_parameter("sheen_strength", 1.0)
+						sm.set_shader_parameter("phase_offset", float(i) * 0.04)
+						node.set_meta("_sheen_on", true)
+					sm.set_shader_parameter("time_sec", torch_t)
+				elif had_sheen:
+					sm.set_shader_parameter("sheen_strength", 0.0)
+					node.set_meta("_sheen_on", false)
+			var bfx := node.get_node_or_null("CardBorderFX") as ColorRect
+			if bfx != null and bfx.material is ShaderMaterial:
+				(bfx.material as ShaderMaterial).set_shader_parameter("time_sec", torch_t)
 
 			if i == _dragging_idx:
 				var mouse_pos := get_viewport().get_mouse_position()
@@ -6441,17 +6964,29 @@ func _process(delta: float) -> void:
 				node.z_index = 100
 				continue
 
-			var is_hovered := (i == _hovered_idx and _dragging_idx == -1)
+			var is_hovered := (i == _hovered_idx or i == _selected_deploy_card_idx) and _dragging_idx == -1
 			var slot_tf := _get_hand_slot_transform(i, count, is_hovered, in_combo)
 			var target_pos: Vector2 = slot_tf["pos"]
 			var target_rot: float = float(slot_tf["rot"])
 			var target_scale: Vector2 = slot_tf["scale"]
 
 			node.pivot_offset = Vector2(card_size.x * 0.5, card_size.y)
-			node.scale = node.scale.lerp(target_scale, scale_k)
-			node.position = node.position.lerp(target_pos, pos_k)
-			node.rotation_degrees = lerpf(node.rotation_degrees, target_rot, rot_k)
-			node.z_index = 25 if is_hovered else (12 + i if in_combo else i)
+			if not node.scale.is_equal_approx(target_scale):
+				var ns := node.scale.lerp(target_scale, scale_k)
+				node.scale = target_scale if ns.distance_to(target_scale) < 0.002 else ns
+			if node.position.distance_squared_to(target_pos) > 0.01:
+				var np := node.position.lerp(target_pos, pos_k)
+				node.position = target_pos if np.distance_squared_to(target_pos) < 0.01 else np
+			elif node.position != target_pos:
+				node.position = target_pos
+			if absf(node.rotation_degrees - target_rot) > 0.03:
+				var nr := lerpf(node.rotation_degrees, target_rot, rot_k)
+				node.rotation_degrees = target_rot if absf(nr - target_rot) < 0.03 else nr
+			elif node.rotation_degrees != target_rot:
+				node.rotation_degrees = target_rot
+			var want_z := 25 if is_hovered else (12 + i if in_combo else i)
+			if node.z_index != want_z:
+				node.z_index = want_z
 	_update_merge_combo_outline(combo_indices, has_combo)
 
 	if _tactical_map_scroll != null and is_instance_valid(_tactical_map_scroll) and _tactical_map_scroll.visible and not _tactical_scroll_closing:
@@ -6480,10 +7015,11 @@ func _process(delta: float) -> void:
 		_update_prep_timer_label()
 
 	_minimap_timer += ui_delta
-	if _minimap_timer >= 0.10:
+	var tick_10hz := _minimap_timer >= 0.10
+	if tick_10hz:
 		_minimap_timer = 0.0
 		_update_minimap()
-	_update_low_hp_vignette()
+	_update_low_hp_vignette(tick_10hz)
 	if inspector_panel != null and inspector_panel.visible and not _inspector_closing and _selected_slot != -1:
 		_refresh_inspector_live()
 
@@ -6504,7 +7040,12 @@ func _toggle_hand_card_lock(idx: int) -> void:
 		return
 	hand[idx].exclude_from_fusion = not hand[idx].exclude_from_fusion
 	var locked_now := hand[idx].exclude_from_fusion
+	if locked_now and _selected_deploy_card_idx == idx:
+		_selected_deploy_card_idx = -1
+		if board_manager != null:
+			board_manager.set_deploy_preview(false)
 	AudioManager.play("ui_click", 0.05, -4.0)
+	GameConfig.haptic(16)
 	if idx < card_nodes.size() and is_instance_valid(card_nodes[idx]):
 		var node := card_nodes[idx]
 		if node is TextureRect:
@@ -6516,6 +7057,8 @@ func _toggle_hand_card_lock(idx: int) -> void:
 
 
 func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
+	if panel != null and panel.has_meta("joker_morphing"):
+		return
 	var idx := card_nodes.find(panel)
 	if idx == -1:
 		return
@@ -6541,6 +7084,9 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			_card_hold_idx = idx if _is_mobile() else -1
 			_card_hold_press_msec = Time.get_ticks_msec()
 			_card_hold_triggered = false
+			_card_hold_ready = false
+			_card_hold_preview_shown = false
+			_hide_mobile_card_preview()
 			_drag_swap_slot = -1
 			_dragging_prev_x = get_viewport().get_mouse_position().x
 			_drag_start_pos = panel.global_position
@@ -6549,11 +7095,31 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 			panel.z_index = 100
 			AudioManager.play("ui_click", 0.04, -5.0)
 		else:
+			var open_full_scroll := _card_hold_ready and _card_hold_idx == idx
 			_card_hold_idx = -1
+			_card_hold_ready = false
+			if open_full_scroll:
+				_hide_mobile_card_preview()
+				_dragging_idx = -1
+				_hovered_idx = -1
+				_card_hold_triggered = false
+				if idx < hand.size() and hand[idx] != null:
+					GameConfig.haptic(18)
+					_open_card_inspector(hand[idx], -1)
+				return
+			if _card_hold_preview_shown:
+				_hide_mobile_card_preview()
+				_dragging_idx = -1
+				_hovered_idx = -1
+				_card_hold_triggered = false
+				return
 			if _card_hold_triggered:
 				_card_hold_triggered = false
 				return
 			if _dragging_idx == idx:
+				if _is_mobile() and not _did_drag_move:
+					_handle_mobile_card_tap(idx, panel)
+					return
 				_finish_card_drag(idx)
 
 	elif event is InputEventMouseMotion and _dragging_idx == idx:
@@ -6566,6 +7132,10 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 		if not _did_drag_move and (mouse_pos - (_drag_start_pos + _drag_offset)).length() > 6.0:
 			_did_drag_move = true
 			_card_hold_idx = -1
+			_card_hold_ready = false
+			_hide_mobile_card_preview()
+			if _selected_deploy_card_idx == idx:
+				_selected_deploy_card_idx = -1
 
 		if _inspect_drop_slot != null and _inspect_drop_slot.visible and _did_drag_move and _inspect_drop_slot.get_global_rect().has_point(mouse_pos):
 			_set_inspect_slot_hover(true)
@@ -6602,6 +7172,10 @@ func _on_card_gui_input(event: InputEvent, panel: Control) -> void:
 				board_manager.set_deploy_preview(true, hover_world, can_place or swap_slot != -1, swap_slot == -1, -1, swap_slot)
 
 		sell_zone_panel.modulate = SELL_HOVER_MOD if (is_prep_phase and _did_drag_move) else SELL_IDLE_MOD
+		if is_prep_phase and _did_drag_move and sell_zone_panel.get_global_rect().has_point(mouse_pos) and idx < hand.size() and hand[idx] != null:
+			var refund_val := board_manager.get_card_sell_value(hand[idx])
+			hand_status_label.text = "DROP TO SELL FOR +%d G!" % refund_val
+			hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.32))
 
 func _check_live_hand_reorder(drag_idx: int, drag_center_x: float) -> void:
 	for i in range(card_nodes.size()):
@@ -6658,6 +7232,8 @@ func _finish_card_drag(idx: int) -> void:
 		wave_spawner.add_chips(refund)
 		AudioManager.play("fire_whoosh", 0.06, -9.0)
 		AudioManager.play("coins_clink", 0.05, -3.0)
+		GameConfig.haptic(14)
+		_selected_deploy_card_idx = -1
 		_update_draw_button_text()
 		_rebuild_hand_ui()
 		return
@@ -6717,6 +7293,8 @@ func _finish_card_drag(idx: int) -> void:
 					board_manager.station_unit_on_tower(placed_slot)
 			codex_stats["units_summoned"] = int(codex_stats["units_summoned"]) + 1
 			AudioManager.play("card_flip", 0.04, -2.0)
+			GameConfig.haptic(16)
+			_selected_deploy_card_idx = -1
 			hand.remove_at(idx)
 			_update_draw_button_text()
 			_rebuild_hand_ui()
@@ -6979,16 +7557,76 @@ func _update_merge_combo_outline(combo_indices: Array, has_combo: bool) -> void:
 	_merge_combo_outline.visible = true
 
 
+func _on_fusion_button_down() -> void:
+	if not is_prep_phase or fusion_button == null or fusion_button.disabled:
+		return
+	_merge_btn_held = true
+	_merge_hold_press_msec = Time.get_ticks_msec()
+	_merge_chain_active = false
+	_merge_chain_did_merge = false
+	_suppress_next_fusion_click = false
+
+
+func _on_fusion_button_up() -> void:
+	if _merge_chain_active or _merge_chain_did_merge:
+		_suppress_next_fusion_click = true
+	_stop_merge_chain()
+
+
+func _stop_merge_chain() -> void:
+	_merge_btn_held = false
+	_merge_chain_active = false
+
+
+func _step_hold_chain_merge() -> void:
+	if not is_prep_phase or fusion_button == null or not is_instance_valid(fusion_button):
+		_stop_merge_chain()
+		return
+	_resolve_all_joker_morphs_immediately()
+	_refresh_hand_poker_state()
+	var ht := int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE))
+	var combo_indices: Array = current_hand_result.get("slot_indices", [])
+	if ht == PokerEvaluator.HandType.NONE or combo_indices.size() < 2:
+		if _merge_chain_did_merge and hand_status_label != null:
+			hand_status_label.text = "CHAIN MERGE COMPLETE!"
+			hand_status_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65))
+		_stop_merge_chain()
+		return
+	var anchor := _get_best_anchor_idx(combo_indices)
+	if anchor < 0 or anchor >= hand.size():
+		_stop_merge_chain()
+		return
+	var participants: Array = []
+	for raw_i in combo_indices:
+		var ii := int(raw_i)
+		if ii >= 0 and ii < hand.size() and hand[ii] != null:
+			participants.append(hand[ii])
+	var info := _inspect_merge_downgrade(hand[anchor], participants, ht, str(current_hand_result.get("name", "Pair")))
+	if bool(info.get("is_downgrade", false)):
+		_stop_merge_chain()
+		return
+	_merge_chain_did_merge = true
+	_execute_hand_fusion(anchor)
+
+
 func _on_fusion_pressed() -> void:
+	if _suppress_next_fusion_click:
+		_suppress_next_fusion_click = false
+		return
 	if not is_prep_phase:
 		hand_status_label.text = "FUSE BETWEEN WAVES!"
 		return
 	if is_selecting_hand_fusion:
 		_cancel_hand_fusion_selection()
 		return
+	_resolve_all_joker_morphs_immediately()
 	_refresh_hand_poker_state()
 	if int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) == PokerEvaluator.HandType.NONE:
 		return
+	_selected_deploy_card_idx = -1
+	_hide_mobile_card_preview()
+	if board_manager != null:
+		board_manager.set_deploy_preview(false)
 	_arrange_combo_cards_side_by_side()
 	is_selecting_hand_fusion = true
 	_on_hand_evaluated(current_hand_result)
@@ -6996,6 +7634,7 @@ func _on_fusion_pressed() -> void:
 	hand_status_label.text = "MERGE MODE: CLICK A CARD TO FUSE %s" % current_hand_result["name"]
 	hand_status_label.add_theme_color_override("font_color", Color(0.45, 0.98, 1.0))
 	AudioManager.play("ui_click", 0.0, -3.0)
+	GameConfig.haptic(14)
 
 
 func _cancel_hand_fusion_selection() -> void:
@@ -7048,66 +7687,27 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 	var hand_name: String = current_hand_result["name"]
 	var result_card: CardData = hand[anchor_idx].duplicate()
 	var prev_hand := board_manager._resolve_card_hand_rank(result_card) if board_manager != null else 0
-	var is_higher_combo := hand_type > prev_hand
-	var inherit_ratio := 0.15
+	var meta := PokerEvaluator.get_fusion_meta(hand_type)
+	var is_higher_combo := PokerEvaluator.hand_power_rank(hand_type) > PokerEvaluator.hand_power_rank(prev_hand)
+	var inherit_ratio: float = float(meta["inherit"])
 
-	match hand_type:
-		PokerEvaluator.HandType.PAIR:
-			inherit_ratio = 0.15
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 2)
-		PokerEvaluator.HandType.TWO_PAIR:
-			inherit_ratio = 0.12
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
-		PokerEvaluator.HandType.THREE_OF_A_KIND:
-			inherit_ratio = 0.15
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
-		PokerEvaluator.HandType.STRAIGHT:
-			inherit_ratio = 0.15
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 3)
-				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_AVATAR
-				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.STRAIGHT_AVATAR, result_card.is_joker, result_card.is_moon_joker())
-		PokerEvaluator.HandType.FLUSH:
-			inherit_ratio = 0.18
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
-				result_card.ascended_form = CardData.AscendedForm.GREATER_FLUSH
-				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.GREATER_FLUSH, result_card.is_joker, result_card.is_moon_joker())
-		PokerEvaluator.HandType.FULL_HOUSE:
-			inherit_ratio = 0.20
-			for idx in indices:
-				var sc := hand[idx]
-				if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
-					result_card.inherited_suits.append(sc.suit)
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 4)
-				result_card.ascended_form = CardData.AscendedForm.FULL_HOUSE_PARAGON
-				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.FULL_HOUSE_PARAGON, result_card.is_joker, result_card.is_moon_joker())
-		PokerEvaluator.HandType.FOUR_OF_A_KIND:
-			inherit_ratio = 0.22
-			if is_higher_combo:
-				result_card.evolution_tier = maxi(result_card.evolution_tier, 5)
-		PokerEvaluator.HandType.STRAIGHT_FLUSH:
-			inherit_ratio = 0.28
-			if is_higher_combo:
-				result_card.evolution_tier = 6
-				result_card.ascended_form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN
-				result_card.is_fusion_locked = false
-				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, result_card.is_joker, result_card.is_moon_joker())
-		PokerEvaluator.HandType.ROYAL_FLUSH:
-			inherit_ratio = 0.35
-			if is_higher_combo:
-				result_card.evolution_tier = 7
-				result_card.ascended_form = CardData.AscendedForm.ROYAL_MONARCH
-				result_card.is_fusion_locked = false
-				result_card.card_name = CardData.get_creature_name_for(result_card.suit, CardData.AscendedForm.ROYAL_MONARCH, result_card.is_joker, result_card.is_moon_joker())
+	if hand_type == PokerEvaluator.HandType.FULL_HOUSE or hand_type == PokerEvaluator.HandType.FLUSH_HOUSE:
+		for idx in indices:
+			var sc := hand[idx]
+			if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
+				result_card.inherited_suits.append(sc.suit)
+
+	if is_higher_combo:
+		result_card.evolution_tier = maxi(result_card.evolution_tier, int(meta["tier"]))
+		var new_form: CardData.AscendedForm = meta["form"]
+		if new_form != CardData.AscendedForm.NONE:
+			result_card.ascended_form = new_form
+			result_card.card_name = CardData.get_creature_name_for(result_card.suit, new_form, result_card.is_joker, result_card.is_moon_joker())
+	result_card.is_fusion_locked = false
 
 	result_card.exclude_from_fusion = false
 
-	result_card.highest_fusion_hand = maxi(prev_hand, hand_type)
+	result_card.highest_fusion_hand = hand_type if is_higher_combo else prev_hand
 	var old_tier: int = hand[anchor_idx].evolution_tier
 	result_card.evolution_tier = maxi(result_card.evolution_tier, old_tier)
 
@@ -7150,23 +7750,64 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 	else:
 		AudioManager.play("wave_clear", 0.0, -2.0)
 	_on_merge_executed(hand_name, result_card)
+	# Always exit merge toggle after fusing once; hold-chain evaluates fresh combos on a timer.
+	is_selecting_hand_fusion = false
+	_selected_deploy_card_idx = -1
+	if _merge_combo_outline != null and is_instance_valid(_merge_combo_outline):
+		_merge_combo_outline.visible = false
 	_update_draw_button_text()
 	_rebuild_hand_ui()
-	if is_selecting_hand_fusion:
-		if int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE:
-			_arrange_combo_cards_side_by_side()
-			_rebuild_hand_ui()
-		_update_merge_combo_outline(current_hand_result.get("slot_indices", []), int(current_hand_result.get("hand_type", PokerEvaluator.HandType.NONE)) != PokerEvaluator.HandType.NONE)
+
+
+func _get_best_anchor_idx(combo_indices: Array) -> int:
+	var best_idx := -1
+	var best_power_rank := -1
+	var best_tier := -1
+	var best_stat := -1.0
+	for raw_i in combo_indices:
+		var idx := int(raw_i)
+		if idx < 0 or idx >= hand.size() or hand[idx] == null:
+			continue
+		var c := hand[idx]
+		var c_rank := board_manager._resolve_card_hand_rank(c) if board_manager != null else int(c.highest_fusion_hand)
+		var c_pr := PokerEvaluator.hand_power_rank(c_rank)
+		var est := _estimate_card_base_stats(c)
+		var c_stat := est.x + est.y * 3.0
+		if c_pr > best_power_rank or (c_pr == best_power_rank and c.evolution_tier > best_tier) or (c_pr == best_power_rank and c.evolution_tier == best_tier and c_stat > best_stat):
+			best_idx = idx
+			best_power_rank = c_pr
+			best_tier = c.evolution_tier
+			best_stat = c_stat
+	return best_idx
+
+
+func _apply_card_crown_badge(card_node: Control, show_crown: bool) -> void:
+	if card_node == null or not is_instance_valid(card_node):
+		return
+	var badge := card_node.get_node_or_null("CardCrown") as Control
+	if show_crown:
+		if badge == null:
+			badge = _PixelCrownBadge.new()
+			badge.name = "CardCrown"
+			badge.position = Vector2((card_node.size.x - 22.0) * 0.5, -10.0)
+			badge.size = Vector2(22.0, 14.0)
+			badge.z_index = 22
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card_node.add_child(badge)
+		badge.position = Vector2((card_node.size.x - badge.size.x) * 0.5, -10.0)
+		badge.visible = true
+	elif badge != null:
+		badge.visible = false
 
 
 func _on_hand_evaluated(result: Dictionary) -> void:
 	var hand_name: String = result["name"]
-	if int(result["hand_type"]) > int(codex_stats["best_hand_type"]):
-		codex_stats["best_hand_type"] = int(result["hand_type"])
+	var ht := int(result["hand_type"])
+	if PokerEvaluator.hand_power_rank(ht) > PokerEvaluator.hand_power_rank(int(codex_stats["best_hand_type"])):
+		codex_stats["best_hand_type"] = ht
 		codex_stats["best_hand"] = hand_name
 	var deployed := board_manager.get_deployed_unit_count() if board_manager != null else 0
 	var max_units := board_manager.get_max_deployed_units() if board_manager != null else 6
-	var ht := int(result["hand_type"])
 	if is_selecting_hand_fusion:
 		if ht != PokerEvaluator.HandType.NONE:
 			hand_status_label.text = "MERGE MODE: CLICK CARD TO FUSE %s" % hand_name
@@ -7181,9 +7822,11 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 		hcol = Color(0.45, 0.98, 1.0)
 	elif deployed > max_units:
 		hcol = Color(1.0, 0.34, 0.32)
-	elif ht >= int(PokerEvaluator.HandType.STRAIGHT_FLUSH):
+	elif PokerEvaluator.is_myth_hand(ht):
+		hcol = Color(1.0, 0.44, 0.72)
+	elif PokerEvaluator.hand_power_rank(ht) >= 10:
 		hcol = UITheme.GOLD_TEXT
-	elif ht >= int(PokerEvaluator.HandType.STRAIGHT):
+	elif PokerEvaluator.hand_power_rank(ht) >= 4:
 		hcol = UITheme.GREEN_TEXT
 	elif ht >= int(PokerEvaluator.HandType.PAIR):
 		hcol = UITheme.CREAM_TEXT
@@ -7193,6 +7836,12 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 	if merge_hover != null and is_instance_valid(merge_hover):
 		merge_hover.visible = not fusion_button.disabled
 		merge_hover.modulate = MERGE_HOVER_COLOR if is_selecting_hand_fusion else MERGE_LIT_COLOR
+	var has_active_combo := is_prep_phase and ht != int(PokerEvaluator.HandType.NONE)
+	var combo_arr: Array = result.get("slot_indices", [])
+	_best_anchor_idx = _get_best_anchor_idx(combo_arr) if has_active_combo else -1
+	if card_nodes.size() == hand.size():
+		for ci in range(card_nodes.size()):
+			_apply_card_crown_badge(card_nodes[ci], has_active_combo and ci == _best_anchor_idx)
 	_update_unit_rings()
 
 func _on_merge_executed(hand_name: String, result_card: CardData = null) -> void:
@@ -7201,4 +7850,454 @@ func _on_merge_executed(hand_name: String, result_card: CardData = null) -> void
 	counts[hand_name] = int(counts.get(hand_name, 0)) + 1
 	hand_status_label.text = "FUSED: " + hand_name + "!"
 	_play_massive_merge_banner(hand_name, result_card)
+	var is_myth := result_card != null and PokerEvaluator.is_myth_hand(result_card.highest_fusion_hand)
+	var is_asc := result_card != null and result_card.ascended_form != CardData.AscendedForm.NONE
+	GameConfig.haptic(38 if is_myth else (26 if is_asc else 18))
+	if is_asc:
+		_show_evolution_showcase(hand_name, result_card)
 	_update_unit_rings()
+
+
+func _on_board_royal_fusion_completed(hand_name: String, result_card: CardData) -> void:
+	if result_card != null and result_card.ascended_form != CardData.AscendedForm.NONE:
+		_show_evolution_showcase(hand_name, result_card)
+
+
+func _handle_mobile_card_tap(idx: int, panel: Control) -> void:
+	_dragging_idx = -1
+	_hovered_idx = -1
+	if idx >= 0 and idx < card_nodes.size() and is_instance_valid(card_nodes[idx]):
+		panel.scale = Vector2.ONE
+		panel.pivot_offset = Vector2(panel.size.x * 0.5, panel.size.y)
+	if idx < 0 or idx >= hand.size() or hand[idx] == null:
+		return
+	var now := Time.get_ticks_msec()
+	if _mob_last_tap_idx == idx and (now - _mob_last_tap_msec) <= CARD_DOUBLE_TAP_MS:
+		_mob_last_tap_idx = -1
+		_mob_last_tap_msec = 0
+		_toggle_hand_card_lock(idx)
+		return
+	_mob_last_tap_idx = idx
+	_mob_last_tap_msec = now
+	var card := hand[idx]
+	if card.exclude_from_fusion:
+		_selected_deploy_card_idx = -1
+		if board_manager != null:
+			board_manager.set_deploy_preview(false)
+		hand_status_label.text = "%s IS LOCKED — DOUBLE-TAP TO UNLOCK!" % card.card_name.to_upper()
+		hand_status_label.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+		GameConfig.haptic(12)
+		return
+	_selected_deploy_card_idx = -1 if _selected_deploy_card_idx == idx else idx
+	GameConfig.haptic(12)
+	if _selected_deploy_card_idx != -1:
+		if board_manager != null:
+			board_manager.set_deploy_preview(true, Vector2.ZERO, false, false)
+		hand_status_label.text = "TAP COURTYARD TO DEPLOY %s (DOUBLE-TAP: LOCK)" % card.card_name.to_upper()
+		hand_status_label.add_theme_color_override("font_color", Color(0.55, 0.98, 1.0))
+	else:
+		if board_manager != null:
+			board_manager.set_deploy_preview(false)
+		_refresh_hand_poker_state()
+
+
+func try_tap_deploy_at_world(click_world: Vector2) -> bool:
+	if not _is_mobile() or _selected_deploy_card_idx < 0 or _selected_deploy_card_idx >= hand.size() or board_manager == null:
+		return false
+	var idx := _selected_deploy_card_idx
+	var card := hand[idx]
+	if card == null or card.exclude_from_fusion:
+		_selected_deploy_card_idx = -1
+		board_manager.set_deploy_preview(false)
+		return false
+	var swap_slot := board_manager.find_unit_near_world(click_world, 34.0) if is_prep_phase else -1
+	if swap_slot != -1 and board_manager.slot_cards[swap_slot] != null:
+		var old_card := board_manager.swap_card_with_slot(card, swap_slot)
+		if old_card != null:
+			_play_card_place_flip(swap_slot, card)
+			hand[idx] = old_card
+			_selected_deploy_card_idx = -1
+			board_manager.set_deploy_preview(false)
+			AudioManager.play("card_flip", 0.04, -2.0)
+			GameConfig.haptic(16)
+			_update_draw_button_text()
+			_rebuild_hand_ui()
+			return true
+	if board_manager.is_in_deploy_zone(click_world):
+		var deployed := board_manager.get_deployed_unit_count()
+		var max_units := board_manager.get_max_deployed_units()
+		if deployed >= max_units:
+			_show_split_second_error("SQUAD LIMIT REACHED (%d/%d)!" % [deployed, max_units])
+			return true
+		if board_manager.summon_card_to_pos(card, click_world):
+			var placed_slot: int = board_manager.slot_cards.find(card)
+			_play_card_place_flip(placed_slot, card)
+			codex_stats["units_summoned"] = int(codex_stats["units_summoned"]) + 1
+			hand.remove_at(idx)
+			_selected_deploy_card_idx = -1
+			board_manager.set_deploy_preview(false)
+			AudioManager.play("card_flip", 0.04, -2.0)
+			GameConfig.haptic(16)
+			_update_draw_button_text()
+			_rebuild_hand_ui()
+			return true
+	_selected_deploy_card_idx = -1
+	board_manager.set_deploy_preview(false)
+	_refresh_hand_poker_state()
+	return false
+
+
+func _get_unit_preview_texture(card: CardData) -> Texture2D:
+	if card == null:
+		return null
+	if card.is_joker:
+		var variant := "MoonJoker" if card.is_moon_joker() else "SunJoker"
+		var j_pref := CardData.get_form_portrait_prefix(card.ascended_form)
+		var j_path := ("res://assets/sprites/units/%s%s.png" % [j_pref, variant]) if j_pref != "" else ("res://assets/sprites/units/moonJoker.png" if card.is_moon_joker() else "res://assets/sprites/units/sunJoker.png")
+		if ResourceLoader.exists(j_path):
+			return load(j_path) as Texture2D
+	else:
+		var f_pref := CardData.get_form_portrait_prefix(card.ascended_form)
+		var s_name: String = str(CARD_SUIT_PREFIX.get(card.suit, "wyvern"))
+		if f_pref != "":
+			var asc_path := "res://assets/sprites/units/%s%s%s.png" % [f_pref, s_name.substr(0, 1).to_upper(), s_name.substr(1)]
+			if ResourceLoader.exists(asc_path):
+				return load(asc_path) as Texture2D
+	return _get_card_texture(card)
+
+
+func _setup_evo_showcase() -> void:
+	var is_mob := _is_mobile()
+	_evo_showcase_panel = PanelContainer.new()
+	_evo_showcase_panel.visible = false
+	_evo_showcase_panel.z_index = 165
+	_evo_showcase_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_evo_showcase_panel.size = Vector2(396.0, 112.0) if is_mob else Vector2(384.0, 106.0)
+	_evo_showcase_panel.pivot_offset = _evo_showcase_panel.size * 0.5
+	_evo_showcase_panel.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_NB_SHOWCASE_FRAME, 48.0, 34.0, 48.0, 34.0, 14.0, 12.0, 14.0, 12.0))
+	add_child(_evo_showcase_panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_PASS
+	_evo_showcase_panel.add_child(hb)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(margin)
+
+	var icon_box := PanelContainer.new()
+	icon_box.custom_minimum_size = Vector2(64.0, 64.0)
+	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 2, 6))
+	margin.add_child(icon_box)
+
+	_evo_showcase_icon = TextureRect.new()
+	_evo_showcase_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_evo_showcase_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_evo_showcase_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_evo_showcase_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_box.add_child(_evo_showcase_icon)
+
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(vb)
+
+	_evo_showcase_tier = Label.new()
+	_evo_showcase_tier.add_theme_font_override("font", FONT_HUD)
+	_evo_showcase_tier.add_theme_font_size_override("font_size", 11 if is_mob else 10)
+	_evo_showcase_tier.add_theme_color_override("font_color", Color(1.0, 0.85, 0.34))
+	_evo_showcase_tier.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	_evo_showcase_tier.add_theme_constant_override("outline_size", 3)
+	_evo_showcase_tier.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_evo_showcase_tier)
+
+	_evo_showcase_name = Label.new()
+	_evo_showcase_name.add_theme_font_override("font", FONT_HUD)
+	_evo_showcase_name.add_theme_font_size_override("font_size", 16 if is_mob else 15)
+	_evo_showcase_name.add_theme_color_override("font_color", Color(1.0, 0.98, 0.92))
+	_evo_showcase_name.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	_evo_showcase_name.add_theme_constant_override("outline_size", 4)
+	_evo_showcase_name.clip_text = true
+	_evo_showcase_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_evo_showcase_name)
+
+	_evo_showcase_meta = Label.new()
+	_evo_showcase_meta.add_theme_font_override("font", FONT_BODY)
+	_evo_showcase_meta.add_theme_font_size_override("font_size", 11)
+	_evo_showcase_meta.add_theme_color_override("font_color", Color(0.84, 0.94, 1.0))
+	_evo_showcase_meta.clip_text = true
+	_evo_showcase_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_evo_showcase_meta)
+
+	var close_holder := CenterContainer.new()
+	close_holder.mouse_filter = Control.MOUSE_FILTER_PASS
+	hb.add_child(close_holder)
+
+	_evo_showcase_close_btn = Button.new()
+	var x_sz := 32.0 if is_mob else 26.0
+	_evo_showcase_close_btn.custom_minimum_size = Vector2(x_sz, x_sz)
+	_evo_showcase_close_btn.size = Vector2(x_sz, x_sz)
+	_evo_showcase_close_btn.focus_mode = Control.FOCUS_NONE
+	_evo_showcase_close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_evo_showcase_close_btn.text = "X"
+	_evo_showcase_close_btn.tooltip_text = "Close Evolution Showcase"
+	_evo_showcase_close_btn.add_theme_font_override("font", FONT_HUD)
+	_evo_showcase_close_btn.add_theme_font_size_override("font_size", 13 if is_mob else 11)
+	_evo_showcase_close_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
+	_evo_showcase_close_btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.36, 0.11, 0.12, 0.94), UITheme.GOLD_BORDER, 1, 5))
+	_evo_showcase_close_btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.52, 0.16, 0.18, 0.98), UITheme.GOLD_BORDER_BRIGHT, 1, 5))
+	_evo_showcase_close_btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.24, 0.08, 0.09, 0.98), UITheme.GOLD_BORDER, 1, 5))
+	_evo_showcase_close_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_evo_showcase_close_btn.pressed.connect(_close_evolution_showcase)
+	close_holder.add_child(_evo_showcase_close_btn)
+
+
+func _show_evolution_showcase(hand_name: String, result_card: CardData) -> void:
+	if _evo_showcase_panel == null or not is_instance_valid(_evo_showcase_panel) or result_card == null:
+		return
+	if not GameConfig.mark_evolution_showcase_seen(result_card):
+		return
+	var is_myth := PokerEvaluator.is_myth_hand(result_card.highest_fusion_hand)
+	_evo_showcase_icon.texture = _get_unit_preview_texture(result_card)
+	var stars := "★".repeat(mini(10, maxi(1, result_card.evolution_tier)))
+	_evo_showcase_tier.text = "%s  •  %s" % ["MYTHIC ASCENSION" if is_myth else "ROYAL ASCENSION", stars]
+	_evo_showcase_tier.add_theme_color_override("font_color", Color(1.0, 0.48, 0.84) if is_myth else Color(1.0, 0.86, 0.32))
+	_evo_showcase_name.text = result_card.card_name.to_upper()
+	_evo_showcase_meta.text = "%s  •  Skill: %s" % [hand_name.to_upper(), BaseUnit.get_card_skill_name(result_card)]
+
+	if _evo_showcase_tween != null and _evo_showcase_tween.is_valid():
+		_evo_showcase_tween.kill()
+	_evo_showcase_closing = false
+	var base_pos := Vector2((_vp_size().x - _evo_showcase_panel.size.x) * 0.5, 84.0)
+	_evo_showcase_panel.position = base_pos + Vector2(0.0, -14.0)
+	_evo_showcase_panel.scale = Vector2(0.88, 0.88)
+	_evo_showcase_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_evo_showcase_panel.visible = true
+	_evo_showcase_tween = _ui_tween()
+	_evo_showcase_tween.set_parallel(true)
+	_evo_showcase_tween.tween_property(_evo_showcase_panel, "position", base_pos, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_evo_showcase_tween.tween_property(_evo_showcase_panel, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_evo_showcase_tween.tween_property(_evo_showcase_panel, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _close_evolution_showcase() -> void:
+	if _evo_showcase_panel == null or not is_instance_valid(_evo_showcase_panel) or not _evo_showcase_panel.visible or _evo_showcase_closing:
+		return
+	_evo_showcase_closing = true
+	AudioManager.play("ui_click", 0.04, -5.0)
+	if _evo_showcase_tween != null and _evo_showcase_tween.is_valid():
+		_evo_showcase_tween.kill()
+	var end_pos := _evo_showcase_panel.position + Vector2(0.0, -10.0)
+	_evo_showcase_tween = _ui_tween()
+	_evo_showcase_tween.set_parallel(true)
+	_evo_showcase_tween.tween_property(_evo_showcase_panel, "position", end_pos, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_evo_showcase_tween.tween_property(_evo_showcase_panel, "scale", Vector2(0.92, 0.92), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_evo_showcase_tween.tween_property(_evo_showcase_panel, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_evo_showcase_tween.chain().tween_callback(func():
+		_evo_showcase_closing = false
+		if is_instance_valid(_evo_showcase_panel):
+			_evo_showcase_panel.visible = false
+			_evo_showcase_panel.scale = Vector2.ONE
+			_evo_showcase_panel.modulate = Color.WHITE
+	)
+
+
+func _setup_mobile_card_preview() -> void:
+	_mobile_card_preview = PanelContainer.new()
+	_mobile_card_preview.visible = false
+	_mobile_card_preview.z_index = 175
+	_mobile_card_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mobile_card_preview.size = Vector2(292.0, 162.0)
+	_mobile_card_preview.add_theme_stylebox_override("panel", _make_ornate_sb(TEX_NB_CARDLET_FRAME, 24.0, 24.0, 24.0, 24.0, 14.0, 12.0, 14.0, 12.0))
+	add_child(_mobile_card_preview)
+
+	var outer_m := MarginContainer.new()
+	outer_m.add_theme_constant_override("margin_left", 10)
+	outer_m.add_theme_constant_override("margin_top", 8)
+	outer_m.add_theme_constant_override("margin_right", 10)
+	outer_m.add_theme_constant_override("margin_bottom", 8)
+	outer_m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mobile_card_preview.add_child(outer_m)
+
+	var main_vb := VBoxContainer.new()
+	main_vb.add_theme_constant_override("separation", 5)
+	main_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer_m.add_child(main_vb)
+
+	var top_hb := HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 10)
+	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_vb.add_child(top_hb)
+
+	_mobile_preview_icon = TextureRect.new()
+	_mobile_preview_icon.custom_minimum_size = Vector2(52.0, 68.0)
+	_mobile_preview_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mobile_preview_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_mobile_preview_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_mobile_preview_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hb.add_child(_mobile_preview_icon)
+
+	var info_vb := VBoxContainer.new()
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.add_theme_constant_override("separation", 2)
+	info_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hb.add_child(info_vb)
+
+	_mobile_preview_title = Label.new()
+	_mobile_preview_title.add_theme_font_override("font", FONT_HUD)
+	_mobile_preview_title.add_theme_font_size_override("font_size", 13)
+	_mobile_preview_title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
+	_mobile_preview_title.clip_text = true
+	_mobile_preview_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_child(_mobile_preview_title)
+
+	_mobile_preview_sub = Label.new()
+	_mobile_preview_sub.add_theme_font_override("font", FONT_BODY)
+	_mobile_preview_sub.add_theme_font_size_override("font_size", 11)
+	_mobile_preview_sub.add_theme_color_override("font_color", Color(0.84, 0.88, 0.95))
+	_mobile_preview_sub.clip_text = true
+	_mobile_preview_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_child(_mobile_preview_sub)
+
+	_mobile_preview_stats = Label.new()
+	_mobile_preview_stats.add_theme_font_override("font", FONT_HUD)
+	_mobile_preview_stats.add_theme_font_size_override("font_size", 11)
+	_mobile_preview_stats.add_theme_color_override("font_color", Color(0.58, 1.0, 0.72))
+	_mobile_preview_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_child(_mobile_preview_stats)
+
+	_mobile_preview_skill = Label.new()
+	_mobile_preview_skill.add_theme_font_override("font", FONT_BODY)
+	_mobile_preview_skill.add_theme_font_size_override("font_size", 10)
+	_mobile_preview_skill.add_theme_color_override("font_color", Color(1.0, 0.90, 0.65))
+	_mobile_preview_skill.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mobile_preview_skill.custom_minimum_size = Vector2(0.0, 26.0)
+	_mobile_preview_skill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_vb.add_child(_mobile_preview_skill)
+
+	var track := Panel.new()
+	track.custom_minimum_size = Vector2(0.0, 6.0)
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t_sb := StyleBoxFlat.new()
+	t_sb.bg_color = Color(0.10, 0.08, 0.07, 0.95)
+	track.add_theme_stylebox_override("panel", t_sb)
+	main_vb.add_child(track)
+
+	_mobile_preview_charge = ColorRect.new()
+	_mobile_preview_charge.position = Vector2.ZERO
+	_mobile_preview_charge.size = Vector2(0.0, 6.0)
+	_mobile_preview_charge.color = Color(1.0, 0.84, 0.28)
+	_mobile_preview_charge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.add_child(_mobile_preview_charge)
+
+	_mobile_preview_hint = Label.new()
+	_mobile_preview_hint.text = "Hold longer for full scroll  •  Double-tap card to Lock"
+	_mobile_preview_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mobile_preview_hint.add_theme_font_override("font", FONT_BODY)
+	_mobile_preview_hint.add_theme_font_size_override("font_size", 9)
+	_mobile_preview_hint.add_theme_color_override("font_color", Color(0.82, 0.80, 0.74))
+	_mobile_preview_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_vb.add_child(_mobile_preview_hint)
+
+
+func _show_mobile_card_preview(card: CardData, node: Control, charge_ratio: float) -> void:
+	if _mobile_card_preview == null or not is_instance_valid(_mobile_card_preview) or card == null or node == null:
+		return
+	_mobile_preview_icon.texture = _get_card_texture(card)
+	_mobile_preview_title.text = "%s  %s" % [card.card_name.to_upper(), "[LOCKED]" if card.exclude_from_fusion else ""]
+	var role_txt := "Wildcard" if card.is_joker else str(SUIT_INFO.get(card.suit, {}).get("role", "Warrior"))
+	var stars := "★".repeat(mini(10, maxi(1, card.evolution_tier)))
+	_mobile_preview_sub.text = "%s %s  •  %s  •  %s" % [card.get_rank_label(), card.get_suit_symbol(), role_txt, stars]
+	var est := _estimate_card_base_stats(card)
+	var rng := 105 if card.is_joker else (140 if card.suit == CardData.Suit.DIAMOND else (95 if card.suit == CardData.Suit.HEART else 44))
+	_mobile_preview_stats.text = "HP %d  •  ATK %d  •  RNG %d" % [roundi(est.x), roundi(est.y), rng]
+	_mobile_preview_skill.text = "%s: %s" % [BaseUnit.get_card_skill_name(card), BaseUnit.get_card_skill_description(card)]
+	if _mobile_preview_charge != null and _mobile_preview_charge.get_parent() is Control:
+		var track_w := (_mobile_preview_charge.get_parent() as Control).size.x
+		var ratio := clampf(charge_ratio, 0.0, 1.0)
+		_mobile_preview_charge.size = Vector2(maxf(0.0, track_w) * ratio, 6.0)
+		_mobile_preview_charge.color = Color(0.42, 0.94, 1.0) if ratio >= 1.0 else Color(1.0, 0.84, 0.28)
+	if _mobile_preview_hint != null:
+		_mobile_preview_hint.text = "READY — Release for Full Scroll  •  Keep holding to read" if charge_ratio >= 1.0 else "Hold bar full -> release for Scroll  •  Release early to close"
+	var vp_s := _vp_size()
+	var card_center_x := node.global_position.x + node.size.x * 0.5
+	var px := clampf(card_center_x - _mobile_card_preview.size.x * 0.5, 16.0, vp_s.x - _mobile_card_preview.size.x - 16.0)
+	var py := clampf(node.global_position.y - _mobile_card_preview.size.y - 12.0, 56.0, vp_s.y - _mobile_card_preview.size.y - 20.0)
+	_mobile_card_preview.position = Vector2(px, py)
+	_mobile_card_preview.visible = true
+
+
+func _hide_mobile_card_preview() -> void:
+	_card_hold_preview_shown = false
+	_card_hold_ready = false
+	if _mobile_card_preview != null and is_instance_valid(_mobile_card_preview):
+		_mobile_card_preview.visible = false
+
+
+func _setup_cam_lock_pill() -> void:
+	_cam_lock_pill = Button.new()
+	_cam_lock_pill.visible = false
+	_cam_lock_pill.z_index = 102
+	_cam_lock_pill.focus_mode = Control.FOCUS_NONE
+	_cam_lock_pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_cam_lock_pill.size = Vector2(228.0, 26.0)
+	_cam_lock_pill.position = Vector2((_vp_size().x - 228.0) * 0.5, 84.0)
+	_cam_lock_pill.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.11, 0.14, 0.22, 0.90), Color(0.45, 0.88, 1.0, 0.92), 1, 6))
+	_cam_lock_pill.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.16, 0.22, 0.34, 0.95), Color(0.65, 0.96, 1.0, 1.0), 1, 6))
+	_cam_lock_pill.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.09, 0.12, 0.18, 0.95), Color(0.45, 0.88, 1.0, 1.0), 1, 6))
+	_cam_lock_pill.add_theme_font_override("font", FONT_HUD)
+	_cam_lock_pill.add_theme_font_size_override("font_size", 10 if _is_mobile() else 9)
+	_cam_lock_pill.add_theme_color_override("font_color", Color(0.75, 0.96, 1.0))
+	_cam_lock_pill.pressed.connect(func():
+		var cam := get_viewport().get_camera_2d()
+		if cam != null and cam.has_method("unlock_follow"):
+			cam.call("unlock_follow")
+			GameConfig.haptic(12)
+	)
+	add_child(_cam_lock_pill)
+
+
+func _connect_camera_signals() -> void:
+	var cam := get_viewport().get_camera_2d()
+	if cam != null and cam.has_signal("camera_follow_changed") and not cam.is_connected("camera_follow_changed", _on_camera_follow_changed):
+		cam.connect("camera_follow_changed", _on_camera_follow_changed)
+
+
+func _on_camera_follow_changed(unit: Node2D) -> void:
+	if _cam_lock_pill == null or not is_instance_valid(_cam_lock_pill):
+		return
+	if unit == null or not is_instance_valid(unit):
+		_cam_lock_pill.visible = false
+		return
+	var u_card: CardData = unit.get("card_data") as CardData
+	var u_name := u_card.card_name.to_upper() if u_card != null else "UNIT"
+	_cam_lock_pill.text = "CAM: %s  [UNLOCK]" % u_name
+	_cam_lock_pill.position = Vector2((_vp_size().x - _cam_lock_pill.size.x) * 0.5, 84.0)
+	_cam_lock_pill.visible = true
+
+
+class _PixelCrownBadge extends Control:
+	func _draw() -> void:
+		var dark := Color(0.14, 0.08, 0.02, 1.0)
+		var gold := Color(1.0, 0.84, 0.22, 1.0)
+		var hi := Color(1.0, 0.96, 0.65, 1.0)
+		var gem := Color(0.95, 0.22, 0.36, 1.0)
+		draw_rect(Rect2(1.0, 4.0, 20.0, 9.0), dark)
+		draw_rect(Rect2(1.0, 1.0, 4.0, 4.0), dark)
+		draw_rect(Rect2(9.0, 0.0, 4.0, 5.0), dark)
+		draw_rect(Rect2(17.0, 1.0, 4.0, 4.0), dark)
+		draw_rect(Rect2(2.0, 5.0, 18.0, 7.0), gold)
+		draw_rect(Rect2(2.0, 2.0, 2.0, 4.0), gold)
+		draw_rect(Rect2(10.0, 1.0, 2.0, 5.0), hi)
+		draw_rect(Rect2(18.0, 2.0, 2.0, 4.0), gold)
+		draw_rect(Rect2(2.0, 10.0, 18.0, 2.0), Color(0.76, 0.50, 0.08, 1.0))
+		draw_rect(Rect2(10.0, 7.0, 2.0, 2.0), gem)
+		draw_rect(Rect2(5.0, 7.0, 2.0, 2.0), Color(0.28, 0.86, 1.0, 1.0))
+		draw_rect(Rect2(15.0, 7.0, 2.0, 2.0), Color(0.28, 0.86, 1.0, 1.0))

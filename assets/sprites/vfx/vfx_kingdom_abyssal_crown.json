@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-abyssal-crown 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 1.png",
+   "frame": {
+    "x": 124,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 2.png",
+   "frame": {
+    "x": 248,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 3.png",
+   "frame": {
+    "x": 372,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 4.png",
+   "frame": {
+    "x": 0,
+    "y": 163,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 5.png",
+   "frame": {
+    "x": 124,
+    "y": 163,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 6.png",
+   "frame": {
+    "x": 248,
+    "y": 163,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 7.png",
+   "frame": {
+    "x": 372,
+    "y": 163,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 8.png",
+   "frame": {
+    "x": 0,
+    "y": 326,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 9.png",
+   "frame": {
+    "x": 124,
+    "y": 326,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 10.png",
+   "frame": {
+    "x": 248,
+    "y": 326,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-abyssal-crown 11.png",
+   "frame": {
+    "x": 372,
+    "y": 326,
+    "w": 124,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 124,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 124,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7055214723926381
+   },
+   "duration": 63
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-abyssal-crown.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 496,
+   "h": 489
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 62,
+   "y": 115
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-abyssal-crown",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}
