@@ -20,7 +20,7 @@ const DISCOVERY_SAVE_PATH := "user://discovered_cards.cfg"
 const PROFILE_SAVE_PATH := "user://player_profile.cfg"
 const RUN_SAVE_FMT := "user://save_run_%s.cfg"
 const MAX_CARD_UPGRADE_LEVEL := 5
-const MAX_ACTIVE_RELICS_PER_RUN := 3
+const MAX_ACTIVE_RELICS_PER_RUN := 6
 const BASE_CARD_STATS := {
 	CardData.Suit.SPADE: {"hp": 85.0, "atk": 24.0},
 	CardData.Suit.HEART: {"hp": 90.0, "atk": 14.0},
@@ -37,6 +37,7 @@ var treasury_gold: int = 120
 var forge_embers: int = 3
 var card_upgrades: Dictionary = {}
 var discovered_relic_counts: Dictionary = {}
+var arena_tutorial_done: bool = false
 var vault_relics: Array[String] = []
 var prepared_relics: Array[String] = []
 var pending_new_run_relics: Array[String] = []
@@ -306,17 +307,17 @@ func purchase_relic_with_treasury(relic_id: String) -> Dictionary:
 		return {"ok": false, "reason": "invalid"}
 	if vault_relics.has(relic_id) or prepared_relics.has(relic_id):
 		return {"ok": false, "reason": "owned"}
-	var price := RelicCatalog.get_treasury_price(relic_id)
+	var price := RelicCatalog.get_shard_price(relic_id)
 	if price <= 0:
 		return {"ok": false, "reason": "invalid"}
-	if treasury_gold < price:
-		return {"ok": false, "reason": "no_gold", "price": price, "missing": price - treasury_gold}
-	treasury_gold -= price
+	if forge_embers < price:
+		return {"ok": false, "reason": "no_shards", "price": price, "missing": price - forge_embers}
+	forge_embers -= price
 	vault_relics.append(relic_id)
 	discovered_relic_counts[relic_id] = int(discovered_relic_counts.get(relic_id, 0)) + 1
 	save_player_profile()
 	profile_changed.emit()
-	return {"ok": true, "price": price, "remaining_gold": treasury_gold}
+	return {"ok": true, "price": price, "remaining_shards": forge_embers, "remaining_gold": treasury_gold}
 
 
 func commit_relics_for_run(relic_ids: Array[String]) -> bool:
@@ -478,6 +479,7 @@ func load_player_profile() -> void:
 		for item in hist:
 			if item is Dictionary:
 				run_history.append((item as Dictionary).duplicate(true))
+	arena_tutorial_done = bool(cfg.get_value("tutorial", "arena_tutorial_done", false))
 
 
 func save_player_profile() -> void:
@@ -490,6 +492,7 @@ func save_player_profile() -> void:
 	cfg.set_value("relics", "prepared_relics", prepared_relics)
 	cfg.set_value("career", "stats", career_stats)
 	cfg.set_value("career", "run_history", run_history)
+	cfg.set_value("tutorial", "arena_tutorial_done", arena_tutorial_done)
 	cfg.save(PROFILE_SAVE_PATH)
 
 

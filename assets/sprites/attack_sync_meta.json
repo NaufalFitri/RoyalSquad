@@ -306,5 +306,13 @@
   "boss_frost_colossus": {
     "strike": 4,
     "count": 9
+  },
+  "skeleton_crossbow": {
+    "strike": 3,
+    "count": 9
+  },
+  "boss_void_arbalest": {
+    "strike": 4,
+    "count": 9
   }
 }

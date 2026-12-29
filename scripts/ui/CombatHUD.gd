@@ -166,15 +166,25 @@ var _relic_fx_lbl: Label
 var _relic_fx_tween: Tween
 var _run_ended_and_consumed: bool = false
 var _active_relic_panel: PanelContainer
-var _active_relic_bar: HBoxContainer
+var _active_relic_bar: VBoxContainer
+var _active_relic_hdr: Label
+var _relic_info_card: PanelContainer
+var _relic_info_rid: String = ""
+var _relic_info_hover_slot: Control = null
+var _shop_orb_glow_ring: Panel
+var _shop_orb_glow_tw: Tween
+var _tutorial_root: Control
+var _tutorial_backdrop: ColorRect
+var _tutorial_panel: PanelContainer
+var _tutorial_ring: Panel
+var _tutorial_step_lbl: Label
+var _tutorial_title_lbl: Label
+var _tutorial_body_lbl: Label
+var _tutorial_next_btn: Button
+var _tutorial_idx: int = -1
+var _tutorial_shown_this_run: bool = false
 var _spyglass_btn: Button
 var _mulligan_btn: Button
-var _relic_drawer_btn: Button
-var _relic_drawer_btn_lbl: Label
-var _relic_drawer_overlay: Control
-var _relic_drawer_panel: Panel
-var _relic_drawer_list: VBoxContainer
-var _relic_drawer_hdr: Label
 var _relic_prep_modal: Control
 var _victory_parchment: Control
 var _victory_play_btn: Button
@@ -574,6 +584,11 @@ const HAND_RANK_NAMES := {
 	PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH: "Myth: 4 of a Kind Flush",
 	PokerEvaluator.HandType.FLUSH_HOUSE: "Myth: Flush House",
 	PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH: "Myth: 5 of a Kind Flush",
+	PokerEvaluator.HandType.DOUBLE_TRIPS: "Impossible: Twin Trips",
+	PokerEvaluator.HandType.SIX_OF_A_KIND: "Impossible: 6 of a Kind",
+	PokerEvaluator.HandType.FULL_MANSION: "Impossible: Full Mansion",
+	PokerEvaluator.HandType.SEVEN_OF_A_KIND: "Impossible: 7 of a Kind",
+	PokerEvaluator.HandType.OCTET_FLUSH: "Impossible: Octet Imperial",
 }
 
 const BUFF_BADGE_META := {
@@ -598,22 +613,22 @@ const BUFF_BADGE_META := {
 const JOKER_TRUE_CHANCE: float = 0.08
 
 const BOSS_BUFF_POOL := [
-	{ "id": "titan_vitality", "title": "TITAN VITALITY", "desc": "+35% Squad Max HP & full heal.", "curse": "-12% Unit Move Speed." },
-	{ "id": "warlord_might", "title": "WARLORD MIGHT", "desc": "+30% Attack Damage all units.", "curse": "-15% Squad Max HP." },
-	{ "id": "quicksilver_tempo", "title": "QUICKSILVER TEMPO", "desc": "+24% Atk Spd & +20% Move Spd.", "curse": "Units take +12% damage." },
-	{ "id": "arcane_conduit", "title": "ARCANE CONDUIT", "desc": "+45 Max Stamina & +50% Regen.", "curse": "-10% Basic Attack Damage." },
-	{ "id": "commanders_banner", "title": "WAR BANNER", "desc": "+1 Max Deployed Unit Cap.", "curse": "-15% Squad Attack Speed." },
-	{ "id": "vampiric_pact", "title": "VAMPIRIC PACT", "desc": "+16% Lifesteal on all attacks.", "curse": "Castle loses 100 Max HP." },
-	{ "id": "royal_treasury", "title": "ROYAL TREASURY", "desc": "+300 Gold & 25% cheaper Draws.", "curse": "-12% Unit Skill Damage." },
-	{ "id": "arcane_mastery", "title": "ARCANE MASTERY", "desc": "+40% Skill Damage all Heroes.", "curse": "+20% Skill Stamina cost." },
-	{ "id": "iron_bulwark", "title": "IRON BULWARK", "desc": "+20% Damage Reduction.", "curse": "-14% Squad Attack Speed." },
-	{ "id": "thornmail_edict", "title": "THORNMAIL EDICT", "desc": "Reflect 32% melee damage.", "curse": "-15% Unit Move Speed." },
-	{ "id": "crown_tactician", "title": "CROWN TACTICIAN", "desc": "-25% Skill CD & -20% Stamina.", "curse": "-14% Squad Max HP." },
-	{ "id": "castle_mason", "title": "ROYAL MASONRY", "desc": "+240 Castle Max HP & heal.", "curse": "-10% Unit Attack Damage." },
-	{ "id": "executioners_oath", "title": "EXECUTIONER OATH", "desc": "+35% DMG vs foes < 50% HP.", "curse": "-18% Stamina Regen rate." },
-	{ "id": "phoenix_blessing", "title": "PHOENIX REVIVAL", "desc": "Fallen heroes revive at 100% HP.", "curse": "-15% Squad Max HP." },
-	{ "id": "chronicle_draw", "title": "ROYAL ARCHIVE", "desc": "+1 Free Draw every Prep (+1 now).", "curse": "-20 Max Squad Stamina." },
-	{ "id": "sovereign_forge", "title": "SOVEREIGN FORGE", "desc": "Evolved (T2+) gain +30% HP/ATK.", "curse": "Base (T1) units -15% ATK." },
+	{ "id": "titan_vitality", "title": "TITAN VITALITY", "desc": "All deployed Heroes gain +35% Max HP and heal to full right now.", "curse": "All Heroes walk 12% slower." },
+	{ "id": "warlord_might", "title": "WARLORD MIGHT", "desc": "All Heroes deal +30% basic & skill attack damage.", "curse": "All Heroes lose 15% Max HP." },
+	{ "id": "quicksilver_tempo", "title": "QUICKSILVER TEMPO", "desc": "Heroes attack 24% faster and move 20% faster.", "curse": "Heroes take +12% more damage from enemies." },
+	{ "id": "arcane_conduit", "title": "ARCANE CONDUIT", "desc": "+45 Max Squad Stamina & +50% faster Stamina recharge.", "curse": "Hero basic attacks deal 10% less damage." },
+	{ "id": "commanders_banner", "title": "WAR BANNER", "desc": "Deploy +1 extra Hero unit onto the battlefield.", "curse": "All Heroes attack 15% slower." },
+	{ "id": "vampiric_pact", "title": "VAMPIRIC PACT", "desc": "Heroes heal for 16% of all damage they deal to enemies.", "curse": "Your Royal Castle loses 100 Max HP." },
+	{ "id": "royal_treasury", "title": "ROYAL TREASURY", "desc": "Gain +300 Gold now & Card Draws cost 25% less this run.", "curse": "Hero special skills deal 12% less damage." },
+	{ "id": "arcane_mastery", "title": "ARCANE MASTERY", "desc": "All Hero special skills deal +40% bonus damage.", "curse": "Hero special skills cost 20% more Stamina." },
+	{ "id": "iron_bulwark", "title": "IRON BULWARK", "desc": "All Heroes take 20% less damage from every enemy hit.", "curse": "All Heroes attack 14% slower." },
+	{ "id": "thornmail_edict", "title": "THORNMAIL EDICT", "desc": "Heroes reflect 32% of incoming melee damage back at foes.", "curse": "All Heroes walk 15% slower." },
+	{ "id": "crown_tactician", "title": "CROWN TACTICIAN", "desc": "Hero skills recharge 25% faster and cost 20% less Stamina.", "curse": "All Heroes lose 14% Max HP." },
+	{ "id": "castle_mason", "title": "ROYAL MASONRY", "desc": "Royal Castle gains +240 Max HP and repairs +240 HP now.", "curse": "All Heroes deal 10% less Attack damage." },
+	{ "id": "executioners_oath", "title": "EXECUTIONER OATH", "desc": "Heroes deal +35% bonus damage to enemies below 50% HP.", "curse": "Squad Stamina recharges 18% slower." },
+	{ "id": "phoenix_blessing", "title": "PHOENIX REVIVAL", "desc": "Fallen Heroes revive next wave at 100% HP instead of 50%.", "curse": "All Heroes lose 15% Max HP." },
+	{ "id": "chronicle_draw", "title": "ROYAL ARCHIVE", "desc": "Draw +1 free card now and +1 free card every Prep phase.", "curse": "-20 Max Squad Stamina." },
+	{ "id": "sovereign_forge", "title": "SOVEREIGN FORGE", "desc": "Evolved Heroes (Tier 2+) gain +30% Max HP & Attack.", "curse": "Base Heroes (Tier 1) deal 15% less Attack." },
 ]
 
 func _vp_size() -> Vector2:
@@ -677,6 +692,8 @@ func _ready() -> void:
 		shop_panel.relic_purchased.connect(_on_shop_relic_purchased)
 	if wave_spawner != null and wave_spawner.has_signal("relic_dropped"):
 		wave_spawner.relic_dropped.connect(_on_wave_spawner_relic_dropped)
+	if wave_spawner != null and wave_spawner.has_signal("energy_orbs_earned"):
+		wave_spawner.energy_orbs_earned.connect(_on_energy_orbs_earned)
 	board_manager.unit_tactical_clicked.connect(func(_s): _refresh_tactics_dock())
 	board_manager.arena_point_clicked.connect(_on_tactical_arena_point_clicked)
 	board_manager.tactical_selection_changed.connect(func(slots: Array):
@@ -1052,6 +1069,8 @@ func _apply_card_border_params(mat: ShaderMaterial, card: CardData) -> void:
 	var hand_rank: int = card.highest_fusion_hand
 	if hand_rank == 0:
 		match card.ascended_form:
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE: hand_rank = PokerEvaluator.HandType.OCTET_FLUSH
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: hand_rank = PokerEvaluator.HandType.SIX_OF_A_KIND
 			CardData.AscendedForm.MYTH_FIVE_FLUSH: hand_rank = PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH
 			CardData.AscendedForm.MYTH_FLUSH_HOUSE: hand_rank = PokerEvaluator.HandType.FLUSH_HOUSE
 			CardData.AscendedForm.MYTH_FOUR_FLUSH: hand_rank = PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH
@@ -1073,7 +1092,13 @@ func _apply_card_border_params(mat: ShaderMaterial, card: CardData) -> void:
 				elif card.evolution_tier == 3: hand_rank = PokerEvaluator.HandType.TWO_PAIR
 				elif card.evolution_tier == 2: hand_rank = PokerEvaluator.HandType.PAIR
 
-	if hand_rank == PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH or card.ascended_form == CardData.AscendedForm.MYTH_FIVE_FLUSH or card.evolution_tier >= 10:
+	if hand_rank >= 14 or card.ascended_form == CardData.AscendedForm.IMPOSSIBLE_CELESTIAL or card.ascended_form == CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+		b_col = Color(0.32, 0.96, 1.0, 1.0)
+		b_col_b = Color(1.0, 0.88, 0.34, 1.0)
+		s_col = Color(0.92, 1.0, 1.0, 1.0)
+		speed = 5.8
+		mode = 2
+	elif hand_rank == PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH or card.ascended_form == CardData.AscendedForm.MYTH_FIVE_FLUSH or card.evolution_tier >= 10:
 		b_col = Color(1.0, 0.32, 0.62, 1.0)
 		b_col_b = Color(1.0, 0.92, 0.34, 1.0)
 		s_col = Color(1.0, 0.96, 0.72, 1.0)
@@ -1682,6 +1707,8 @@ func _open_tactical_map_scroll(_slots: Array = []) -> void:
 
 
 func _close_tactical_map_scroll() -> void:
+	if _active_tactical_tool == "order" or (board_manager != null and (board_manager.tactical_brush == "order" or board_manager.tactical_pick_mode == "order")):
+		_set_tactical_pick_mode("")
 	if _tactical_map_scroll == null or not is_instance_valid(_tactical_map_scroll):
 		return
 	if not _tactical_map_scroll.visible or _tactical_scroll_closing:
@@ -1866,7 +1893,7 @@ func _setup_boss_buff_modal() -> void:
 	_boss_buff_overlay.add_child(dim)
 
 	var is_mob := _is_mobile()
-	var frame_sz := Vector2(780.0, 412.0) if is_mob else Vector2(720.0, 342.0)
+	var frame_sz := Vector2(780.0, 428.0) if is_mob else Vector2(720.0, 358.0)
 	var frame := Control.new()
 	frame.size = frame_sz
 	frame.position = (_vp_size() - frame_sz) * 0.5
@@ -2259,7 +2286,7 @@ func _on_boss_buff_choice_requested(cleared_wave: int) -> void:
 		_boss_buff_title.text = "WAVE %d BOSS SLAIN — CHOOSE 1 BLESSING" % cleared_wave
 
 	var is_mob := _is_mobile()
-	var card_sz := Vector2(170.0, 234.0) if is_mob else Vector2(158.0, 214.0)
+	var card_sz := Vector2(172.0, 248.0) if is_mob else Vector2(160.0, 228.0)
 
 	for b_info in picks:
 		var card_btn := Button.new()
@@ -3315,7 +3342,8 @@ func _setup_extra_ui() -> void:
 	sell_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sell_zone_panel.add_child(sell_lbl)
 
-	hand_container.custom_minimum_size = Vector2(360, 129)
+	hand_container.custom_minimum_size = Vector2(346, 114)
+	hand_container.size = Vector2(346, 114)
 	hand_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_container.z_index = 5
@@ -3333,7 +3361,6 @@ func _setup_extra_ui() -> void:
 	hand_container.add_child(_merge_combo_outline)
 
 	_setup_inspect_drop_slot()
-	_setup_lower_left_relic_button()
 	_setup_tactics_dock()
 	_setup_inspector_sidebar()
 	_setup_boss_buff_modal()
@@ -3349,6 +3376,8 @@ func _setup_extra_ui() -> void:
 	_setup_speed_button()
 	_setup_merge_banner()
 	_setup_tooltip_theme()
+	_layout_active_relic_panel()
+	_setup_arena_tutorial()
 	if table_rect and is_instance_valid(table_rect) and hud_frame and is_instance_valid(hud_frame):
 		move_child(table_rect, hud_frame.get_index() + 1)
 
@@ -3465,7 +3494,11 @@ func _setup_hud_frame() -> void:
 	_setup_run_buffs_bar()
 	_setup_castle_siege_hud()
 
-	_hand_home = (Vector2(280.0, 338.0) if is_mob else Vector2(300.0, 368.0)) + cx + Vector2(0.0, bot)
+	_hand_home = (Vector2(266.0, 338.0) if is_mob else Vector2(268.0, 368.0)) + cx + Vector2(0.0, bot)
+	var hc_size_rel := Vector2(348.0, 128.0) if is_mob else Vector2(346.0, 114.0)
+	if hand_container != null and is_instance_valid(hand_container):
+		hand_container.custom_minimum_size = hc_size_rel
+		hand_container.size = hc_size_rel
 	_hand_status_home = (Vector2(290.0, 470.0) if is_mob else Vector2(320.0, 480.0)) + cx + Vector2(0.0, bot)
 	var hs_size := Vector2(380.0, 36.0) if is_mob else Vector2(320.0, 28.0)
 	var hs_font := 14 if is_mob else 11
@@ -3495,7 +3528,7 @@ func _setup_hud_frame() -> void:
 	hand_status_label.clip_text = true
 	hand_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
-	var hc_size := Vector2(380.0, 128.0) if is_mob else Vector2(360.0, 114.0)
+	var hc_size := Vector2(348.0, 128.0) if is_mob else Vector2(346.0, 114.0)
 	if hand_container.get_parent() != self:
 		hand_container.reparent(self)
 	hand_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -4173,11 +4206,17 @@ func _relayout_hud() -> void:
 		settings_button.position = Vector2(vp.x - settings_button.size.x - (4.0 if is_mob else 6.0), 2.0 if is_mob else HUD_SETTINGS_RECT.position.y)
 	if shop_button != null and is_instance_valid(shop_button):
 		shop_button.position = Vector2(0.0, 127.0 if is_mob else 135.0)
+	_layout_active_relic_panel()
+	_layout_arena_tutorial()
 
 	if table_rect != null and is_instance_valid(table_rect):
 		_table_home = Vector2(TABLE_SCREEN_X + cx.x, vp.y - table_rect.size.y)
 		_place_table_integrations()
-	_hand_home = (Vector2(280.0, 338.0) if is_mob else Vector2(300.0, 368.0)) + cx + Vector2(0.0, bot)
+	_hand_home = (Vector2(266.0, 338.0) if is_mob else Vector2(268.0, 368.0)) + cx + Vector2(0.0, bot)
+	var hc_size_rel := Vector2(348.0, 128.0) if is_mob else Vector2(346.0, 114.0)
+	if hand_container != null and is_instance_valid(hand_container):
+		hand_container.custom_minimum_size = hc_size_rel
+		hand_container.size = hc_size_rel
 	_hand_status_home = (Vector2(290.0, 470.0) if is_mob else Vector2(320.0, 480.0)) + cx + Vector2(0.0, bot)
 	_apply_table_offset(_table_offset)
 	if _inspect_drop_slot != null and is_instance_valid(_inspect_drop_slot):
@@ -4238,6 +4277,19 @@ func _setup_shop_sidebar() -> void:
 	shop_icon.size = Vector2(icon_sz, icon_sz)
 	shop_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shop_button.add_child(shop_icon)
+	_shop_orb_glow_ring = Panel.new()
+	_shop_orb_glow_ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shop_orb_glow_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shop_orb_glow_ring.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var orb_glow_sb := StyleBoxFlat.new()
+	orb_glow_sb.bg_color = Color(0.26, 0.82, 1.0, 0.34)
+	orb_glow_sb.border_color = Color(0.62, 0.96, 1.0, 0.98)
+	orb_glow_sb.set_border_width_all(3)
+	orb_glow_sb.set_corner_radius_all(6)
+	orb_glow_sb.shadow_color = Color(0.32, 0.86, 1.0, 0.85)
+	orb_glow_sb.shadow_size = 10
+	_shop_orb_glow_ring.add_theme_stylebox_override("panel", orb_glow_sb)
+	shop_button.add_child(_shop_orb_glow_ring)
 	shop_button.pressed.connect(_on_shop_button_pressed)
 	add_child(shop_button)
 
@@ -4249,13 +4301,101 @@ func _setup_shop_sidebar() -> void:
 	add_child(shop_panel)
 
 
+func _on_energy_orbs_earned(amount: int, source_pos: Vector2, is_world_pos: bool) -> void:
+	if amount <= 0 or not is_inside_tree() or shop_button == null or not is_instance_valid(shop_button):
+		return
+	var vp := _vp_size()
+	var start_pt := Vector2(vp.x * 0.5, vp.y * 0.5)
+	if is_world_pos:
+		var vport := get_viewport()
+		start_pt = (vport.get_canvas_transform() * source_pos) if vport != null else source_pos
+	elif start_wave_button != null and is_instance_valid(start_wave_button):
+		start_pt = start_wave_button.global_position + start_wave_button.size * 0.5
+	start_pt = Vector2(clampf(start_pt.x, 16.0, vp.x - 16.0), clampf(start_pt.y, 16.0, vp.y - 16.0))
+	var target_pt := shop_button.global_position + Vector2(shop_button.size.x * 0.44, shop_button.size.y * 0.5)
+	var orb_burst := mini(amount, 5)
+	for i in range(orb_burst):
+		_spawn_flying_energy_orb(start_pt, target_pt, float(i) * 0.065)
+
+
+func _spawn_flying_energy_orb(start_pt: Vector2, target_pt: Vector2, delay: float) -> void:
+	if not is_inside_tree():
+		return
+	var orb_root := Control.new()
+	orb_root.z_index = 140
+	orb_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	orb_root.position = start_pt
+	orb_root.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	add_child(orb_root)
+
+	var halo := Panel.new()
+	halo.position = Vector2(-12.0, -12.0)
+	halo.size = Vector2(24.0, 24.0)
+	halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = Color(0.28, 0.86, 1.0, 0.55)
+	hsb.border_color = Color(0.75, 0.97, 1.0, 0.90)
+	hsb.set_border_width_all(1)
+	hsb.set_corner_radius_all(12)
+	hsb.shadow_color = Color(0.32, 0.88, 1.0, 0.85)
+	hsb.shadow_size = 8
+	halo.add_theme_stylebox_override("panel", hsb)
+	orb_root.add_child(halo)
+
+	var ico := TextureRect.new()
+	ico.texture = ShopPanelScript.get_orb_icon_texture()
+	ico.position = Vector2(-9.0, -9.0)
+	ico.size = Vector2(18.0, 18.0)
+	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	orb_root.add_child(ico)
+
+	var mid := start_pt.lerp(target_pt, 0.45) + Vector2(randf_range(-24.0, 24.0), -36.0)
+	var tw := orb_root.create_tween()
+	tw.set_ignore_time_scale(true)
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_property(orb_root, "modulate:a", 1.0, 0.06)
+	tw.tween_method(func(t: float):
+		if is_instance_valid(orb_root):
+			var a := start_pt.lerp(mid, t)
+			var b := mid.lerp(target_pt, t)
+			orb_root.position = a.lerp(b, t)
+			var sc := 1.15 - 0.30 * t
+			orb_root.scale = Vector2(sc, sc)
+	, 0.0, 1.0, 0.48).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		if is_instance_valid(orb_root):
+			orb_root.queue_free()
+		_pulse_shop_orb_glow()
+	)
+
+
+func _pulse_shop_orb_glow() -> void:
+	if shop_button == null or not is_instance_valid(shop_button):
+		return
+	AudioManager.play("magic_ui_1", 0.05, -8.0)
+	if _shop_orb_glow_tw != null and _shop_orb_glow_tw.is_valid():
+		_shop_orb_glow_tw.kill()
+	shop_button.modulate = Color(0.82, 1.38, 1.68, 1.0)
+	if _shop_orb_glow_ring != null and is_instance_valid(_shop_orb_glow_ring):
+		_shop_orb_glow_ring.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	_shop_orb_glow_tw = create_tween().set_parallel(true)
+	_shop_orb_glow_tw.set_ignore_time_scale(true)
+	_shop_orb_glow_tw.tween_property(shop_button, "modulate", Color.WHITE, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if _shop_orb_glow_ring != null and is_instance_valid(_shop_orb_glow_ring):
+		_shop_orb_glow_tw.tween_property(_shop_orb_glow_ring, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
 func _on_drl_policy_upgraded(new_variant: String, new_level: int) -> void:
 	if board_manager != null and board_manager.has_method("set_drl_policy_level"):
 		board_manager.set_drl_policy_level(new_level)
 	show_wave_banner("AI DOCTRINE LV.%d — %s POLICY!" % [new_level, new_variant.to_upper()], Color(0.55, 0.96, 1.0), 2.0)
 
 func _on_shop_button_pressed() -> void:
-	_close_relic_drawer()
+	_hide_relic_info_card()
 	if shop_panel.visible:
 		shop_panel.close()
 	else:
@@ -5798,6 +5938,7 @@ func export_run_state() -> Dictionary:
 		"completed_wave": completed_wave,
 		"display_wave": completed_wave + 1,
 		"chips": wave_spawner.chips if wave_spawner != null else 360,
+		"energy_orbs": wave_spawner.energy_orbs if wave_spawner != null else 0,
 		"current_draw_cost": current_draw_cost,
 		"units_count": unit_count,
 		"deck": serialized_deck,
@@ -5807,6 +5948,7 @@ func export_run_state() -> Dictionary:
 		"active_run_buffs": board_manager.active_run_buffs.duplicate(true) if board_manager != null else {},
 		"owned_relic_ids": shop_panel.owned_relic_ids.duplicate() if shop_panel != null else [],
 		"drl_relic_level": int(shop_panel.get("drl_relic_level")) if shop_panel != null else 0,
+		"shop_rerolls_this_wave": int(shop_panel.get("rerolls_this_wave")) if shop_panel != null else 0,
 		"active_relic_ids": active_relic_ids.duplicate(),
 		"pending_relic_drops": pending_relic_drops.duplicate(true),
 		"run_dropped_relic_ids": wave_spawner.run_dropped_relic_ids.duplicate() if wave_spawner != null else [],
@@ -5834,6 +5976,7 @@ func export_run_state() -> Dictionary:
 	if wave_spawner != null:
 		state["threatened_gate_ids"] = wave_spawner.threatened_gate_ids.duplicate()
 		state["threatened_branches"] = wave_spawner.threatened_branches.duplicate(true)
+		state["wave_squad_theme"] = int(wave_spawner.current_wave_theme)
 		if wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle):
 			state["castle_hp"] = wave_spawner.royal_castle.hp
 			state["castle_max_hp"] = wave_spawner.royal_castle.max_hp
@@ -5857,6 +6000,8 @@ func _restore_loaded_run(state: Dictionary) -> void:
 		wave_spawner.is_wave_active = false
 		wave_spawner.chips = saved_chips
 		wave_spawner.chips_changed.emit(wave_spawner.chips)
+		wave_spawner.energy_orbs = maxi(0, int(state.get("energy_orbs", 0)))
+		wave_spawner.energy_orbs_changed.emit(wave_spawner.energy_orbs)
 		if wave_spawner.royal_castle != null and is_instance_valid(wave_spawner.royal_castle) and state.has("castle_hp"):
 			wave_spawner.royal_castle.max_hp = float(state.get("castle_max_hp", wave_spawner.royal_castle.max_hp))
 			wave_spawner.royal_castle.hp = clampf(float(state.get("castle_hp", wave_spawner.royal_castle.max_hp)), 1.0, wave_spawner.royal_castle.max_hp)
@@ -5974,7 +6119,9 @@ func _restore_loaded_run(state: Dictionary) -> void:
 		shop_panel.drl_relic_level = clampi(saved_drl_lvl, 0, ShopPanelScript.MAX_DRL_RELIC_LEVEL)
 		if board_manager != null and board_manager.has_method("set_drl_policy_level"):
 			board_manager.set_drl_policy_level(shop_panel.drl_relic_level)
-		shop_panel.refresh_for_round()
+		shop_panel.refresh_for_round(completed_wave + 1)
+		shop_panel.rerolls_this_wave = maxi(0, int(state.get("shop_rerolls_this_wave", 0)))
+		shop_panel._update_buttons()
 	pending_relic_drops.clear()
 	var raw_drops: Variant = state.get("pending_relic_drops", [])
 	if raw_drops is Array:
@@ -6001,6 +6148,8 @@ func _restore_loaded_run(state: Dictionary) -> void:
 	var spd_idx := clampi(int(state.get("speed_index", 0)), 0, GAME_SPEED_LEVELS.size() - 1)
 	set_game_speed(GAME_SPEED_LEVELS[spd_idx])
 	_on_prep_phase_started(completed_wave + 1)
+	if wave_spawner != null and state.has("wave_squad_theme"):
+		wave_spawner.current_wave_theme = clampi(int(state.get("wave_squad_theme", 0)), 0, 3) as WaveSpawner.WaveSquadTheme
 	var cam := get_parent().get_node_or_null("Camera2D") if get_parent() != null else null
 	if cam != null and cam.has_method("_on_prep_phase_started"):
 		cam.call("_on_prep_phase_started", completed_wave + 1)
@@ -6064,7 +6213,7 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	sell_zone_panel.visible = true
 	if shop_panel:
 		shop_panel.close()
-		shop_panel.refresh_for_round()
+		shop_panel.refresh_for_round(next_wave)
 	_update_draw_button_text()
 	_update_wave_type_label(next_wave)
 	_set_all_unit_badges_visible(true)
@@ -6073,6 +6222,9 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	_resolve_all_joker_morphs_immediately()
 	_refresh_active_relic_hud()
 	_rebuild_hand_ui()
+	if next_wave == 1 and not _tutorial_shown_this_run and not GameConfig.arena_tutorial_done and (board_manager == null or not board_manager.training_mode):
+		_tutorial_shown_this_run = true
+		_schedule_arena_tutorial_start()
 	if board_manager != null and not _needs_initial_hand_deal and not _initial_deal_running:
 		var bonus_draws := int(board_manager.active_run_buffs.get("free_draws", 0))
 		if bonus_draws > 0:
@@ -6097,11 +6249,13 @@ func _on_combat_phase_started(active_wave: int) -> void:
 	_update_wave_type_label(active_wave)
 	if active_wave > 0 and active_wave % 10 == 0:
 		var bname: String = wave_spawner.get_boss_banner_name(active_wave) if (wave_spawner != null and wave_spawner.has_method("get_boss_banner_name")) else "ABYSSAL OVERLORD"
-		show_wave_banner("BOSS WAVE %d — %s!" % [active_wave, bname], Color(1.0, 0.36, 0.24), 2.4)
+		show_wave_banner("BOSS WAVE %d — %s & ESCORTS!" % [active_wave, bname], Color(1.0, 0.36, 0.24), 2.4)
 	elif active_wave > 0 and active_wave % 5 == 0:
-		show_wave_banner("ELITE WAVE %d!" % active_wave, Color(1.0, 0.62, 0.25), 1.9)
+		var eth := wave_spawner.get_wave_theme_label(active_wave) if (wave_spawner != null and wave_spawner.has_method("get_wave_theme_label")) else ""
+		show_wave_banner(("ELITE WAVE %d — %s!" % [active_wave, eth]) if eth != "" else ("ELITE WAVE %d!" % active_wave), Color(1.0, 0.62, 0.25), 1.9)
 	else:
-		show_wave_banner("WAVE %d" % active_wave, Color(1.0, 0.92, 0.45), 1.5)
+		var wth := wave_spawner.get_wave_theme_label(active_wave) if (wave_spawner != null and wave_spawner.has_method("get_wave_theme_label")) else ""
+		show_wave_banner(("WAVE %d — %s!" % [active_wave, wth]) if wth != "" else ("WAVE %d" % active_wave), Color(1.0, 0.92, 0.45), 1.6)
 	_refresh_hand_poker_state()
 	_refresh_active_relic_hud()
 	_finish_initial_hand_deal_immediately()
@@ -6572,12 +6726,16 @@ func _draw_one_card(free_draw: bool = false) -> void:
 func _get_hand_slot_transform(idx: int, count: int, is_hovered: bool, in_combo: bool) -> Dictionary:
 	var is_mob := _is_mobile()
 	var card_size := _get_hand_card_size()
+	var card_sc := 0.90 if count >= 7 else (0.95 if count == 6 else 1.0)
+	var eff_w := card_size.x * card_sc
 	var center_x := hand_container.size.x * 0.5
 	var base_y := 6.0
-	var base_sp := 64.0 if is_mob else 56.0
-	var spacing_x := base_sp if count <= 5 else minf(base_sp, maxf(34.0, (hand_container.size.x - card_size.x - 16.0) / float(count - 1)))
+	var base_sp := 62.0 if is_mob else 56.0
+	var max_fit_sp := maxf(22.0, (hand_container.size.x - eff_w - 6.0) / float(maxi(1, count - 1)))
+	var spacing_x := base_sp if count <= 5 else minf(base_sp, max_fit_sp)
 	var t := 0.0 if count <= 1 else (float(idx) / float(count - 1)) * 2.0 - 1.0
 	var target_x := center_x + (t * spacing_x * (count - 1) * 0.5) - (card_size.x * 0.5)
+	target_x = clampf(target_x, 0.0, maxf(0.0, hand_container.size.x - card_size.x))
 	var arch_y := t * t * 3.5
 	var lift_y := 0.0
 	if is_hovered:
@@ -6587,7 +6745,7 @@ func _get_hand_slot_transform(idx: int, count: int, is_hovered: bool, in_combo: 
 	var target_y := base_y + (0.0 if is_hovered else arch_y) - lift_y
 	var target_rot := 0.0 if is_hovered else (t * 3.0)
 	var hover_sc := 1.10 if is_mob else 1.06
-	var target_scale := Vector2(hover_sc, hover_sc) if is_hovered else Vector2.ONE
+	var target_scale := Vector2(hover_sc, hover_sc) if is_hovered else Vector2(card_sc, card_sc)
 	return { "pos": Vector2(target_x, target_y), "rot": target_rot, "scale": target_scale }
 
 
@@ -7006,6 +7164,14 @@ func _update_draw_button_text() -> void:
 	_update_draw_stack()
 
 func _input(event: InputEvent) -> void:
+	if _relic_info_card != null and is_instance_valid(_relic_info_card) and _relic_info_card.visible:
+		var is_press := (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
+		if is_press:
+			var pt: Vector2 = (event as InputEventMouseButton).position if event is InputEventMouseButton else (event as InputEventScreenTouch).position
+			var over_card := _relic_info_card.get_global_rect().has_point(pt)
+			var over_panel := _active_relic_panel != null and is_instance_valid(_active_relic_panel) and _active_relic_panel.visible and _active_relic_panel.get_global_rect().has_point(pt)
+			if not over_card and not over_panel:
+				_hide_relic_info_card()
 	if _boss_buff_overlay != null and _boss_buff_overlay.visible:
 		return
 	if _fusion_confirm_overlay != null and _fusion_confirm_overlay.visible:
@@ -7117,13 +7283,21 @@ func _rebuild_hand_ui() -> void:
 	_refresh_hand_poker_state()
 
 func _process(delta: float) -> void:
-	for fl in _side_left_enemy_flags + _side_right_enemy_flags:
+	var has_vis_flag := false
+	for fl in _side_left_enemy_flags:
 		if fl != null and fl.visible:
-			var cur_xf := get_viewport().get_canvas_transform()
-			if cur_xf != _last_flag_xform:
-				_last_flag_xform = cur_xf
-				_update_enemy_flag_positions()
+			has_vis_flag = true
 			break
+	if not has_vis_flag:
+		for fl in _side_right_enemy_flags:
+			if fl != null and fl.visible:
+				has_vis_flag = true
+				break
+	if has_vis_flag:
+		var cur_xf := get_viewport().get_canvas_transform()
+		if cur_xf != _last_flag_xform:
+			_last_flag_xform = cur_xf
+			_update_enemy_flag_positions()
 	var torch_t := float(Time.get_ticks_msec()) * 0.001
 	if _torch_flame_mat != null:
 		_torch_flame_mat.set_shader_parameter("time_sec", torch_t)
@@ -7974,7 +8148,7 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 	var is_higher_combo := PokerEvaluator.hand_power_rank(hand_type) > PokerEvaluator.hand_power_rank(prev_hand)
 	var inherit_ratio: float = float(meta["inherit"])
 
-	if hand_type == PokerEvaluator.HandType.FULL_HOUSE or hand_type == PokerEvaluator.HandType.FLUSH_HOUSE:
+	if hand_type == PokerEvaluator.HandType.FULL_HOUSE or hand_type == PokerEvaluator.HandType.FLUSH_HOUSE or hand_type == PokerEvaluator.HandType.FULL_MANSION:
 		for idx in indices:
 			var sc := hand[idx]
 			if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):
@@ -8105,6 +8279,8 @@ func _on_hand_evaluated(result: Dictionary) -> void:
 		hcol = Color(0.45, 0.98, 1.0)
 	elif deployed > max_units:
 		hcol = Color(1.0, 0.34, 0.32)
+	elif PokerEvaluator.is_impossible_hand(ht):
+		hcol = Color(0.42, 0.96, 1.0)
 	elif PokerEvaluator.is_myth_hand(ht):
 		hcol = Color(1.0, 0.44, 0.72)
 	elif PokerEvaluator.hand_power_rank(ht) >= 10:
@@ -8347,11 +8523,12 @@ func _show_evolution_showcase(hand_name: String, result_card: CardData) -> void:
 		return
 	if not GameConfig.mark_evolution_showcase_seen(result_card):
 		return
+	var is_imp := PokerEvaluator.is_impossible_hand(result_card.highest_fusion_hand)
 	var is_myth := PokerEvaluator.is_myth_hand(result_card.highest_fusion_hand)
 	_evo_showcase_icon.texture = _get_unit_preview_texture(result_card)
-	var stars := "★".repeat(mini(10, maxi(1, result_card.evolution_tier)))
-	_evo_showcase_tier.text = "%s  •  %s" % ["MYTHIC ASCENSION" if is_myth else "ROYAL ASCENSION", stars]
-	_evo_showcase_tier.add_theme_color_override("font_color", Color(1.0, 0.48, 0.84) if is_myth else Color(1.0, 0.86, 0.32))
+	var stars := "★".repeat(mini(13, maxi(1, result_card.evolution_tier)))
+	_evo_showcase_tier.text = "%s  •  %s" % ["IMPOSSIBLE ASCENSION" if is_imp else ("MYTHIC ASCENSION" if is_myth else "ROYAL ASCENSION"), stars]
+	_evo_showcase_tier.add_theme_color_override("font_color", Color(0.42, 0.96, 1.0) if is_imp else (Color(1.0, 0.48, 0.84) if is_myth else Color(1.0, 0.86, 0.32)))
 	_evo_showcase_name.text = result_card.card_name.to_upper()
 	_evo_showcase_meta.text = "%s  •  Skill: %s" % [hand_name.to_upper(), BaseUnit.get_card_skill_name(result_card)]
 
@@ -8692,24 +8869,43 @@ func _roll_guaranteed_victory_boss_drop() -> Dictionary:
 func _setup_active_relic_hud_bar() -> void:
 	if _active_relic_panel != null and is_instance_valid(_active_relic_panel):
 		return
-	var is_mob := _is_mobile()
 	_active_relic_panel = PanelContainer.new()
-	_active_relic_panel.position = Vector2(14.0 if is_mob else 20.0, 104.0 if is_mob else 102.0) + _cx_off()
-	_active_relic_panel.z_index = 18
+	_active_relic_panel.name = "LeftActiveRelicPanel"
+	_active_relic_panel.z_index = 100
 	_active_relic_panel.visible = false
 	_active_relic_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_active_relic_panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.06, 0.038, 0.03, 0.86), UITheme.GOLD_BORDER_SUBTLE, 1, 4, 2))
+	_active_relic_panel.add_theme_stylebox_override("panel", UITheme.make_relic_strip_sb())
 	add_child(_active_relic_panel)
 
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 3)
-	_active_relic_panel.add_child(hbox)
+	var outer_vb := VBoxContainer.new()
+	outer_vb.add_theme_constant_override("separation", 4)
+	outer_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_relic_panel.add_child(outer_vb)
 
-	_active_relic_bar = HBoxContainer.new()
-	_active_relic_bar.add_theme_constant_override("separation", 3)
-	hbox.add_child(_active_relic_bar)
+	var hdr := Label.new()
+	hdr.text = "RELICS 0/%d" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_override("font", FONT_HUD)
+	hdr.add_theme_font_size_override("font_size", 7 if _is_mobile() else 6)
+	hdr.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_relic_hdr = hdr
+	outer_vb.add_child(hdr)
 
-	# Kept as hidden refs for backwards signal/test compatibility; triggered via top-left Relic drawer
+	_active_relic_bar = VBoxContainer.new()
+	_active_relic_bar.add_theme_constant_override("separation", 4)
+	_active_relic_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	outer_vb.add_child(_active_relic_bar)
+
+	_relic_info_card = PanelContainer.new()
+	_relic_info_card.name = "RelicHoverInfoCard"
+	_relic_info_card.z_index = 145
+	_relic_info_card.visible = false
+	_relic_info_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_relic_info_card.custom_minimum_size = Vector2(216.0 if _is_mobile() else 196.0, 0.0)
+	_relic_info_card.add_theme_stylebox_override("panel", UITheme.make_relic_card_sb())
+	add_child(_relic_info_card)
+
 	_spyglass_btn = Button.new()
 	_spyglass_btn.visible = false
 	_spyglass_btn.pressed.connect(_open_spyglass_modal)
@@ -8720,51 +8916,323 @@ func _setup_active_relic_hud_bar() -> void:
 	_mulligan_btn.pressed.connect(_open_mulligan_modal)
 	add_child(_mulligan_btn)
 
+	_layout_active_relic_panel()
 	_refresh_active_relic_hud()
+
+
+func _layout_active_relic_panel() -> void:
+	if _active_relic_panel == null or not is_instance_valid(_active_relic_panel):
+		return
+	var is_mob := _is_mobile()
+	var base_y := (shop_button.position.y + shop_button.size.y + 8.0) if (shop_button != null and is_instance_valid(shop_button)) else (210.0 if is_mob else 208.0)
+	_active_relic_panel.position = Vector2(8.0 if is_mob else 6.0, base_y)
+	_reposition_relic_info_card()
+
+
+func _get_relic_display_info(rid: String) -> Dictionary:
+	if rid == ShopPanelScript.SUN_JOKER_RELIC_ID:
+		return {
+			"name": "Sun Joker",
+			"faction": "Wildcard",
+			"rarity": "LEGENDARY",
+			"desc": "Dealt a Sun Joker wildcard + +15% Draw Gold discount for the run.",
+		}
+	if rid == ShopPanelScript.DRL_CODEX_RELIC_ID:
+		var lv := int(shop_panel.get("drl_relic_level")) if shop_panel != null else 1
+		var var_name := str(shop_panel.call("get_drl_policy_variant")).to_upper() if (shop_panel != null and shop_panel.has_method("get_drl_policy_variant")) else "400K"
+		return {
+			"name": "Tactician's War Codex Lv.%d" % maxi(1, lv),
+			"faction": "AI Doctrine",
+			"rarity": "EPIC",
+			"desc": "Hero AI policy: %s. Caution: higher AI levels change positioning and may behave unpredictably." % var_name,
+		}
+	return RelicCatalogScript.get_relic(rid)
+
+
+func _show_relic_info_card(rid: String, anchor_slot: Control) -> void:
+	if _relic_info_card == null or not is_instance_valid(_relic_info_card):
+		return
+	var info := _get_relic_display_info(rid)
+	if info.is_empty():
+		return
+	_relic_info_rid = rid
+	_relic_info_hover_slot = anchor_slot
+	for ch in _relic_info_card.get_children():
+		ch.queue_free()
+
+	var is_mob := _is_mobile()
+	var is_sun := rid == ShopPanelScript.SUN_JOKER_RELIC_ID
+	var r_col := RelicCatalogScript.get_rarity_color(str(info.get("rarity", "RARE")))
+	_relic_info_card.add_theme_stylebox_override("panel", UITheme.make_relic_card_sb())
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	_relic_info_card.add_child(vb)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	vb.add_child(top)
+
+	var ico_wrap := PanelContainer.new()
+	ico_wrap.custom_minimum_size = Vector2(30.0, 30.0)
+	ico_wrap.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.03, 0.02, 0.96), r_col, 1, 4, 2))
+	top.add_child(ico_wrap)
+
+	var ico := TextureRect.new()
+	ico.custom_minimum_size = Vector2(24.0, 24.0)
+	ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ico.texture = ShopPanelScript.load_relic_icon_texture("card:joker_sun") if is_sun else (ShopPanelScript.load_relic_icon_texture("drl_war_grimoire.png") if rid == ShopPanelScript.DRL_CODEX_RELIC_ID else RelicCatalogScript.load_icon(rid))
+	ico_wrap.add_child(ico)
+
+	var title_vb := VBoxContainer.new()
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.add_theme_constant_override("separation", 1)
+	top.add_child(title_vb)
+
+	var nm := Label.new()
+	nm.text = str(info.get("name", rid)).to_upper()
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nm.add_theme_font_override("font", FONT_HUD)
+	nm.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+	nm.add_theme_color_override("font_color", r_col)
+	title_vb.add_child(nm)
+
+	var tag := Label.new()
+	tag.text = "%s · %s" % [str(info.get("rarity", "RARE")), str(info.get("faction", "Neutral"))]
+	tag.add_theme_font_override("font", FONT_BODY)
+	tag.add_theme_font_size_override("font_size", 8 if is_mob else 7)
+	tag.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	title_vb.add_child(tag)
+
+	var desc := Label.new()
+	desc.text = str(info.get("desc", ""))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(188.0 if is_mob else 172.0, 0.0)
+	desc.add_theme_font_override("font", FONT_BODY)
+	desc.add_theme_font_size_override("font_size", 9 if is_mob else 8)
+	desc.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	vb.add_child(desc)
+
+	var act_btn := _make_relic_action_button(rid)
+	if act_btn != null:
+		vb.add_child(act_btn)
+
+	var disband_btn := Button.new()
+	disband_btn.text = "DISBAND RELIC"
+	disband_btn.custom_minimum_size = Vector2(0.0, 22.0)
+	disband_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.style_secondary_button(disband_btn, 7)
+	disband_btn.add_theme_color_override("font_color", Color(1.0, 0.56, 0.48))
+	var disband_rid := rid
+	disband_btn.pressed.connect(func(): _disband_active_relic(disband_rid))
+	vb.add_child(disband_btn)
+
+	_relic_info_card.visible = true
+	_relic_info_card.reset_size()
+	_reposition_relic_info_card()
+
+
+func _disband_active_relic(rid: String) -> void:
+	if rid == "" or not active_relic_ids.has(rid):
+		return
+	var info := _get_relic_display_info(rid)
+	var rname := str(info.get("name", rid)).to_upper()
+	active_relic_ids.erase(rid)
+	if shop_panel != null and shop_panel.has_method("remove_owned_relic"):
+		shop_panel.call("remove_owned_relic", rid)
+	if rid == ShopPanelScript.DRL_CODEX_RELIC_ID and board_manager != null and board_manager.has_method("set_drl_policy_level"):
+		board_manager.set_drl_policy_level(0)
+	_hide_relic_info_card()
+	_sync_active_relics_everywhere()
+	_update_draw_button_text()
+	_rebuild_hand_ui()
+	AudioManager.play("ui_click", 0.05, -4.0)
+	if is_inside_tree() and get_tree().current_scene != null:
+		FloatingText.spawn(get_tree().current_scene, Vector2(220.0, 220.0) + _cx_off(), "DISBANDED %s" % rname, Color(1.0, 0.56, 0.42), true)
+
+
+func _reposition_relic_info_card() -> void:
+	if _relic_info_card == null or not is_instance_valid(_relic_info_card) or not _relic_info_card.visible:
+		return
+	var vp := _vp_size()
+	var card_sz := _relic_info_card.size
+	var x := (_active_relic_panel.position.x + _active_relic_panel.size.x + 8.0) if (_active_relic_panel != null and is_instance_valid(_active_relic_panel)) else 64.0
+	var y := _relic_info_hover_slot.global_position.y if (_relic_info_hover_slot != null and is_instance_valid(_relic_info_hover_slot)) else (_active_relic_panel.position.y if _active_relic_panel != null else 210.0)
+	_relic_info_card.position = Vector2(clampf(x, 12.0, vp.x - card_sz.x - 12.0), clampf(y, 70.0, vp.y - card_sz.y - 16.0))
+
+
+func _hide_relic_info_card() -> void:
+	_relic_info_rid = ""
+	_relic_info_hover_slot = null
+	if _relic_info_card != null and is_instance_valid(_relic_info_card):
+		_relic_info_card.visible = false
+
+
+func _make_relic_action_button(rid: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0.0, 24.0)
+	btn.focus_mode = Control.FOCUS_NONE
+	if rid == "seers_tactical_spyglass":
+		if is_prep_phase and not _spyglass_used_this_wave and not deck.is_empty() and hand.size() < _get_max_hand_size():
+			btn.text = "USE SPYGLASS"
+			UITheme.style_confirm_button(btn, 8)
+			btn.pressed.connect(func(): _hide_relic_info_card(); _open_spyglass_modal())
+		else:
+			btn.text = "USED THIS WAVE" if _spyglass_used_this_wave else ("HAND FULL" if hand.size() >= _get_max_hand_size() else ("PREP ONLY" if not is_prep_phase else "DECK EMPTY"))
+			btn.disabled = true
+			UITheme.style_secondary_button(btn, 7)
+		return btn
+	elif rid == "twinsoul_mirror_prism":
+		if is_prep_phase and not _mirror_used_this_wave and not hand.is_empty() and hand.size() < _get_max_hand_size():
+			btn.text = "CLONE HAND CARD"
+			UITheme.style_confirm_button(btn, 8)
+			btn.pressed.connect(func(): _hide_relic_info_card(); _open_mirror_copy_modal())
+		else:
+			btn.text = "USED THIS WAVE" if _mirror_used_this_wave else ("HAND FULL" if hand.size() >= _get_max_hand_size() else ("PREP ONLY" if not is_prep_phase else "NO CARDS"))
+			btn.disabled = true
+			UITheme.style_secondary_button(btn, 7)
+		return btn
+	elif rid == "sacred_bastion_chalice":
+		if _bastion_chalice_charges > 0 and _can_heal_defended_structure():
+			btn.text = "HEAL CASTLE (%d LEFT)" % _bastion_chalice_charges
+			UITheme.style_confirm_button(btn, 8)
+			btn.pressed.connect(func(): _hide_relic_info_card(); _trigger_bastion_chalice())
+		else:
+			btn.text = "NO CHARGES LEFT" if _bastion_chalice_charges <= 0 else "CASTLE FULL HP"
+			btn.disabled = true
+			UITheme.style_secondary_button(btn, 7)
+		return btn
+	elif rid == "bastion_lion_aegis":
+		if not is_prep_phase and not _aegis_used_this_wave:
+			btn.text = "ACTIVATE SHIELD"
+			UITheme.style_confirm_button(btn, 8)
+			btn.pressed.connect(func(): _hide_relic_info_card(); _trigger_bastion_aegis())
+		else:
+			btn.text = "USED THIS WAVE" if _aegis_used_this_wave else "COMBAT ONLY"
+			btn.disabled = true
+			UITheme.style_secondary_button(btn, 7)
+		return btn
+	elif rid == "chronos_sandglass":
+		if not is_prep_phase and not _chronos_used_this_wave:
+			btn.text = "FREEZE ENEMIES"
+			UITheme.style_confirm_button(btn, 8)
+			btn.pressed.connect(func(): _hide_relic_info_card(); _trigger_chronos_sandglass())
+		else:
+			btn.text = "USED THIS WAVE" if _chronos_used_this_wave else "COMBAT ONLY"
+			btn.disabled = true
+			UITheme.style_secondary_button(btn, 7)
+		return btn
+	elif rid == "judgement_cataclysm_seal":
+		if not is_prep_phase and not _cataclysm_seal_used:
+			btn.text = "PURGE WAVE"
+			UITheme.style_confirm_button(btn, 8)
+			btn.pressed.connect(func(): _hide_relic_info_card(); _trigger_cataclysm_seal())
+		else:
+			btn.text = "ALREADY USED" if _cataclysm_seal_used else "COMBAT ONLY"
+			btn.disabled = true
+			UITheme.style_secondary_button(btn, 7)
+		return btn
+	btn.queue_free()
+	return null
+
+
+func _is_relic_usable_now(rid: String) -> bool:
+	if rid == "sacred_bastion_chalice":
+		return _bastion_chalice_charges > 0 and _can_heal_defended_structure()
+	if is_prep_phase:
+		if rid == "seers_tactical_spyglass":
+			return not _spyglass_used_this_wave and not deck.is_empty() and hand.size() < _get_max_hand_size()
+		if rid == "twinsoul_mirror_prism":
+			return not _mirror_used_this_wave and not hand.is_empty() and hand.size() < _get_max_hand_size()
+	else:
+		if rid == "bastion_lion_aegis":
+			return not _aegis_used_this_wave
+		if rid == "chronos_sandglass":
+			return not _chronos_used_this_wave
+		if rid == "judgement_cataclysm_seal":
+			return not _cataclysm_seal_used
+	return false
 
 
 func _refresh_active_relic_hud() -> void:
 	if _active_relic_panel == null or not is_instance_valid(_active_relic_panel) or _active_relic_bar == null:
 		return
 	for ch in _active_relic_bar.get_children():
+		_active_relic_bar.remove_child(ch)
 		ch.queue_free()
 	var shown := 0
+	var is_mob := _is_mobile()
+	var slot_sz := 34.0 if is_mob else 28.0
+	var ico_sz := 24.0 if is_mob else 20.0
 	for rid in active_relic_ids:
-		var is_sun := rid == ShopPanelScript.SUN_JOKER_RELIC_ID
-		var info := RelicCatalogScript.get_relic(rid) if not is_sun else {
-			"name": "Sun Joker",
-			"faction": "Wildcard",
-			"rarity": "LEGENDARY",
-			"desc": "Dealt a Sun Joker wildcard and grants +15% Draw Gold discount for the run.",
-		}
+		var info := _get_relic_display_info(rid)
 		if info.is_empty():
 			continue
 		shown += 1
-		if shown > 4:
-			continue
-		var frame := Panel.new()
-		frame.custom_minimum_size = Vector2(18.0, 18.0)
-		frame.pivot_offset = Vector2(9.0, 9.0)
-		frame.set_meta("relic_id", rid)
-		frame.mouse_filter = Control.MOUSE_FILTER_STOP
+		var is_sun := rid == ShopPanelScript.SUN_JOKER_RELIC_ID
 		var r_col := RelicCatalogScript.get_rarity_color(str(info.get("rarity", "RARE")))
-		frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.08, 0.055, 0.035, 0.96), r_col, 1, 3))
-		frame.tooltip_text = "%s (%s · %s)\n%s" % [
-			str(info.get("name", rid)),
-			str(info.get("faction", "Neutral")),
-			str(info.get("rarity", "RARE")),
-			str(info.get("desc", "")),
-		]
+		var usable := _is_relic_usable_now(rid)
+
+		var slot := Button.new()
+		slot.text = ""
+		slot.custom_minimum_size = Vector2(slot_sz, slot_sz)
+		slot.size = Vector2(slot_sz, slot_sz)
+		slot.pivot_offset = Vector2(slot_sz * 0.5, slot_sz * 0.5)
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		slot.set_meta("relic_id", rid)
+		var border_col := UITheme.GOLD_BORDER_BRIGHT if usable else r_col
+		slot.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.08, 0.055, 0.035, 0.96), border_col, 2 if usable else 1, 4))
+		slot.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.16, 0.11, 0.07, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 4))
+		slot.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 4))
+		slot.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
 		var icon := TextureRect.new()
-		icon.position = Vector2(1.0, 1.0)
-		icon.size = Vector2(16.0, 16.0)
+		icon.position = Vector2((slot_sz - ico_sz) * 0.5, (slot_sz - ico_sz) * 0.5)
+		icon.size = Vector2(ico_sz, ico_sz)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon.texture = ShopPanelScript.load_relic_icon_texture("card:joker_sun") if is_sun else RelicCatalogScript.load_icon(rid)
+		icon.texture = ShopPanelScript.load_relic_icon_texture("card:joker_sun") if is_sun else (ShopPanelScript.load_relic_icon_texture("drl_war_grimoire.png") if rid == ShopPanelScript.DRL_CODEX_RELIC_ID else RelicCatalogScript.load_icon(rid))
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.add_child(icon)
-		_active_relic_bar.add_child(frame)
+		slot.add_child(icon)
+
+		if usable:
+			var pip := ColorRect.new()
+			pip.position = Vector2(slot_sz - 8.0, 2.0)
+			pip.size = Vector2(5.0, 5.0)
+			pip.color = Color(0.42, 1.0, 0.52)
+			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot.add_child(pip)
+
+		var rid_copy: String = rid
+		var slot_ref := slot
+		slot.mouse_entered.connect(func():
+			if not _is_mobile():
+				_show_relic_info_card(rid_copy, slot_ref)
+		)
+		slot.mouse_exited.connect(func():
+			if not _is_mobile():
+				get_tree().create_timer(0.12, true, false, true).timeout.connect(func():
+					if not is_instance_valid(self) or _relic_info_card == null or not is_instance_valid(_relic_info_card) or not _relic_info_card.visible:
+						return
+					var mpos := get_viewport().get_mouse_position()
+					var over_card := _relic_info_card.get_global_rect().has_point(mpos)
+					var over_panel := _active_relic_panel != null and is_instance_valid(_active_relic_panel) and _active_relic_panel.get_global_rect().has_point(mpos)
+					if not over_card and not over_panel and _relic_info_rid == rid_copy:
+						_hide_relic_info_card()
+				, CONNECT_ONE_SHOT)
+		)
+		slot.pressed.connect(func():
+			AudioManager.play("ui_click", 0.04, -5.0)
+			if _relic_info_card != null and _relic_info_card.visible and _relic_info_rid == rid_copy:
+				_hide_relic_info_card()
+			else:
+				_show_relic_info_card(rid_copy, slot_ref)
+		)
+		_active_relic_bar.add_child(slot)
 
 	if _spyglass_btn != null:
 		_spyglass_btn.visible = false
@@ -8774,129 +9242,242 @@ func _refresh_active_relic_hud() -> void:
 		_mulligan_btn.disabled = _mulligan_used_this_wave
 
 	_active_relic_panel.visible = shown > 0
-	_refresh_lower_left_relic_button()
-	if _relic_drawer_overlay != null and is_instance_valid(_relic_drawer_overlay) and _relic_drawer_overlay.visible:
-		_rebuild_relic_drawer_list()
+	if _active_relic_hdr != null and is_instance_valid(_active_relic_hdr):
+		_active_relic_hdr.text = "RELICS %d/%d" % [shown, GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
+	if shown == 0:
+		_hide_relic_info_card()
+	elif _relic_info_card != null and _relic_info_card.visible and _relic_info_rid != "":
+		if not active_relic_ids.has(_relic_info_rid):
+			_hide_relic_info_card()
+	_layout_active_relic_panel()
 
 
-func _setup_lower_left_relic_button() -> void:
-	if _relic_drawer_btn != null and is_instance_valid(_relic_drawer_btn):
+const TUTORIAL_STEPS := [
+	{
+		"target": "draw",
+		"title": "1. GOLD & DECK PILE",
+		"body": "Spend GOLD on the wooden Deck Pile to draw hero cards into your hand. Each new wave raises the base draw price slightly to keep the economy balanced!",
+	},
+	{
+		"target": "hand",
+		"title": "2. DEPLOY YOUR HEROES",
+		"body": "Drag a card onto the glowing blue Gate Arc to summon a Hero (or tap a card, then tap the arc on mobile). Keep heroes near active gates shown by red enemy path trails & flags!",
+	},
+	{
+		"target": "merge",
+		"title": "3. POKER COMBOS & MERGE",
+		"body": "Form Poker hands (Pair, Straight, Flush, or Myth hands) with your hand! Glowing cards are combo-ready: click MERGE (or hold MERGE to chain) to fuse them stronger, or double-tap/hold to LOCK a card.",
+	},
+	{
+		"target": "arena",
+		"title": "4. COMMAND HEROES & GATES",
+		"body": "Click any deployed Hero (or hold & drag a selection box) to open the Tactics Scroll: switch Attack / Defense, Order where they march, or Follow Camera. Double-click / long-hold inspects stats!",
+	},
+	{
+		"target": "bookmarks",
+		"title": "5. SHOP, RELICS & CODEX",
+		"body": "Open SHOP (left bookmark) to buy powerful Relics & AI Doctrines. Your active Relics stack neatly below SHOP (hover or tap icons to inspect/use). Check CODEX, COMBO & RANKS on the right!",
+	},
+	{
+		"target": "start",
+		"title": "6. START WAVE & DEFEND",
+		"body": "Press the glowing START WAVE orb when ready! Use << 1x >> to adjust battle speed. Each cleared wave grants bonus Gold and heals your Royal Castle slightly!",
+	},
+]
+
+
+func _setup_arena_tutorial() -> void:
+	if _tutorial_root != null and is_instance_valid(_tutorial_root):
 		return
+	_tutorial_root = Control.new()
+	_tutorial_root.name = "ArenaTutorialLayer"
+	_tutorial_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tutorial_root.z_index = 185
+	_tutorial_root.visible = false
+	add_child(_tutorial_root)
+
+	_tutorial_backdrop = ColorRect.new()
+	_tutorial_backdrop.name = "TutorialSpotlightDim"
+	_tutorial_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tutorial_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tutorial_backdrop.color = Color.WHITE
+	var spot_shader := Shader.new()
+	spot_shader.code = """
+shader_type canvas_item;
+uniform vec4 hole_rect = vec4(0.0, 0.0, 120.0, 80.0);
+uniform float hole_radius = 10.0;
+uniform vec2 viewport_size = vec2(960.0, 540.0);
+uniform vec4 dim_color = vec4(0.015, 0.01, 0.025, 0.74);
+
+void fragment() {
+	vec2 p = UV * viewport_size;
+	vec2 center = hole_rect.xy + hole_rect.zw * 0.5;
+	vec2 half_ext = max(hole_rect.zw * 0.5 - vec2(hole_radius), vec2(1.0));
+	vec2 d = abs(p - center) - half_ext;
+	float sdf = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - hole_radius;
+	float mask = smoothstep(-1.5, 1.5, sdf);
+	COLOR = vec4(dim_color.rgb, dim_color.a * mask);
+}
+"""
+	var spot_mat := ShaderMaterial.new()
+	spot_mat.shader = spot_shader
+	_tutorial_backdrop.material = spot_mat
+	_tutorial_root.add_child(_tutorial_backdrop)
+
+	_tutorial_ring = Panel.new()
+	_tutorial_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r_sb := StyleBoxFlat.new()
+	r_sb.bg_color = Color(1.0, 0.85, 0.25, 0.08)
+	r_sb.border_color = Color(1.0, 0.88, 0.30, 0.96)
+	r_sb.set_border_width_all(3)
+	r_sb.set_corner_radius_all(8)
+	_tutorial_ring.add_theme_stylebox_override("panel", r_sb)
+	_tutorial_root.add_child(_tutorial_ring)
+
 	var is_mob := _is_mobile()
-	var btn_w := 102.0 if is_mob else 96.0
-	var btn_h := 28.0 if is_mob else 26.0
-	var bx := (14.0 if is_mob else 20.0) + _cx_off().x
-	var by := 74.0
+	_tutorial_panel = PanelContainer.new()
+	_tutorial_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tutorial_panel.size = Vector2(430.0 if is_mob else 390.0, 0.0)
+	_tutorial_panel.add_theme_stylebox_override("panel", UITheme.make_tutorial_frame_sb())
+	_tutorial_root.add_child(_tutorial_panel)
 
-	_relic_drawer_btn = Button.new()
-	_relic_drawer_btn.name = "LowerLeftRelicsBtn"
-	_relic_drawer_btn.text = ""
-	_relic_drawer_btn.custom_minimum_size = Vector2(btn_w, btn_h)
-	_relic_drawer_btn.position = Vector2(bx, by)
-	_relic_drawer_btn.size = Vector2(btn_w, btn_h)
-	_relic_drawer_btn.pivot_offset = Vector2(btn_w * 0.5, btn_h * 0.5)
-	_relic_drawer_btn.z_index = 106
-	_relic_drawer_btn.clip_text = true
-	_relic_drawer_btn.tooltip_text = "View active run relics & trigger usable relic powers"
-	UITheme.style_primary_button(_relic_drawer_btn, 9 if is_mob else 7)
-	_relic_drawer_btn.size = Vector2(btn_w, btn_h)
-	_relic_drawer_btn.pressed.connect(_toggle_relic_drawer)
-	add_child(_relic_drawer_btn)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_tutorial_panel.add_child(vb)
 
-	var btn_row := HBoxContainer.new()
-	btn_row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 4)
-	btn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_relic_drawer_btn.add_child(btn_row)
+	var top_hb := HBoxContainer.new()
+	vb.add_child(top_hb)
 
-	var bag_ico := TextureRect.new()
-	bag_ico.texture = UITheme.TEX_ICON_RELIC_SATCHEL
-	bag_ico.custom_minimum_size = Vector2(16.0, 16.0)
-	bag_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bag_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bag_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	bag_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	bag_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn_row.add_child(bag_ico)
+	_tutorial_step_lbl = Label.new()
+	_tutorial_step_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tutorial_step_lbl.add_theme_font_override("font", FONT_HUD)
+	_tutorial_step_lbl.add_theme_font_size_override("font_size", 10 if is_mob else 8)
+	_tutorial_step_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	top_hb.add_child(_tutorial_step_lbl)
 
-	_relic_drawer_btn_lbl = Label.new()
-	_relic_drawer_btn_lbl.text = "RELICS 0"
-	_relic_drawer_btn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_relic_drawer_btn_lbl.add_theme_font_override("font", FONT_HUD)
-	_relic_drawer_btn_lbl.add_theme_font_size_override("font_size", 8 if is_mob else 7)
-	_relic_drawer_btn_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-	_relic_drawer_btn_lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.03, 0.02))
-	_relic_drawer_btn_lbl.add_theme_constant_override("outline_size", 2)
-	_relic_drawer_btn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn_row.add_child(_relic_drawer_btn_lbl)
+	var skip_btn := Button.new()
+	skip_btn.text = "SKIP"
+	skip_btn.focus_mode = Control.FOCUS_NONE
+	UITheme.style_secondary_button(skip_btn, 9 if is_mob else 7)
+	skip_btn.custom_minimum_size = Vector2(64.0 if is_mob else 54.0, 24.0 if is_mob else 20.0)
+	skip_btn.pressed.connect(_skip_arena_tutorial)
+	top_hb.add_child(skip_btn)
 
-	_relic_drawer_overlay = Control.new()
-	_relic_drawer_overlay.name = "RelicDrawerOverlay"
-	_relic_drawer_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_relic_drawer_overlay.z_index = 135
-	_relic_drawer_overlay.visible = false
-	_relic_drawer_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_relic_drawer_overlay.gui_input.connect(func(ev: InputEvent):
-		var tapped: bool = (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed)
-		if tapped:
-			_close_relic_drawer()
-	)
-	add_child(_relic_drawer_overlay)
+	_tutorial_title_lbl = Label.new()
+	_tutorial_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tutorial_title_lbl.add_theme_font_override("font", FONT_HUD)
+	_tutorial_title_lbl.add_theme_font_size_override("font_size", 13 if is_mob else 11)
+	_tutorial_title_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	vb.add_child(_tutorial_title_lbl)
 
-	var pw := 274.0 if is_mob else 248.0
-	var ph := 210.0 if is_mob else 194.0
-	_relic_drawer_panel = Panel.new()
-	_relic_drawer_panel.name = "RelicDrawerPanel"
-	_relic_drawer_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_relic_drawer_panel.size = Vector2(pw, ph)
-	_relic_drawer_panel.pivot_offset = _relic_drawer_panel.size * 0.5
-	var slim_sb := StyleBoxTexture.new()
-	slim_sb.texture = UITheme.TEX_FRAME_IN_GAME_RELICS_SLIM
-	slim_sb.texture_margin_left = 12
-	slim_sb.texture_margin_top = 12
-	slim_sb.texture_margin_right = 12
-	slim_sb.texture_margin_bottom = 12
-	slim_sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
-	slim_sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
-	_relic_drawer_panel.add_theme_stylebox_override("panel", slim_sb)
-	_relic_drawer_overlay.add_child(_relic_drawer_panel)
+	_tutorial_body_lbl = Label.new()
+	_tutorial_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tutorial_body_lbl.custom_minimum_size = Vector2(396.0 if is_mob else 356.0, 0.0)
+	_tutorial_body_lbl.add_theme_font_override("font", FONT_BODY)
+	_tutorial_body_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 9)
+	_tutorial_body_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	vb.add_child(_tutorial_body_lbl)
 
-	_relic_drawer_hdr = Label.new()
-	_relic_drawer_hdr.text = "RELICS (0)"
-	_relic_drawer_hdr.position = Vector2(12.0, 12.0)
-	_relic_drawer_hdr.size = Vector2(pw - 44.0, 16.0)
-	_relic_drawer_hdr.add_theme_font_override("font", FONT_HUD)
-	_relic_drawer_hdr.add_theme_font_size_override("font_size", 9 if is_mob else 8)
-	_relic_drawer_hdr.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-	_relic_drawer_panel.add_child(_relic_drawer_hdr)
+	_tutorial_next_btn = Button.new()
+	_tutorial_next_btn.text = "NEXT >"
+	_tutorial_next_btn.focus_mode = Control.FOCUS_NONE
+	_tutorial_next_btn.custom_minimum_size = Vector2(0.0, 30.0 if is_mob else 26.0)
+	UITheme.style_confirm_button(_tutorial_next_btn, 10 if is_mob else 8)
+	_tutorial_next_btn.pressed.connect(_advance_arena_tutorial)
+	vb.add_child(_tutorial_next_btn)
 
-	var close_x := TextureButton.new()
-	close_x.texture_normal = TEX_CLOSE_MEDAL
-	close_x.texture_hover = TEX_CLOSE_MEDAL
-	close_x.texture_pressed = TEX_CLOSE_MEDAL
-	close_x.ignore_texture_size = true
-	close_x.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	close_x.position = Vector2(pw - 28.0, 10.0)
-	close_x.size = Vector2(18.0, 18.0)
-	close_x.focus_mode = Control.FOCUS_NONE
-	close_x.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	close_x.pressed.connect(_close_relic_drawer)
-	_relic_drawer_panel.add_child(close_x)
 
-	var sc := ScrollContainer.new()
-	sc.position = Vector2(10.0, 30.0)
-	sc.size = Vector2(pw - 20.0, ph - 40.0)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	UITheme.style_scrollbar(sc)
-	_relic_drawer_panel.add_child(sc)
+func _schedule_arena_tutorial_start() -> void:
+	if not is_inside_tree():
+		return
+	get_tree().create_timer(1.15, true, false, true).timeout.connect(func():
+		if is_instance_valid(self) and is_prep_phase and not GameConfig.arena_tutorial_done:
+			start_arena_tutorial()
+	, CONNECT_ONE_SHOT)
 
-	_relic_drawer_list = VBoxContainer.new()
-	_relic_drawer_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_relic_drawer_list.add_theme_constant_override("separation", 4)
-	sc.add_child(_relic_drawer_list)
 
-	_refresh_lower_left_relic_button()
+func start_arena_tutorial() -> void:
+	if _tutorial_root == null or not is_instance_valid(_tutorial_root):
+		_setup_arena_tutorial()
+	_tutorial_idx = 0
+	_tutorial_root.visible = true
+	_show_tutorial_step(0)
+
+
+func _advance_arena_tutorial() -> void:
+	AudioManager.play("ui_click", 0.04, -5.0)
+	_tutorial_idx += 1
+	if _tutorial_idx >= TUTORIAL_STEPS.size():
+		_finish_arena_tutorial()
+		return
+	_show_tutorial_step(_tutorial_idx)
+
+
+func _skip_arena_tutorial() -> void:
+	AudioManager.play("ui_click", 0.04, -6.0)
+	_finish_arena_tutorial()
+
+
+func _finish_arena_tutorial() -> void:
+	_tutorial_idx = -1
+	if _tutorial_root != null and is_instance_valid(_tutorial_root):
+		_tutorial_root.visible = false
+	if not GameConfig.arena_tutorial_done:
+		GameConfig.arena_tutorial_done = true
+		GameConfig.save_player_profile()
+
+
+func _get_tutorial_target_rect(key: String) -> Rect2:
+	var vp := _vp_size()
+	match key:
+		"draw":
+			if draw_button != null and is_instance_valid(draw_button):
+				return draw_button.get_global_rect().grow(6.0)
+		"hand":
+			if hand_container != null and is_instance_valid(hand_container):
+				return hand_container.get_global_rect().grow(6.0)
+		"merge":
+			if fusion_button != null and is_instance_valid(fusion_button):
+				return fusion_button.get_global_rect().grow(6.0)
+		"start":
+			if start_wave_button != null and is_instance_valid(start_wave_button):
+				return start_wave_button.get_global_rect().grow(4.0)
+		"bookmarks":
+			if shop_button != null and is_instance_valid(shop_button):
+				return shop_button.get_global_rect().grow(6.0)
+	return Rect2(vp.x * 0.25, vp.y * 0.25, vp.x * 0.5, vp.y * 0.34)
+
+
+func _show_tutorial_step(idx: int) -> void:
+	if idx < 0 or idx >= TUTORIAL_STEPS.size() or _tutorial_root == null:
+		return
+	var st: Dictionary = TUTORIAL_STEPS[idx]
+	_tutorial_step_lbl.text = "FIELD GUIDE · STEP %d / %d" % [idx + 1, TUTORIAL_STEPS.size()]
+	_tutorial_title_lbl.text = str(st["title"])
+	_tutorial_body_lbl.text = str(st["body"])
+	_tutorial_next_btn.text = "FINISH!" if idx >= TUTORIAL_STEPS.size() - 1 else "NEXT >"
+	_layout_arena_tutorial()
+
+
+func _layout_arena_tutorial() -> void:
+	if _tutorial_root == null or not _tutorial_root.visible or _tutorial_idx < 0 or _tutorial_idx >= TUTORIAL_STEPS.size():
+		return
+	var vp := _vp_size()
+	var key := str(TUTORIAL_STEPS[_tutorial_idx].get("target", "arena"))
+	var target_r := _get_tutorial_target_rect(key)
+	_tutorial_ring.position = target_r.position
+	_tutorial_ring.size = target_r.size
+	if _tutorial_backdrop != null and _tutorial_backdrop.material is ShaderMaterial:
+		var sm := _tutorial_backdrop.material as ShaderMaterial
+		sm.set_shader_parameter("hole_rect", Vector4(target_r.position.x, target_r.position.y, target_r.size.x, target_r.size.y))
+		sm.set_shader_parameter("viewport_size", vp)
+	_tutorial_panel.reset_size()
+	var pw := _tutorial_panel.size.x
+	var ph := _tutorial_panel.size.y
+	var px := clampf((vp.x - pw) * 0.5, 16.0, vp.x - pw - 16.0)
+	var py := 124.0 if target_r.position.y > vp.y * 0.45 else clampf(target_r.end.y + 14.0, 118.0, vp.y - ph - 20.0)
+	_tutorial_panel.position = Vector2(px, py)
 
 
 func _can_heal_defended_structure() -> bool:
@@ -8908,292 +9489,6 @@ func _can_heal_defended_structure() -> bool:
 				if float(n.get("hp")) < float(n.get("max_hp")) - 0.5:
 					return true
 	return false
-
-
-func _has_usable_active_relic_ready() -> bool:
-	if _has_active_relic("sacred_bastion_chalice") and _bastion_chalice_charges > 0 and _can_heal_defended_structure():
-		return true
-	if is_prep_phase:
-		if _has_active_relic("seers_tactical_spyglass") and not _spyglass_used_this_wave and not deck.is_empty() and hand.size() < _get_max_hand_size():
-			return true
-		if _has_active_relic("twinsoul_mirror_prism") and not _mirror_used_this_wave and not hand.is_empty() and hand.size() < _get_max_hand_size():
-			return true
-	else:
-		if _has_active_relic("bastion_lion_aegis") and not _aegis_used_this_wave:
-			return true
-		if _has_active_relic("chronos_sandglass") and not _chronos_used_this_wave:
-			return true
-		if _has_active_relic("judgement_cataclysm_seal") and not _cataclysm_seal_used:
-			return true
-	return false
-
-
-func _refresh_lower_left_relic_button() -> void:
-	if _relic_drawer_btn == null or not is_instance_valid(_relic_drawer_btn):
-		return
-	var cnt := active_relic_ids.size()
-	var ready_now := _has_usable_active_relic_ready()
-	if _relic_drawer_btn_lbl != null and is_instance_valid(_relic_drawer_btn_lbl):
-		_relic_drawer_btn_lbl.text = ("RELICS %d!" % cnt) if ready_now else ("RELICS %d" % cnt)
-		_relic_drawer_btn_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT if ready_now else UITheme.CREAM_TEXT)
-	var is_mob := _is_mobile()
-	var btn_w := 102.0 if is_mob else 96.0
-	var btn_h := 28.0 if is_mob else 26.0
-	if ready_now:
-		UITheme.style_confirm_button(_relic_drawer_btn, 9 if is_mob else 7)
-		_relic_drawer_btn.tooltip_text = "Active relic ready to use! Click to inspect or activate."
-	else:
-		UITheme.style_primary_button(_relic_drawer_btn, 9 if is_mob else 7)
-		_relic_drawer_btn.tooltip_text = "View active run relics (%d) & trigger usable relic powers" % cnt
-	_relic_drawer_btn.size = Vector2(btn_w, btn_h)
-
-
-func _toggle_relic_drawer() -> void:
-	AudioManager.play("ui_click", 0.04, -4.0)
-	if _relic_drawer_overlay != null and _relic_drawer_overlay.visible:
-		_close_relic_drawer()
-	else:
-		_open_relic_drawer()
-
-
-func _open_relic_drawer() -> void:
-	if _relic_drawer_overlay == null or _relic_drawer_panel == null:
-		return
-	_rebuild_relic_drawer_list()
-	var vp := _vp_size()
-	var pw := _relic_drawer_panel.size.x
-	var ph := _relic_drawer_panel.size.y
-	var bx := (_relic_drawer_btn.position.x) if (_relic_drawer_btn != null) else 20.0
-	var by := (_relic_drawer_btn.position.y + _relic_drawer_btn.size.y + 4.0) if (_relic_drawer_btn != null) else 104.0
-	_relic_drawer_panel.position = Vector2(clampf(bx, 12.0, vp.x - pw - 12.0), clampf(by, 70.0, vp.y - ph - 12.0))
-	_relic_drawer_overlay.visible = true
-	_relic_drawer_panel.scale = Vector2(0.95, 0.95)
-	_relic_drawer_panel.modulate.a = 0.0
-	var tw := create_tween().set_parallel(true)
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.set_ignore_time_scale(true)
-	tw.tween_property(_relic_drawer_panel, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_relic_drawer_panel, "modulate:a", 1.0, 0.12)
-
-
-func _close_relic_drawer() -> void:
-	if _relic_drawer_overlay != null and is_instance_valid(_relic_drawer_overlay):
-		_relic_drawer_overlay.visible = false
-
-
-func _rebuild_relic_drawer_list() -> void:
-	if _relic_drawer_list == null or not is_instance_valid(_relic_drawer_list):
-		return
-	for ch in _relic_drawer_list.get_children():
-		_relic_drawer_list.remove_child(ch)
-		ch.queue_free()
-	var cnt := active_relic_ids.size()
-	if _relic_drawer_hdr != null:
-		_relic_drawer_hdr.text = "ACTIVE RELICS (%d)" % cnt
-	var is_mob := _is_mobile()
-	if cnt == 0:
-		var empty_lbl := Label.new()
-		empty_lbl.text = "No relics this run.\nVisit Shop or Tavern Vault!"
-		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty_lbl.custom_minimum_size = Vector2(210.0, 64.0)
-		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		empty_lbl.add_theme_font_override("font", FONT_BODY)
-		empty_lbl.add_theme_font_size_override("font_size", 9 if is_mob else 8)
-		empty_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
-		_relic_drawer_list.add_child(empty_lbl)
-		return
-
-	for rid in active_relic_ids:
-		var is_sun := rid == ShopPanelScript.SUN_JOKER_RELIC_ID
-		var info := RelicCatalogScript.get_relic(rid) if not is_sun else {
-			"name": "Sun Joker",
-			"faction": "Wildcard",
-			"rarity": "LEGENDARY",
-			"desc": "Dealt Sun Joker + +15% Draw discount.",
-		}
-		if info.is_empty():
-			continue
-		var r_col := RelicCatalogScript.get_rarity_color(str(info.get("rarity", "RARE")))
-		var card := PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.08, 0.05, 0.035, 0.94), r_col, 1, 5, 4))
-		_relic_drawer_list.add_child(card)
-
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		card.add_child(row)
-
-		var ico := TextureRect.new()
-		ico.custom_minimum_size = Vector2(24.0, 24.0)
-		ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ico.texture = ShopPanelScript.load_relic_icon_texture("card:joker_sun") if is_sun else RelicCatalogScript.load_icon(rid)
-		row.add_child(ico)
-
-		var vb := VBoxContainer.new()
-		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vb.add_theme_constant_override("separation", 1)
-		row.add_child(vb)
-
-		var nm := Label.new()
-		nm.text = str(info.get("name", rid)).to_upper()
-		nm.clip_text = true
-		nm.add_theme_font_override("font", FONT_HUD)
-		nm.add_theme_font_size_override("font_size", 8 if is_mob else 7)
-		nm.add_theme_color_override("font_color", r_col)
-		vb.add_child(nm)
-
-		var desc := Label.new()
-		desc.text = str(info.get("desc", ""))
-		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.custom_minimum_size = Vector2(128.0 if not is_mob else 148.0, 0.0)
-		desc.add_theme_font_override("font", FONT_BODY)
-		desc.add_theme_font_size_override("font_size", 8 if is_mob else 7)
-		desc.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-		vb.add_child(desc)
-
-		# Action / live state control on the right
-		if rid == "seers_tactical_spyglass":
-			var use_btn := Button.new()
-			use_btn.custom_minimum_size = Vector2(52.0, 22.0)
-			use_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			use_btn.clip_text = true
-			if is_prep_phase and not _spyglass_used_this_wave and not deck.is_empty() and hand.size() < _get_max_hand_size():
-				use_btn.text = "USE"
-				UITheme.style_confirm_button(use_btn, 7)
-				use_btn.pressed.connect(func():
-					_close_relic_drawer()
-					_open_spyglass_modal()
-				)
-			else:
-				use_btn.text = "USED" if _spyglass_used_this_wave else ("FULL" if hand.size() >= _get_max_hand_size() else ("PREP" if not is_prep_phase else "EMPTY"))
-				use_btn.disabled = true
-				UITheme.style_secondary_button(use_btn, 6)
-			row.add_child(use_btn)
-		elif rid == "twinsoul_mirror_prism":
-			var use_btn := Button.new()
-			use_btn.custom_minimum_size = Vector2(52.0, 22.0)
-			use_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			use_btn.clip_text = true
-			if is_prep_phase and not _mirror_used_this_wave and not hand.is_empty() and hand.size() < _get_max_hand_size():
-				use_btn.text = "COPY"
-				UITheme.style_confirm_button(use_btn, 7)
-				use_btn.pressed.connect(func():
-					_close_relic_drawer()
-					_open_mirror_copy_modal()
-				)
-			else:
-				use_btn.text = "USED" if _mirror_used_this_wave else ("FULL" if hand.size() >= _get_max_hand_size() else ("PREP" if not is_prep_phase else "EMPTY"))
-				use_btn.disabled = true
-				UITheme.style_secondary_button(use_btn, 6)
-			row.add_child(use_btn)
-		elif rid == "sacred_bastion_chalice":
-			var use_btn := Button.new()
-			use_btn.custom_minimum_size = Vector2(52.0, 22.0)
-			use_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			use_btn.clip_text = true
-			if _bastion_chalice_charges > 0 and _can_heal_defended_structure():
-				use_btn.text = "HEAL %d" % _bastion_chalice_charges
-				UITheme.style_confirm_button(use_btn, 6)
-				use_btn.pressed.connect(func():
-					_close_relic_drawer()
-					_trigger_bastion_chalice()
-				)
-			else:
-				use_btn.text = "0 LEFT" if _bastion_chalice_charges <= 0 else "FULL"
-				use_btn.disabled = true
-				UITheme.style_secondary_button(use_btn, 6)
-			row.add_child(use_btn)
-		elif rid == "bastion_lion_aegis":
-			var use_btn := Button.new()
-			use_btn.custom_minimum_size = Vector2(52.0, 22.0)
-			use_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			use_btn.clip_text = true
-			if not is_prep_phase and not _aegis_used_this_wave:
-				use_btn.text = "USE"
-				UITheme.style_confirm_button(use_btn, 7)
-				use_btn.pressed.connect(func():
-					_close_relic_drawer()
-					_trigger_bastion_aegis()
-				)
-			else:
-				use_btn.text = "USED" if _aegis_used_this_wave else "COMBAT"
-				use_btn.disabled = true
-				UITheme.style_secondary_button(use_btn, 6)
-			row.add_child(use_btn)
-		elif rid == "chronos_sandglass":
-			var use_btn := Button.new()
-			use_btn.custom_minimum_size = Vector2(52.0, 22.0)
-			use_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			use_btn.clip_text = true
-			if not is_prep_phase and not _chronos_used_this_wave:
-				use_btn.text = "FREEZE"
-				UITheme.style_confirm_button(use_btn, 6)
-				use_btn.pressed.connect(func():
-					_close_relic_drawer()
-					_trigger_chronos_sandglass()
-				)
-			else:
-				use_btn.text = "USED" if _chronos_used_this_wave else "COMBAT"
-				use_btn.disabled = true
-				UITheme.style_secondary_button(use_btn, 6)
-			row.add_child(use_btn)
-		elif rid == "judgement_cataclysm_seal":
-			var use_btn := Button.new()
-			use_btn.custom_minimum_size = Vector2(52.0, 22.0)
-			use_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			use_btn.clip_text = true
-			if not is_prep_phase and not _cataclysm_seal_used:
-				use_btn.text = "PURGE"
-				UITheme.style_confirm_button(use_btn, 6)
-				use_btn.pressed.connect(func():
-					_close_relic_drawer()
-					_trigger_cataclysm_seal()
-				)
-			else:
-				use_btn.text = "USED" if _cataclysm_seal_used else "COMBAT"
-				use_btn.disabled = true
-				UITheme.style_secondary_button(use_btn, 6)
-			row.add_child(use_btn)
-		else:
-			var st_lbl := Label.new()
-			st_lbl.custom_minimum_size = Vector2(46.0, 18.0)
-			st_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			st_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			st_lbl.add_theme_font_override("font", FONT_HUD)
-			st_lbl.add_theme_font_size_override("font_size", 6)
-			var status_txt := "ACTIVE"
-			var status_col := UITheme.GREEN_TEXT
-			if rid == "phoenix_ash_urn" and board_manager != null:
-				status_txt = "USED" if board_manager.phoenix_ash_used_this_wave else "READY"
-				status_col = UITheme.SUBTLE_TEXT if board_manager.phoenix_ash_used_this_wave else UITheme.GREEN_TEXT
-			elif rid == "silverwing_legion_whistle":
-				status_txt = "+3 CAP"
-			elif rid == "arcane_deck_satchel":
-				status_txt = "+3 HAND"
-			elif rid == "sovereigns_courier_scroll":
-				status_txt = "+1/RND"
-			elif rid == "runic_aspect_tablet":
-				status_txt = "BUFF"
-			elif rid == "warhorn_of_fury" and board_manager != null:
-				status_txt = "FIRED" if board_manager.warhorn_triggered_this_wave else "ON KILL"
-				status_col = UITheme.GOLD_TEXT
-			elif rid == "sovereigns_gold_pouch":
-				status_txt = "+35% G"
-				status_col = UITheme.GOLD_TEXT
-			elif rid == "jesters_miracle_bell":
-				status_txt = "+30G"
-				status_col = UITheme.GOLD_TEXT
-			elif is_sun:
-				status_txt = "-15% G"
-				status_col = UITheme.GOLD_TEXT
-			st_lbl.text = status_txt
-			st_lbl.add_theme_color_override("font_color", status_col)
-			row.add_child(st_lbl)
 
 
 func _close_relic_prep_modal() -> void:
@@ -9536,11 +9831,6 @@ func _ensure_relic_fx_toast() -> void:
 
 
 func _play_relic_trigger_fx(relic_id: String, msg: String, tint: Color = UITheme.GOLD_TEXT) -> void:
-	if _relic_drawer_btn != null and is_instance_valid(_relic_drawer_btn):
-		var btw := create_tween()
-		btw.set_ignore_time_scale(true)
-		btw.tween_property(_relic_drawer_btn, "scale", Vector2(1.16, 1.16), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		btw.tween_property(_relic_drawer_btn, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	if _active_relic_bar != null and is_instance_valid(_active_relic_bar):
 		for ch in _active_relic_bar.get_children():
 			if ch is Control and str(ch.get_meta("relic_id", "")) == relic_id:

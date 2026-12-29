@@ -13,7 +13,7 @@ enum Suit { SPADE, HEART, CLUB, DIAMOND }
 var awakened_this_prep: bool = false
 
 # Append new forms at the end to preserve saved integer enum values (0..5).
-enum AscendedForm { NONE, STRAIGHT_AVATAR, GREATER_FLUSH, FULL_HOUSE_PARAGON, STRAIGHT_FLUSH_SOVEREIGN, ROYAL_MONARCH, FOUR_KIND_CHAMPION, MYTH_FIVE_KIND, MYTH_FOUR_FLUSH, MYTH_FLUSH_HOUSE, MYTH_FIVE_FLUSH }
+enum AscendedForm { NONE, STRAIGHT_AVATAR, GREATER_FLUSH, FULL_HOUSE_PARAGON, STRAIGHT_FLUSH_SOVEREIGN, ROYAL_MONARCH, FOUR_KIND_CHAMPION, MYTH_FIVE_KIND, MYTH_FOUR_FLUSH, MYTH_FLUSH_HOUSE, MYTH_FIVE_FLUSH, IMPOSSIBLE_CELESTIAL, IMPOSSIBLE_DIVINE }
 
 @export var ascended_form: AscendedForm = AscendedForm.NONE
 @export var is_fusion_locked: bool = false
@@ -50,6 +50,8 @@ static func get_form_portrait_prefix(form_val: AscendedForm) -> String:
 		AscendedForm.MYTH_FOUR_FLUSH: return "MythFourFlush"
 		AscendedForm.MYTH_FLUSH_HOUSE: return "MythFlushHouse"
 		AscendedForm.MYTH_FIVE_FLUSH: return "MythApex"
+		AscendedForm.IMPOSSIBLE_CELESTIAL: return "ImpCelestial"
+		AscendedForm.IMPOSSIBLE_DIVINE: return "ImpDivine"
 	return ""
 
 
@@ -65,6 +67,8 @@ static func get_form_sheet_prefix(form_val: AscendedForm) -> String:
 		AscendedForm.MYTH_FOUR_FLUSH: return "myth4f"
 		AscendedForm.MYTH_FLUSH_HOUSE: return "mythfh"
 		AscendedForm.MYTH_FIVE_FLUSH: return "myth5f"
+		AscendedForm.IMPOSSIBLE_CELESTIAL: return "imp6"
+		AscendedForm.IMPOSSIBLE_DIVINE: return "imp8"
 	return ""
 
 
@@ -80,6 +84,8 @@ static func get_form_short_title(form_val: AscendedForm) -> String:
 		AscendedForm.MYTH_FOUR_FLUSH: return "Myth 4F"
 		AscendedForm.MYTH_FLUSH_HOUSE: return "Myth FH"
 		AscendedForm.MYTH_FIVE_FLUSH: return "Myth Apex"
+		AscendedForm.IMPOSSIBLE_CELESTIAL: return "Celestial"
+		AscendedForm.IMPOSSIBLE_DIVINE: return "Divine"
 	return ""
 
 
@@ -106,6 +112,10 @@ static func get_creature_name_for(suit_val: int, form_val: AscendedForm, joker_f
 				return "Void Oracle" if moon_flag else "Crown Regent"
 			AscendedForm.MYTH_FIVE_FLUSH:
 				return "Astral Demigod" if moon_flag else "God-Emperor Sol"
+			AscendedForm.IMPOSSIBLE_CELESTIAL:
+				return "Void Astral Oracle" if moon_flag else "Cosmic Emperor Sol"
+			AscendedForm.IMPOSSIBLE_DIVINE:
+				return "Eternity Weaver" if moon_flag else "Sol Invictus Deity"
 			_:
 				return "Apprentice Seer" if moon_flag else "Court Jester"
 	match form_val:
@@ -169,6 +179,18 @@ static func get_creature_name_for(suit_val: int, form_val: AscendedForm, joker_f
 				Suit.HEART: return "Radiant Archangel"
 				Suit.CLUB: return "Immortal Paladin"
 				Suit.DIAMOND: return "Celestial Ranger"
+		AscendedForm.IMPOSSIBLE_CELESTIAL:
+			match suit_val:
+				Suit.SPADE: return "Astral Seraph-Blade"
+				Suit.HEART: return "Seraphic Archbishop"
+				Suit.CLUB: return "Astral Titan Paladin"
+				Suit.DIAMOND: return "Star-Bow Sovereign"
+		AscendedForm.IMPOSSIBLE_DIVINE:
+			match suit_val:
+				Suit.SPADE: return "Cosmic God-Slayer"
+				Suit.HEART: return "Immortal Arch-Seraph"
+				Suit.CLUB: return "Eternal Citadel"
+				Suit.DIAMOND: return "Orion Transcendent"
 		_:
 			match suit_val:
 				Suit.SPADE: return "Footpad"

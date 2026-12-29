@@ -123,6 +123,8 @@ const FORGE_TIERS := [
 	{"id": "myth_four_flush", "label": "Myth 4-Flush ★9", "tier": 9, "ascended": CardData.AscendedForm.MYTH_FOUR_FLUSH, "inherit": "+45% (3 units)", "hand": "Myth: 4 of a Kind Flush"},
 	{"id": "myth_flush_house", "label": "Myth House ★9", "tier": 9, "ascended": CardData.AscendedForm.MYTH_FLUSH_HOUSE, "inherit": "+48% (4 units)", "hand": "Myth: Flush House"},
 	{"id": "myth_apex", "label": "Myth Apex ★10", "tier": 10, "ascended": CardData.AscendedForm.MYTH_FIVE_FLUSH, "inherit": "+55% (4 units)", "hand": "Myth: 5 of a Kind Flush"},
+	{"id": "imp_celestial", "label": "Celestial ★11", "tier": 11, "ascended": CardData.AscendedForm.IMPOSSIBLE_CELESTIAL, "inherit": "+62% (5 units)", "hand": "Impossible: Twin Trips / 6 of a Kind"},
+	{"id": "imp_divine", "label": "Divine ★13", "tier": 13, "ascended": CardData.AscendedForm.IMPOSSIBLE_DIVINE, "inherit": "+76% (7 units)", "hand": "Impossible: Full Mansion / 7K / Octet"},
 ]
 
 const POKER_HAND_ENTRIES := [
@@ -157,6 +159,16 @@ const ENEMY_BESTIARY := [
 		"speed": 38,
 		"bounty": 95,
 		"desc": "Heavy undead swordsman with high durability and punishing melee strikes.",
+	},
+	{
+		"name": "Skeleton Crossbowman",
+		"tag": "RANGED MARKSMAN",
+		"tex": "res://assets/sprites/enemies/skeleton_crossbow.png",
+		"hp": 58.0,
+		"dmg": 14.0,
+		"speed": 50,
+		"bounty": 68,
+		"desc": "Undead sharpshooter that halts at medium range (105px) to fire bone bolts across the battlefield.",
 	},
 	{
 		"name": "Goblin Golem",
@@ -238,7 +250,7 @@ static func _card_rarity_info(c: CardData) -> Dictionary:
 		return RARITY_TIERS[0]
 	if c.ascended_form != CardData.AscendedForm.NONE:
 		match c.ascended_form:
-			CardData.AscendedForm.ROYAL_MONARCH, CardData.AscendedForm.MYTH_FIVE_KIND, CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE, CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			CardData.AscendedForm.ROYAL_MONARCH, CardData.AscendedForm.MYTH_FIVE_KIND, CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE, CardData.AscendedForm.MYTH_FIVE_FLUSH, CardData.AscendedForm.IMPOSSIBLE_CELESTIAL, CardData.AscendedForm.IMPOSSIBLE_DIVINE:
 				return RARITY_TIERS[5] # Mythic
 			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, CardData.AscendedForm.FOUR_KIND_CHAMPION:
 				return RARITY_TIERS[5] if c.is_joker else RARITY_TIERS[4] # Mythic Joker / Legendary

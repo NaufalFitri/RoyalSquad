@@ -398,6 +398,8 @@ func _build_pool() -> void:
 		{"form": CardData.AscendedForm.MYTH_FOUR_FLUSH, "tier": 9},
 		{"form": CardData.AscendedForm.MYTH_FLUSH_HOUSE, "tier": 9},
 		{"form": CardData.AscendedForm.MYTH_FIVE_FLUSH, "tier": 10},
+		{"form": CardData.AscendedForm.IMPOSSIBLE_CELESTIAL, "tier": 11},
+		{"form": CardData.AscendedForm.IMPOSSIBLE_DIVINE, "tier": 13},
 	]
 	for r in rank_order:
 		for suit in suits:

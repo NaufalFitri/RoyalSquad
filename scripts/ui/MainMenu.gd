@@ -3238,7 +3238,8 @@ func _build_shop_overlay() -> void:
 	gold_pill.add_child(g_hb)
 
 	var g_ico := TextureRect.new()
-	g_ico.texture = TEX_COIN
+	g_ico.name = "EmporiumCurrencyIcon"
+	g_ico.texture = TavernHubScript.TEX_EMBER
 	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	g_ico.custom_minimum_size = Vector2(16.0, 16.0)
@@ -3246,7 +3247,7 @@ func _build_shop_overlay() -> void:
 	g_hb.add_child(g_ico)
 
 	_shop_treasury_lbl = Label.new()
-	_shop_treasury_lbl.text = "%d G" % GameConfig.treasury_gold
+	_shop_treasury_lbl.text = "%d SHARDS" % GameConfig.forge_embers
 	_shop_treasury_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_shop_treasury_lbl.add_theme_font_override("font", FONT_PIXEL)
 	_shop_treasury_lbl.add_theme_font_size_override("font_size", 11 if is_mob_shop else 10)
@@ -3296,12 +3297,12 @@ func _current_shop_items() -> Array:
 				var rid := str(rel["id"])
 				var owned_vault := GameConfig.owns_relic_in_vault(rid)
 				var armed_run := GameConfig.is_relic_prepared_for_run(rid)
-				var t_price := RelicCatalogScript.get_treasury_price(rid)
-				var price_txt := "ARMED" if armed_run else ("IN VAULT" if owned_vault else "%d G" % t_price)
+				var s_price := RelicCatalogScript.get_shard_price(rid)
+				var price_txt := "ARMED" if armed_run else ("IN VAULT" if owned_vault else "%d SHARDS" % s_price)
 				out.append({
 					"id": rid,
 					"is_vault_relic": true,
-					"treasury_price": t_price,
+					"treasury_price": s_price,
 					"owned_vault": owned_vault,
 					"armed_run": armed_run,
 					"name": str(rel["name"]),
@@ -3318,9 +3319,9 @@ func _current_shop_items() -> Array:
 				"armed_run": false,
 				"name": "Sun Joker",
 				"tag": "BATTLE ONLY",
-				"price": "%d RUN G" % ShopPanelScript.RELIC_PRICE,
+				"price": "%d ORBS" % ShopPanelScript.RELIC_ORB_PRICE,
 				"icon": "card:joker_sun",
-				"desc": "In-run Battle Shop exclusive (160 Battle Gold): adds a radiant Sun Joker card and Draw discount for that run.",
+				"desc": "In-run Battle Shop exclusive (%d Energy Orbs): adds a radiant Sun Joker card and Draw discount for that run." % ShopPanelScript.RELIC_ORB_PRICE,
 			})
 			return out
 		1:
@@ -3420,7 +3421,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var is_owned_rel := bool(item.get("owned_vault", false)) or bool(item.get("armed_run", false))
 		var t_price_rel := int(item.get("treasury_price", 0))
-		var pill_col := UITheme.GREEN_TEXT if is_owned_rel else (COLOR_GOLD if (not bool(item.get("is_vault_relic", false)) or GameConfig.treasury_gold >= t_price_rel) else Color(1.0, 0.54, 0.44))
+		var pill_col := UITheme.GREEN_TEXT if is_owned_rel else (COLOR_GOLD if (not bool(item.get("is_vault_relic", false)) or GameConfig.forge_embers >= t_price_rel) else Color(1.0, 0.54, 0.44))
 		var pill_border := UITheme.GREEN_BORDER if is_owned_rel else UITheme.GOLD_BORDER_SUBTLE
 		pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.94), pill_border, 1, 5))
 		card.add_child(pill)
@@ -3485,14 +3486,14 @@ func _select_shop_ware(idx: int) -> void:
 		elif bool(item.get("owned_vault", false)):
 			_set_shop_dialogue("%s — Safely stored in your Relic Vault! %s" % [item_name, str(item.get("desc", ""))])
 		else:
-			_set_shop_dialogue("%s (%d Treasury G) — %s" % [item_name, price, str(item.get("desc", ""))])
+			_set_shop_dialogue("%s (%d Shards) — %s" % [item_name, price, str(item.get("desc", ""))])
 		return
 	_set_shop_dialogue("%s — %s" % [item_name, str(item.get("desc", ""))])
 
 
 func _refresh_shop_treasury() -> void:
 	if _shop_treasury_lbl != null and is_instance_valid(_shop_treasury_lbl):
-		_shop_treasury_lbl.text = "%d G" % GameConfig.treasury_gold
+		_shop_treasury_lbl.text = "%d SHARDS" % GameConfig.forge_embers
 
 
 func _refresh_shop_action_bar() -> void:
@@ -3506,7 +3507,7 @@ func _refresh_shop_action_bar() -> void:
 			_shop_foot_lbl.text = "Upgrade Heroes in the Blacksmith Forge or view Ascension tiers here."
 		return
 	if _shop_foot_lbl != null:
-		_shop_foot_lbl.text = "Purchases go permanently into your Relic Vault. Wave Shop also stocks relics mid-run."
+		_shop_foot_lbl.text = "Relics cost Forge Shards and go into your Vault. Wave Shop uses Energy Orbs."
 	var items: Array = _current_shop_items()
 	if _shop_selected_idx < 0 or _shop_selected_idx >= items.size():
 		_shop_buy_btn.disabled = true
@@ -3526,12 +3527,12 @@ func _refresh_shop_action_bar() -> void:
 		_shop_buy_btn.text = "ALREADY IN VAULT"
 		return
 	var price := int(item.get("treasury_price", 0))
-	if GameConfig.treasury_gold < price:
+	if GameConfig.forge_embers < price:
 		_shop_buy_btn.disabled = true
-		_shop_buy_btn.text = "NEED %d G (%d G SHORT)" % [price, price - GameConfig.treasury_gold]
+		_shop_buy_btn.text = "NEED %d SHARDS (%d SHORT)" % [price, price - GameConfig.forge_embers]
 	else:
 		_shop_buy_btn.disabled = false
-		_shop_buy_btn.text = "BUY TO VAULT (%d G)" % price
+		_shop_buy_btn.text = "BUY (%d SHARDS)" % price
 
 
 func _on_shop_buy_pressed() -> void:
@@ -3547,17 +3548,18 @@ func _on_shop_buy_pressed() -> void:
 		AudioManager.play("shop_purchase", 0.04, -3.0)
 		AudioManager.play("coins_clink", 0.06, -5.0)
 		_play_shop_joker_cast()
-		_set_shop_dialogue("Sold! %s has been sealed into your Relic Vault (%d G left)." % [str(item.get("name", rid)), int(res.get("remaining_gold", GameConfig.treasury_gold))])
+		_set_shop_dialogue("Sold! %s has been sealed into your Relic Vault (%d Shards left)." % [str(item.get("name", rid)), int(res.get("remaining_shards", GameConfig.forge_embers))])
 		if _tavern_hub != null:
 			_tavern_hub.refresh_relic_cabinet()
+			_tavern_hub._refresh_resource_hud()
 		_refresh_battle_relic_prep_strip()
 		_populate_shop_items(false)
 		_refresh_shop_action_bar()
 	else:
 		AudioManager.play("ui_click", 0.04, -5.0)
 		var reason := str(res.get("reason", ""))
-		if reason == "no_gold":
-			_set_shop_dialogue("Not enough Treasury Gold! Need %d more G (clear waves to earn Treasury Gold)." % int(res.get("missing", 0)))
+		if reason == "no_shards":
+			_set_shop_dialogue("Not enough Forge Shards! Need %d more Shards (earned each wave & victory)." % int(res.get("missing", 0)))
 		elif reason == "owned":
 			_set_shop_dialogue("You already hold %s in your Relic Vault!" % str(item.get("name", rid)))
 		_refresh_shop_action_bar()

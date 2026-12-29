@@ -1159,6 +1159,12 @@ func _sync_tactical_selection_visuals() -> void:
 			if u != null and not u.is_dead:
 				valid_slots.append(s)
 	selected_tactical_slots = valid_slots
+	if selected_tactical_slots.is_empty():
+		tactical_pick_mode = ""
+		tactical_brush = "select"
+		_order_tap_pending = false
+		if _select_overlay != null:
+			_select_overlay.call("update_cursor", false, Vector2.ZERO, "select")
 	select_mode_active = not selected_tactical_slots.is_empty() or tactical_pick_mode == "order"
 	for i in range(slot_units.size()):
 		var u := slot_units[i] as BaseUnit
@@ -1802,6 +1808,10 @@ func _resolve_card_hand_rank(card: CardData) -> int:
 	if card.highest_fusion_hand > 0:
 		return card.highest_fusion_hand
 	match card.ascended_form:
+		CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+			return PokerEvaluator.HandType.OCTET_FLUSH
+		CardData.AscendedForm.IMPOSSIBLE_CELESTIAL:
+			return PokerEvaluator.HandType.SIX_OF_A_KIND
 		CardData.AscendedForm.MYTH_FIVE_FLUSH:
 			return PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH
 		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
@@ -1867,7 +1877,7 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	var inherit_ratio: float = float(meta["inherit"])
 	var is_moon: bool = result_card.is_moon_joker()
 
-	if hand_type == PokerEvaluator.HandType.FULL_HOUSE or hand_type == PokerEvaluator.HandType.FLUSH_HOUSE:
+	if hand_type == PokerEvaluator.HandType.FULL_HOUSE or hand_type == PokerEvaluator.HandType.FLUSH_HOUSE or hand_type == PokerEvaluator.HandType.FULL_MANSION:
 		for idx in indices:
 			var sc := slot_cards[idx]
 			if sc != null and sc.suit != result_card.suit and not result_card.inherited_suits.has(sc.suit):

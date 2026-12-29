@@ -28,12 +28,61 @@ const SUIT_COLORS := {
 const COLOR_TITLE := UITheme.GOLD_TEXT
 const COLOR_NAME := UITheme.CREAM_TEXT
 const COLOR_MYTH_NAME := Color(1.0, 0.46, 0.76)
+const COLOR_IMPOSSIBLE_NAME := Color(0.45, 0.96, 1.0)
 const COLOR_PROB := Color(0.56, 0.92, 1.0)
 const COLOR_CHANCE := Color(0.98, 0.80, 0.40)
 const COLOR_REWARD := UITheme.GREEN_TEXT
 const COLOR_BORDER := UITheme.GOLD_BORDER
 
 # Format: "RANK:SUIT" — ordered highest to lowest
+const IMPOSSIBLE_COMBINATIONS := [
+	{
+		"name": "Octet Imperial (8)",
+		"prob": "~0.0004% (Needs +3 Hand)",
+		"stats": "+76% Stats (7 Units)",
+		"reward": "→ Impossible Apex ★13",
+		"cards": ["2:S", "3:S", "4:S", "5:S", "6:S", "J:S", "K:S", "A:S"],
+		"myth": true,
+		"impossible": true,
+	},
+	{
+		"name": "7 of a Kind (7)",
+		"prob": "~0.0008% (Needs +3 Hand)",
+		"stats": "+70% Stats (6 Units)",
+		"reward": "→ Impossible Immortal ★12",
+		"cards": ["A:S", "A:H", "A:C", "A:D", "A:S", "JK:S", "JK:D"],
+		"myth": true,
+		"impossible": true,
+	},
+	{
+		"name": "Full Mansion (4+3)",
+		"prob": "~0.003% (Needs +3 Hand)",
+		"stats": "+66% Stats (6 Units)",
+		"reward": "→ Impossible Paragon ★12",
+		"cards": ["A:S", "A:H", "A:C", "A:D", "K:S", "K:H", "K:C"],
+		"myth": true,
+		"impossible": true,
+	},
+	{
+		"name": "6 of a Kind (6)",
+		"prob": "~0.006% (Needs +3 Hand)",
+		"stats": "+62% Stats (5 Units)",
+		"reward": "→ Impossible Six ★11",
+		"cards": ["K:S", "K:H", "K:C", "K:D", "JK:S", "JK:H"],
+		"myth": true,
+		"impossible": true,
+	},
+	{
+		"name": "Twin Trips (3+3)",
+		"prob": "~0.012% (Needs +3 Hand)",
+		"stats": "+58% Stats (5 Units)",
+		"reward": "→ Impossible Twin ★11",
+		"cards": ["Q:S", "Q:H", "Q:C", "9:S", "9:H", "9:D"],
+		"myth": true,
+		"impossible": true,
+	},
+]
+
 const MYTH_COMBINATIONS := [
 	{
 		"name": "5 of a Kind Flush",
@@ -328,6 +377,10 @@ func _build_ui() -> void:
 	list.add_theme_constant_override("separation", 6)
 	scroll.add_child(list)
 
+	list.add_child(_create_section_header("IMPOSSIBLE COMBINATIONS", COLOR_IMPOSSIBLE_NAME, "6-8 card hands (Needs +3 Hand Satchel relic)", true, true))
+	for imp_combo in IMPOSSIBLE_COMBINATIONS:
+		list.add_child(_create_combo_row(imp_combo))
+
 	list.add_child(_create_section_header("MYTH COMBINATIONS", Color(1.0, 0.44, 0.76), "Secret high-tier Joker & merged hands", true))
 	for m_combo in MYTH_COMBINATIONS:
 		list.add_child(_create_combo_row(m_combo))
@@ -337,11 +390,11 @@ func _build_ui() -> void:
 		list.add_child(_create_combo_row(combo))
 
 
-func _create_section_header(title_text: String, accent_col: Color, sub_text: String, is_myth: bool) -> Control:
+func _create_section_header(title_text: String, accent_col: Color, sub_text: String, is_myth: bool, is_impossible: bool = false) -> Control:
 	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
 	var hdr := PanelContainer.new()
-	var bg := Color(0.24, 0.08, 0.16, 0.94) if is_myth else Color(0.14, 0.11, 0.08, 0.90)
-	var br := Color(1.0, 0.42, 0.72, 0.88) if is_myth else UITheme.GOLD_BORDER_SUBTLE
+	var bg := Color(0.06, 0.16, 0.24, 0.96) if is_impossible else (Color(0.24, 0.08, 0.16, 0.94) if is_myth else Color(0.14, 0.11, 0.08, 0.90))
+	var br := Color(0.45, 0.96, 1.0, 0.94) if is_impossible else (Color(1.0, 0.42, 0.72, 0.88) if is_myth else UITheme.GOLD_BORDER_SUBTLE)
 	var sb := _make_panel_sb(bg, br, 5, 1, 6)
 	hdr.add_theme_stylebox_override("panel", sb)
 
@@ -350,7 +403,7 @@ func _create_section_header(title_text: String, accent_col: Color, sub_text: Str
 	hdr.add_child(vb)
 
 	var lbl := Label.new()
-	lbl.text = ("✦ %s ✦" % title_text) if is_myth else title_text
+	lbl.text = ("✧ %s ✧" % title_text) if is_impossible else (("✦ %s ✦" % title_text) if is_myth else title_text)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_PIXEL)
 	lbl.add_theme_font_size_override("font_size", 14 if is_mob else 12)
@@ -373,11 +426,12 @@ func _create_section_header(title_text: String, accent_col: Color, sub_text: Str
 
 func _create_combo_row(combo: Dictionary) -> Control:
 	var is_myth := bool(combo.get("myth", false))
+	var is_impossible := bool(combo.get("impossible", false))
 	var row_panel := PanelContainer.new()
-	var base_bg := Color(0.20, 0.09, 0.15, 0.94) if is_myth else UITheme.OAK_MID
-	var base_br := Color(0.94, 0.42, 0.72, 0.72) if is_myth else UITheme.GOLD_BORDER_SUBTLE
-	var hov_bg := Color(0.28, 0.12, 0.21, 0.98) if is_myth else UITheme.OAK_HOVER
-	var hov_br := Color(1.0, 0.62, 0.86, 0.98) if is_myth else UITheme.GOLD_BORDER_BRIGHT
+	var base_bg := Color(0.08, 0.14, 0.21, 0.95) if is_impossible else (Color(0.20, 0.09, 0.15, 0.94) if is_myth else UITheme.OAK_MID)
+	var base_br := Color(0.38, 0.90, 1.0, 0.82) if is_impossible else (Color(0.94, 0.42, 0.72, 0.72) if is_myth else UITheme.GOLD_BORDER_SUBTLE)
+	var hov_bg := Color(0.12, 0.21, 0.30, 0.98) if is_impossible else (Color(0.28, 0.12, 0.21, 0.98) if is_myth else UITheme.OAK_HOVER)
+	var hov_br := Color(0.65, 1.0, 1.0, 0.98) if is_impossible else (Color(1.0, 0.62, 0.86, 0.98) if is_myth else UITheme.GOLD_BORDER_BRIGHT)
 	var s := _make_panel_sb(base_bg, base_br, 5, 1, 6)
 	s.content_margin_left = 7
 	s.content_margin_right = 7
@@ -404,20 +458,22 @@ func _create_combo_row(combo: Dictionary) -> Control:
 	var card_h := 59.0 if is_mob else 51.0
 	var spacing := 23.0 if is_mob else 21.0
 	var max_cards := 5
+	var cards_arr: Array = combo["cards"]
+	var hand_w := (max_cards - 1) * spacing + card_w
+	var row_spacing := spacing if cards_arr.size() <= max_cards else ((hand_w - card_w) / float(maxi(1, cards_arr.size() - 1)))
 	var hand_container := Control.new()
-	hand_container.custom_minimum_size = Vector2((max_cards - 1) * spacing + card_w, card_h + 6.0)
+	hand_container.custom_minimum_size = Vector2(hand_w, card_h + 6.0)
 	hand_container.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row_hbox.add_child(hand_container)
 
-	var cards_arr: Array = combo["cards"]
 	var mid := (cards_arr.size() - 1) * 0.5
 	for i in cards_arr.size():
 		var parts: PackedStringArray = String(cards_arr[i]).split(":")
 		var card := _create_mini_card(parts[0], parts[1], card_w, card_h)
 		var offset_from_mid := float(i) - mid
 		card.pivot_offset = Vector2(card_w * 0.5, card_h)
-		card.position = Vector2(i * spacing, abs(offset_from_mid) * 1.8 + 1.5)
-		card.rotation_degrees = offset_from_mid * 3.0
+		card.position = Vector2(i * row_spacing, abs(offset_from_mid) * (1.2 if cards_arr.size() > 5 else 1.8) + 1.5)
+		card.rotation_degrees = offset_from_mid * (1.8 if cards_arr.size() > 5 else 3.0)
 		hand_container.add_child(card)
 
 	# --- RIGHT SIDE: Name, Probability, Stats, and Reward ---
@@ -430,7 +486,7 @@ func _create_combo_row(combo: Dictionary) -> Control:
 	var name_lbl := Label.new()
 	name_lbl.text = str(combo["name"]).to_upper()
 	name_lbl.add_theme_font_override("font", FONT_PIXEL)
-	name_lbl.add_theme_color_override("font_color", COLOR_MYTH_NAME if is_myth else COLOR_NAME)
+	name_lbl.add_theme_color_override("font_color", COLOR_IMPOSSIBLE_NAME if is_impossible else (COLOR_MYTH_NAME if is_myth else COLOR_NAME))
 	name_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 14)
 	info_vbox.add_child(name_lbl)
 

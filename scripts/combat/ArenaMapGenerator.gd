@@ -49,8 +49,9 @@ const MOAT_WATER_IN_D: float = 123.0
 const MOAT_WATER_OUT_D: float = 183.0
 const MOAT_BANK_OUT_D: float = 195.0
 
-const CASTLE_TERRAIN_SHADER := """
+const CASTLE_TERRAIN_BAKE_SHADER := """
 shader_type canvas_item;
+render_mode blend_disabled;
 
 uniform vec2 box_origin;
 uniform vec2 box_size;
@@ -58,13 +59,6 @@ uniform vec2 moat_center;
 uniform vec2 road_a[72];
 uniform vec2 road_b[72];
 uniform int road_count = 0;
-uniform vec2 threat_a[72];
-uniform vec2 threat_b[72];
-uniform float threat_prog_a[72];
-uniform float threat_prog_b[72];
-uniform int threat_count = 0;
-uniform float threat_alpha = 0.0;
-uniform sampler2D water_tex : repeat_enable, filter_nearest;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -110,12 +104,10 @@ float moat_shape_d(vec2 rel) {
 
 void fragment() {
 	vec2 raw_world = box_origin + UV * box_size;
-	// Crisp 2.5px pixel-art world grid: zero blocky tile grid lines & organic smooth paths
 	vec2 p = floor(raw_world / 2.5) * 2.5;
 	vec2 rel = p - moat_center;
 	float md = moat_shape_d(rel);
 
-	// 1. Meadow grass base with multi-scale organic shading (no repeating tiles)
 	float macro = fbm(p * 0.0042);
 	float med = fbm(p * 0.022 + vec2(5.3, 9.1));
 	float micro = vnoise(p * 0.14);
@@ -133,11 +125,9 @@ void fragment() {
 		grass_col -= vec3(0.03, 0.04, 0.02);
 	}
 	if (micro > 0.76 && grain > 0.72) {
-		// Subtle darker/lighter pixel grass blade clusters
 		grass_col = grain > 0.88 ? vec3(0.54, 0.72, 0.36) : vec3(0.31, 0.47, 0.20);
 	}
 
-	// 2. Smooth continuous medieval sandy-earth road network
 	float min_rd = 9999.0;
 	for (int i = 0; i < 72; i++) {
 		if (i >= road_count) {
@@ -156,11 +146,10 @@ void fragment() {
 			dirt = vec3(0.52, 0.44, 0.32);
 		}
 		if (grain > 0.90) {
-			dirt -= vec3(0.08, 0.07, 0.05); // scattered fine pebbles
+			dirt -= vec3(0.08, 0.07, 0.05);
 		} else if (grain < 0.07 && rd < 21.0) {
 			dirt += vec3(0.06, 0.05, 0.03);
 		}
-		// Soft ragged grassy/mossy blend along outer shoulder
 		if (edge_fade < 0.55 || grain > edge_fade * 1.15) {
 			grass_col = dirt;
 		} else {
@@ -168,49 +157,11 @@ void fragment() {
 		}
 	}
 
-	// 2b. Flowing crimson warning shader along active enemy spawn path(s) toward the castle
-	if (threat_alpha > 0.005 && threat_count > 0 && md > 125.0) {
-		float min_trd = 9999.0;
-		float best_prog = 0.0;
-		for (int i = 0; i < 72; i++) {
-			if (i >= threat_count) {
-				break;
-			}
-			vec2 a = threat_a[i];
-			vec2 b = threat_b[i];
-			if (p.x < min(a.x, b.x) - 48.0 || p.x > max(a.x, b.x) + 48.0 || p.y < min(a.y, b.y) - 38.0 || p.y > max(a.y, b.y) + 38.0) {
-				continue;
-			}
-			vec2 ab = b - a;
-			float len2 = dot(ab, ab);
-			float st = len2 > 0.001 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
-			vec2 d = p - (a + ab * st);
-			float sd = length(vec2(d.x * 0.86, d.y * 1.42));
-			if (sd < min_trd) {
-				min_trd = sd;
-				best_prog = mix(threat_prog_a[i], threat_prog_b[i], st);
-			}
-		}
-		float rd_t = min_trd + road_wobble * 0.70;
-		if (rd_t < 29.0) {
-			float t_fade = 1.0 - smoothstep(13.0, 29.0, rd_t);
-			float flow = pow(0.5 + 0.5 * sin(best_prog * 24.0 - TIME * 4.6), 2.4);
-			float pulse = 0.80 + 0.20 * sin(TIME * 3.8);
-			vec3 red_base = vec3(0.80, 0.14, 0.14);
-			vec3 red_hot = vec3(1.0, 0.42, 0.22);
-			vec3 warn_col = mix(red_base, red_hot, flow * 0.75);
-			float mix_amt = clamp((0.46 + flow * 0.36) * t_fade * pulse * threat_alpha, 0.0, 0.85);
-			grass_col = mix(grass_col, warn_col, mix_amt);
-		}
-	}
-
-	// 3. Angled isometric chamfered-octagon Castle Island & Organic River Moat
 	float shore_wobble = (fbm(p * 0.020) - 0.5) * 15.0;
 	float inner_d = md;
 	float outer_d = md + shore_wobble;
 
 	if (inner_d <= 116.0) {
-		// Slate stone courtyard under castle keep (isometric diamond flagstones)
 		float u_iso = floor((rel.x * 0.5 + rel.y) / 15.0);
 		float v_iso = floor((-rel.x * 0.5 + rel.y) / 15.0);
 		float tile_id = hash21(vec2(u_iso, v_iso));
@@ -220,40 +171,119 @@ void fragment() {
 		if (seam_a > 0.44 || seam_b > 0.44) {
 			stone *= 0.80;
 		}
-		grass_col = stone;
+		COLOR = vec4(stone, 1.0);
 	} else if (inner_d <= 123.0) {
-		// Stepped castle island stone retaining wall descending into moat
 		float brick = mod(floor(p.x / 8.0) + floor(p.y / 5.0), 2.0);
 		vec3 wall = brick > 0.5 ? vec3(0.40, 0.43, 0.48) : vec3(0.32, 0.34, 0.39);
 		if (inner_d > 121.0) {
 			wall = vec3(0.16, 0.22, 0.28);
 		}
-		grass_col = wall;
+		COLOR = vec4(wall, 1.0);
 	} else if (outer_d <= 183.0) {
-		// PixelLab tiled medieval water sprite gently drifting inside the moat channel
 		float edge_prox = min(inner_d - 123.0, 183.0 - outer_d);
-		float scroll_x = floor(TIME * 6.0) * 0.014;
-		float scroll_y = sin(floor(TIME * 2.5) * 0.8) * 0.012;
-		vec2 w_uv = fract(p / 96.0 + vec2(scroll_x, scroll_y));
-		vec3 w_col = texture(water_tex, w_uv).rgb;
-		if (edge_prox < 6.5) {
-			float t_sh = clamp(edge_prox / 6.5, 0.0, 1.0);
-			w_col = mix(vec3(0.28, 0.54, 0.64), w_col, t_sh);
-		} else if (edge_prox > 22.0) {
-			w_col *= 0.92;
-		}
-		grass_col = w_col;
+		COLOR = vec4(clamp(edge_prox / 30.0, 0.0, 1.0), 0.0, 0.0, 0.0);
 	} else if (outer_d <= 193.0) {
-		// Soft earthy-mossy natural bank tapering down into the water (no ugly stone ring)
 		float t_bank = (outer_d - 183.0) / 10.0;
 		vec3 bank = mix(vec3(0.28, 0.38, 0.24), vec3(0.38, 0.54, 0.27), t_bank);
 		if (grain > 0.84) {
 			bank *= 0.86;
 		}
-		grass_col = bank;
+		COLOR = vec4(bank, 1.0);
+	} else {
+		COLOR = vec4(grass_col, 1.0);
 	}
+}
+"""
 
-	COLOR = vec4(grass_col, 1.0);
+const CASTLE_TERRAIN_LIVE_SHADER := """
+shader_type canvas_item;
+
+uniform sampler2D baked_terrain_tex : filter_nearest;
+uniform vec2 box_origin;
+uniform vec2 box_size;
+uniform vec2 moat_center;
+uniform vec2 threat_a[72];
+uniform vec2 threat_b[72];
+uniform float threat_prog_a[72];
+uniform float threat_prog_b[72];
+uniform int threat_count = 0;
+uniform float threat_alpha = 0.0;
+uniform sampler2D water_tex : repeat_enable, filter_nearest;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+	           mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float moat_shape_d(vec2 rel) {
+	float nx = abs(rel.x) / 1.82;
+	float ny = abs(rel.y);
+	return max((nx + ny) * 0.78, max(nx * 1.12, ny * 1.12));
+}
+
+void fragment() {
+	vec4 baked = texture(baked_terrain_tex, UV);
+	if (baked.a < 0.5) {
+		vec2 p = floor((box_origin + UV * box_size) / 2.5) * 2.5;
+		float edge_prox = baked.r * 30.0;
+		float scroll_x = floor(TIME * 6.0) * 0.014;
+		float scroll_y = sin(floor(TIME * 2.5) * 0.8) * 0.012;
+		vec2 w_uv = fract(p / 96.0 + vec2(scroll_x, scroll_y));
+		vec3 w_col = texture(water_tex, w_uv).rgb;
+		if (edge_prox < 6.5) {
+			w_col = mix(vec3(0.28, 0.54, 0.64), w_col, clamp(edge_prox / 6.5, 0.0, 1.0));
+		} else if (edge_prox > 22.0) {
+			w_col *= 0.92;
+		}
+		COLOR = vec4(w_col, 1.0);
+	} else {
+		vec3 grass_col = baked.rgb;
+		if (threat_alpha > 0.005 && threat_count > 0) {
+			vec2 p = floor((box_origin + UV * box_size) / 2.5) * 2.5;
+			float md = moat_shape_d(p - moat_center);
+			if (md > 125.0) {
+				float min_trd = 9999.0;
+				float best_prog = 0.0;
+				for (int i = 0; i < 72; i++) {
+					if (i >= threat_count) {
+						break;
+					}
+					vec2 a = threat_a[i];
+					vec2 b = threat_b[i];
+					if (p.x < min(a.x, b.x) - 48.0 || p.x > max(a.x, b.x) + 48.0 || p.y < min(a.y, b.y) - 38.0 || p.y > max(a.y, b.y) + 38.0) {
+						continue;
+					}
+					vec2 ab = b - a;
+					float len2 = dot(ab, ab);
+					float st = len2 > 0.001 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
+					vec2 d = p - (a + ab * st);
+					float sd = length(vec2(d.x * 0.86, d.y * 1.42));
+					if (sd < min_trd) {
+						min_trd = sd;
+						best_prog = mix(threat_prog_a[i], threat_prog_b[i], st);
+					}
+				}
+				float rd_t = min_trd + (vnoise(p * 0.026) - 0.5) * 10.0;
+				if (rd_t < 29.0) {
+					float t_fade = 1.0 - smoothstep(13.0, 29.0, rd_t);
+					float flow = pow(0.5 + 0.5 * sin(best_prog * 24.0 - TIME * 4.6), 2.4);
+					float pulse = 0.80 + 0.20 * sin(TIME * 3.8);
+					vec3 warn_col = mix(vec3(0.80, 0.14, 0.14), vec3(1.0, 0.42, 0.22), flow * 0.75);
+					grass_col = mix(grass_col, warn_col, clamp((0.46 + flow * 0.36) * t_fade * pulse * threat_alpha, 0.0, 0.85));
+				}
+			}
+		}
+		COLOR = vec4(grass_col, 1.0);
+	}
 }
 """
 
@@ -385,6 +415,8 @@ static var _sprite_frames_cache: Dictionary = {}
 
 var _ground_layer: TileMapLayer = null
 var _castle_terrain_rect: ColorRect = null
+var _castle_bake_vp: SubViewport = null
+var _castle_bake_rect: ColorRect = null
 var _moat_root: Node2D = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var enemy_spawn_points: Array[Vector2] = []
@@ -397,6 +429,9 @@ var _tree_occluders: Array[Dictionary] = []
 var _tree_grid: Dictionary = {}
 var _faded_tree_indices: Array[int] = []
 var _tree_occlude_timer: float = 0.0
+var _prop_anim_timer: float = 0.0
+var _animated_glows: Array[Dictionary] = []
+var _animated_motes: Array[Dictionary] = []
 var _threat_alpha_tween: Tween = null
 var _threat_alpha: float = 0.0
 var _ws_bound: bool = false
@@ -453,6 +488,21 @@ func _bind_wave_spawner_threats() -> void:
 
 
 func _process(delta: float) -> void:
+	if _is_castle_mode and (not _animated_glows.is_empty() or not _animated_motes.is_empty()):
+		_prop_anim_timer += delta
+		if _prop_anim_timer >= 0.055:
+			_prop_anim_timer = 0.0
+			var now_s := Time.get_ticks_msec() * 0.001
+			for g_entry in _animated_glows:
+				var g_node := g_entry["node"] as CanvasItem
+				if g_node != null and is_instance_valid(g_node):
+					g_node.modulate.a = 1.015 + 0.335 * sin(now_s * float(g_entry["speed"]) + float(g_entry["phase"]))
+			for m_entry in _animated_motes:
+				var m_node := m_entry["node"] as Control
+				if m_node != null and is_instance_valid(m_node):
+					var p := fmod(now_s * float(m_entry["speed"]) + float(m_entry["phase"]), 1.0)
+					m_node.position.y = float(m_entry["base_y"]) - float(m_entry["rise"]) * p
+					m_node.modulate.a = sin(p * PI) * 0.85
 	if not _is_castle_mode or _tree_occluders.is_empty():
 		return
 	_tree_occlude_timer += delta
@@ -857,6 +907,8 @@ func generate_map(seed_override: int = 0, path_count_override: int = 0) -> void:
 		_setup_tile_layer()
 	_ground_layer.clear()
 	_clear_moat_visuals()
+	_animated_glows.clear()
+	_animated_motes.clear()
 
 	if seed_override != 0:
 		_active_map_seed = seed_override
@@ -946,6 +998,28 @@ func _generate_castle_siege_map(branch_tier_override: int = 0) -> void:
 
 func _build_castle_terrain_surface() -> void:
 	var b := get_world_bounds()
+	var bake_size := Vector2i(int(round(b.size.x / 2.5)), int(round(b.size.y / 2.5)))
+	if _castle_bake_vp == null or not is_instance_valid(_castle_bake_vp):
+		_castle_bake_vp = SubViewport.new()
+		_castle_bake_vp.name = "CastleTerrainBakeVP"
+		_castle_bake_vp.size = bake_size
+		_castle_bake_vp.transparent_bg = true
+		_castle_bake_vp.disable_3d = true
+		_castle_bake_vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+		_castle_bake_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(_castle_bake_vp)
+
+		_castle_bake_rect = ColorRect.new()
+		_castle_bake_rect.position = Vector2.ZERO
+		_castle_bake_rect.size = Vector2(bake_size)
+		_castle_bake_rect.color = Color.WHITE
+		var bake_sh := Shader.new()
+		bake_sh.code = CASTLE_TERRAIN_BAKE_SHADER
+		var bake_mat := ShaderMaterial.new()
+		bake_mat.shader = bake_sh
+		_castle_bake_rect.material = bake_mat
+		_castle_bake_vp.add_child(_castle_bake_rect)
+
 	if _castle_terrain_rect == null or not is_instance_valid(_castle_terrain_rect):
 		_castle_terrain_rect = ColorRect.new()
 		_castle_terrain_rect.name = "CastleTerrainSurface"
@@ -954,7 +1028,7 @@ func _build_castle_terrain_surface() -> void:
 		_castle_terrain_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_castle_terrain_rect.z_index = -9
 		var sh := Shader.new()
-		sh.code = CASTLE_TERRAIN_SHADER
+		sh.code = CASTLE_TERRAIN_LIVE_SHADER
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
 		_castle_terrain_rect.material = mat
@@ -982,14 +1056,22 @@ func _build_castle_terrain_surface() -> void:
 		seg_a.append(Vector2(-9999.0, -9999.0))
 		seg_b.append(Vector2(-9999.0, -9999.0))
 
+	if _castle_bake_rect != null and _castle_bake_rect.material is ShaderMaterial:
+		var b_mat := _castle_bake_rect.material as ShaderMaterial
+		b_mat.set_shader_parameter("box_origin", b.position)
+		b_mat.set_shader_parameter("box_size", b.size)
+		b_mat.set_shader_parameter("moat_center", MOAT_CENTER)
+		b_mat.set_shader_parameter("road_a", seg_a)
+		b_mat.set_shader_parameter("road_b", seg_b)
+		b_mat.set_shader_parameter("road_count", count)
+		_castle_bake_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
 	var t_mat := _castle_terrain_rect.material as ShaderMaterial
 	if t_mat != null:
+		t_mat.set_shader_parameter("baked_terrain_tex", _castle_bake_vp.get_texture())
 		t_mat.set_shader_parameter("box_origin", b.position)
 		t_mat.set_shader_parameter("box_size", b.size)
 		t_mat.set_shader_parameter("moat_center", MOAT_CENTER)
-		t_mat.set_shader_parameter("road_a", seg_a)
-		t_mat.set_shader_parameter("road_b", seg_b)
-		t_mat.set_shader_parameter("road_count", count)
 		t_mat.set_shader_parameter("water_tex", TEX_MOAT_WATER)
 	var ws := get_tree().get_first_node_in_group("wave_spawner") if is_inside_tree() else null
 	if ws != null:
@@ -1813,9 +1895,11 @@ void fragment() {
 		glow.z_index = -2
 		glow.color = Color(1.0, 0.62, 0.22, 0.24) if kind == "iso_brazier" else Color(0.25, 0.88, 1.0, 0.20)
 		prop.add_child(glow)
-		var g_tw := prop.create_tween().set_loops()
-		g_tw.tween_property(glow, "modulate:a", 1.35, _rng.randf_range(0.45, 0.75))
-		g_tw.tween_property(glow, "modulate:a", 0.68, _rng.randf_range(0.45, 0.75))
+		_animated_glows.append({
+			"node": glow,
+			"speed": _rng.randf_range(3.6, 5.8),
+			"phase": _rng.randf_range(0.0, TAU),
+		})
 
 	if bool(def.get("motes", false)) or kind == "iso_rune_obelisk":
 		var mote_col: Color = Color(0.35, 0.95, 1.0, 0.85) if kind == "iso_rune_obelisk" else (Color(0.95, 0.92, 0.72, 0.65) if kind == "iso_stone_pillar" else Color(0.85, 0.95, 0.55, 0.7))
@@ -1831,15 +1915,12 @@ void fragment() {
 			prop.add_child(mote)
 			var rise: float = _rng.randf_range(8.0, 14.0)
 			var dur: float = _rng.randf_range(1.2, 1.9)
-			var tw := prop.create_tween().set_loops()
-			tw.tween_interval(_rng.randf_range(0.0, 0.9) + float(m_i) * 0.45)
-			tw.tween_property(mote, "modulate:a", 0.85, dur * 0.25)
-			tw.parallel().tween_property(mote, "position:y", start_y - rise * 0.35, dur * 0.25)
-			tw.tween_property(mote, "modulate:a", 0.0, dur * 0.75)
-			tw.parallel().tween_property(mote, "position:y", start_y - rise, dur * 0.75)
-			tw.tween_callback(func():
-				if is_instance_valid(mote):
-					mote.position = Vector2(start_x, start_y)
-			)
+			_animated_motes.append({
+				"node": mote,
+				"base_y": start_y,
+				"rise": rise,
+				"speed": 1.0 / maxf(0.4, dur),
+				"phase": _rng.randf_range(0.0, 1.0) + float(m_i) * 0.45,
+			})
 
 	parent_node.add_child(prop)

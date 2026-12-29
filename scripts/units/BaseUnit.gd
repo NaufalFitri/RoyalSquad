@@ -30,6 +30,8 @@ const ASCENDED_FORM_PREFIX := {
 	CardData.AscendedForm.MYTH_FOUR_FLUSH: "myth4f",
 	CardData.AscendedForm.MYTH_FLUSH_HOUSE: "mythfh",
 	CardData.AscendedForm.MYTH_FIVE_FLUSH: "myth5f",
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: "imp6",
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: "imp8",
 }
 const SUIT_SHEET_SLUG := {
 	CardData.Suit.SPADE: "wyvern",
@@ -153,6 +155,18 @@ const EVOLUTION_SKILL_NAMES := {
 		CardData.Suit.CLUB: "Immortal Crusade",
 		CardData.Suit.DIAMOND: "Celestial Judgment",
 	},
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: {
+		CardData.Suit.SPADE: "Astral Seraph Execution",
+		CardData.Suit.HEART: "Seraphic Zenith Choir",
+		CardData.Suit.CLUB: "Starforged Bastion",
+		CardData.Suit.DIAMOND: "Astral Horizon Volley",
+	},
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: {
+		CardData.Suit.SPADE: "Void Imperial Oblivion",
+		CardData.Suit.HEART: "Divine Dawn Sanctuary",
+		CardData.Suit.CLUB: "Eternal Citadel Rupture",
+		CardData.Suit.DIAMOND: "Cosmic Orion Cataclysm",
+	},
 }
 
 const SUIT_VFX_TINT := {
@@ -173,6 +187,8 @@ const SUN_JOKER_SKILL_NAMES := {
 	CardData.AscendedForm.MYTH_FOUR_FLUSH: "Augustus Sunburst",
 	CardData.AscendedForm.MYTH_FLUSH_HOUSE: "Sovereign Crownblaze",
 	CardData.AscendedForm.MYTH_FIVE_FLUSH: "Sol Invictus Cataclysm",
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: "Imperial Sunburst Decree",
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: "Omnipotent Dawn Judgment",
 }
 
 const MOON_JOKER_SKILL_NAMES := {
@@ -186,6 +202,8 @@ const MOON_JOKER_SKILL_NAMES := {
 	CardData.AscendedForm.MYTH_FOUR_FLUSH: "Hierophant Requiem",
 	CardData.AscendedForm.MYTH_FLUSH_HOUSE: "Void Oracle Singularity",
 	CardData.AscendedForm.MYTH_FIVE_FLUSH: "Astral Eternity",
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: "Astrolabe Rift Tempest",
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: "Cosmic Eternity Singularity",
 }
 
 static func get_card_skill_name(data: CardData) -> String:
@@ -276,6 +294,18 @@ const SKILL_DESCRIPTIONS := {
 	"Hierophant Requiem": "Manifests an Abyssal Crown granting 45% Damage Reduction while cursing foes within 135px (2.9x ATK + Curse DoT + Slow).",
 	"Void Oracle Singularity": "Collapses a 165px abyssal gravity singularity dealing missing-HP execute damage (2.7x-4.1x ATK) and +20 Stamina.",
 	"Astral Eternity": "Opens twin Abyssal-Astral apocalypses (3.85x ATK + 50% Vulnerability), resets Dash, and empowers self with Frenzy.",
+	"Astral Seraph Execution": "Channels Impossible Celestial blades across enemy ranks, dealing massive astral burst damage, siphoning HP, and resetting Dash.",
+	"Seraphic Zenith Choir": "Unleashes an Impossible Celestial sanctuary healing allies upward with +20% empower and burning nearby foes.",
+	"Starforged Bastion": "Raises an Impossible Celestial citadel crush rooting foes, pulsing +22% reinforced warhammer impact, and shielding self.",
+	"Astral Horizon Volley": "Fires an Impossible Celestial storm chaining across up to 8 foes with +45% Vulnerability and restoring Stamina.",
+	"Imperial Sunburst Decree": "Proclaims an Impossible Celestial solar mandate healing allies with +22% amplified starfire blast.",
+	"Astrolabe Rift Tempest": "Collapses an Impossible Celestial void singularity pulling enemies inward with massive amplified execute damage.",
+	"Void Imperial Oblivion": "Erases enemy clusters in an Impossible Divine storm (+42% power), chaining 5 cosmic strikes, Frenzy, and Dash reset.",
+	"Divine Dawn Sanctuary": "Bathes the entire battlefield in Impossible Divine radiance (+42% healing & haste) while incinerating foes with holy light.",
+	"Eternal Citadel Rupture": "Grants Immortal Shield + 50% Reflect Thorns and detonates an Impossible Divine +42% earthshattering shockwave.",
+	"Cosmic Orion Cataclysm": "Calls down an Impossible Divine star-crown barrage (+42% splash damage), +40% Frenzy, and +40% Vulnerability.",
+	"Omnipotent Dawn Judgment": "Triggers an Impossible Divine arena-wide solar judgment (+42% healing & cluster obliteration) with full Frenzy.",
+	"Cosmic Eternity Singularity": "Detonates twin Impossible Divine cosmic singularities (+42% damage, +50% Vulnerability), Dash reset, and Frenzy.",
 }
 
 static func get_card_skill_description(data: CardData) -> String:
@@ -285,6 +315,17 @@ static func get_card_skill_description(data: CardData) -> String:
 static func get_card_skill_icon_path(data: CardData) -> String:
 	if data == null:
 		return "res://assets/sprites/ui/skills/skill_spade.png"
+	match data.highest_fusion_hand:
+		PokerEvaluator.HandType.DOUBLE_TRIPS:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_twin_trips.png"
+		PokerEvaluator.HandType.SIX_OF_A_KIND:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_six_kind.png"
+		PokerEvaluator.HandType.FULL_MANSION:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_full_mansion.png"
+		PokerEvaluator.HandType.SEVEN_OF_A_KIND:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_seven_kind.png"
+		PokerEvaluator.HandType.OCTET_FLUSH:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_octet_flush.png"
 	if data.ascended_form != CardData.AscendedForm.NONE:
 		match data.ascended_form:
 			CardData.AscendedForm.STRAIGHT_AVATAR:
@@ -313,6 +354,10 @@ static func get_card_skill_icon_path(data: CardData) -> String:
 				return "res://assets/sprites/ui/skills/skill_evo_myth_flush_house.png"
 			CardData.AscendedForm.MYTH_FIVE_FLUSH:
 				return "res://assets/sprites/ui/skills/skill_evo_myth_apex.png"
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL:
+				return "res://assets/sprites/ui/skills/skill_evo_imp_six_kind.png"
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+				return "res://assets/sprites/ui/skills/skill_evo_imp_octet_flush.png"
 	if data.is_joker:
 		return "res://assets/sprites/ui/skills/skill_moon_joker.png" if data.is_moon_joker() else "res://assets/sprites/ui/skills/skill_sun_joker.png"
 	match data.suit:
@@ -1046,9 +1091,20 @@ func _input_event(_viewport: Viewport, event: InputEvent, _shape_idx: int) -> vo
 		if event.double_click:
 			unit_clicked.emit(slot_index)
 
+static var _sep_cache_frame: int = -1
+static var _sep_cache_units: Array = []
+static var _sep_cache_enemies: Array = []
+
 func _get_separation_force(group_name: String, min_dist: float = 44.0) -> Vector2:
+	var fid := Engine.get_physics_frames()
+	if _sep_cache_frame != fid:
+		_sep_cache_frame = fid
+		_sep_cache_units = get_tree().get_nodes_in_group("player_units")
+		_sep_cache_enemies = get_tree().get_nodes_in_group("enemies")
+	var list: Array = _sep_cache_units if group_name == "player_units" else (_sep_cache_enemies if group_name == "enemies" else get_tree().get_nodes_in_group(group_name))
 	var push := Vector2.ZERO
-	for other in get_tree().get_nodes_in_group(group_name):
+	var min_d2 := min_dist * min_dist
+	for other in list:
 		if other == self or not is_instance_valid(other):
 			continue
 		if other.get("is_dead") == true or other.get("stationed_on_tower") == true:
@@ -1058,7 +1114,7 @@ func _get_separation_force(group_name: String, min_dist: float = 44.0) -> Vector
 			continue
 		var iso_diff := Vector2(diff.x, diff.y * 1.45)
 		var d2 := iso_diff.length_squared()
-		if d2 > 0.0001 and d2 < min_dist * min_dist:
+		if d2 > 0.0001 and d2 < min_d2:
 			var d := sqrt(d2)
 			push += diff.normalized() * ((min_dist - d) / min_dist)
 	return push
@@ -1069,6 +1125,8 @@ func _resolve_visual_hand_rank() -> int:
 	if card_data.highest_fusion_hand > 0:
 		return card_data.highest_fusion_hand
 	match card_data.ascended_form:
+		CardData.AscendedForm.IMPOSSIBLE_DIVINE: return 18
+		CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: return 15
 		CardData.AscendedForm.MYTH_FIVE_FLUSH: return 13
 		CardData.AscendedForm.MYTH_FLUSH_HOUSE: return 12
 		CardData.AscendedForm.MYTH_FOUR_FLUSH: return 11
@@ -1104,6 +1162,10 @@ func _update_fusion_visuals() -> void:
 	if is_hovered or is_tactical_selected:
 		outline_col = Color.WHITE
 		outline_mode = 0
+	elif hand_rank >= 14:
+		outline_col = Color(0.32, 0.96, 1.0, 1.0)
+		outline_col_b = Color(1.0, 0.88, 0.34, 1.0)
+		outline_mode = 2 # Impossible Combinations — Cosmic Cyan/Gold Prismatic
 	elif hand_rank == 13 or card_data.ascended_form == CardData.AscendedForm.MYTH_FIVE_FLUSH:
 		outline_col = Color(1.0, 0.32, 0.62, 1.0)
 		outline_col_b = Color(1.0, 0.92, 0.34, 1.0)
@@ -1508,14 +1570,22 @@ func _resolve_action_sheet(data: CardData, action_slug: String) -> Texture2D:
 		var j_path := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, action_slug]
 		if ResourceLoader.exists(j_path):
 			return load(j_path) as Texture2D
+		var fallback_action := "move" if action_slug == "dash" else "attack"
+		if data.ascended_form != CardData.AscendedForm.NONE:
+			# Never revert evolved Jokers (Ascended/Greater/.../Divine) back to tier-1 base Joker sprites during dash or skill.
+			var j_fb := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, fallback_action]
+			if ResourceLoader.exists(j_fb):
+				return load(j_fb) as Texture2D
+			var j_idle_fb := "res://assets/sprites/units/%s_idle_sheet.png" % joker_slug
+			if ResourceLoader.exists(j_idle_fb):
+				return load(j_idle_fb) as Texture2D
 		var base_j := "moon_joker" if data.is_moon_joker() else "sun_joker"
 		var j_base_path := "res://assets/sprites/units/%s_%s_sheet.png" % [base_j, action_slug]
 		if ResourceLoader.exists(j_base_path):
 			return load(j_base_path) as Texture2D
-		var fallback_action := "move" if action_slug == "dash" else "attack"
-		var j_fb := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, fallback_action]
-		if ResourceLoader.exists(j_fb):
-			return load(j_fb) as Texture2D
+		var j_fb2 := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, fallback_action]
+		if ResourceLoader.exists(j_fb2):
+			return load(j_fb2) as Texture2D
 		return null
 
 	var suit_slug: String = SUIT_SHEET_SLUG.get(data.suit, "")
@@ -1533,6 +1603,9 @@ func _resolve_action_sheet(data: CardData, action_slug: String) -> Texture2D:
 			var asc_fallback := "res://assets/sprites/units/%s_%s_%s_sheet.png" % [form_prefix, suit_slug, fallback_action]
 			if ResourceLoader.exists(asc_fallback):
 				return load(asc_fallback) as Texture2D
+			var asc_idle := "res://assets/sprites/units/%s_%s_idle_sheet.png" % [form_prefix, suit_slug]
+			if ResourceLoader.exists(asc_idle):
+				return load(asc_idle) as Texture2D
 
 	var base_path := "res://assets/sprites/units/%s_%s_sheet.png" % [suit_slug, action_slug]
 	if ResourceLoader.exists(base_path):
@@ -3148,7 +3221,7 @@ func _trigger_ascended_skill(form: CardData.AscendedForm) -> int:
 			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, CardData.AscendedForm.MYTH_FIVE_KIND:
 				AudioManager.play("magic_ui_2", 0.06, -3.0)
 				AudioManager.play("explosion_large", 0.06, -4.0)
-			CardData.AscendedForm.ROYAL_MONARCH, CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE, CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			CardData.AscendedForm.ROYAL_MONARCH, CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE, CardData.AscendedForm.MYTH_FIVE_FLUSH, CardData.AscendedForm.IMPOSSIBLE_CELESTIAL, CardData.AscendedForm.IMPOSSIBLE_DIVINE:
 				AudioManager.play("explosion_large", 0.06, -3.0)
 	var dispatch_meta: Array = {
 		CardData.AscendedForm.STRAIGHT_AVATAR: [1, CardData.AscendedForm.STRAIGHT_AVATAR, 1.0],
@@ -3161,7 +3234,13 @@ func _trigger_ascended_skill(form: CardData.AscendedForm) -> int:
 		CardData.AscendedForm.MYTH_FOUR_FLUSH: [7, CardData.AscendedForm.MYTH_FOUR_FLUSH, 1.0],
 		CardData.AscendedForm.MYTH_FLUSH_HOUSE: [8, CardData.AscendedForm.MYTH_FLUSH_HOUSE, 1.0],
 		CardData.AscendedForm.MYTH_FIVE_FLUSH: [9, CardData.AscendedForm.MYTH_FIVE_FLUSH, 1.0],
+		CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: [10, CardData.AscendedForm.MYTH_FLUSH_HOUSE, 1.22],
+		CardData.AscendedForm.IMPOSSIBLE_DIVINE: [11, CardData.AscendedForm.MYTH_FIVE_FLUSH, 1.42],
 	}.get(form, [1, form, 1.0])
+	if form == CardData.AscendedForm.IMPOSSIBLE_CELESTIAL or form == CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+		_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, global_position, 4, 4, 14, 18.0, Vector2.ZERO, Vector2.ONE * (1.35 if form == CardData.AscendedForm.IMPOSSIBLE_DIVINE else 1.15), true, Color(0.55, 1.15, 1.35))
+		if form == CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, global_position, 4, 4, 14, 16.0, Vector2.ZERO, Vector2.ONE * 1.25, true, Color(0.85, 1.15, 1.4))
 	var tier_idx: int = int(dispatch_meta[0])
 	var dispatch_form: CardData.AscendedForm = dispatch_meta[1] as CardData.AscendedForm
 	var extra_mult: float = float(dispatch_meta[2])

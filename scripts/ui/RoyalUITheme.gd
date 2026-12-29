@@ -50,6 +50,9 @@ const TEX_FRAME_HALL_LEGENDS := preload("res://assets/sprites/ui/tavern/workstat
 const TEX_FRAME_WAR_GATE := preload("res://assets/sprites/ui/tavern/workstations/frame_war_gate.png")
 const TEX_FRAME_IN_GAME_RELICS := preload("res://assets/sprites/ui/tavern/workstations/frame_in_game_relics.png")
 const TEX_FRAME_IN_GAME_RELICS_SLIM := preload("res://assets/sprites/ui/frame_in_game_relics_slim.png")
+const TEX_NB_TUTORIAL_FRAME := preload("res://assets/sprites/ui/ui_nb_tutorial_frame.png")
+const TEX_NB_RELIC_STRIP_FRAME := preload("res://assets/sprites/ui/ui_nb_relic_strip_frame.png")
+const TEX_NB_RELIC_CARD_FRAME := preload("res://assets/sprites/ui/ui_nb_relic_card_frame.png")
 const TEX_ICON_RELIC_SATCHEL := preload("res://assets/sprites/ui/icon_relic_satchel.png")
 
 const FONT_DISPLAY := preload("res://assets/fonts/medieval-pixel.ttf")
@@ -102,6 +105,45 @@ static func make_frame_sb() -> StyleBoxTexture:
 	sb.texture_margin_right = 54.0
 	sb.texture_margin_top = 56.0
 	sb.texture_margin_bottom = 56.0
+	return sb
+
+static func make_tutorial_frame_sb() -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = TEX_NB_TUTORIAL_FRAME
+	sb.texture_margin_left = 48.0
+	sb.texture_margin_right = 48.0
+	sb.texture_margin_top = 48.0
+	sb.texture_margin_bottom = 48.0
+	sb.content_margin_left = 22.0
+	sb.content_margin_right = 22.0
+	sb.content_margin_top = 20.0
+	sb.content_margin_bottom = 20.0
+	return sb
+
+static func make_relic_strip_sb() -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = TEX_NB_RELIC_STRIP_FRAME
+	sb.texture_margin_left = 24.0
+	sb.texture_margin_right = 24.0
+	sb.texture_margin_top = 32.0
+	sb.texture_margin_bottom = 32.0
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 12.0
+	sb.content_margin_bottom = 12.0
+	return sb
+
+static func make_relic_card_sb() -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = TEX_NB_RELIC_CARD_FRAME
+	sb.texture_margin_left = 36.0
+	sb.texture_margin_right = 36.0
+	sb.texture_margin_top = 36.0
+	sb.texture_margin_bottom = 36.0
+	sb.content_margin_left = 16.0
+	sb.content_margin_right = 16.0
+	sb.content_margin_top = 14.0
+	sb.content_margin_bottom = 14.0
 	return sb
 
 static func make_medieval_btn_sb(tex: Texture2D, tint: Color = Color.WHITE, left_margin: float = 8.0, right_margin: float = 8.0, top_margin: float = 3.0, bottom_margin: float = 3.0, slice_h: float = 10.0, slice_v: float = 8.0) -> StyleBoxTexture:

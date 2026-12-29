@@ -15,6 +15,8 @@ enum EnemyType {
 	BOSS_ARCHMAGE,
 	BOSS_BLOOD_LORD,
 	BOSS_FROST_COLOSSUS,
+	SKELETON_CROSSBOW,
+	BOSS_VOID_ARBALEST,
 }
 
 # Arena fits directly inside the 960x540 HUD border at zoom 1.0.
@@ -31,6 +33,8 @@ const BOSS_NECROMANCER_WALK_SHEET := preload("res://assets/sprites/enemies/boss_
 const BOSS_ARCHMAGE_WALK_SHEET := preload("res://assets/sprites/enemies/boss_archmage_walk_sheet.png")
 const BOSS_BLOOD_LORD_WALK_SHEET := preload("res://assets/sprites/enemies/boss_blood_lord_walk_sheet.png")
 const BOSS_FROST_COLOSSUS_WALK_SHEET := preload("res://assets/sprites/enemies/boss_frost_colossus_walk_sheet.png")
+const SKELETON_CROSSBOW_WALK_SHEET := preload("res://assets/sprites/enemies/skeleton_crossbow_walk_sheet.png")
+const BOSS_VOID_ARBALEST_WALK_SHEET := preload("res://assets/sprites/enemies/boss_void_arbalest_walk_sheet.png")
 const GOBLIN_ATTACK_SHEET := preload("res://assets/sprites/enemies/goblin_attack_sheet.png")
 const SKELETON_ATTACK_SHEET := preload("res://assets/sprites/enemies/skeleton_knight_attack_sheet.png")
 const GOBLIN_GOLEM_ATTACK_SHEET := preload("res://assets/sprites/enemies/enemy_golem_attack_sheet.png")
@@ -47,6 +51,9 @@ const BOSS_BLOOD_LORD_ATTACK_SHEET := preload("res://assets/sprites/enemies/boss
 const BOSS_BLOOD_LORD_SKILL_SHEET := preload("res://assets/sprites/enemies/boss_blood_lord_skill_sheet.png")
 const BOSS_FROST_COLOSSUS_ATTACK_SHEET := preload("res://assets/sprites/enemies/boss_frost_colossus_attack_sheet.png")
 const BOSS_FROST_COLOSSUS_SKILL_SHEET := preload("res://assets/sprites/enemies/boss_frost_colossus_skill_sheet.png")
+const SKELETON_CROSSBOW_ATTACK_SHEET := preload("res://assets/sprites/enemies/skeleton_crossbow_attack_sheet.png")
+const BOSS_VOID_ARBALEST_ATTACK_SHEET := preload("res://assets/sprites/enemies/boss_void_arbalest_attack_sheet.png")
+const BOSS_VOID_ARBALEST_SKILL_SHEET := preload("res://assets/sprites/enemies/boss_void_arbalest_skill_sheet.png")
 const VFX_BOSS_ABYSSAL_NOVA := preload("res://assets/sprites/vfx/vfx_boss_abyssal_nova.png")
 const VFX_BOSS_MAGIC_SIGIL := preload("res://assets/sprites/vfx/vfx_kingdom_astral_sigil.png")
 const VFX_BOSS_ORB := preload("res://assets/sprites/vfx/projectile_orb_vfx.png")
@@ -63,6 +70,8 @@ const ENEMY_DEATH_SMOKE_SHEET := preload("res://assets/sprites/vfx/enemy_death_s
 @export var tex_boss_archmage: Texture2D = preload("res://assets/sprites/enemies/boss_archmage.png")
 @export var tex_boss_blood_lord: Texture2D = preload("res://assets/sprites/enemies/boss_blood_lord.png")
 @export var tex_boss_frost_colossus: Texture2D = preload("res://assets/sprites/enemies/boss_frost_colossus.png")
+@export var tex_skeleton_crossbow: Texture2D = preload("res://assets/sprites/enemies/skeleton_crossbow.png")
+@export var tex_boss_void_arbalest: Texture2D = preload("res://assets/sprites/enemies/boss_void_arbalest.png")
 
 const ATTACK_SYNC_META_PATH: String = "res://assets/sprites/attack_sync_meta.json"
 static var _attack_sync_cache: Dictionary = {}
@@ -261,11 +270,16 @@ static func _is_boss_type(t: EnemyType) -> bool:
 		or t == EnemyType.BOSS_ARCHMAGE
 		or t == EnemyType.BOSS_BLOOD_LORD
 		or t == EnemyType.BOSS_FROST_COLOSSUS
+		or t == EnemyType.BOSS_VOID_ARBALEST
 	)
 
 
 static func _is_ranged_boss_type(t: EnemyType) -> bool:
-	return t == EnemyType.BOSS_NECROMANCER or t == EnemyType.BOSS_ARCHMAGE
+	return t == EnemyType.BOSS_NECROMANCER or t == EnemyType.BOSS_ARCHMAGE or t == EnemyType.BOSS_VOID_ARBALEST
+
+
+static func _is_ranged_enemy_type(t: EnemyType) -> bool:
+	return t == EnemyType.SKELETON_CROSSBOW or _is_ranged_boss_type(t)
 
 
 static func get_boss_display_name(t: EnemyType) -> String:
@@ -274,6 +288,7 @@ static func get_boss_display_name(t: EnemyType) -> String:
 		EnemyType.BOSS_ARCHMAGE: return "VAELEN, CRIMSON ARCHMAGE"
 		EnemyType.BOSS_BLOOD_LORD: return "VEXOR, BLOOD SOVEREIGN"
 		EnemyType.BOSS_FROST_COLOSSUS: return "KRAEG, FROST COLOSSUS"
+		EnemyType.BOSS_VOID_ARBALEST: return "KHALOR, VOID ARBALEST"
 		_: return "ABYSSAL OVERLORD"
 
 
@@ -407,6 +422,28 @@ func setup(type: EnemyType, wave_scale: float = 1.0, boss_cycle: int = 1) -> voi
 			attack_range = 50.0
 			chip_reward = 760
 			scale = Vector2.ONE * ARENA_ACTOR_SCALE * 1.32
+		EnemyType.SKELETON_CROSSBOW:
+			sprite.texture = tex_skeleton_crossbow
+			walk_sheet = SKELETON_CROSSBOW_WALK_SHEET
+			attack_sheet = SKELETON_CROSSBOW_ATTACK_SHEET
+			walk_fps = 10.0
+			max_hp = 58.0 * wave_scale
+			move_speed = 50.0
+			damage = 14.0 * wave_scale
+			attack_range = 105.0
+			chip_reward = 68
+		EnemyType.BOSS_VOID_ARBALEST:
+			sprite.texture = tex_boss_void_arbalest
+			walk_sheet = BOSS_VOID_ARBALEST_WALK_SHEET
+			attack_sheet = BOSS_VOID_ARBALEST_ATTACK_SHEET
+			walk_fps = 8.0
+			var boss_ramp_va := 1.0 + float(maxi(0, boss_cycle - 1)) * 0.28
+			max_hp = 610.0 * wave_scale * boss_ramp_va
+			move_speed = 34.0
+			damage = 31.0 * wave_scale * boss_ramp_va
+			attack_range = 132.0
+			chip_reward = 750
+			scale = Vector2.ONE * ARENA_ACTOR_SCALE * 1.24
 	_setup_animations(walk_sheet, attack_sheet, walk_fps)
 	var foot_m: Dictionary
 	if walk_sheet != null:
@@ -442,7 +479,7 @@ func setup(type: EnemyType, wave_scale: float = 1.0, boss_cycle: int = 1) -> voi
 			_hp_bar.scale = Vector2(1.6, 1.0)
 		elif type == EnemyType.GOBLIN_GOLEM:
 			_hp_bar.scale = Vector2(1.35, 1.0)
-		elif type == EnemyType.SKELETON_KNIGHT:
+		elif type == EnemyType.SKELETON_KNIGHT or type == EnemyType.SKELETON_CROSSBOW:
 			_hp_bar.scale = Vector2(1.25, 1.0)
 		else:
 			_hp_bar.scale = Vector2.ONE
@@ -499,6 +536,8 @@ static func _get_or_build_sprite_frames(type: EnemyType, walk_sheet: Texture2D, 
 			EnemyType.BOSS_ARCHMAGE: "boss_archmage",
 			EnemyType.BOSS_BLOOD_LORD: "boss_blood_lord",
 			EnemyType.BOSS_FROST_COLOSSUS: "boss_frost_colossus",
+			EnemyType.SKELETON_CROSSBOW: "skeleton_crossbow",
+			EnemyType.BOSS_VOID_ARBALEST: "boss_void_arbalest",
 		}.get(type, "goblin")
 		var meta: Dictionary = _get_attack_sync_meta(slug)
 		var atk_cols := clampi(int(round(float(attack_sheet.get_width()) / maxf(1.0, float(attack_sheet.get_height())))), 1, 16)
@@ -514,6 +553,7 @@ static func _get_or_build_sprite_frames(type: EnemyType, walk_sheet: Texture2D, 
 		EnemyType.BOSS_ARCHMAGE: BOSS_ARCHMAGE_SKILL_SHEET,
 		EnemyType.BOSS_BLOOD_LORD: BOSS_BLOOD_LORD_SKILL_SHEET,
 		EnemyType.BOSS_FROST_COLOSSUS: BOSS_FROST_COLOSSUS_SKILL_SHEET,
+		EnemyType.BOSS_VOID_ARBALEST: BOSS_VOID_ARBALEST_SKILL_SHEET,
 	}.get(type, null)
 	if skill_sheet != null:
 		var sk_cols := clampi(int(round(float(skill_sheet.get_width()) / maxf(1.0, float(skill_sheet.get_height())))), 1, 16)
@@ -539,6 +579,8 @@ static func prewarm_assets() -> void:
 		[EnemyType.BOSS_ARCHMAGE, BOSS_ARCHMAGE_WALK_SHEET, BOSS_ARCHMAGE_ATTACK_SHEET, 7.5],
 		[EnemyType.BOSS_BLOOD_LORD, BOSS_BLOOD_LORD_WALK_SHEET, BOSS_BLOOD_LORD_ATTACK_SHEET, 9.0],
 		[EnemyType.BOSS_FROST_COLOSSUS, BOSS_FROST_COLOSSUS_WALK_SHEET, BOSS_FROST_COLOSSUS_ATTACK_SHEET, 7.0],
+		[EnemyType.SKELETON_CROSSBOW, SKELETON_CROSSBOW_WALK_SHEET, SKELETON_CROSSBOW_ATTACK_SHEET, 10.0],
+		[EnemyType.BOSS_VOID_ARBALEST, BOSS_VOID_ARBALEST_WALK_SHEET, BOSS_VOID_ARBALEST_ATTACK_SHEET, 8.0],
 	]
 	for sp in specs:
 		var walk_s: Texture2D = sp[1]
@@ -594,10 +636,19 @@ func _on_anim_finished() -> void:
 				_anim_sprite.pause()
 				_anim_sprite.frame = 0
 
+static var _sep_cache_frame: int = -1
+static var _sep_cache_enemies: Array = []
+static var _sep_cache_units: Array = []
+
 func _get_separation_force(group_name: String, min_dist: float = 38.0) -> Vector2:
+	var fid := Engine.get_physics_frames()
+	if _sep_cache_frame != fid:
+		_sep_cache_frame = fid
+		var p := get_parent()
+		_sep_cache_enemies = p.get_children() if p != null else get_tree().get_nodes_in_group("enemies")
+		_sep_cache_units = get_tree().get_nodes_in_group("player_units")
 	var push := Vector2.ZERO
-	var p := get_parent()
-	var list: Array = p.get_children() if (group_name == "enemies" and p != null) else get_tree().get_nodes_in_group(group_name)
+	var list: Array = _sep_cache_enemies if group_name == "enemies" else (_sep_cache_units if group_name == "player_units" else get_tree().get_nodes_in_group(group_name))
 	var min_d2 := min_dist * min_dist
 	for other in list:
 		if other == self or not is_instance_valid(other):
@@ -863,6 +914,10 @@ func _physics_process(delta: float) -> void:
 			EnemyType.BOSS_FROST_COLOSSUS:
 				if dist <= 112.0:
 					_trigger_boss_glacial_shatter(to_target)
+					return
+			EnemyType.BOSS_VOID_ARBALEST:
+				if dist <= 195.0:
+					_trigger_boss_void_barrage(to_target)
 					return
 
 	if dist > eff_range:
@@ -1325,6 +1380,77 @@ func _trigger_boss_glacial_shatter(to_target: Vector2) -> void:
 	)
 
 
+func _trigger_boss_void_barrage(to_target: Vector2) -> void:
+	_boss_skill_cooldown = 5.0
+	_is_telegraphing = true
+	_is_attacking_anim = true
+	_attack_anim_timer = 0.86
+	if absf(to_target.x) > 1.0:
+		var flipped_atk := to_target.x < 0.0
+		sprite.flip_h = flipped_atk
+		if _anim_sprite:
+			_anim_sprite.flip_h = flipped_atk
+		_sync_shadow_position()
+	if _anim_sprite and _anim_sprite.sprite_frames and _anim_sprite.sprite_frames.has_animation("skill"):
+		_anim_sprite.stop()
+		_anim_sprite.frame = 0
+		_anim_sprite.play("skill")
+	var bolt_targets: Array[Vector2] = []
+	for u in get_tree().get_nodes_in_group("player_units"):
+		if u is Node2D and is_instance_valid(u) and not u.get("is_dead") and u.get("stationed_on_tower") != true:
+			if global_position.distance_to((u as Node2D).global_position) <= 210.0:
+				bolt_targets.append((u as Node2D).global_position)
+				if bolt_targets.size() >= 3:
+					break
+	if bolt_targets.is_empty():
+		bolt_targets.append(global_position + to_target.limit_length(130.0))
+	var host: Node = get_tree().current_scene.get_node_or_null("GroundVFX") if get_tree().current_scene else get_parent()
+	if host == null:
+		host = get_parent()
+	var rings: Array[Polygon2D] = []
+	var splash_r := 42.0
+	for bpos in bolt_targets:
+		var ring := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for i in range(18):
+			var a := (TAU / 18.0) * i
+			pts.append(Vector2(cos(a) * splash_r, sin(a) * (splash_r * 0.5)))
+		ring.polygon = pts
+		ring.color = Color(0.72, 0.28, 1.0, 0.30)
+		ring.global_position = bpos
+		host.add_child(ring)
+		rings.append(ring)
+		var rtw := ring.create_tween()
+		rtw.tween_property(ring, "color:a", 0.65, 0.50)
+	var tw := create_tween()
+	tw.tween_interval(0.52)
+	tw.tween_callback(func():
+		for r in rings:
+			if is_instance_valid(r):
+				r.queue_free()
+		_is_telegraphing = false
+		if hp <= 0.0 or not is_inside_tree():
+			return
+		AudioManager.play("bow_shoot", 0.04, -3.0)
+		AudioManager.play("magic_ui_2", 0.06, -3.0)
+		for bpos in bolt_targets:
+			_spawn_boss_projectile(global_position + Vector2(0.0, -22.0), bpos + Vector2(0.0, -8.0), Color(0.92, 0.42, 1.65))
+			_spawn_boss_sigil_vfx(bpos + Vector2(0.0, -6.0), Color(0.92, 0.44, 1.55, 0.95), 0.58)
+			var hit_u := false
+			for u in get_tree().get_nodes_in_group("player_units"):
+				if u is Node2D and is_instance_valid(u) and not u.get("is_dead") and u.get("stationed_on_tower") != true:
+					if (u as Node2D).global_position.distance_to(bpos) <= splash_r:
+						hit_u = true
+						if u.has_method("take_damage"):
+							u.take_damage(damage * 1.15)
+			if not hit_u:
+				for castle_node in get_tree().get_nodes_in_group("royal_castle"):
+					if castle_node is Node2D and is_instance_valid(castle_node) and castle_node.get("is_dead") != true:
+						if _get_target_aim_pos(castle_node as Node2D).distance_to(bpos) <= splash_r + 24.0:
+							castle_node.take_damage(damage * 1.10, target_gate_id)
+	)
+
+
 func _spawn_boss_nova_vfx() -> void:
 	if VFX_BOSS_ABYSSAL_NOVA == null or not is_inside_tree():
 		return
@@ -1429,10 +1555,16 @@ func _apply_synced_enemy_strike(target_id: int) -> void:
 	if strike_target == null or not is_instance_valid(strike_target) or strike_target.get("is_dead") == true or global_position.distance_to(_get_target_aim_pos(strike_target)) > _effective_attack_range_for(strike_target, 26.0):
 		strike_target = _find_nearest_unit()
 	if strike_target != null and is_instance_valid(strike_target) and global_position.distance_to(_get_target_aim_pos(strike_target)) <= _effective_attack_range_for(strike_target, 26.0):
-		if _is_ranged_boss_type(enemy_type):
-			var b_tint := Color(0.45, 1.35, 0.72) if enemy_type == EnemyType.BOSS_NECROMANCER else Color(1.15, 0.45, 1.40)
-			_spawn_boss_projectile(global_position + Vector2(0.0, -22.0), _get_target_aim_pos(strike_target) + Vector2(0.0, -10.0), b_tint)
-			AudioManager.play("fire_whoosh", 0.08, -4.0)
+		if _is_ranged_enemy_type(enemy_type):
+			var b_tint := Color(1.0, 0.92, 0.65)
+			if enemy_type == EnemyType.BOSS_NECROMANCER:
+				b_tint = Color(0.45, 1.35, 0.72)
+			elif enemy_type == EnemyType.BOSS_ARCHMAGE:
+				b_tint = Color(1.15, 0.45, 1.40)
+			elif enemy_type == EnemyType.BOSS_VOID_ARBALEST:
+				b_tint = Color(0.88, 0.42, 1.55)
+			_spawn_boss_projectile(global_position + Vector2(0.0, -20.0 if _is_boss_type(enemy_type) else -14.0), _get_target_aim_pos(strike_target) + Vector2(0.0, -10.0), b_tint)
+			AudioManager.play("bow_shoot" if enemy_type == EnemyType.SKELETON_CROSSBOW else "fire_whoosh", 0.08, -5.0)
 		if strike_target.is_in_group("royal_castle"):
 			strike_target.take_damage(damage, target_gate_id)
 		elif strike_target.has_method("take_damage"):
@@ -1446,6 +1578,7 @@ func is_armored_enemy() -> bool:
 		EnemyType.ELITE_GOBLIN_WARBOSS,
 		EnemyType.ELITE_SIEGE_OGRE,
 		EnemyType.BOSS_OVERLORD,
+		EnemyType.BOSS_VOID_ARBALEST,
 	]
 
 func take_damage(amount: float, armor_piercing: bool = false) -> bool:

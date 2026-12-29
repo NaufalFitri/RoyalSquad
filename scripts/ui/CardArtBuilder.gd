@@ -287,6 +287,8 @@ static func load_icon_spec(spec: String) -> Texture2D:
 					"myth_four_flush": form = CardData.AscendedForm.MYTH_FOUR_FLUSH; evo_tier = 9
 					"myth_flush_house": form = CardData.AscendedForm.MYTH_FLUSH_HOUSE; evo_tier = 9
 					"myth_five_flush": form = CardData.AscendedForm.MYTH_FIVE_FLUSH; evo_tier = 10
+					"imp_celestial": form = CardData.AscendedForm.IMPOSSIBLE_CELESTIAL; evo_tier = 11
+					"imp_divine": form = CardData.AscendedForm.IMPOSSIBLE_DIVINE; evo_tier = 13
 			if kind == "joker_sun":
 				return get_representative_card_texture(CardData.Suit.SPADE, 14, true, false, form, evo_tier)
 			if kind == "joker_moon":
@@ -442,8 +444,34 @@ static func _resolve_theme(card: CardData) -> Dictionary:
 			CardData.AscendedForm.MYTH_FIVE_KIND: eff_tier = maxi(eff_tier, 8)
 			CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE: eff_tier = maxi(eff_tier, 9)
 			CardData.AscendedForm.MYTH_FIVE_FLUSH: eff_tier = maxi(eff_tier, 10)
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: eff_tier = maxi(eff_tier, 11)
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE: eff_tier = maxi(eff_tier, 13)
 
-		if form == CardData.AscendedForm.MYTH_FIVE_FLUSH or eff_tier >= 10:
+		if form == CardData.AscendedForm.IMPOSSIBLE_DIVINE or eff_tier >= 12:
+			bg_top = Color("071528")
+			bg_bot = Color("123254")
+			brick_col = Color("1c4a76")
+			pillar_col = Color("0b223e")
+			mote_col = Color("a6ffff")
+			frame_hi = Color("ffffff")
+			frame_mid = Color("46e6ff")
+			frame_lo = Color("184e7a")
+			trim_col = Color("ffe875")
+			aura_col = Color(0.45, 0.96, 1.0, 0.62)
+			gem_col = Color("ffe869")
+		elif form == CardData.AscendedForm.IMPOSSIBLE_CELESTIAL or eff_tier >= 11:
+			bg_top = Color("09142c")
+			bg_bot = Color("182e56")
+			brick_col = Color("244278")
+			pillar_col = Color("102042")
+			mote_col = Color("86e8ff")
+			frame_hi = Color("e0fcff")
+			frame_mid = Color("36b8e8")
+			frame_lo = Color("1a4270")
+			trim_col = Color("ffd864")
+			aura_col = Color(0.36, 0.86, 1.0, 0.56)
+			gem_col = Color("6cf2ff")
+		elif form == CardData.AscendedForm.MYTH_FIVE_FLUSH or eff_tier >= 10:
 			bg_top = Color("160a2c")
 			bg_bot = Color("2e144a")
 			brick_col = Color("441c68")
@@ -601,6 +629,8 @@ static func _render_card_image(card: CardData) -> Image:
 			CardData.AscendedForm.MYTH_FOUR_FLUSH,
 			CardData.AscendedForm.MYTH_FLUSH_HOUSE,
 			CardData.AscendedForm.MYTH_FIVE_FLUSH,
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL,
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE,
 		]
 		_draw_aura(img, Vector2(31.5, 49.0), 26.0 if is_myth else 23.0, aura_col)
 
@@ -812,6 +842,8 @@ static func _draw_frame(img: Image, card: CardData, theme: Dictionary, ink: Colo
 		CardData.AscendedForm.MYTH_FOUR_FLUSH,
 		CardData.AscendedForm.MYTH_FLUSH_HOUSE,
 		CardData.AscendedForm.MYTH_FIVE_FLUSH,
+		CardData.AscendedForm.IMPOSSIBLE_CELESTIAL,
+		CardData.AscendedForm.IMPOSSIBLE_DIVINE,
 	]
 	if eff_tier >= 6 or is_crowned_form:
 		# Tiny golden crown at top center (with center gem on Myth forms)
@@ -825,6 +857,8 @@ static func _draw_frame(img: Image, card: CardData, theme: Dictionary, ink: Colo
 			CardData.AscendedForm.MYTH_FOUR_FLUSH,
 			CardData.AscendedForm.MYTH_FLUSH_HOUSE,
 			CardData.AscendedForm.MYTH_FIVE_FLUSH,
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL,
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE,
 		]
 		for cy in range(crown.size()):
 			var row: String = crown[cy]
