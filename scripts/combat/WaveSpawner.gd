@@ -4,6 +4,7 @@ extends Node
 
 const HeartFountainScript := preload("res://scripts/combat/HeartFountain.gd")
 const RoyalCastleScript := preload("res://scripts/combat/RoyalCastle.gd")
+const RelicCatalogScript := preload("res://scripts/data/RelicCatalog.gd")
 
 signal wave_changed(current_wave: int, max_waves: int)
 signal chips_changed(new_chips: int)
@@ -17,6 +18,7 @@ signal threatened_branches_changed(branches_map: Dictionary)
 signal castle_damaged(current_hp: float, max_hp: float, gate_id: String)
 signal tower_destroyed
 signal heart_fountain_destroyed
+signal relic_dropped(relic_data: Dictionary, enemy_type: int, drop_pos: Vector2)
 
 @export var enemy_scene: PackedScene
 @export var enemies_container: Node2D
@@ -43,6 +45,8 @@ var _spawn_interval: float = 1.15
 var alive_enemy_count: int = 0
 var wave_spawned_count: int = 0
 var wave_dead_count: int = 0
+var run_dropped_relic_ids: Array[String] = []
+var non_boss_drops_this_run: int = 0
 
 const BOSS_VARIANT_POOL: Array[BaseEnemy.EnemyType] = [
 	BaseEnemy.EnemyType.BOSS_OVERLORD,
@@ -328,10 +332,14 @@ func _finish_current_wave() -> void:
 	alive_enemy_count = 0
 	_emit_enemy_count()
 	var clear_bonus := 120 + current_wave * 40
+	var gold_mult := 1.35 if (board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch")) else 1.0
+	clear_bonus = roundi(float(clear_bonus) * gold_mult)
 	add_chips(clear_bonus)
 	if royal_castle != null and is_instance_valid(royal_castle) and not royal_castle.is_dead and royal_castle.has_method("heal"):
 		var heal_amt := maxf(25.0, roundf(royal_castle.max_hp * 0.08))
 		royal_castle.heal(heal_amt)
+	if board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch"):
+		board_manager.relic_triggered.emit("sovereigns_gold_pouch", "GOLD POUCH +35%", Color(1.0, 0.86, 0.30))
 	wave_cleared.emit(current_wave)
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	AudioManager.play("coin_bag", 0.06, -4.0)
@@ -472,15 +480,21 @@ func _spawn_one_enemy() -> void:
 	wave_spawned_count += 1
 	var death_tracked := [false]
 	var is_boss_enemy := BaseEnemy._is_boss_type(type)
-	enemy.enemy_died.connect(func(_pos, reward):
+	enemy.enemy_died.connect(func(pos, reward):
 		if is_boss_enemy:
 			GameConfig.haptic(42)
-		add_chips(reward)
+		var kill_mult := 1.35 if (board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch")) else 1.0
+		var final_reward := roundi(float(reward) * kill_mult)
+		add_chips(final_reward)
+		if board_manager != null and board_manager.has_active_relic("warhorn_of_fury"):
+			board_manager.trigger_warhorn_fury()
 		if not death_tracked[0]:
 			death_tracked[0] = true
 			alive_enemy_count = maxi(0, alive_enemy_count - 1)
 			wave_dead_count += 1
 			_emit_enemy_count()
+			if not in_training:
+				_try_roll_enemy_relic_drop(type, pos)
 	)
 	enemy.tree_exited.connect(func():
 		if not death_tracked[0]:
@@ -519,3 +533,79 @@ func reset_for_training() -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		e.queue_free()
 	_emit_enemy_count()
+
+func _try_roll_enemy_relic_drop(enemy_type: int, drop_pos: Vector2) -> void:
+	var is_boss := (enemy_type == BaseEnemy.EnemyType.BOSS_OVERLORD)
+	if not is_boss and non_boss_drops_this_run >= 1:
+		return
+	var exclude_ids: Array[String] = []
+	for rid in GameConfig.get_vault_relics():
+		exclude_ids.append(rid)
+	for rid in GameConfig.get_prepared_relics():
+		if not exclude_ids.has(rid):
+			exclude_ids.append(rid)
+	for rid in run_dropped_relic_ids:
+		if not exclude_ids.has(rid):
+			exclude_ids.append(rid)
+	var rolled: Dictionary = RelicCatalogScript.roll_drop_for_enemy(enemy_type, exclude_ids)
+	if rolled.is_empty():
+		return
+	var dropped_id := str(rolled.get("id", ""))
+	if dropped_id == "":
+		return
+	if not run_dropped_relic_ids.has(dropped_id):
+		run_dropped_relic_ids.append(dropped_id)
+	if not is_boss:
+		non_boss_drops_this_run += 1
+	relic_dropped.emit(rolled, enemy_type, drop_pos)
+
+
+func heal_defended_structure(pct: float) -> float:
+	if pct <= 0.0 or not is_inside_tree():
+		return 0.0
+	var candidates: Array[Node] = []
+	for grp in ["royal_castle", "tower", "heart_fountain"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			if n != null and is_instance_valid(n) and n.get("is_dead") != true and n.has_method("heal"):
+				candidates.append(n)
+	if candidates.is_empty():
+		return 0.0
+	candidates.sort_custom(func(a: Node, b: Node) -> bool:
+		var ra := float(a.get("hp")) / maxf(1.0, float(a.get("max_hp")))
+		var rb := float(b.get("hp")) / maxf(1.0, float(b.get("max_hp")))
+		return ra < rb
+	)
+	var target: Node = candidates[0]
+	var max_v := float(target.get("max_hp"))
+	var healed := float(target.call("heal", max_v * pct))
+	if healed > 0.0 and target is Node2D and board_manager != null:
+		board_manager.relic_triggered.emit("sacred_bastion_chalice", "BASTION CHALICE +%d HP" % roundi(healed), Color(0.45, 1.0, 0.65))
+	return healed
+
+
+func purge_non_boss_wave() -> int:
+	if not is_inside_tree():
+		return 0
+	var purged := 0
+	var boss_alive := false
+	var list := get_tree().get_nodes_in_group("enemies").duplicate()
+	for node in list:
+		if node == null or not is_instance_valid(node):
+			continue
+		if node.get("enemy_type") == BaseEnemy.EnemyType.BOSS_OVERLORD:
+			boss_alive = true
+			continue
+		if node.has_method("take_damage"):
+			var hp_val := float(node.get("hp")) if "hp" in node else 9999.0
+			node.call("take_damage", hp_val + 9999.0, true)
+			purged += 1
+	if _enemies_to_spawn > 0:
+		if is_boss_wave(current_wave) and not boss_alive:
+			_enemies_to_spawn = 1
+			_spawn_timer = 0.05
+		else:
+			purged += _enemies_to_spawn
+			_enemies_to_spawn = 0
+	if purged > 0 and board_manager != null:
+		board_manager.relic_triggered.emit("judgement_cataclysm_seal", "JUDGEMENT! WAVE PURGED", Color(1.0, 0.78, 0.30))
+	return purged

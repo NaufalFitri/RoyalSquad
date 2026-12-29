@@ -11,9 +11,29 @@ const TEX_PARCHMENT_SMALL := preload("res://assets/sprites/ui/codex_sheet/parchm
 const TEX_RIBBON_GOLD := preload("res://assets/sprites/ui/codex_sheet/ribbon_gold.png")
 const TEX_RIBBON_PURPLE := preload("res://assets/sprites/ui/codex_sheet/ribbon_purple.png")
 const TEX_DIVIDER := preload("res://assets/sprites/ui/codex_sheet/divider.png")
-const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/medieval_btn_normal.png")
-const TEX_BTN_HOVER := preload("res://assets/sprites/ui/medieval_btn_hover.png")
-const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/medieval_btn_pressed.png")
+const TEX_BTN_NORMAL := preload("res://assets/sprites/ui/buttons/btn_primary_normal.png")
+const TEX_BTN_HOVER := preload("res://assets/sprites/ui/buttons/btn_primary_hover.png")
+const TEX_BTN_PRESSED := preload("res://assets/sprites/ui/buttons/btn_primary_pressed.png")
+const TEX_BTN_DISABLED := preload("res://assets/sprites/ui/buttons/btn_primary_disabled.png")
+
+const TEX_BTN_SEC_NORMAL := preload("res://assets/sprites/ui/buttons/btn_secondary_normal.png")
+const TEX_BTN_SEC_HOVER := preload("res://assets/sprites/ui/buttons/btn_secondary_hover.png")
+const TEX_BTN_SEC_PRESSED := preload("res://assets/sprites/ui/buttons/btn_secondary_pressed.png")
+const TEX_BTN_SEC_DISABLED := preload("res://assets/sprites/ui/buttons/btn_secondary_disabled.png")
+
+const TEX_BTN_CONF_NORMAL := preload("res://assets/sprites/ui/buttons/btn_confirm_normal.png")
+const TEX_BTN_CONF_HOVER := preload("res://assets/sprites/ui/buttons/btn_confirm_hover.png")
+const TEX_BTN_CONF_PRESSED := preload("res://assets/sprites/ui/buttons/btn_confirm_pressed.png")
+const TEX_BTN_CONF_DISABLED := preload("res://assets/sprites/ui/buttons/btn_confirm_disabled.png")
+
+const TEX_BTN_TAB_NORMAL := preload("res://assets/sprites/ui/buttons/btn_tab_normal.png")
+const TEX_BTN_TAB_HOVER := preload("res://assets/sprites/ui/buttons/btn_tab_hover.png")
+const TEX_BTN_TAB_ACTIVE := preload("res://assets/sprites/ui/buttons/btn_tab_active.png")
+
+const TEX_BTN_SQ_NORMAL := preload("res://assets/sprites/ui/buttons/btn_square_normal.png")
+const TEX_BTN_SQ_HOVER := preload("res://assets/sprites/ui/buttons/btn_square_hover.png")
+const TEX_BTN_SQ_PRESSED := preload("res://assets/sprites/ui/buttons/btn_square_pressed.png")
+const TEX_BTN_SQ_DISABLED := preload("res://assets/sprites/ui/buttons/btn_square_disabled.png")
 const TEX_CLOSE_BTN := preload("res://assets/sprites/ui/medieval_close_btn.png")
 const TouchScrollScript := preload("res://scripts/ui/TouchScrollController.gd")
 
@@ -24,6 +44,13 @@ const TEX_FRAME_PROFILE_DOSSIER := preload("res://assets/sprites/ui/tavern/works
 const TEX_FRAME_NOTICE_BOARD := preload("res://assets/sprites/ui/tavern/workstations/frame_notice_board.png")
 const TEX_FRAME_HEARTH := preload("res://assets/sprites/ui/tavern/workstations/frame_hearth.png")
 const TEX_FRAME_WAR_TABLE := preload("res://assets/sprites/ui/tavern/workstations/frame_war_table.png")
+const TEX_FRAME_SKIN_ATELIER := preload("res://assets/sprites/ui/tavern/workstations/frame_skin_atelier.png")
+const TEX_ATELIER_STAGE_BG := preload("res://assets/sprites/ui/tavern/workstations/atelier_stage_bg.png")
+const TEX_FRAME_HALL_LEGENDS := preload("res://assets/sprites/ui/tavern/workstations/frame_hall_legends.png")
+const TEX_FRAME_WAR_GATE := preload("res://assets/sprites/ui/tavern/workstations/frame_war_gate.png")
+const TEX_FRAME_IN_GAME_RELICS := preload("res://assets/sprites/ui/tavern/workstations/frame_in_game_relics.png")
+const TEX_FRAME_IN_GAME_RELICS_SLIM := preload("res://assets/sprites/ui/frame_in_game_relics_slim.png")
+const TEX_ICON_RELIC_SATCHEL := preload("res://assets/sprites/ui/icon_relic_satchel.png")
 
 const FONT_DISPLAY := preload("res://assets/fonts/medieval-pixel.ttf")
 const FONT_BODY := preload("res://assets/fonts/smallburg-Regular.ttf")
@@ -77,36 +104,64 @@ static func make_frame_sb() -> StyleBoxTexture:
 	sb.texture_margin_bottom = 56.0
 	return sb
 
-static func make_medieval_btn_sb(tex: Texture2D, tint: Color = Color.WHITE, left_margin: float = 12.0, right_margin: float = 12.0) -> StyleBoxTexture:
+static func make_medieval_btn_sb(tex: Texture2D, tint: Color = Color.WHITE, left_margin: float = 8.0, right_margin: float = 8.0, top_margin: float = 3.0, bottom_margin: float = 3.0, slice_h: float = 10.0, slice_v: float = 8.0) -> StyleBoxTexture:
 	var sb := StyleBoxTexture.new()
 	sb.texture = tex
-	sb.texture_margin_left = 32.0
-	sb.texture_margin_right = 32.0
-	sb.texture_margin_top = 10.0
-	sb.texture_margin_bottom = 10.0
+	sb.texture_margin_left = slice_h
+	sb.texture_margin_right = slice_h
+	sb.texture_margin_top = slice_v
+	sb.texture_margin_bottom = slice_v
 	sb.modulate_color = tint
 	sb.content_margin_left = left_margin
 	sb.content_margin_right = right_margin
-	sb.content_margin_top = 2.0
-	sb.content_margin_bottom = 2.0
+	sb.content_margin_top = top_margin
+	sb.content_margin_bottom = bottom_margin
 	return sb
 
-static func style_medieval_button(btn: Button, font_size: int = 11, tint: Color = Color.WHITE) -> void:
+static func _apply_button_family(btn: Button, font_size: int, n_tex: Texture2D, h_tex: Texture2D, p_tex: Texture2D, d_tex: Texture2D, fg: Color, fg_hover: Color, slice_h: float = 10.0, slice_v: float = 8.0, pad_h: float = 8.0) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_override("font", FONT_DISPLAY)
 	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", CREAM_TEXT)
-	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.90))
+	btn.add_theme_color_override("font_color", fg)
+	btn.add_theme_color_override("font_hover_color", fg_hover)
 	btn.add_theme_color_override("font_pressed_color", GOLD_TEXT)
-	btn.add_theme_color_override("font_disabled_color", Color(0.58, 0.54, 0.52))
-	btn.add_theme_color_override("font_outline_color", Color(0.14, 0.04, 0.03))
+	btn.add_theme_color_override("font_disabled_color", Color(0.76, 0.74, 0.70))
+	btn.add_theme_color_override("font_outline_color", Color(0.10, 0.04, 0.03))
 	btn.add_theme_constant_override("outline_size", 3)
-	btn.add_theme_stylebox_override("normal", make_medieval_btn_sb(TEX_BTN_NORMAL, tint))
-	btn.add_theme_stylebox_override("hover", make_medieval_btn_sb(TEX_BTN_HOVER, tint))
-	btn.add_theme_stylebox_override("pressed", make_medieval_btn_sb(TEX_BTN_PRESSED, tint))
-	btn.add_theme_stylebox_override("disabled", make_medieval_btn_sb(TEX_BTN_PRESSED, Color(0.55, 0.50, 0.50)))
+	btn.add_theme_stylebox_override("normal", make_medieval_btn_sb(n_tex, Color.WHITE, pad_h, pad_h, 2.0, 2.0, slice_h, slice_v))
+	btn.add_theme_stylebox_override("hover", make_medieval_btn_sb(h_tex, Color.WHITE, pad_h, pad_h, 2.0, 2.0, slice_h, slice_v))
+	btn.add_theme_stylebox_override("pressed", make_medieval_btn_sb(p_tex, Color.WHITE, pad_h, pad_h, 3.0, 1.0, slice_h, slice_v))
+	btn.add_theme_stylebox_override("disabled", make_medieval_btn_sb(d_tex, Color.WHITE, pad_h, pad_h, 2.0, 2.0, slice_h, slice_v))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+static func style_primary_button(btn: Button, font_size: int = 11) -> void:
+	_apply_button_family(btn, font_size, TEX_BTN_NORMAL, TEX_BTN_HOVER, TEX_BTN_PRESSED, TEX_BTN_DISABLED, GOLD_TEXT, Color(1.0, 0.96, 0.80))
+
+static func style_secondary_button(btn: Button, font_size: int = 10) -> void:
+	_apply_button_family(btn, font_size, TEX_BTN_SEC_NORMAL, TEX_BTN_SEC_HOVER, TEX_BTN_SEC_PRESSED, TEX_BTN_SEC_DISABLED, CREAM_TEXT, Color(0.92, 0.96, 1.0))
+
+static func style_confirm_button(btn: Button, font_size: int = 10) -> void:
+	_apply_button_family(btn, font_size, TEX_BTN_CONF_NORMAL, TEX_BTN_CONF_HOVER, TEX_BTN_CONF_PRESSED, TEX_BTN_CONF_DISABLED, Color(0.92, 1.0, 0.88), Color(1.0, 0.98, 0.84))
+
+static func style_tab_pill(btn: Button, active: bool, font_size: int = 9) -> void:
+	var n_t := TEX_BTN_TAB_ACTIVE if active else TEX_BTN_TAB_NORMAL
+	var h_t := TEX_BTN_TAB_ACTIVE if active else TEX_BTN_TAB_HOVER
+	_apply_button_family(btn, font_size, n_t, h_t, TEX_BTN_TAB_ACTIVE, TEX_BTN_TAB_NORMAL, GOLD_TEXT if active else SUBTLE_TEXT, CREAM_TEXT, 8.0, 6.0, 6.0)
+
+static func style_square_button(btn: Button, font_size: int = 10) -> void:
+	_apply_button_family(btn, font_size, TEX_BTN_SQ_NORMAL, TEX_BTN_SQ_HOVER, TEX_BTN_SQ_PRESSED, TEX_BTN_SQ_DISABLED, GOLD_TEXT, CREAM_TEXT, 7.0, 7.0, 4.0)
+
+static func style_medieval_button(btn: Button, font_size: int = 11, tint: Color = Color.WHITE) -> void:
+	# Route existing callers cleanly to bespoke non-stretched button assets by semantic color
+	if tint.g > tint.r * 1.15 and tint.g > tint.b * 1.15:
+		style_confirm_button(btn, font_size)
+	elif tint.b >= tint.r * 0.98 and tint != Color.WHITE and tint.b > 0.72:
+		style_secondary_button(btn, font_size)
+	elif tint == Color(0.84, 0.82, 0.86) or tint == Color(0.84, 0.80, 0.82) or tint == Color(0.86, 0.80, 0.78) or tint == SUBTLE_TEXT:
+		style_secondary_button(btn, font_size)
+	else:
+		style_primary_button(btn, font_size)
 
 static func style_scrollbar(scroll: ScrollContainer) -> void:
 	if scroll == null:

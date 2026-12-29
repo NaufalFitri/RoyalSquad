@@ -217,10 +217,16 @@ func heal(amount: float) -> float:
 	var prev := hp
 	hp = minf(max_hp, hp + amount)
 	var healed := hp - prev
+	if healed <= 0.0:
+		return 0.0
 	_update_bar()
 	castle_damaged.emit(hp, max_hp, "")
 	if healed >= 1.0 and is_inside_tree() and get_parent() != null:
 		FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -78.0), "+%d CASTLE" % roundi(healed), Color(0.42, 0.96, 0.56))
+	if _sprite != null and is_instance_valid(_sprite):
+		_sprite.modulate = Color(0.68, 1.55, 0.86)
+		var tw := create_tween()
+		tw.tween_property(_sprite, "modulate", Color.WHITE, 0.30)
 	return healed
 
 

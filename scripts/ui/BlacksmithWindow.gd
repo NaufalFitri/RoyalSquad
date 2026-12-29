@@ -5,6 +5,7 @@ extends Control
 signal closed
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
+const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
 const CARD_TEX_DIR := "res://assets/sprites/cards/RoyalSquad_pixel/native_64x96/"
 const TEX_WORKSHOP_BG := preload("res://assets/sprites/ui/tavern/workstations/blacksmith_workshop_bg.png")
 const TEX_BLACKSMITH_SHEET := preload("res://assets/sprites/ui/tavern/workstations/blacksmith_sheet/Master_Blacksmith-Idle.png")
@@ -865,7 +866,7 @@ func _populate_card_rack() -> void:
 		var tr := TextureRect.new()
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.texture = TavernOverlays._card_texture(c)
+		tr.texture = CardArt.get_card_texture(c)
 		tr.position = Vector2(8.0 if is_mob else 7.0, 4.0)
 		tr.size = Vector2(cw - (16.0 if is_mob else 14.0), ch - 26.0)
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -900,7 +901,7 @@ func _refresh_anvil_stage() -> void:
 	var lvl := GameConfig.get_card_upgrade_level(_selected_card)
 	var is_max := lvl >= GameConfig.MAX_CARD_UPGRADE_LEVEL
 	var next_lvl := mini(lvl + 1, GameConfig.MAX_CARD_UPGRADE_LEVEL)
-	var ctex := TavernOverlays._card_texture(_selected_card)
+	var ctex := CardArt.get_card_texture(_selected_card)
 
 	_orig_tex.texture = ctex
 	_up_tex.texture = ctex

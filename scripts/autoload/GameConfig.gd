@@ -13,12 +13,14 @@ var mode: String = MODE_NORMAL
 var difficulty: String = DIFF_NORMAL
 
 signal profile_changed
+signal discovery_changed
 
 const TOOLTIP_FONT := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
 const DISCOVERY_SAVE_PATH := "user://discovered_cards.cfg"
 const PROFILE_SAVE_PATH := "user://player_profile.cfg"
 const RUN_SAVE_FMT := "user://save_run_%s.cfg"
 const MAX_CARD_UPGRADE_LEVEL := 5
+const MAX_ACTIVE_RELICS_PER_RUN := 3
 const BASE_CARD_STATS := {
 	CardData.Suit.SPADE: {"hp": 85.0, "atk": 24.0},
 	CardData.Suit.HEART: {"hp": 90.0, "atk": 14.0},
@@ -35,6 +37,9 @@ var treasury_gold: int = 120
 var forge_embers: int = 3
 var card_upgrades: Dictionary = {}
 var discovered_relic_counts: Dictionary = {}
+var vault_relics: Array[String] = []
+var prepared_relics: Array[String] = []
+var pending_new_run_relics: Array[String] = []
 var career_stats: Dictionary = {
 	"runs_played": 0,
 	"victories": 0,
@@ -264,6 +269,100 @@ func get_relic_acquire_count(relic_id: String) -> int:
 	return int(discovered_relic_counts.get(relic_id, 0))
 
 
+func get_vault_relics() -> Array[String]:
+	return vault_relics.duplicate()
+
+
+func get_prepared_relics() -> Array[String]:
+	return prepared_relics.duplicate()
+
+
+func owns_relic_in_vault(relic_id: String) -> bool:
+	return relic_id != "" and vault_relics.has(relic_id)
+
+
+func is_relic_prepared_for_run(relic_id: String) -> bool:
+	return relic_id != "" and prepared_relics.has(relic_id)
+
+
+func get_remaining_prep_slots() -> int:
+	return maxi(0, MAX_ACTIVE_RELICS_PER_RUN - prepared_relics.size())
+
+
+func add_relic_to_vault(relic_id: String) -> bool:
+	if relic_id == "" or not RelicCatalog.is_valid_vault_relic(relic_id):
+		return false
+	if vault_relics.has(relic_id) or prepared_relics.has(relic_id):
+		return false
+	vault_relics.append(relic_id)
+	discovered_relic_counts[relic_id] = int(discovered_relic_counts.get(relic_id, 0)) + 1
+	save_player_profile()
+	profile_changed.emit()
+	return true
+
+
+func purchase_relic_with_treasury(relic_id: String) -> Dictionary:
+	if relic_id == "" or not RelicCatalog.is_valid_vault_relic(relic_id):
+		return {"ok": false, "reason": "invalid"}
+	if vault_relics.has(relic_id) or prepared_relics.has(relic_id):
+		return {"ok": false, "reason": "owned"}
+	var price := RelicCatalog.get_treasury_price(relic_id)
+	if price <= 0:
+		return {"ok": false, "reason": "invalid"}
+	if treasury_gold < price:
+		return {"ok": false, "reason": "no_gold", "price": price, "missing": price - treasury_gold}
+	treasury_gold -= price
+	vault_relics.append(relic_id)
+	discovered_relic_counts[relic_id] = int(discovered_relic_counts.get(relic_id, 0)) + 1
+	save_player_profile()
+	profile_changed.emit()
+	return {"ok": true, "price": price, "remaining_gold": treasury_gold}
+
+
+func commit_relics_for_run(relic_ids: Array[String]) -> bool:
+	var unique_batch: Array[String] = []
+	for raw_id in relic_ids:
+		var rid := str(raw_id)
+		if rid == "" or not RelicCatalog.is_valid_vault_relic(rid):
+			return false
+		if unique_batch.has(rid) or prepared_relics.has(rid):
+			return false
+		if not vault_relics.has(rid):
+			return false
+		unique_batch.append(rid)
+	if unique_batch.is_empty():
+		return false
+	if prepared_relics.size() + unique_batch.size() > MAX_ACTIVE_RELICS_PER_RUN:
+		return false
+	for rid in unique_batch:
+		vault_relics.erase(rid)
+		prepared_relics.append(rid)
+	save_player_profile()
+	profile_changed.emit()
+	return true
+
+
+func consume_prepared_relics_for_new_run() -> Array[String]:
+	var out: Array[String] = []
+	for rid in prepared_relics:
+		if RelicCatalog.is_valid_vault_relic(rid) and not out.has(rid):
+			out.append(rid)
+		if out.size() >= MAX_ACTIVE_RELICS_PER_RUN:
+			break
+	pending_new_run_relics = out.duplicate()
+	if not prepared_relics.is_empty():
+		prepared_relics.clear()
+		save_player_profile()
+		profile_changed.emit()
+	return out
+
+
+func take_pending_new_run_relics() -> Array[String]:
+	var out := pending_new_run_relics.duplicate()
+	pending_new_run_relics.clear()
+	return out
+
+
 func award_wave_clear_resources(wave_num: int, wave_gold: int) -> void:
 	var earned_treasury := maxi(10, roundi(float(wave_gold) * 0.15))
 	var earned_embers := 2 if (wave_num > 0 and wave_num % 10 == 0) else 1
@@ -354,6 +453,21 @@ func load_player_profile() -> void:
 	var rel: Variant = cfg.get_value("relics", "discovered_counts", {})
 	if rel is Dictionary:
 		discovered_relic_counts = (rel as Dictionary).duplicate(true)
+	vault_relics.clear()
+	var raw_vault: Variant = cfg.get_value("relics", "vault_relics", [])
+	if raw_vault is Array:
+		for raw_id in raw_vault:
+			var rid := str(raw_id)
+			if RelicCatalog.is_valid_vault_relic(rid) and not vault_relics.has(rid):
+				vault_relics.append(rid)
+	prepared_relics.clear()
+	var raw_prep: Variant = cfg.get_value("relics", "prepared_relics", [])
+	if raw_prep is Array:
+		for raw_id in raw_prep:
+			var rid := str(raw_id)
+			if RelicCatalog.is_valid_vault_relic(rid) and not prepared_relics.has(rid) and not vault_relics.has(rid):
+				if prepared_relics.size() < MAX_ACTIVE_RELICS_PER_RUN:
+					prepared_relics.append(rid)
 	var cstats: Variant = cfg.get_value("career", "stats", {})
 	if cstats is Dictionary:
 		for k in (cstats as Dictionary).keys():
@@ -372,6 +486,8 @@ func save_player_profile() -> void:
 	cfg.set_value("resources", "forge_embers", forge_embers)
 	cfg.set_value("forge", "card_upgrades", card_upgrades)
 	cfg.set_value("relics", "discovered_counts", discovered_relic_counts)
+	cfg.set_value("relics", "vault_relics", vault_relics)
+	cfg.set_value("relics", "prepared_relics", prepared_relics)
 	cfg.set_value("career", "stats", career_stats)
 	cfg.set_value("career", "run_history", run_history)
 	cfg.save(PROFILE_SAVE_PATH)
@@ -449,11 +565,23 @@ func discover_card(card: CardData) -> void:
 			changed = true
 	if changed:
 		save_discovered_cards()
+		discovery_changed.emit()
 
 
 func is_card_discovered(card: CardData) -> bool:
 	var cid := get_card_discovery_id(card)
 	return cid != "" and discovered_card_ids.has(cid)
+
+
+func is_merged_form_unlocked(suit: int, ascended_form: int, is_joker: bool = false, is_moon: bool = false) -> bool:
+	if ascended_form == CardData.AscendedForm.NONE:
+		return false
+	var cid := ""
+	if is_joker:
+		cid = "evo_%s_%d" % ["moon" if is_moon else "sun", ascended_form]
+	else:
+		cid = "evo_s%d_%d" % [suit, ascended_form]
+	return discovered_card_ids.has(cid)
 
 
 var _tooltip_theme_mob: Theme = null

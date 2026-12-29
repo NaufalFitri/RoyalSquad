@@ -10,6 +10,7 @@ uniform float hover_fireplace : hint_range(0.0, 1.0) = 0.0;
 uniform float hover_notice : hint_range(0.0, 1.0) = 0.0;
 uniform float hover_blacksmith : hint_range(0.0, 1.0) = 0.0;
 uniform float hover_cards : hint_range(0.0, 1.0) = 0.0;
+uniform float hover_guild_door : hint_range(0.0, 1.0) = 0.0;
 
 const float LOOP_TAU = 6.28318530718;
 const vec2 ASPECT = vec2(1.7777778, 1.0);
@@ -126,6 +127,10 @@ void fragment() {
 	if (hover_notice > 0.001) {
 		float m = soft_box_glow(uv, vec2(0.658, 0.415), vec2(0.038, 0.060), 0.026);
 		col += vec3(1.0, 0.86, 0.46) * (m * 0.14 + m * smoothstep(0.25, 0.70, lum) * 0.20) * hover_notice;
+	}
+	if (hover_guild_door > 0.001) {
+		float m = soft_box_glow(uv, vec2(0.742, 0.400), vec2(0.028, 0.060), 0.024);
+		col += vec3(1.0, 0.82, 0.36) * (m * 0.16 + m * smoothstep(0.18, 0.65, lum) * 0.22) * hover_guild_door;
 	}
 	if (hover_blacksmith > 0.001) {
 		float m = soft_box_glow(uv, vec2(0.880, 0.485), vec2(0.062, 0.105), 0.032);

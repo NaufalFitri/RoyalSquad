@@ -4,6 +4,7 @@ extends Control
 signal shop_opened
 signal shop_closed
 signal drl_policy_upgraded(new_variant: String, new_level: int)
+signal relic_purchased(relic_id: String)
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
 const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
@@ -54,82 +55,94 @@ const DRL_POLICY_VARIANTS := ["200k", "400k", "600k", "800k"]
 
 const RELICS := [
 	{
-		"id": "wyvern_spade_crest",
-		"name": "Wyvern Spade Crest",
-		"file": "wyvern_spade_crest.png",
-		"desc": "Wyvern units gain +1 Attack for the wave. With 3 or more Wyverns, their attacks pierce armor.",
-	},
-	{
-		"id": "phoenix_ash_urn",
-		"name": "Phoenix Ash Urn",
-		"file": "phoenix_ash_urn.png",
-		"desc": "The first Phoenix card destroyed each wave returns to your hand at 0 cost with +1 Power.",
-	},
-	{
-		"id": "stone_oath_tablet",
-		"name": "Stone Oath Tablet",
-		"file": "stone_oath_tablet.png",
-		"desc": "Golem units gain +2 Shield on summon. Unspent Shield carries over up to 50% each wave.",
-	},
-	{
-		"id": "eagle_eye_spyglass",
-		"name": "Eagle-Eye Spyglass",
-		"file": "eagle_eye_spyglass.png",
-		"desc": "Before each wave, look at the top 3 cards of your deck and reorder them. Archer cards cost 1 less Gold.",
-	},
-	{
-		"id": "royal_fusion_chalice",
-		"name": "Royal Fusion Chalice",
-		"file": "royal_fusion_chalice.png",
-		"desc": "Performing a Royal Fusion refunds 2 Gold and raises the fused unit's base tier by +1.",
-	},
-	{
-		"id": "jesters_chaos_bell",
-		"name": "Jester's Chaos Bell",
-		"file": "jesters_chaos_bell.png",
-		"desc": "Jokers count as any faction. Playing a Joker triggers a random bonus from all four factions.",
-	},
-	{
-		"id": "sovereigns_gold_pouch",
-		"name": "Sovereign's Gold Pouch",
-		"file": "sovereigns_gold_pouch.png",
-		"desc": "Gain +2 Gold at the end of every wave. Gain +1 more Gold for every 5 Gold saved, up to +5.",
-	},
-	{
-		"id": "lionheart_aegis",
-		"name": "Lionheart Aegis",
-		"file": "lionheart_aegis.png",
-		"desc": "At wave start, all front-row units gain +1 Damage Reduction for the first 2 turns of combat.",
-	},
-	{
-		"id": "crimson_warhorn",
-		"name": "Crimson Warhorn",
-		"file": "crimson_warhorn.png",
-		"desc": "When you summon 3 or more units in one wave, all allied units gain +2 Attack until the wave ends.",
+		"id": "silverwing_legion_whistle",
+		"name": "Silverwing Legion Whistle",
+		"file": "silverwing_summon_whistle.png",
+		"desc": "Adds +3 extra card slots into battle (raises deployed squad cap by +3).",
 	},
 	{
 		"id": "arcane_deck_satchel",
 		"name": "Arcane Deck Satchel",
 		"file": "arcane_deck_satchel.png",
-		"desc": "Maximum hand size is +1. Once per wave, swap up to 2 cards from your hand for new cards.",
+		"desc": "Increases maximum hand size by +3 cards (from 5 up to 8).",
 	},
 	{
-		"id": "silverwing_summon_whistle",
-		"name": "Silverwing Summon Whistle",
-		"file": "silverwing_summon_whistle.png",
-		"desc": "The first unit you summon each wave costs 1 less Gold and triggers its on-summon effect twice.",
+		"id": "sovereigns_courier_scroll",
+		"name": "Sovereign's Courier Scroll",
+		"file": "sovereigns_courier_scroll.png",
+		"desc": "Receive 1 card from your deck for free (0 Gold) at the start of every round.",
 	},
 	{
-		"id": "hourglass_of_tides",
-		"name": "Hourglass of Tides",
+		"id": "twinsoul_mirror_prism",
+		"name": "Twinsoul Mirror Prism",
+		"file": "twinsoul_mirror_prism.png",
+		"desc": "USE in Prep (1x/wave): Copy any card in your hand cleanly into your hand.",
+	},
+	{
+		"id": "phoenix_ash_urn",
+		"name": "Phoenix Ash Urn",
+		"file": "phoenix_ash_urn.png",
+		"desc": "Once per wave, the first allied unit slain revives onto the battlefield at 100% HP.",
+	},
+	{
+		"id": "sacred_bastion_chalice",
+		"name": "Sacred Bastion Chalice",
+		"file": "royal_fusion_chalice.png",
+		"desc": "USE anytime (2 charges/run): Heal your Castle, Tower, or Heart Fountain for 35% Max HP.",
+	},
+	{
+		"id": "runic_aspect_tablet",
+		"name": "Runic Aspect Tablet",
+		"file": "stone_oath_tablet.png",
+		"desc": "Boosts each class role: Hearts +35% Heal, Spades +25% ASPD & Pierce, Clubs +30% HP & +15% DR, Diamonds +25% Range & ATK, Jokers +25% Skill DMG.",
+	},
+	{
+		"id": "judgement_cataclysm_seal",
+		"name": "Judgement Cataclysm Seal",
+		"file": "judgement_cataclysm_seal.png",
+		"desc": "USE in Combat (1x/run): Clears the entire wave, destroying every enemy except Bosses.",
+	},
+	{
+		"id": "warhorn_of_fury",
+		"name": "Warhorn of Fury",
+		"file": "crimson_warhorn.png",
+		"desc": "On enemy death or Royal Fusion, all living allies gain +12% Attack Speed & Move Speed for 5s.",
+	},
+	{
+		"id": "bastion_lion_aegis",
+		"name": "Bastion Lion Aegis",
+		"file": "lionheart_aegis.png",
+		"desc": "USE in Combat (1x/wave): Shield all allies for 25% Max HP + 40% Damage Reduction for 5s.",
+	},
+	{
+		"id": "chronos_sandglass",
+		"name": "Chronos Sandglass",
 		"file": "hourglass_of_tides.png",
-		"desc": "At the start of every 3rd wave, draw 2 extra cards and refresh all once-per-wave relic cooldowns.",
+		"desc": "USE in Combat (1x/wave): Freeze all enemies for 2.5s, reset cooldowns, and refill 100% Stamina.",
+	},
+	{
+		"id": "sovereigns_gold_pouch",
+		"name": "Sovereign's Gold Pouch",
+		"file": "sovereigns_gold_pouch.png",
+		"desc": "Earn +35% bonus Battle Gold from clears & kills plus +30 Treasury Gold each wave.",
+	},
+	{
+		"id": "seers_tactical_spyglass",
+		"name": "Seer's Tactical Spyglass",
+		"file": "eagle_eye_spyglass.png",
+		"desc": "-25% Draw Gold cost. USE in Prep (1x/wave): Peek top 3 cards and draw 1 free.",
+	},
+	{
+		"id": "jesters_miracle_bell",
+		"name": "Jester's Miracle Bell",
+		"file": "jesters_chaos_bell.png",
+		"desc": "Jokers gain all 4 class buffs from Runic Aspect Tablet & Royal Fusions refund +30 Gold.",
 	},
 	{
 		"id": SUN_JOKER_RELIC_ID,
 		"name": "Sun Joker",
 		"file": "card:joker_sun",
-		"desc": "Wild Joker Relic of radiant fortune. Sold by an ordinary bearded merchant with zero bells on him.",
+		"desc": "Deals a radiant Sun Joker wildcard to your hand (or deck) and grants +15% Draw Gold discount for the run.",
 	},
 	{
 		"id": DRL_CODEX_RELIC_ID,
@@ -199,16 +212,17 @@ var _deny_idx: int = 0
 var _poke_idx: int = 0
 
 static func resolve_relic_icon_path(file_val: String) -> String:
-	if file_val.begins_with("res://"):
+	if file_val.begins_with("res://") or file_val.begins_with("card:"):
 		return file_val
 	return RELIC_DIR + file_val
 
 static func load_relic_icon_texture(file_val: String) -> Texture2D:
-	if file_val == "":
-		return null
-	if file_val.begins_with("card:"):
-		return CardArt.load_icon_spec(file_val)
-	return load(resolve_relic_icon_path(file_val)) as Texture2D
+	var resolved := resolve_relic_icon_path(file_val)
+	if resolved.begins_with("card:"):
+		return CardArt.load_icon_spec(resolved)
+	if resolved != "" and ResourceLoader.exists(resolved):
+		return load(resolved) as Texture2D
+	return null
 
 func setup(spawner: WaveSpawner) -> void:
 	wave_spawner = spawner
@@ -227,6 +241,7 @@ func _offscreen_x() -> float:
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
@@ -684,7 +699,8 @@ func _build_detail_plaque() -> void:
 	buy_button.position = Vector2(drect.size.x - 118.0, (drect.size.y - 44.0) * 0.5) if is_mob else Vector2(drect.size.x - 114.0, (drect.size.y - 40.0) * 0.5)
 	buy_button.size = Vector2(108.0, 44.0) if is_mob else Vector2(102.0, 40.0)
 	buy_button.text = "BUY RELIC"
-	UITheme.style_medieval_button(buy_button, 12 if is_mob else 10, Color(0.95, 1.0, 0.85))
+	buy_button.clip_text = true
+	UITheme.style_confirm_button(buy_button, 11 if is_mob else 10)
 	buy_button.pressed.connect(_on_buy_button_pressed)
 	_bind_btn_anim(buy_button)
 	plaque.add_child(buy_button)
@@ -844,6 +860,12 @@ func _refresh_offers() -> void:
 
 func refresh_for_round() -> void:
 	_refresh_offers()
+
+
+func sync_owned_state() -> void:
+	_update_cards()
+	_update_owned_label()
+	_update_buttons()
 
 func _update_owned_label() -> void:
 	if owned_label != null and is_instance_valid(owned_label):
@@ -1016,6 +1038,7 @@ func _buy(slot_index: int) -> void:
 		drl_relic_level = clampi(drl_relic_level + 1, 1, MAX_DRL_RELIC_LEVEL)
 		drl_policy_upgraded.emit(get_drl_policy_variant(), drl_relic_level)
 	GameConfig.discover_relic(id_str)
+	relic_purchased.emit(id_str)
 	AudioManager.play("shop_purchase", 0.04, -3.0)
 	AudioManager.play("coins_clink", 0.06, -5.0)
 	_update_cards()
@@ -1043,6 +1066,18 @@ func _update_buttons() -> void:
 			var offer := offers[selected_offer]
 			var id_str := str(offer.get("id", ""))
 			is_gone = bool(offer.get("sold", false)) or _is_relic_maxed_or_owned(id_str) or id_str == ""
+			if bool(offer.get("sold", false)):
+				buy_button.text = "SOLD"
+			elif _is_relic_maxed_or_owned(id_str):
+				buy_button.text = "MAXED" if id_str == DRL_CODEX_RELIC_ID else "OWNED"
+			elif id_str == "":
+				buy_button.text = "EMPTY"
+			elif id_str == DRL_CODEX_RELIC_ID and drl_relic_level >= 1:
+				buy_button.text = "UPGRADE %dG" % RELIC_PRICE
+			else:
+				buy_button.text = "BUY %dG" % RELIC_PRICE
+		else:
+			buy_button.text = "BUY RELIC"
 		buy_button.disabled = is_gone
 
 func _on_card_mouse_entered(slot_index: int) -> void:
@@ -1142,6 +1177,7 @@ func open() -> void:
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
+	_slide_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
 	_slide_tween.tween_property(_content, "position", home, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1158,6 +1194,7 @@ func close() -> void:
 	if _slide_tween and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween()
+	_slide_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_slide_tween.set_ignore_time_scale(true)
 	_slide_tween.set_parallel(true)
 	_slide_tween.tween_property(_content, "position", Vector2(_offscreen_x(), _panel_home().y), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)

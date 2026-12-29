@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhr4764o0yhcx"
-path="res://.godot/imported/7a614900-7644-4d48-ac2a-1462a68f720e.webp-0db33640a5c6f607568c214d1f98940b.ctex"
+uid="uid://c1npy5yw1toto"
+path="res://.godot/imported/btn_confirm_pressed.png-508ee06d9989209288c910551dfbee37.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/cards/RoyalSquad_pixel/7a614900-7644-4d48-ac2a-1462a68f720e.webp"
-dest_files=["res://.godot/imported/7a614900-7644-4d48-ac2a-1462a68f720e.webp-0db33640a5c6f607568c214d1f98940b.ctex"]
+source_file="res://assets/sprites/ui/buttons/btn_confirm_pressed.png"
+dest_files=["res://.godot/imported/btn_confirm_pressed.png-508ee06d9989209288c910551dfbee37.ctex"]
 
 [params]
 
