@@ -50,6 +50,11 @@ signal tactical_scroll_requested(selected_slots: Array[int])
 signal tactical_scroll_closed
 signal wave_leaderboard_changed
 signal active_gate_changed(gate_index: int, gate_info: Dictionary)
+signal unit_phoenix_reborn(card: CardData, world_pos: Vector2)
+signal silverwing_rebate_triggered(gold_amount: int, doubled: bool)
+signal warhorn_buff_triggered(bonus_atk: float)
+signal fusion_chalice_refund(gold_amount: int)
+signal relic_triggered(relic_id: String, label: String, tint: Color)
 
 const MOBILE_HOLD_MARQUEE_SEC: float = 0.18
 const UNIT_HOLD_INSPECT_SEC: float = 0.45
@@ -89,6 +94,14 @@ var active_run_buffs: Dictionary = {
 	"skill_dmg_mult": 1.0,
 	"chosen_buffs": [],
 }
+
+var active_relic_ids: Array[String] = []
+var phoenix_ash_used_this_wave: bool = false
+var warhorn_triggered_this_wave: bool = false
+var whistle_triggered_this_wave: bool = false
+var wave_summon_count: int = 0
+var suppress_relic_summon_triggers: bool = false
+var _warhorn_last_fx_msec: int = -10000
 
 var _dragging_slot: int = -1
 var _drag_origin_screen: Vector2 = Vector2.ZERO
@@ -790,16 +803,17 @@ func reset_training_episode() -> void:
 						bu.clear_order_target()
 
 func get_max_deployed_units() -> int:
+	var whistle_extra := 3 if has_active_relic("silverwing_legion_whistle") else 0
 	var map_node := get_tree().get_first_node_in_group("arena_map")
 	if map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map()) and map_node.has_method("get_total_branch_count"):
 		var total_branches := maxi(2, int(map_node.get_total_branch_count()))
-		return total_branches * 3 + int(active_run_buffs.get("extra_unit_cap", 0))
+		return total_branches * 3 + int(active_run_buffs.get("extra_unit_cap", 0)) + whistle_extra
 	var paths := 2
 	if map_node != null and map_node.has_method("get_path_count"):
 		paths = maxi(1, int(map_node.get_path_count()))
 	elif map_node and map_node.has_method("get_enemy_spawn_points"):
 		paths = maxi(1, map_node.get_enemy_spawn_points().size())
-	return paths * 3 + int(active_run_buffs.get("extra_unit_cap", 0))
+	return paths * 3 + int(active_run_buffs.get("extra_unit_cap", 0)) + whistle_extra
 
 
 func _get_castle_gates() -> Array[Dictionary]:
@@ -1475,6 +1489,7 @@ func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) 
 		unit_instance.setup_from_card(card, target_slot)
 	if not training_mode and wave_spawner != null and wave_spawner.is_wave_active and unit_instance.has_method("apply_run_buffs"):
 		unit_instance.apply_run_buffs(active_run_buffs)
+	_apply_unit_relic_attributes(unit_instance)
 	_assign_unit_to_gate_for_pos(unit_instance, target_pos)
 
 	if unit_instance.has_signal("unit_died"):
@@ -1485,6 +1500,8 @@ func _spawn_unit_at_slot(card: CardData, target_slot: int, target_pos: Vector2) 
 
 	slot_units[target_slot] = unit_instance
 	_play_summon_tween(unit_instance)
+	if not training_mode and not suppress_relic_summon_triggers and unit_instance is BaseUnit:
+		_apply_on_summon_relic_effects(card, unit_instance as BaseUnit, target_pos)
 	if not training_mode:
 		AudioManager.play("card_flip", 0.04, -2.0)
 		AudioManager.play("magic_ui_1", 0.05, -7.0)
@@ -1560,11 +1577,19 @@ func clear_fallen_corpses(animate: bool = true) -> void:
 func reset_units_to_pedestals() -> void:
 	clear_all_orders()
 	clear_fallen_corpses(true)
+	phoenix_ash_used_this_wave = false
+	warhorn_triggered_this_wave = false
+	whistle_triggered_this_wave = false
+	wave_summon_count = 0
 	for i in range(slot_units.size()):
 		if slot_cards[i] != null:
 			slot_cards[i].awakened_this_prep = false
 		var unit := slot_units[i]
 		if unit != null and is_instance_valid(unit) and not unit.is_dead:
+			if unit is BaseUnit:
+				var bu := unit as BaseUnit
+				bu.reset_wave_relic_bonuses()
+				bu.carry_over_persistent_shield(0.0)
 			_kill_glide_tween(unit)
 			if unit.get("stationed_on_tower") == true:
 				continue
@@ -1578,6 +1603,7 @@ func reset_units_to_pedestals() -> void:
 		_fallen_slots.clear()
 		var keys := pending.keys()
 		keys.sort()
+		suppress_relic_summon_triggers = true
 		for raw_idx in keys:
 			var slot_idx := int(raw_idx)
 			var info: Dictionary = pending[raw_idx]
@@ -1598,6 +1624,7 @@ func reset_units_to_pedestals() -> void:
 				var revived_unit := slot_units[spawn_slot] as BaseUnit
 				if revived_unit != null and is_instance_valid(revived_unit):
 					FloatingText.spawn(revived_unit.get_parent(), home + Vector2(0.0, -14.0), "REVIVED 50% HP", Color(0.58, 0.92, 1.0))
+		suppress_relic_summon_triggers = false
 
 func begin_fusion_selection() -> void:
 	var hand_type: int = current_hand_result["hand_type"]
@@ -1752,6 +1779,8 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	# Preserve inherited stats without lowering evolution_tier below old_tier
 	var old_tier: int = slot_cards[anchor_slot].evolution_tier
 	result_card.evolution_tier = maxi(result_card.evolution_tier, old_tier)
+	var bell_active := has_active_relic("jesters_miracle_bell")
+	var horn_active := has_active_relic("warhorn_of_fury")
 
 	var had_home := anchor_slot >= 0 and anchor_slot < slot_home_positions.size()
 	var anchor_pos := _get_slot_home_position(anchor_slot)
@@ -1760,11 +1789,12 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 	for idx in indices:
 		_clear_slot(idx)
 
+	suppress_relic_summon_triggers = true
 	if had_home and not _get_castle_gates().is_empty():
 		_spawn_unit_at_slot(result_card, anchor_slot, anchor_pos)
 	else:
 		summon_card_to_slot(result_card, anchor_slot)
-	
+	suppress_relic_summon_triggers = false
 	var new_unit := slot_units[anchor_slot] as BaseUnit
 	if new_unit != null and is_instance_valid(new_unit):
 		var min_hp := prev_max_hp + gained_hp
@@ -1776,6 +1806,18 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 		if new_unit.attack_damage < min_atk:
 			result_card.bonus_atk += (min_atk - new_unit.attack_damage)
 			new_unit.attack_damage = min_atk
+	if bell_active and not training_mode:
+		var refund_gold := 30
+		if wave_spawner != null:
+			wave_spawner.add_chips(refund_gold)
+		fusion_chalice_refund.emit(refund_gold)
+		if active_units_container != null:
+			FloatingText.spawn(active_units_container, anchor_pos + Vector2(0.0, -24.0), "MIRACLE BELL +%dG" % refund_gold, Color(0.96, 0.80, 0.28), true)
+		if new_unit != null and is_instance_valid(new_unit):
+			new_unit.spawn_relic_aura_vfx(Color(1.0, 0.84, 0.35), 54.0)
+		relic_triggered.emit("jesters_miracle_bell", "MIRACLE BELL +30G", Color(1.0, 0.84, 0.35))
+	if horn_active and not training_mode:
+		trigger_warhorn_fury()
 
 	if not training_mode:
 		AudioManager.play("magic_ui_2", 0.04, -3.0)
@@ -1973,13 +2015,21 @@ func _on_unit_died(slot_index: int) -> void:
 			reset_training_episode()
 		return
 
+	var phoenix_revived := false
 	if not training_mode and slot_index >= 0 and slot_index < slot_cards.size() and slot_cards[slot_index] != null:
 		var fallen_card := slot_cards[slot_index]
-		fallen_card.spawn_hp_ratio = 0.5
-		_fallen_slots[slot_index] = {
-			"card": fallen_card,
-			"home": _get_slot_home_position(slot_index),
-		}
+		var reborn_home := _get_slot_home_position(slot_index)
+		if has_active_relic("phoenix_ash_urn") and not phoenix_ash_used_this_wave:
+			phoenix_ash_used_this_wave = true
+			phoenix_revived = true
+			fallen_card.spawn_hp_ratio = 1.0
+			call_deferred("_revive_fallen_unit_on_field", fallen_card, slot_index, reborn_home)
+		else:
+			fallen_card.spawn_hp_ratio = 0.5
+			_fallen_slots[slot_index] = {
+				"card": fallen_card,
+				"home": reborn_home,
+			}
 
 	mark_unit_dead_in_leaderboard(slot_index)
 	slot_units[slot_index] = null
@@ -1988,7 +2038,10 @@ func _on_unit_died(slot_index: int) -> void:
 		selected_tactical_slots.erase(slot_index)
 		tactical_selection_changed.emit(selected_tactical_slots.duplicate())
 	unit_deselected.emit()
-	_refresh_board_state()
+	if not phoenix_revived:
+		_refresh_board_state()
+	else:
+		_refresh_board_state()
 
 func _make_leaderboard_entry(slot_idx: int, card: CardData) -> Dictionary:
 	return {
@@ -2098,3 +2151,138 @@ func _play_summon_tween(unit: Node2D) -> void:
 	unit.scale = Vector2(target_scale.x * 0.2, target_scale.y * 1.6)
 	var tween := create_tween()
 	tween.tween_property(unit, "scale", target_scale, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+func set_active_relics(relic_ids: Array[String]) -> void:
+	active_relic_ids = relic_ids.duplicate()
+	for u in slot_units:
+		_apply_unit_relic_attributes(u)
+
+func has_active_relic(relic_id: String) -> bool:
+	return active_relic_ids.has(relic_id)
+
+func _apply_unit_relic_attributes(unit_node: Node2D) -> void:
+	if unit_node is BaseUnit and is_instance_valid(unit_node):
+		(unit_node as BaseUnit).apply_relic_class_bonuses(has_active_relic("runic_aspect_tablet"), has_active_relic("jesters_miracle_bell"))
+
+func _card_matches_faction(card: CardData, suit: CardData.Suit) -> bool:
+	if card == null:
+		return false
+	if card.is_joker and has_active_relic("jesters_miracle_bell"):
+		return true
+	return card.suit == suit or card.inherited_suits.has(suit)
+
+func count_deployed_faction(suit: CardData.Suit) -> int:
+	var total := 0
+	for i in range(slot_cards.size()):
+		var c := slot_cards[i]
+		var u := slot_units[i] as BaseUnit if i < slot_units.size() else null
+		if c != null and (u == null or (is_instance_valid(u) and not u.is_dead)):
+			if _card_matches_faction(c, suit):
+				total += 1
+	return total
+
+func does_unit_pierce_armor(unit: BaseUnit) -> bool:
+	if unit == null or not is_instance_valid(unit):
+		return false
+	return bool(unit.get("_relic_armor_pierce"))
+
+func on_unit_performed_attack(_unit: BaseUnit) -> void:
+	pass
+
+func refresh_wave_relic_cooldowns() -> void:
+	phoenix_ash_used_this_wave = false
+	warhorn_triggered_this_wave = false
+	whistle_triggered_this_wave = false
+
+func _revive_fallen_unit_on_field(card: CardData, preferred_slot: int, world_pos: Vector2) -> void:
+	if card == null or not is_inside_tree():
+		return
+	card.spawn_hp_ratio = 1.0
+	var target_slot := preferred_slot
+	_ensure_slot_capacity(target_slot)
+	if slot_cards[target_slot] != null:
+		target_slot = slot_cards.find(null)
+		if target_slot == -1:
+			target_slot = slot_cards.size()
+			_ensure_slot_capacity(target_slot)
+	suppress_relic_summon_triggers = true
+	var spawned := _spawn_unit_at_slot(card, target_slot, world_pos)
+	suppress_relic_summon_triggers = false
+	if spawned:
+		var revived := slot_units[target_slot] as BaseUnit
+		if revived != null and is_instance_valid(revived):
+			revived.apply_flame_invuln(2.0)
+			revived.spawn_relic_aura_vfx(Color(1.0, 0.52, 0.16), 56.0)
+		if active_units_container != null:
+			FloatingText.spawn(active_units_container, world_pos + Vector2(0.0, -24.0), "PHOENIX REBORN! 100% HP", Color(1.0, 0.58, 0.18), true)
+		if not training_mode:
+			AudioManager.play("magic_ui_2", 0.0, -2.0)
+		relic_triggered.emit("phoenix_ash_urn", "PHOENIX ASH REBORN!", Color(1.0, 0.58, 0.18))
+	else:
+		unit_phoenix_reborn.emit(card, world_pos)
+
+func trigger_warhorn_fury() -> void:
+	var buffed_any := false
+	for u in slot_units:
+		if u is BaseUnit and is_instance_valid(u) and not (u as BaseUnit).is_dead:
+			var bu := u as BaseUnit
+			bu.apply_frenzy_buff(1.12, 1.12, 0.0, 5.0)
+			bu.spawn_relic_aura_vfx(Color(1.0, 0.36, 0.28), 38.0)
+			buffed_any = true
+	if buffed_any:
+		warhorn_triggered_this_wave = true
+		var now_ms := Time.get_ticks_msec()
+		if now_ms - _warhorn_last_fx_msec >= 1200:
+			_warhorn_last_fx_msec = now_ms
+			warhorn_buff_triggered.emit(1.12)
+			relic_triggered.emit("warhorn_of_fury", "WARHORN +12% SPD (5s)", Color(1.0, 0.40, 0.30))
+			if not training_mode:
+				AudioManager.play("draw_weapon", 0.05, -7.0)
+
+func activate_bastion_lion_aegis() -> int:
+	var count := 0
+	for u in slot_units:
+		if u is BaseUnit and is_instance_valid(u) and not (u as BaseUnit).is_dead:
+			var bu := u as BaseUnit
+			var shield_gain := maxf(25.0, bu.max_hp * 0.25)
+			bu.apply_persistent_shield(shield_gain)
+			bu.apply_defense_buff(0.40, 5.0)
+			bu.spawn_relic_aura_vfx(Color(1.0, 0.84, 0.28), 52.0)
+			if active_units_container != null:
+				FloatingText.spawn(active_units_container, bu.global_position + Vector2(0.0, -18.0), "AEGIS +%d SHD" % roundi(shield_gain), Color(1.0, 0.88, 0.40))
+			count += 1
+	if count > 0 and not training_mode:
+		AudioManager.play("shield_metal", 0.0, -3.0)
+	relic_triggered.emit("bastion_lion_aegis", "LION AEGIS! +25% SHD +40% DR", Color(1.0, 0.86, 0.34))
+	return count
+
+func activate_chronos_sandglass() -> int:
+	var frozen := 0
+	for en in get_tree().get_nodes_in_group("enemies"):
+		if en != null and is_instance_valid(en) and en.has_method("apply_freeze"):
+			en.apply_freeze(2.5)
+			frozen += 1
+	for u in slot_units:
+		if u is BaseUnit and is_instance_valid(u) and not (u as BaseUnit).is_dead:
+			var bu := u as BaseUnit
+			bu.reset_skill_cooldown()
+			bu.spawn_relic_aura_vfx(Color(0.48, 0.90, 1.0), 48.0)
+	squad_stamina = max_squad_stamina
+	stamina_changed.emit(squad_stamina, max_squad_stamina)
+	if not training_mode:
+		AudioManager.play("magic_ui_2", 0.0, -2.0)
+	relic_triggered.emit("chronos_sandglass", "CHRONOS! FREEZE 2.5s + CD RESET", Color(0.50, 0.92, 1.0))
+	return frozen
+
+func _apply_on_summon_relic_effects(card: CardData, unit: BaseUnit, _world_pos: Vector2) -> void:
+	if card == null or unit == null or not is_instance_valid(unit):
+		return
+	wave_summon_count += 1
+	if has_active_relic("runic_aspect_tablet") or (card.is_joker and has_active_relic("jesters_miracle_bell")):
+		unit.spawn_relic_aura_vfx(Color(0.75, 0.65, 1.0), 42.0)
+
+func apply_combat_start_relics() -> void:
+	if has_active_relic("runic_aspect_tablet") or has_active_relic("jesters_miracle_bell"):
+		for u in slot_units:
+			if u is BaseUnit and is_instance_valid(u) and not (u as BaseUnit).is_dead:
+				(u as BaseUnit).spawn_relic_aura_vfx(Color(0.75, 0.65, 1.0), 44.0)

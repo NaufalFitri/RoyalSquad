@@ -1,0 +1,272 @@
+================================================================================
+ROYALSQUAD — RELIC SYSTEM COMPLETE GUIDE & CHARACTERISTICS
+================================================================================
+
+This document explains every characteristic of the Relic System in RoyalSquad:
+how the 14 Vault Relics (+ Sun Joker) are acquired (dropped or bought), stored
+in the Tavern Relic Vault, committed before a run, used in combat (Active USE
+powers, passive hooks, and animated HUD/Arena VFX), consumed when a run ends,
+and persisted to disk.
+
+All values and file references below reflect the current Godot codebase.
+
+
+--------------------------------------------------------------------------------
+1. CORE LIFECYCLE & RULES
+--------------------------------------------------------------------------------
+Relics follow a permanent-collection + single-use expedition loop:
+
+  1. ACQUIRE:
+     - Defeat enemies/bosses during runs and choose KEEP IN VAULT after the run,
+       OR buy permanent Vault relics in the Tavern Arcane Emporium (Treasury Gold),
+       OR buy temporary in-run relics from the Battle Shop between waves.
+  2. STORE (PERMANENT):
+     - Relics kept in the Tavern Relic Cabinet live in `GameConfig.vault_relics`
+       (`user://player_profile.cfg`) and persist across runs and game restarts.
+  3. PREPARE & COMMIT (SINGLE-USE):
+     - Before starting a run, open the Relic Vault, stage up to 3 relics in the
+       Expedition Satchel (`GameConfig.MAX_ACTIVE_RELICS_PER_RUN = 3`), press
+       SEAL FOR RUN, and confirm via the decree modal ("CONFIRM & TAKE").
+     - Confirming immediately removes those relics from `vault_relics` and places
+       them into `prepared_relics`. They cannot be returned to the cabinet.
+  4. ACTIVATE & USE IN RUN:
+     - Launching a run moves `prepared_relics` into `pending_new_run_relics` and
+       clears `prepared_relics` on disk right away so closing/restarting Wave 1
+       cannot restore committed relics.
+     - Inside battle (`CombatHUD`), active relics appear under the top-left
+       `RELICS` button & icon strip (`LowerLeftRelicsBtn`), triggering animated
+       HUD banners, button/icon pulses, and arena particle/aura VFX whenever activated.
+  5. CONSUME ON RUN END:
+     - When a run ends (Victory or Defeat), `_finalize_run_relic_consumption()`
+       clears all active run relics permanently. Committed relics do NOT return
+       to the Relic Cabinet.
+
+
+--------------------------------------------------------------------------------
+2. BUYING RELICS — BATTLE MERCHANT vs. TAVERN ARCANE EMPORIUM
+--------------------------------------------------------------------------------
+A. IN-RUN BATTLE MERCHANT (`scripts/ui/ShopPanel.gd`)
+   - Where: Open the Shop from the HUD during a run between waves.
+   - Currency: In-run Battle Gold (`WaveSpawner.chips`).
+   - Cost:
+       * Buy a Relic: 160 Battle Gold (`RELIC_PRICE = 160`)
+       * Reroll 3 Shop Shelves: 50 Battle Gold (`REROLL_COST = 50`)
+   - Stock Pool: 3 shelves drawn from all 14 Vault Relics plus 1 special
+     merchant-only item (`sun_joker_relic` / "Sun Joker", disguised bearded merchant).
+   - How Purchase Works:
+       1. Click a shelf once to inspect its icon and effect description.
+       2. Click BUY RELIC (or the 160 G price button / double-click the shelf).
+       3. Spend 160 Battle Gold -> emits `relic_purchased(relic_id)`.
+       4. `CombatHUD._on_shop_relic_purchased()` adds it immediately to
+          `active_relic_ids` for that single run and re-evaluates unit/cap bonuses.
+   - Note: Relics bought in `ShopPanel` last for that run only and do NOT enter
+     the permanent Tavern Relic Vault (`vault_relics`).
+
+B. TAVERN ARCANE EMPORIUM (PERMANENT RELIC BUYING — `MainMenu.gd` + `GameConfig.gd`)
+   - Where: Click the Merchant ("Arcane Joker") behind the bar in Tavern Room 1.
+   - Currency: Persistent Tavern Treasury Gold (`GameConfig.treasury_gold`, earned at
+     every wave clear and boosted by Sovereign's Gold Pouch).
+   - Pricing by Rarity (`RelicCatalog.RARITY_STYLES`):
+       * UNCOMMON:   80 Treasury Gold
+       * RARE:      110 Treasury Gold
+       * EPIC:      150 Treasury Gold
+       * LEGENDARY: 200 Treasury Gold
+   - Guards:
+       * Relics already in `vault_relics` ("IN VAULT") or armed in `prepared_relics`
+         ("ARMED") cannot be bought twice.
+       * Insufficient Treasury Gold cleanly disables buying and shows missing Gold.
+       * Battle-Shop exclusive `Sun Joker` shows `BATTLE SHOP EXCLUSIVE`.
+
+
+--------------------------------------------------------------------------------
+3. USING RELICS IN BATTLE — ACTIVE `USE` BUTTONS, PASSIVES & ANIMATIONS
+--------------------------------------------------------------------------------
+Clicking the top-left `RELICS` button opens the slim `248x194` Active Relics Drawer
+without blocking the battlefield.
+
+A. ACTIVE RELICS (TRIGGERED VIA DRAWER BUTTONS)
+   - PREP PHASE:
+     * `TWINSOUL MIRROR PRISM` (`twinsoul_mirror_prism`) — `[COPY]` (1x/wave):
+       Pick any card in your hand to mirror an exact duplicate into your hand.
+     * `SEER'S TACTICAL SPYGLASS` (`seers_tactical_spyglass`) — `[USE]` (1x/wave):
+       Peek at the top 3 cards of your deck and click `DRAW FREE` on 1 card (0G).
+   - ANYTIME (PREP OR COMBAT):
+     * `SACRED BASTION CHALICE` (`sacred_bastion_chalice`) — `[HEAL X]` (2 charges/run):
+       Restores 35% Max HP to your Royal Castle, Tower, or Heart Fountain.
+   - COMBAT PHASE:
+     * `BASTION LION AEGIS` (`bastion_lion_aegis`) — `[USE]` (1x/wave):
+       Grants all living allies a 25% Max HP Shield + 40% Damage Reduction for 5s.
+     * `CHRONOS SANDGLASS` (`chronos_sandglass`) — `[FREEZE]` (1x/wave):
+       Freezes all enemies solid for 2.5s, resets ally skill & dash cooldowns,
+       and refills 100% Squad Stamina.
+     * `JUDGEMENT CATACLYSM SEAL` (`judgement_cataclysm_seal`) — `[PURGE]` (1x/run):
+       Instantly clears the entire wave, obliterating every enemy except Bosses.
+
+B. ANIMATIONS & VISUAL EFFECTS WHEN USED / IN USE
+   Whenever ANY active or triggered passive relic activates (`_play_relic_trigger_fx`,
+   `ArenaBoardManager.relic_triggered`, `BaseUnit.spawn_relic_aura_vfx`):
+   1. Top-left `RELICS` button pulses sharply (`1.0 -> 1.16 -> 1.0`) and turns gold
+      whenever a usable relic power is ready.
+   2. Matching mini-icon in the top-left active bar pulses (`1.38x`) with bounce easing.
+   3. An animated top-left relic toast pill slides in showing the relic's pixel-art
+      icon, colored border, and activation callout.
+   4. In-arena VFX trigger per relic type:
+      - `phoenix_ash_urn`: 56px flame-orange isometric aura ring + 2.0s flame tint.
+      - `warhorn_of_fury` / `bastion_lion_aegis` / `chronos_sandglass`: colored expanding
+        2:1 isometric ground aura rings around every affected unit.
+      - `sacred_bastion_chalice`: emerald green heal flash on Royal Castle / Tower /
+        Heart Fountain + floating `+X HP`.
+      - `chronos_sandglass`: icy cyan screen ripple + frozen cyan tint on paused enemies.
+      - `judgement_cataclysm_seal`: radiant white-gold cataclysm screen flash + camera
+        shake + explosion impact as non-boss waves shatter into Gold drops.
+      - `twinsoul_mirror_prism`: arcane cyan mirror screen flash on card duplication.
+
+
+--------------------------------------------------------------------------------
+4. THE RELIC VAULT CABINET UI & PREP RULES (`RelicVaultWindow.gd`, `GameConfig.gd`)
+--------------------------------------------------------------------------------
+- Location:
+    * Physical 3-bay interactive cabinet inside Tavern Room 2 (Guild Wing, left
+      arrow in Room 1), and via `RELIC VAULT` on the Battle Selection strip.
+- Cabinet Display:
+    * Displays all 14 Vault Relics cleanly across 3 shelves (5 + 5 + 4 layout).
+    * Unowned relics show dark silhouettes (`?`) with "DEFEAT ENEMIES TO DISCOVER".
+    * Owned relics show full `128x128` pixel-art sprites, faction, rarity color,
+      status (`AVAILABLE IN VAULT`, `STAGED IN SATCHEL`, `ARMED FOR NEXT RUN`),
+      and complete effect text.
+    * Filter tabs: `ALL (14)`, `STORED`, `IN RUN`, `LOCKED`.
+- Safety & Edge-Case Guards:
+    * Maximum active relics per run: `3` (`MAX_ACTIVE_RELICS_PER_RUN`).
+    * Duplicate ownership is blocked (`vault_relics` / `prepared_relics`).
+    * Two-step commit (`SEAL FOR RUN` -> `CONFIRM & TAKE`) prevents accidental loss.
+
+
+--------------------------------------------------------------------------------
+5. COMPLETE CATALOG OF ALL 14 VAULT RELICS (`scripts/data/RelicCatalog.gd`)
+--------------------------------------------------------------------------------
+Icon directory: `res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/`
+
+1. SILVERWING LEGION WHISTLE (`silverwing_legion_whistle`)
+   - Icon: `silverwing_summon_whistle.png` | Rarity: EPIC | Price: 150 Treasury G
+   - Effect: Adds +3 extra card slots into battle (`get_max_deployed_units()` +3).
+
+2. ARCANE DECK SATCHEL (`arcane_deck_satchel`)
+   - Icon: `arcane_deck_satchel.png` | Rarity: UNCOMMON | Price: 80 Treasury G
+   - Effect: Increases maximum hand size by +3 cards (from 5 up to 8 cards).
+
+3. SOVEREIGN'S COURIER SCROLL (`sovereigns_courier_scroll`)
+   - Icon: `sovereigns_courier_scroll.png` | Rarity: RARE | Price: 110 Treasury G
+   - Effect: Receive 1 card from your deck for free (0 Gold) at the start of every
+     subsequent round (Wave 2+), animated with the Courier banner toast.
+
+4. TWINSOUL MIRROR PRISM (`twinsoul_mirror_prism`)
+   - Icon: `twinsoul_mirror_prism.png` | Rarity: EPIC | Price: 150 Treasury G
+   - Effect: Active (USE in Prep, 1x/wave) — Pick any card in hand to clone an exact
+     duplicate into your hand.
+
+5. PHOENIX ASH URN (`phoenix_ash_urn`)
+   - Icon: `phoenix_ash_urn.png` | Rarity: EPIC | Price: 150 Treasury G
+   - Effect: Passive (1x/wave) — The first allied unit slain in combat revives
+     back onto the battlefield at 100% HP with 2.0s flame invulnerability.
+
+6. SACRED BASTION CHALICE (`sacred_bastion_chalice`)
+   - Icon: `royal_fusion_chalice.png` | Rarity: RARE | Price: 110 Treasury G
+   - Effect: Active (USE anytime, 2 charges/run) — Restores 35% Max HP to your
+     Royal Castle, Royal Tower, or Heart Fountain.
+
+7. RUNIC ASPECT TABLET (`runic_aspect_tablet`)
+   - Icon: `stone_oath_tablet.png` | Rarity: EPIC | Price: 150 Treasury G
+   - Effect: Empowers each card's class attributes when deployed:
+       * Hearts (Phoenix / Medic): +35% Healing output
+       * Spades (Wyvern / Assassin): +25% Attack Speed & Armor Pierce
+       * Clubs (Golem / Bruiser): +30% Max HP & +15% Damage Reduction
+       * Diamonds (Archer / Marksman): +25% Attack Range & +25% ATK
+       * Jokers: +25% Skill Damage & -20% Stamina costs
+
+8. JUDGEMENT CATACLYSM SEAL (`judgement_cataclysm_seal`)
+   - Icon: `judgement_cataclysm_seal.png` | Rarity: LEGENDARY | Price: 200 Treasury G
+   - Effect: Active (USE in Combat, 1x/run) — Instantly clears the entire wave,
+     obliterating every enemy & remaining normal spawns EXCEPT Bosses.
+
+9. WARHORN OF FURY (`warhorn_of_fury`)
+   - Icon: `crimson_warhorn.png` | Rarity: UNCOMMON | Price: 80 Treasury G
+   - Effect: Whenever an enemy is slain or a Royal Fusion completes, all living
+     allies gain +12% Attack Speed and +12% Move Speed for 5.0s.
+
+10. BASTION LION AEGIS (`bastion_lion_aegis`)
+    - Icon: `lionheart_aegis.png` | Rarity: RARE | Price: 110 Treasury G
+    - Effect: Active (USE in Combat, 1x/wave) — Grants all living allies a 25% Max
+      HP persistent Shield and 40% Damage Reduction for 5.0s.
+
+11. CHRONOS SANDGLASS (`chronos_sandglass`)
+    - Icon: `hourglass_of_tides.png` | Rarity: EPIC | Price: 150 Treasury G
+    - Effect: Active (USE in Combat, 1x/wave) — Freezes all enemies for 2.5s,
+      resets ally skill & dash cooldowns, and refills 100% Squad Stamina.
+
+12. SOVEREIGN'S GOLD POUCH (`sovereigns_gold_pouch`)
+    - Icon: `sovereigns_gold_pouch.png` | Rarity: UNCOMMON | Price: 80 Treasury G
+    - Effect: Earn +35% bonus Battle Gold from wave clears & enemy kills, plus
+      +30 permanent Treasury Gold on every cleared wave.
+
+13. SEER'S TACTICAL SPYGLASS (`seers_tactical_spyglass`)
+    - Icon: `eagle_eye_spyglass.png` | Rarity: RARE | Price: 110 Treasury G
+    - Effect: Passive: -25% Draw Gold cost. Active (USE in Prep, 1x/wave): Peek at
+      the top 3 cards in your deck and pick 1 to draw immediately for free (0G).
+
+14. JESTER'S MIRACLE BELL (`jesters_miracle_bell`)
+    - Icon: `jesters_chaos_bell.png` | Rarity: LEGENDARY | Price: 200 Treasury G
+    - Effect: Jokers gain ALL 4 suit class buffs from Runic Aspect Tablet when
+      deployed, and every Royal Fusion refunds +30 Battle Gold.
+
+Special Battle-Shop Exclusive (ShopPanel only, NOT stored in Relic Cabinet):
+- SUN JOKER (`sun_joker_relic` in `ShopPanel.gd`): In-run merchant item sold for
+  160 Battle Gold; deals a Sun Joker wildcard to hand/deck and grants -15% Draw cost.
+
+
+--------------------------------------------------------------------------------
+6. ENEMY DROPS & VICTORY REWARDS (`RelicCatalog.ENEMY_DROP_TABLES`)
+--------------------------------------------------------------------------------
+- BOSS_OVERLORD (Abyssal Overlord) — 100% drop chance
+    Pool: Judgement Cataclysm Seal, Jester's Miracle Bell, Silverwing Legion
+          Whistle, Twinsoul Mirror Prism, Phoenix Ash Urn, Chronos Sandglass
+- ELITE_DREAD_KNIGHT (Dread Knight) — 38% drop chance
+    Pool: Runic Aspect Tablet, Bastion Lion Aegis, Warhorn of Fury
+- ELITE_GOBLIN_WARBOSS (Goblin Warboss) — 38% drop chance
+    Pool: Sovereign's Courier Scroll, Silverwing Legion Whistle, Sovereign's Gold Pouch
+- ELITE_SIEGE_OGRE (Siege Ogre) — 38% drop chance
+    Pool: Sacred Bastion Chalice, Phoenix Ash Urn, Chronos Sandglass
+- GOBLIN_GOLEM (Goblin Golem) — 3.5% drop chance
+    Pool: Sacred Bastion Chalice, Bastion Lion Aegis, Warhorn of Fury
+- SKELETON_KNIGHT (Skeleton Knight) — 2.5% drop chance
+    Pool: Seer's Tactical Spyglass, Arcane Deck Satchel, Phoenix Ash Urn
+- GOBLIN (Goblin Raider) — 1.5% drop chance
+    Pool: Sovereign's Gold Pouch, Sovereign's Courier Scroll, Arcane Deck Satchel
+
+Post-Run Claim Flow (`CombatHUD._refresh_post_run_reward_ui`):
+- Defeated foes' relic drops appear in the SPOILS reward panel after a run.
+- Click `KEEP IN VAULT` to add permanently to `GameConfig.vault_relics`, or
+  `DECLINE` to skip. Already-owned relics show `DISMISS (OWNED)`.
+
+
+--------------------------------------------------------------------------------
+7. SAVE DATA & KEY SOURCE FILES
+--------------------------------------------------------------------------------
+Persistent Profile File: `user://player_profile.cfg`
+- `relics/vault_relics`: Permanent relics inside the cabinet.
+- `relics/prepared_relics`: Relics sealed & waiting for next run launch.
+- `relics/discovered_counts`: Discovery counts across runs.
+- `resources/treasury_gold`: Persistent Tavern gold reserve.
+
+Key Code Files:
+- `scripts/data/RelicCatalog.gd`            — 14 Vault Relics + drop tables
+- `scripts/autoload/GameConfig.gd`          — Vault save/load, commit & consume API
+- `scripts/ui/RelicVaultWindow.gd`          — 5+5+4 Cabinet shelves, Satchel, Decree Modal
+- `scripts/ui/TavernHub.gd`                 — Room 2 interactive cabinet preview
+- `scripts/ui/ShopPanel.gd`                 — In-run Battle Shop (160G buy / 50G reroll)
+- `scripts/combat/ArenaBoardManager.gd`     — Deployment cap, class buffs, revive, fusion, auras
+- `scripts/combat/WaveSpawner.gd`           — Gold mult, drop rolls, structure heal, wave purge
+- `scripts/combat/RoyalCastle.gd` / `RoyalTower.gd` / `HeartFountain.gd` — Bastion heal
+- `scripts/combat/BaseEnemy.gd`             — Chronos freeze pause
+- `scripts/units/BaseUnit.gd`               — Class attribute buffs, flame invuln, aura VFX
+- `scripts/ui/CombatHUD.gd`                 — Top-left RELICS drawer, modals, toast & screen FX
+================================================================================

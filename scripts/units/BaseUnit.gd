@@ -257,6 +257,21 @@ var _lifesteal_ratio: float = 0.0
 var _frenzy_timer: float = 0.0
 var _shield_hp: float = 0.0
 var _shield_timer: float = 0.0
+var _persistent_shield_hp: float = 0.0
+var _wave_relic_atk_bonus: float = 0.0
+var _invuln_timer: float = 0.0
+var _relic_aspect_active: bool = false
+var _relic_bell_active: bool = false
+var _relic_heal_mult: float = 1.0
+var _relic_stamina_mult: float = 1.0
+var _relic_armor_pierce: bool = false
+var _relic_base_dr: float = 0.0
+var _relic_base_range: float = 70.0
+var _relic_base_hp: float = 100.0
+var _relic_base_atk: float = 18.0
+var _relic_base_spd: float = 95.0
+var _relic_base_wait: float = 0.8
+var _relic_base_skill_mult: float = 1.0
 
 # Action inputs set by UnitAIController2D (or heuristic fallback)
 var desired_move_dir: Vector2 = Vector2.ZERO
@@ -1019,6 +1034,21 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	_frenzy_timer = 0.0
 	_shield_hp = 0.0
 	_shield_timer = 0.0
+	_persistent_shield_hp = 0.0
+	_wave_relic_atk_bonus = 0.0
+	_invuln_timer = 0.0
+	_relic_aspect_active = false
+	_relic_bell_active = false
+	_relic_heal_mult = 1.0
+	_relic_stamina_mult = 1.0
+	_relic_armor_pierce = false
+	_relic_base_dr = 0.0
+	_relic_base_range = attack_range
+	_relic_base_hp = max_hp
+	_relic_base_atk = attack_damage
+	_relic_base_spd = _base_move_speed
+	_relic_base_wait = _base_attack_wait
+	_relic_base_skill_mult = _skill_power_mult
 
 	sprite.modulate = Color.WHITE
 	var used_custom_sprite := false
@@ -1590,6 +1620,13 @@ func apply_run_buffs(buffs: Dictionary) -> void:
 		_base_lifesteal = ls_bonus
 		_lifesteal_ratio = maxf(_lifesteal_ratio, ls_bonus)
 		_skill_power_mult = sk_dmg
+		_relic_base_hp = max_hp
+		_relic_base_atk = attack_damage
+		_relic_base_spd = _base_move_speed
+		_relic_base_wait = _base_attack_wait
+		_relic_base_skill_mult = _skill_power_mult
+		if _relic_aspect_active or _relic_bell_active:
+			apply_relic_class_bonuses(_relic_aspect_active, _relic_bell_active)
 		if _hp_bar:
 			_hp_bar.set_hp(hp, max_hp, true)
 
@@ -1873,6 +1910,8 @@ func _apply_synced_unit_attack(target_id: int) -> void:
 	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 	if board:
 		board.add_squad_stamina(5.0)
+		if board.has_method("on_unit_performed_attack"):
+			board.on_unit_performed_attack(self)
 	if target.has_method("take_damage"):
 		var killed: bool = _deal_enemy_damage(target, attack_damage)
 		var eff_ls := maxf(_lifesteal_ratio, _base_lifesteal)
@@ -1903,6 +1942,10 @@ func _tick_unit_buffs(delta: float) -> void:
 			move_speed = _base_move_speed
 			if attack_timer and _base_attack_wait > 0.0:
 				attack_timer.wait_time = _base_attack_wait
+	if _invuln_timer > 0.0:
+		_invuln_timer -= delta
+		if _invuln_timer <= 0.0 and sprite != null and is_instance_valid(sprite):
+			sprite.modulate = Color.WHITE
 
 
 func _get_defense_backline_context(delta: float = 0.016) -> Dictionary:
@@ -2032,12 +2075,121 @@ func apply_defense_buff(dr: float, duration: float) -> void:
 	_damage_reduction = maxf(_damage_reduction, clampf(dr, 0.0, 0.75))
 	_dr_timer = maxf(_dr_timer, duration)
 
+func apply_persistent_shield(shield_amount: float) -> void:
+	if shield_amount <= 0.0:
+		return
+	_persistent_shield_hp += shield_amount
+
+func get_persistent_shield() -> float:
+	return _persistent_shield_hp
+
+func carry_over_persistent_shield(ratio: float) -> void:
+	_persistent_shield_hp = maxf(0.0, _persistent_shield_hp * clampf(ratio, 0.0, 1.0))
+
+func add_wave_relic_atk_bonus(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	_wave_relic_atk_bonus += amount
+	attack_damage += amount
+
+func reset_wave_relic_bonuses() -> void:
+	if _wave_relic_atk_bonus > 0.0:
+		attack_damage = maxf(1.0, attack_damage - _wave_relic_atk_bonus)
+		_wave_relic_atk_bonus = 0.0
+
 func apply_thorns_shield(shield_amount: float, reflect_ratio: float, duration: float) -> void:
 	_shield_hp = maxf(_shield_hp, shield_amount)
 	_shield_timer = maxf(_shield_timer, duration)
 	_reflect_ratio = maxf(_reflect_ratio, reflect_ratio)
 	_reflect_timer = maxf(_reflect_timer, duration)
 	apply_defense_buff(0.30, duration)
+
+func apply_relic_class_bonuses(has_aspect: bool, has_miracle_bell: bool) -> void:
+	_relic_aspect_active = has_aspect
+	_relic_bell_active = has_miracle_bell
+	var prev_ratio := hp / maxf(1.0, max_hp)
+	_relic_heal_mult = 1.0
+	_relic_stamina_mult = 1.0
+	_relic_armor_pierce = false
+	_relic_base_dr = 0.0
+	var hp_mult := 1.0
+	var atk_mult := 1.0
+	var rng_mult := 1.0
+	var aspd_mult := 1.0
+	var sk_mult := 1.0
+	if card_data != null:
+		var apply_spade := has_aspect and (card_data.suit == CardData.Suit.SPADE or card_data.inherited_suits.has(CardData.Suit.SPADE))
+		var apply_heart := has_aspect and (card_data.suit == CardData.Suit.HEART or card_data.inherited_suits.has(CardData.Suit.HEART))
+		var apply_club := has_aspect and (card_data.suit == CardData.Suit.CLUB or card_data.inherited_suits.has(CardData.Suit.CLUB))
+		var apply_diamond := has_aspect and (card_data.suit == CardData.Suit.DIAMOND or card_data.inherited_suits.has(CardData.Suit.DIAMOND))
+		var apply_joker_perk := (has_aspect or has_miracle_bell) and card_data.is_joker
+		if card_data.is_joker and has_miracle_bell:
+			apply_spade = true
+			apply_heart = true
+			apply_club = true
+			apply_diamond = true
+		if apply_heart:
+			_relic_heal_mult += 0.35
+		if apply_spade:
+			aspd_mult += 0.25
+			_relic_armor_pierce = true
+		if apply_club:
+			hp_mult += 0.30
+			_relic_base_dr = maxf(_relic_base_dr, 0.15)
+		if apply_diamond:
+			rng_mult += 0.25
+			atk_mult += 0.25
+		if apply_joker_perk:
+			sk_mult += 0.25
+			_relic_stamina_mult = 0.80
+	max_hp = maxf(1.0, _relic_base_hp * hp_mult)
+	hp = clampf(max_hp * prev_ratio, 1.0, max_hp)
+	attack_damage = (_relic_base_atk * atk_mult) + _wave_relic_atk_bonus
+	attack_range = _relic_base_range * rng_mult
+	_base_attack_wait = maxf(0.20, _relic_base_wait / maxf(1.0, aspd_mult))
+	if attack_timer and _frenzy_timer <= 0.0:
+		attack_timer.wait_time = _base_attack_wait
+	_skill_power_mult = _relic_base_skill_mult * sk_mult
+	if _hp_bar:
+		_hp_bar.set_hp(hp, max_hp, true)
+
+
+func apply_flame_invuln(duration: float) -> void:
+	_invuln_timer = maxf(_invuln_timer, duration)
+	if sprite != null and is_instance_valid(sprite):
+		sprite.modulate = Color(1.25, 0.88, 0.52)
+
+
+func reset_skill_cooldown() -> void:
+	skill_cooldown = 0.0
+	dash_cooldown = 0.0
+
+
+func spawn_relic_aura_vfx(tint: Color, radius: float = 44.0) -> void:
+	if not is_inside_tree():
+		return
+	var host: Node = _resolve_ground_vfx_layer()
+	if host == null:
+		host = get_parent()
+	if host == null:
+		return
+	var ring := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(24):
+		var a := (TAU / 24.0) * float(i)
+		pts.append(Vector2(cos(a) * radius, sin(a) * radius * 0.5))
+	ring.polygon = pts
+	ring.color = Color(tint.r, tint.g, tint.b, 0.55)
+	ring.global_position = global_position
+	ring.scale = Vector2(0.35, 0.35)
+	if host == get_parent():
+		ring.z_index = -1
+	host.add_child(ring)
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(1.18, 1.18), 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "color:a", 0.0, 0.36)
+	tw.chain().tween_callback(ring.queue_free)
+
 
 func apply_frenzy_buff(spd_mult: float, atk_rate_mult: float, lifesteal: float, duration: float) -> void:
 	_frenzy_timer = maxf(_frenzy_timer, duration)
@@ -2050,11 +2202,22 @@ func apply_frenzy_buff(spd_mult: float, atk_rate_mult: float, lifesteal: float, 
 func take_damage(amount: float) -> bool:
 	if is_dead:
 		return false
-	var dmg := amount * (1.0 - _damage_reduction)
+	if _invuln_timer > 0.0:
+		if is_inside_tree() and not is_training_unit:
+			FloatingText.spawn(get_tree().current_scene, global_position + Vector2(0.0, -14.0), "IMMUNE", Color(1.0, 0.68, 0.25))
+		return false
+	var eff_dr := _damage_reduction
+	if _relic_base_dr > 0.0:
+		eff_dr = clampf(1.0 - (1.0 - _damage_reduction) * (1.0 - _relic_base_dr), 0.0, 0.85)
+	var dmg := amount * (1.0 - eff_dr)
 	if _shield_hp > 0.0:
 		var absorbed := minf(_shield_hp, dmg)
 		_shield_hp -= absorbed
 		dmg -= absorbed
+	if _persistent_shield_hp > 0.0 and dmg > 0.0:
+		var p_absorbed := minf(_persistent_shield_hp, dmg)
+		_persistent_shield_hp -= p_absorbed
+		dmg -= p_absorbed
 	if _reflect_ratio > 0.0 and dmg > 0.0 and is_inside_tree():
 		var thorn_dmg := maxf(2.0, amount * _reflect_ratio)
 		for en in get_tree().get_nodes_in_group("enemies"):
@@ -2320,6 +2483,21 @@ func revive_at(pos: Vector2) -> void:
 	_frenzy_timer = 0.0
 	_shield_hp = 0.0
 	_shield_timer = 0.0
+	_persistent_shield_hp = 0.0
+	_wave_relic_atk_bonus = 0.0
+	_invuln_timer = 0.0
+	_relic_aspect_active = false
+	_relic_bell_active = false
+	_relic_heal_mult = 1.0
+	_relic_stamina_mult = 1.0
+	_relic_armor_pierce = false
+	_relic_base_dr = 0.0
+	_relic_base_range = attack_range
+	_relic_base_hp = max_hp
+	_relic_base_atk = attack_damage
+	_relic_base_spd = _base_move_speed
+	_relic_base_wait = _base_attack_wait
+	_relic_base_skill_mult = _skill_power_mult
 	if _base_move_speed > 0.0:
 		move_speed = _base_move_speed
 	if attack_timer:
@@ -2377,7 +2555,7 @@ func trigger_dash() -> void:
 	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 	if board:
 		var nearest_enemy_dist := _get_nearest_enemy_distance()
-		if not board.spend_stamina(DASH_STAMINA_COST):
+		if not board.spend_stamina(DASH_STAMINA_COST * _relic_stamina_mult):
 			if ai_controller and is_training_unit:
 				ai_controller.notify_stamina_attempt("dash", false)
 			return
@@ -2564,7 +2742,7 @@ func trigger_skill() -> void:
 	skill_cooldown = skill_max_cooldown
 	var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 	if board:
-		if not board.spend_stamina(skill_stamina_cost):
+		if not board.spend_stamina(skill_stamina_cost * _relic_stamina_mult):
 			if ai_controller and is_training_unit:
 				ai_controller.notify_stamina_attempt("skill", false)
 			return
@@ -2684,7 +2862,12 @@ func _collect_enemies_in_range(max_range: float) -> Array[Node2D]:
 func _deal_enemy_damage(enemy: Node, dmg: float) -> bool:
 	if enemy == null or not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
 		return false
-	var killed: bool = enemy.take_damage(dmg)
+	var armor_pierce := false
+	if not is_training_unit and is_inside_tree():
+		var board_ap := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+		if board_ap != null and board_ap.has_method("does_unit_pierce_armor"):
+			armor_pierce = board_ap.does_unit_pierce_armor(self)
+	var killed: bool = enemy.take_damage(dmg, armor_pierce) if armor_pierce else enemy.take_damage(dmg)
 	var recorded := dmg
 	if "last_damage_taken" in enemy:
 		recorded = float(enemy.last_damage_taken)
@@ -3925,7 +4108,9 @@ func _apply_fallback_tactics() -> void:
 				desired_move_dir = Vector2.ZERO
 				
 func heal(amount: float, healer: BaseUnit = null) -> float:
-	var actual_heal := clampf(amount, 0.0, maxf(0.0, max_hp - hp))
+	var h_mult := healer._relic_heal_mult if (healer != null and is_instance_valid(healer)) else _relic_heal_mult
+	var adj_amount := amount * maxf(1.0, h_mult)
+	var actual_heal := clampf(adj_amount, 0.0, maxf(0.0, max_hp - hp))
 	hp += actual_heal
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp)

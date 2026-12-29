@@ -6,6 +6,7 @@ signal closed
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
 const ShopPanelScript := preload("res://scripts/ui/ShopPanel.gd")
+const RelicCatalogScript := preload("res://scripts/data/RelicCatalog.gd")
 const TEX_DOSSIER_BG := preload("res://assets/sprites/ui/tavern/workstations/profile_dossier_bg.png")
 const TEX_PORTRAIT := preload("res://assets/sprites/ui/tavern/workstations/adventurer_portrait.png")
 const TEX_WAX_SEAL := preload("res://assets/sprites/ui/tavern/workstations/wax_seal_gold.png")
@@ -421,13 +422,14 @@ func _rebuild_pages() -> void:
 	for k in GameConfig.card_upgrades.keys():
 		max_lvl = maxi(max_lvl, int(GameConfig.card_upgrades[k]))
 	var relics_found := 0
-	for r in ShopPanelScript.RELICS:
+	var all_vault_relics := RelicCatalogScript.get_all_relics()
+	for r in all_vault_relics:
 		if GameConfig.is_relic_discovered(str(r["id"])):
 			relics_found += 1
 
 	var rows1 := [
 		["Cards Discovered", "%d / 84" % cards_found],
-		["Relics Collected", "%d / %d" % [relics_found, ShopPanelScript.RELICS.size()]],
+		["Relics Collected", "%d / %d" % [relics_found, all_vault_relics.size()]],
 		["Total Forge Upgrades", "+%d Levels" % total_upgrades],
 		["Highest Card Level", "Lv. +%d / +%d" % [max_lvl, GameConfig.MAX_CARD_UPGRADE_LEVEL]],
 	]
@@ -450,7 +452,7 @@ func _rebuild_pages() -> void:
 	r_grid.add_theme_constant_override("v_separation", 8)
 	relic_box.add_child(r_grid)
 
-	for r in ShopPanelScript.RELICS:
+	for r in all_vault_relics:
 		var rid := str(r["id"])
 		var got := GameConfig.is_relic_discovered(rid)
 		var slot := Panel.new()
@@ -460,7 +462,7 @@ func _rebuild_pages() -> void:
 		var ico := TextureRect.new()
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.texture = ShopPanelScript.load_relic_icon_texture(str(r["file"]))
+		ico.texture = RelicCatalogScript.load_icon(rid)
 		ico.position = Vector2(5.0, 5.0)
 		ico.size = Vector2(32.0, 32.0)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

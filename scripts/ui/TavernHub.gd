@@ -9,10 +9,14 @@ signal station_activated(station_id: String)
 signal back_requested
 signal camera_settled(station_id: String)
 signal returned_to_hub
+signal room_changed(room_id: String)
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
 
 const TEX_TAVERN_BG := preload("res://assets/sprites/ui/tavern/tavern_hub_bg.png")
+const TEX_GUILD_HALL_BG := preload("res://assets/sprites/ui/tavern/tavern_guild_hall_bg.png")
+const TEX_GUILD_BANQUET_FG := preload("res://assets/sprites/ui/tavern/guild_banquet_table_fg.png")
+const TEX_GUILD_CHESS_FG := preload("res://assets/sprites/ui/tavern/guild_chess_table_fg.png")
 const SHADER_TAVERN_BG := preload("res://shaders/tavern_bg.gdshader")
 const TEX_LOGO := preload("res://assets/sprites/HUD/royalsquadlogo_clean.png")
 const TEX_SETTINGS_BTN := preload("res://assets/sprites/HUD/settings_button_hd.png")
@@ -21,10 +25,10 @@ const TEX_EMBER := preload("res://assets/sprites/ui/tavern/workstations/forge_em
 const TEX_PORTRAIT := preload("res://assets/sprites/ui/tavern/workstations/adventurer_portrait.png")
 
 const TEX_SUN_JOKER_TAVERN := preload("res://assets/sprites/ui/tavern/sun_joker_tavern.png")
-const SHEET_FOOTPAD := preload("res://assets/sprites/units/wyvern_idle_sheet.png")
-const SHEET_HERBALIST_MONK := preload("res://assets/sprites/units/phoenix_idle_sheet.png")
-const SHEET_MILITIA_WOODSMAN := preload("res://assets/sprites/units/golem_idle_sheet.png")
-const SHEET_VILLAGE_HUNTER := preload("res://assets/sprites/units/elf_idle_sheet.png")
+const TEX_FOOTPAD_TAVERN := preload("res://assets/sprites/ui/tavern/footpad_tavern.png")
+const TEX_HERBALIST_MONK_TAVERN := preload("res://assets/sprites/ui/tavern/herbalist_monk_tavern.png")
+const TEX_MILITIA_WOODSMAN_TAVERN := preload("res://assets/sprites/ui/tavern/militia_woodsman_tavern.png")
+const TEX_VILLAGE_HUNTER_TAVERN := preload("res://assets/sprites/ui/tavern/village_hunter_tavern.png")
 
 const TEX_JOKER_IDLE := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_idle_sheet.png")
 const TEX_JOKER_SKILL := preload("res://assets/sprites/ui/tavern/moon_joker_disguised_skill_sheet.png")
@@ -52,10 +56,143 @@ const MERCHANT_HEAD_WORLD := Vector2(294.0, 236.0)
 const MERCHANT_CAST_WORLD := Vector2(325.0, 270.0)
 const MERCHANT_BROW_WORLD := Vector2(300.0, 252.0)
 
+const ROOM_MAIN := "main_hall"
+const ROOM_GUILD := "guild_hall"
+
+const MERGED_HALL_HEROES := [
+	{
+		"id": "paragon_golem",
+		"suit": CardData.Suit.CLUB,
+		"form": CardData.AscendedForm.FULL_HOUSE_PARAGON,
+		"is_joker": false,
+		"moon": false,
+		"sheet": "res://assets/sprites/units/paragon_golem_idle_sheet.png",
+		"skill_sheet": "res://assets/sprites/units/paragon_golem_skill_sheet.png",
+		"name": "Bastion Paragon",
+		"title": "Full House Paragon",
+		"role": "poker_toast",
+		"z_index": 2,
+		"pos": Vector2(248.0, 370.0),
+		"draw_size": Vector2(146.0, 146.0),
+		"flip_h": false,
+		"lean_deg": 2.0,
+		"quote": "A Full House beats any bluff on this table!",
+	},
+	{
+		"id": "greater_phoenix",
+		"suit": CardData.Suit.HEART,
+		"form": CardData.AscendedForm.GREATER_FLUSH,
+		"is_joker": false,
+		"moon": false,
+		"sheet": "res://assets/sprites/units/greater_phoenix_idle_sheet.png",
+		"skill_sheet": "res://assets/sprites/units/greater_phoenix_skill_sheet.png",
+		"name": "Solaris Phoenix",
+		"title": "Greater Flush",
+		"role": "poker_flame",
+		"z_index": 2,
+		"pos": Vector2(374.0, 382.0),
+		"draw_size": Vector2(138.0, 138.0),
+		"flip_h": true,
+		"lean_deg": -2.0,
+		"quote": "Raise a glass! A Flush warms the whole hall.",
+	},
+	{
+		"id": "ascend_wyvern",
+		"suit": CardData.Suit.SPADE,
+		"form": CardData.AscendedForm.STRAIGHT_AVATAR,
+		"is_joker": false,
+		"moon": false,
+		"sheet": "res://assets/sprites/units/ascend_wyvern_idle_sheet.png",
+		"skill_sheet": "res://assets/sprites/units/ascend_wyvern_skill_sheet.png",
+		"name": "Tempest Wyvern",
+		"title": "Straight Avatar",
+		"role": "poker_cards",
+		"z_index": 4,
+		"pos": Vector2(280.0, 466.0),
+		"draw_size": Vector2(138.0, 138.0),
+		"flip_h": false,
+		"lean_deg": 4.0,
+		"quote": "Shh—my Ace-King Straight stays hidden under my cloak!",
+	},
+	{
+		"id": "sovereign_archer",
+		"suit": CardData.Suit.DIAMOND,
+		"form": CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN,
+		"is_joker": false,
+		"moon": false,
+		"sheet": "res://assets/sprites/units/sovereign_elf_idle_sheet.png",
+		"skill_sheet": "res://assets/sprites/units/sovereign_elf_skill_sheet.png",
+		"name": "Astral Sovereign",
+		"title": "Straight Flush Sovereign",
+		"role": "poker_chips",
+		"z_index": 4,
+		"pos": Vector2(432.0, 474.0),
+		"draw_size": Vector2(138.0, 138.0),
+		"flip_h": true,
+		"lean_deg": -4.0,
+		"quote": "Stack the chips high—precision always wins the pot.",
+	},
+	{
+		"id": "monarch_sun_joker",
+		"suit": CardData.Suit.SPADE,
+		"form": CardData.AscendedForm.ROYAL_MONARCH,
+		"is_joker": true,
+		"moon": false,
+		"sheet": "res://assets/sprites/units/monarch_sun_joker_idle_sheet.png",
+		"skill_sheet": "res://assets/sprites/units/monarch_sun_joker_skill_sheet.png",
+		"name": "Sun Monarch",
+		"title": "Royal Flush",
+		"role": "chess_white",
+		"z_index": 4,
+		"pos": Vector2(648.0, 424.0),
+		"draw_size": Vector2(140.0, 140.0),
+		"flip_h": false,
+		"lean_deg": 3.5,
+		"quote": "Knight to f6—your dark rook is pinned, Wyvern!",
+	},
+	{
+		"id": "monarch_wyvern",
+		"suit": CardData.Suit.SPADE,
+		"form": CardData.AscendedForm.ROYAL_MONARCH,
+		"is_joker": false,
+		"moon": false,
+		"sheet": "res://assets/sprites/units/monarch_wyvern_idle_sheet.png",
+		"skill_sheet": "res://assets/sprites/units/monarch_wyvern_skill_sheet.png",
+		"name": "Eclipse Monarch",
+		"title": "Royal Flush",
+		"role": "chess_black",
+		"z_index": 4,
+		"pos": Vector2(768.0, 434.0),
+		"draw_size": Vector2(144.0, 144.0),
+		"flip_h": true,
+		"lean_deg": -3.5,
+		"quote": "A bold sacrifice... wait until you see my queen's gambit.",
+	},
+	{
+		"id": "monarch_moon_joker",
+		"suit": CardData.Suit.SPADE,
+		"form": CardData.AscendedForm.ROYAL_MONARCH,
+		"is_joker": true,
+		"moon": true,
+		"sheet": "res://assets/sprites/units/monarch_moon_joker_idle_sheet.png",
+		"skill_sheet": "res://assets/sprites/units/monarch_moon_joker_skill_sheet.png",
+		"name": "Moon Regent",
+		"title": "Royal Flush",
+		"role": "chess_watch",
+		"z_index": 2,
+		"pos": Vector2(686.0, 370.0),
+		"draw_size": Vector2(140.0, 140.0),
+		"flip_h": false,
+		"lean_deg": 0.0,
+		"quote": "Both monarchs blind themselves to the pawn advancing on d4!",
+	},
+]
+
 # Camera viewpoints: world.position + zoom (world is 960x540 hub space).
 # Every view fills the screen (pos is clamped to the world bounds).
 const STATIONS := {
 	"entrance": {
+		"room": ROOM_MAIN,
 		"label": "PLAY",
 		"nav_label": "PLAY",
 		"shader_param": "hover_entrance",
@@ -69,6 +206,7 @@ const STATIONS := {
 		"hint": "",
 	},
 	"merchant": {
+		"room": ROOM_MAIN,
 		"label": "EMPORIUM",
 		"nav_label": "EMPORIUM",
 		"shader_param": "hover_merchant",
@@ -82,6 +220,7 @@ const STATIONS := {
 		"hint": "",
 	},
 	"guide_book": {
+		"room": ROOM_MAIN,
 		"label": "CODEX",
 		"nav_label": "CODEX",
 		"shader_param": "hover_ledger",
@@ -95,6 +234,7 @@ const STATIONS := {
 		"hint": "",
 	},
 	"notice_board": {
+		"room": ROOM_MAIN,
 		"label": "BOUNTIES",
 		"nav_label": "BOUNTIES",
 		"shader_param": "hover_notice",
@@ -108,6 +248,7 @@ const STATIONS := {
 		"hint": "",
 	},
 	"blacksmith": {
+		"room": ROOM_MAIN,
 		"label": "BLACKSMITH",
 		"nav_label": "BLACKSMITH",
 		"shader_param": "hover_blacksmith",
@@ -121,6 +262,7 @@ const STATIONS := {
 		"hint": "",
 	},
 	"card_table": {
+		"room": ROOM_MAIN,
 		"label": "CARDS",
 		"nav_label": "CARDS",
 		"shader_param": "hover_cards",
@@ -134,6 +276,7 @@ const STATIONS := {
 		"hint": "",
 	},
 	"fireplace": {
+		"room": ROOM_MAIN,
 		"label": "THE HEARTH",
 		"nav_label": "SQUAD",
 		"shader_param": "hover_fireplace",
@@ -146,11 +289,89 @@ const STATIONS := {
 		"zoom": 2.6,
 		"hint": "",
 	},
+	"back_to_main": {
+		"room": ROOM_GUILD,
+		"label": "← MAIN TAVERN",
+		"nav_label": "MAIN TAVERN",
+		"shader_param": "",
+		"hit": Rect2(42.0, 170.0, 96.0, 224.0),
+		"badge": Vector2(90.0, 160.0),
+		"glow": Vector2(90.0, 275.0),
+		"glow_radius": 62.0,
+		"glow_color": Color(1.0, 0.80, 0.40),
+		"pos": Vector2.ZERO,
+		"zoom": 1.0,
+		"hint": "",
+	},
+	"ranking_board": {
+		"room": ROOM_GUILD,
+		"label": "RANKINGS",
+		"nav_label": "RANKINGS",
+		"shader_param": "",
+		"hit": Rect2(158.0, 162.0, 108.0, 94.0),
+		"badge": Vector2(212.0, 152.0),
+		"glow": Vector2(212.0, 208.0),
+		"glow_radius": 50.0,
+		"glow_color": Color(1.0, 0.86, 0.46),
+		"pos": Vector2.ZERO,
+		"zoom": 1.0,
+		"hint": "",
+	},
+	"skin_shop": {
+		"room": ROOM_GUILD,
+		"label": "SKINS SHOP",
+		"nav_label": "SKINS",
+		"shader_param": "",
+		"hit": Rect2(174.0, 258.0, 176.0, 126.0),
+		"badge": Vector2(306.0, 250.0),
+		"glow": Vector2(252.0, 316.0),
+		"glow_radius": 62.0,
+		"glow_color": Color(1.0, 0.78, 0.36),
+		"pos": Vector2.ZERO,
+		"zoom": 1.0,
+		"hint": "",
+	},
+	"relic_vault": {
+		"room": ROOM_GUILD,
+		"label": "RELIC VAULT",
+		"nav_label": "VAULT",
+		"shader_param": "",
+		"hit": Rect2(408.0, 150.0, 184.0, 206.0),
+		"badge": Vector2(496.0, 140.0),
+		"glow": Vector2(498.0, 252.0),
+		"glow_radius": 92.0,
+		"glow_color": Color(1.0, 0.82, 0.38),
+		"pos": Vector2.ZERO,
+		"zoom": 1.0,
+		"hint": "",
+	},
+	"multiplayer_door": {
+		"room": ROOM_GUILD,
+		"label": "MULTIPLAYER",
+		"nav_label": "MULTIPLAYER",
+		"shader_param": "",
+		"hit": Rect2(764.0, 134.0, 152.0, 256.0),
+		"badge": Vector2(842.0, 128.0),
+		"glow": Vector2(842.0, 266.0),
+		"glow_radius": 76.0,
+		"glow_color": Color(0.62, 0.84, 1.0),
+		"pos": Vector2.ZERO,
+		"zoom": 1.0,
+		"hint": "",
+	},
 }
-const STATION_ORDER := ["entrance", "merchant", "guide_book", "notice_board", "blacksmith", "card_table", "fireplace"]
+const STATION_ORDER := [
+	"entrance", "merchant", "guide_book", "notice_board", "blacksmith", "card_table", "fireplace",
+	"back_to_main", "ranking_board", "skin_shop", "relic_vault", "multiplayer_door",
+]
 
+var _current_room: String = ROOM_MAIN
 var _stage: Control
 var _world: Control
+var _guild_world: Control
+var _guild_bg_rect: TextureRect
+var _merged_heroes_layer: Control
+var _left_room_arrow_btn: TextureButton
 var _bg_rect: TextureRect
 var _bg_shader_mat: ShaderMaterial
 var _badges_layer: Control
@@ -215,6 +436,9 @@ var _merchant_pop_a: float = 0.0
 var _forge_sparks: CPUParticles2D
 var _hearth_sparks: CPUParticles2D
 var _hot_blade_glow: TextureRect
+var _cabinet_outline_mat: ShaderMaterial
+var _cabinet_relics_layer: Control
+var _cabinet_hover_tw: Tween
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -227,6 +451,8 @@ func _ready() -> void:
 	_build_card_table_dressing()
 	_build_blacksmith_dressing()
 	_build_guide_dressing()
+	_build_guild_hall_world()
+	_build_relic_cabinet()
 	_build_merchant()
 	_build_squad()
 	_build_hover_glow()
@@ -237,6 +463,7 @@ func _ready() -> void:
 	_build_feedback_popups()
 	_build_closeup_chrome()
 
+	_apply_room_visibility(false)
 	_apply_camera(Vector2.ZERO, 1.0)
 
 # ---------------------------------------------------------------------------
@@ -480,6 +707,9 @@ func _apply_camera(pos: Vector2, zoom: float) -> void:
 	if _world != null:
 		_world.position = _world_screen_pos(_cam_pos, zoom)
 		_world.scale = Vector2(eff_z, eff_z)
+	if _guild_world != null:
+		_guild_world.position = _world.position if _world != null else _world_screen_pos(_cam_pos, zoom)
+		_guild_world.scale = Vector2(eff_z, eff_z)
 	_update_badges()
 
 
@@ -691,6 +921,14 @@ func _build_stage() -> void:
 	_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_world)
 
+	_guild_world = Control.new()
+	_guild_world.name = "GuildHallWorld"
+	_guild_world.position = Vector2.ZERO
+	_guild_world.size = WORLD_SIZE
+	_guild_world.visible = false
+	_guild_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(_guild_world)
+
 	_badges_layer = Control.new()
 	_badges_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_badges_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -734,7 +972,7 @@ func _build_backdrop() -> void:
 	_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bg_shader_mat = ShaderMaterial.new()
 	_bg_shader_mat.shader = SHADER_TAVERN_BG
-	for p in ["hover_entrance", "hover_merchant", "hover_ledger", "hover_fireplace", "hover_notice", "hover_blacksmith", "hover_cards"]:
+	for p in ["hover_entrance", "hover_merchant", "hover_ledger", "hover_fireplace", "hover_notice", "hover_blacksmith", "hover_cards", "hover_guild_door"]:
 		_bg_shader_mat.set_shader_parameter(p, 0.0)
 	_bg_rect.material = _bg_shader_mat
 	_world.add_child(_bg_rect)
@@ -896,6 +1134,414 @@ func _build_guide_dressing() -> void:
 	motes.color_ramp = fade
 	_world.add_child(motes)
 
+func _build_guild_hall_world() -> void:
+	_guild_bg_rect = TextureRect.new()
+	_guild_bg_rect.texture = TEX_GUILD_HALL_BG
+	_guild_bg_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_guild_bg_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_guild_bg_rect.position = Vector2.ZERO
+	_guild_bg_rect.size = WORLD_SIZE
+	_guild_bg_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_guild_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guild_world.add_child(_guild_bg_rect)
+
+	var gv := _make_vignette_rect(0.32)
+	_guild_world.add_child(gv)
+
+	# Warm lantern, candle, chandelier & archway glow pools matched to the painted Guild Wing
+	for glow_spec in [
+		[Vector2(98.0, 144.0), 56.0, Color(1.0, 0.72, 0.28), 0.24, 0.06, 4.4, 0.2],
+		[Vector2(90.0, 290.0), 58.0, Color(1.0, 0.64, 0.24), 0.16, 0.04, 3.2, 0.8],
+		[Vector2(314.0, 214.0), 46.0, Color(1.0, 0.74, 0.30), 0.22, 0.06, 5.1, 1.3],
+		[Vector2(404.0, 224.0), 38.0, Color(1.0, 0.76, 0.32), 0.22, 0.06, 5.8, 0.7],
+		[Vector2(498.0, 252.0), 68.0, Color(1.0, 0.78, 0.38), 0.14, 0.03, 3.0, 1.6],
+		[Vector2(616.0, 228.0), 38.0, Color(1.0, 0.76, 0.32), 0.22, 0.06, 5.5, 2.4],
+		[Vector2(604.0, 136.0), 74.0, Color(1.0, 0.74, 0.32), 0.18, 0.05, 4.2, 1.0],
+		[Vector2(944.0, 214.0), 66.0, Color(1.0, 0.56, 0.18), 0.26, 0.08, 5.4, 1.9],
+	]:
+		var gr := TextureRect.new()
+		gr.texture = _make_glow_dot_texture()
+		gr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		gr.stretch_mode = TextureRect.STRETCH_SCALE
+		var rad := float(glow_spec[1])
+		gr.position = (glow_spec[0] as Vector2) - Vector2(rad, rad)
+		gr.size = Vector2(rad * 2.0, rad * 2.0)
+		var gcol: Color = glow_spec[2]
+		gr.modulate = Color(gcol.r, gcol.g, gcol.b, float(glow_spec[3]))
+		gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		gr.material = mat
+		_guild_world.add_child(gr)
+		_pulse_nodes.append({
+			"node": gr,
+			"base": float(glow_spec[3]),
+			"amp": float(glow_spec[4]),
+			"speed": float(glow_spec[5]),
+			"phase": float(glow_spec[6]),
+			"color": gcol,
+		})
+
+	var gmotes := _spawn_ember_particles(Vector2(490.0, 260.0), 14, Color(1.0, 0.88, 0.58, 0.44), 340.0, 110.0, false, true)
+	if gmotes.get_parent() == _world:
+		_world.remove_child(gmotes)
+	_guild_world.add_child(gmotes)
+
+	# Foreground tabletop cutouts at z_index = 3 so heroes behind tables (z=2) tuck behind mugs/chessboard,
+	# while heroes seated on front stools (z=4) layer naturally in front!
+	var banquet_fg := _make_tex_rect(TEX_GUILD_BANQUET_FG, Vector2(198.0, 314.0), Vector2(272.0, 114.0), CanvasItem.TEXTURE_FILTER_LINEAR, _guild_world)
+	banquet_fg.name = "BanquetTableForeground"
+	banquet_fg.z_index = 3
+
+	var chess_fg := _make_tex_rect(TEX_GUILD_CHESS_FG, Vector2(626.0, 326.0), Vector2(116.0, 66.0), CanvasItem.TEXTURE_FILTER_LINEAR, _guild_world)
+	chess_fg.name = "ChessTableForeground"
+	chess_fg.z_index = 3
+
+	_merged_heroes_layer = Control.new()
+	_merged_heroes_layer.name = "UnlockedMergedHeroesLayer"
+	_merged_heroes_layer.size = WORLD_SIZE
+	_merged_heroes_layer.z_index = 0
+	_merged_heroes_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guild_world.add_child(_merged_heroes_layer)
+	refresh_unlocked_merged_heroes()
+	if GameConfig != null and not GameConfig.discovery_changed.is_connected(refresh_unlocked_merged_heroes):
+		GameConfig.discovery_changed.connect(refresh_unlocked_merged_heroes)
+
+
+func refresh_unlocked_merged_heroes() -> void:
+	if _merged_heroes_layer == null or not is_instance_valid(_merged_heroes_layer):
+		return
+	for ch in _merged_heroes_layer.get_children():
+		_merged_heroes_layer.remove_child(ch)
+		ch.queue_free()
+	if GameConfig == null:
+		return
+
+	for spec in MERGED_HALL_HEROES:
+		var suit := int(spec["suit"])
+		var form := int(spec["form"])
+		var is_joker := bool(spec["is_joker"])
+		var is_moon := bool(spec["moon"])
+		if not GameConfig.is_merged_form_unlocked(suit, form, is_joker, is_moon):
+			continue
+		var sheet_path := str(spec["sheet"])
+		if not ResourceLoader.exists(sheet_path):
+			continue
+		var tex := load(sheet_path) as Texture2D
+		if tex == null:
+			continue
+
+		var pos: Vector2 = spec["pos"]
+		var draw_size: Vector2 = spec["draw_size"]
+		var holder := Control.new()
+		holder.name = "MergedHero_" + str(spec["id"])
+		holder.position = (pos - Vector2(draw_size.x * 0.5, draw_size.y * 0.88)).round()
+		holder.size = draw_size
+		holder.pivot_offset = Vector2(draw_size.x * 0.5, draw_size.y * 0.88)
+		holder.z_index = int(spec.get("z_index", 4))
+		holder.rotation = deg_to_rad(float(spec.get("lean_deg", 0.0)))
+		holder.mouse_filter = Control.MOUSE_FILTER_STOP
+		holder.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		holder.tooltip_text = "%s (%s · Unlocked)" % [str(spec["name"]), str(spec["title"])]
+		_merged_heroes_layer.add_child(holder)
+
+		var shadow := TextureRect.new()
+		shadow.texture = _make_ground_shadow_texture()
+		shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shadow.stretch_mode = TextureRect.STRETCH_SCALE
+		var sw := draw_size.x * 0.42
+		var sh := sw * 0.32
+		shadow.position = Vector2((draw_size.x - sw) * 0.5, draw_size.y * 0.86 - sh * 0.45)
+		shadow.size = Vector2(sw, sh)
+		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(shadow)
+
+		var sf := _build_idle_sprite_frames(tex)
+		var skill_path := str(spec.get("skill_sheet", ""))
+		if skill_path != "" and ResourceLoader.exists(skill_path):
+			var stex := load(skill_path) as Texture2D
+			if stex != null:
+				_append_sheet_animation(sf, "gesture", stex, 9.0, false)
+		var anim := AnimatedSprite2D.new()
+		anim.sprite_frames = sf
+		anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var first_tex := sf.get_frame_texture("idle", 0)
+		var fw := float(first_tex.get_width()) if first_tex != null else 64.0
+		var fh := float(first_tex.get_height()) if first_tex != null else 64.0
+		var sc := minf(draw_size.x / maxf(1.0, fw), draw_size.y / maxf(1.0, fh))
+		anim.scale = Vector2(sc, sc)
+		anim.position = draw_size * 0.5
+		anim.flip_h = bool(spec["flip_h"])
+		var outline_mat := ShaderMaterial.new()
+		outline_mat.shader = SHADER_UNIT_OUTLINE
+		outline_mat.set_shader_parameter("hover_strength", 0.0)
+		anim.material = outline_mat
+		anim.play("idle")
+		holder.add_child(anim)
+		_setup_hero_table_choreography(holder, anim, spec)
+
+		var h_name := str(spec["name"])
+		_squad_holders[h_name] = {
+			"holder": holder,
+			"base_y": holder.position.y,
+			"quote_anchor": pos + Vector2(0.0, -draw_size.y * 0.85),
+			"lines": [str(spec["quote"]), "Forged via %s! Ready for your next battle." % str(spec["title"])],
+		}
+		holder.mouse_entered.connect(func():
+			if not _can_use_hub() or _current_room != ROOM_GUILD:
+				return
+			AudioManager.play("ui_hover", 0.05, -15.0)
+			var tw := holder.create_tween()
+			tw.tween_property(holder, "scale", Vector2(1.06, 1.06), 0.14)
+			outline_mat.set_shader_parameter("hover_strength", 0.78)
+		)
+		holder.mouse_exited.connect(func():
+			var tw := holder.create_tween()
+			tw.tween_property(holder, "scale", Vector2.ONE, 0.14)
+			outline_mat.set_shader_parameter("hover_strength", 0.0)
+		)
+		holder.gui_input.connect(func(ev: InputEvent):
+			if not _can_use_hub() or _current_room != ROOM_GUILD:
+				return
+			var clicked: bool = (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed)
+			if clicked:
+				_trigger_character_quote(h_name)
+		)
+
+
+func _build_idle_sprite_frames(sheet: Texture2D) -> SpriteFrames:
+	var sf := SpriteFrames.new()
+	_append_sheet_animation(sf, "idle", sheet, 8.0, true)
+	return sf
+
+
+func _append_sheet_animation(sf: SpriteFrames, anim_name: String, sheet: Texture2D, fps: float, loop_anim: bool) -> void:
+	sf.add_animation(anim_name)
+	sf.set_animation_loop(anim_name, loop_anim)
+	sf.set_animation_speed(anim_name, fps)
+	var w := sheet.get_width()
+	var h := sheet.get_height()
+	var cols := clampi(int(round(float(w) / maxf(1.0, float(h)))), 1, 16)
+	var rows := 1
+	if cols == 1 and w == h and w >= 192:
+		cols = 4
+		rows = 4
+	var fw := int(w / cols)
+	var fh := int(h / rows)
+	for row in range(rows):
+		for col in range(cols):
+			var atlas := AtlasTexture.new()
+			atlas.atlas = sheet
+			atlas.region = Rect2(col * fw, row * fh, fw, fh)
+			sf.add_frame(anim_name, atlas)
+
+
+func _make_mini_poker_cards_prop() -> TextureRect:
+	var img := Image.create(18, 14, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var outline := Color(0.10, 0.05, 0.03, 1.0)
+	var cream := Color(0.96, 0.92, 0.82, 1.0)
+	var gold := Color(0.86, 0.68, 0.24, 1.0)
+	var pip_red := Color(0.76, 0.14, 0.16, 1.0)
+	var pip_blk := Color(0.16, 0.14, 0.18, 1.0)
+	for c_off in [[1, 3, pip_blk], [7, 1, pip_red]]:
+		var ox: int = c_off[0]
+		var oy: int = c_off[1]
+		var pip: Color = c_off[2]
+		for y in range(10):
+			for x in range(8):
+				var edge := (x == 0 or x == 7 or y == 0 or y == 9)
+				img.set_pixel(ox + x, oy + y, outline if edge else (gold if (x == 1 or y == 1) else cream))
+		img.set_pixel(ox + 3, oy + 4, pip)
+		img.set_pixel(ox + 4, oy + 4, pip)
+		img.set_pixel(ox + 3, oy + 5, pip)
+		img.set_pixel(ox + 4, oy + 5, pip)
+	var tr := TextureRect.new()
+	tr.texture = ImageTexture.create_from_image(img)
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func _setup_hero_table_choreography(holder: Control, anim: AnimatedSprite2D, spec: Dictionary) -> void:
+	var role := str(spec.get("role", ""))
+	var base_rot := deg_to_rad(float(spec.get("lean_deg", 0.0)))
+	var has_gesture := anim.sprite_frames != null and anim.sprite_frames.has_animation("gesture")
+	if has_gesture:
+		anim.animation_finished.connect(func():
+			if is_instance_valid(anim) and anim.animation == "gesture":
+				anim.play("idle")
+		)
+
+	if role == "poker_cards":
+		var hand_cards := _make_mini_poker_cards_prop()
+		hand_cards.position = Vector2(holder.size.x * 0.56, holder.size.y * 0.52)
+		hand_cards.size = Vector2(18.0, 14.0)
+		hand_cards.rotation = deg_to_rad(-10.0)
+		holder.add_child(hand_cards)
+
+	if role in ["chess_white", "chess_black", "poker_toast", "poker_flame", "poker_chips"]:
+		var phase_delay := 0.8
+		var lean_dir := 1.0
+		match role:
+			"chess_white":
+				phase_delay = 1.6
+				lean_dir = 1.0
+			"chess_black":
+				phase_delay = 3.8
+				lean_dir = -1.0
+			"poker_toast":
+				phase_delay = 2.2
+				lean_dir = 0.8
+			"poker_flame":
+				phase_delay = 4.4
+				lean_dir = -0.6
+			"poker_chips":
+				phase_delay = 3.1
+				lean_dir = -0.9
+		var tw := holder.create_tween().set_loops()
+		tw.tween_interval(phase_delay)
+		tw.tween_property(holder, "rotation", base_rot + deg_to_rad(4.2 * lean_dir), 0.35).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func():
+			if is_instance_valid(anim) and has_gesture and _current_room == ROOM_GUILD:
+				anim.play("gesture")
+		)
+		tw.tween_interval(0.85)
+		tw.tween_property(holder, "rotation", base_rot, 0.4).set_trans(Tween.TRANS_SINE)
+		tw.tween_interval(2.6)
+	elif role == "chess_watch":
+		# Spectator leans slightly left & right watching each chess player's move
+		var watch_tw := holder.create_tween().set_loops()
+		watch_tw.tween_property(holder, "rotation", deg_to_rad(-3.2), 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		watch_tw.tween_property(holder, "rotation", deg_to_rad(3.2), 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if has_gesture:
+			var gtw := holder.create_tween().set_loops()
+			gtw.tween_interval(5.2)
+			gtw.tween_callback(func():
+				if is_instance_valid(anim) and _current_room == ROOM_GUILD:
+					anim.play("gesture")
+			)
+
+
+func _build_relic_cabinet() -> void:
+	# The 3-Bay Mahogany Relic Vault Cabinet is placed in the center of the Guild Wing (Rect2(408, 150, 184, 206)).
+	_cabinet_relics_layer = Control.new()
+	_cabinet_relics_layer.name = "RelicCabinetShelves"
+	_cabinet_relics_layer.position = Vector2(408.0, 150.0)
+	_cabinet_relics_layer.size = Vector2(184.0, 206.0)
+	_cabinet_relics_layer.z_index = 2
+	_cabinet_relics_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guild_world.add_child(_cabinet_relics_layer)
+
+	_refresh_relic_cabinet_display()
+	if GameConfig != null and not GameConfig.profile_changed.is_connected(_refresh_relic_cabinet_display):
+		GameConfig.profile_changed.connect(_refresh_relic_cabinet_display)
+
+
+func refresh_relic_cabinet() -> void:
+	_refresh_relic_cabinet_display()
+
+
+func _refresh_relic_cabinet_display() -> void:
+	if _cabinet_relics_layer == null or not is_instance_valid(_cabinet_relics_layer):
+		return
+	for ch in _cabinet_relics_layer.get_children():
+		_cabinet_relics_layer.remove_child(ch)
+		ch.queue_free()
+
+	if GameConfig == null:
+		return
+	var vault_ids := GameConfig.get_vault_relics()
+	# 3 arched bays (left, center, right) x 4 perspective shelf ledges = 12 dedicated display slots
+	var bay_xs := [58.0, 104.0, 140.0]
+	var shelf_bottoms := [
+		[70.0, 69.0, 68.0],
+		[99.0, 98.0, 97.0],
+		[127.0, 125.0, 123.0],
+		[153.0, 150.0, 147.0],
+	]
+	for idx in range(mini(vault_ids.size(), 12)):
+		var rid := vault_ids[idx]
+		var tex := RelicCatalog.load_icon(rid)
+		if tex == null:
+			continue
+		var row_i := int(idx / 3)
+		var col_i := idx % 3
+		var px := float(bay_xs[col_i]) - 10.0
+		var py := float(shelf_bottoms[row_i][col_i]) - 20.0
+		var ico := TextureRect.new()
+		ico.texture = tex
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.position = Vector2(px, py)
+		ico.size = Vector2(20.0, 20.0)
+		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cabinet_relics_layer.add_child(ico)
+
+		var shadow := ColorRect.new()
+		shadow.color = Color(0.04, 0.015, 0.01, 0.55)
+		shadow.position = Vector2(3.0, 17.0)
+		shadow.size = Vector2(14.0, 3.0)
+		shadow.show_behind_parent = true
+		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ico.add_child(shadow)
+
+
+func get_current_room() -> String:
+	return _current_room
+
+
+func switch_room(target_room: String, immediate: bool = false) -> void:
+	if target_room != ROOM_MAIN and target_room != ROOM_GUILD:
+		return
+	if _current_room == target_room and not immediate:
+		return
+	_clear_hover()
+	_current_room = target_room
+	if immediate or _enter_veil == null or not is_instance_valid(_enter_veil):
+		_apply_room_visibility(true)
+		room_changed.emit(_current_room)
+		return
+	AudioManager.play("whoosh_2", 0.04, -12.0)
+	_cam_busy = true
+	_set_hub_hotspots_enabled(false)
+	_enter_veil.visible = true
+	_enter_veil.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(_enter_veil, "modulate:a", 0.65, 0.14).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		_apply_room_visibility(true)
+	)
+	tw.tween_property(_enter_veil, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		if is_instance_valid(_enter_veil):
+			_enter_veil.visible = false
+		_cam_busy = false
+		_set_hub_hotspots_enabled(true)
+		room_changed.emit(_current_room)
+	)
+
+
+func _apply_room_visibility(enable_hotspots: bool) -> void:
+	var in_main := _current_room == ROOM_MAIN
+	if _world != null:
+		_world.visible = in_main
+	if _guild_world != null:
+		_guild_world.visible = not in_main
+	if _hover_glow != null and is_instance_valid(_hover_glow):
+		var target_parent := _world if in_main else _guild_world
+		if _hover_glow.get_parent() != target_parent:
+			_hover_glow.reparent(target_parent)
+	if not in_main:
+		refresh_unlocked_merged_heroes()
+		_refresh_relic_cabinet_display()
+	if _left_room_arrow_btn != null and is_instance_valid(_left_room_arrow_btn):
+		_left_room_arrow_btn.visible = in_main
+	_update_badges()
+	if enable_hotspots:
+		_set_hub_hotspots_enabled(true)
+
 func _build_joker_sprite_frames() -> SpriteFrames:
 	var sf := SpriteFrames.new()
 	sf.add_animation("idle")
@@ -1020,22 +1666,6 @@ func _build_merchant() -> void:
 	counter_fg.name = "MerchantCounterForeground"
 	counter_fg.z_index = 2
 
-func _build_unit_idle_frames(sheet: Texture2D, hframes: int = 5, vframes: int = 4, frame_count: int = 17, fps: float = 10.0) -> SpriteFrames:
-	var sf := SpriteFrames.new()
-	sf.add_animation("idle")
-	sf.set_animation_loop("idle", true)
-	sf.set_animation_speed("idle", fps)
-	var fw: int = int(sheet.get_width() / hframes)
-	var fh: int = int(sheet.get_height() / vframes)
-	for i in range(frame_count):
-		var col: int = i % hframes
-		var row: int = int(i / hframes)
-		var atlas := AtlasTexture.new()
-		atlas.atlas = sheet
-		atlas.region = Rect2(col * fw, row * fh, fw, fh)
-		sf.add_frame("idle", atlas)
-	return sf
-
 func _can_use_hub() -> bool:
 	return _current_station == "" and not _cam_busy
 
@@ -1074,7 +1704,7 @@ func play_character_quote(char_name: String) -> void:
 
 func _spawn_tavern_pose_character(char_name: String, tex: Texture2D, pos: Vector2, draw_size: Vector2, flip_h: bool, shadow_w: float, feet_ratio: float, lines: Array) -> void:
 	var holder := Control.new()
-	holder.position = pos - Vector2(draw_size.x * 0.5, draw_size.y * feet_ratio)
+	holder.position = (pos - Vector2(draw_size.x * 0.5, draw_size.y * feet_ratio)).round()
 	holder.size = draw_size
 	holder.pivot_offset = Vector2(draw_size.x * 0.5, draw_size.y * feet_ratio)
 	holder.z_index = 4
@@ -1145,85 +1775,14 @@ func _spawn_tavern_pose_character(char_name: String, tex: Texture2D, pos: Vector
 			_trigger_character_quote(char_name)
 	)
 
-func _spawn_tavern_character(char_name: String, sheet: Texture2D, hframes: int, vframes: int, frame_count: int, pos: Vector2, fps: float, flip_h: bool, char_scale: float, feet_offset_px: float, lines: Array) -> void:
-	var holder := Control.new()
-	var fw: float = float(sheet.get_width()) / float(hframes)
-	var fh: float = float(sheet.get_height()) / float(vframes)
-	var box_w: float = fw * char_scale
-	var box_h: float = fh * char_scale
-	var feet_y: float = box_h * 0.5 + feet_offset_px * char_scale
-	holder.position = pos - Vector2(box_w * 0.5, feet_y)
-	holder.size = Vector2(box_w, box_h)
-	holder.pivot_offset = Vector2(box_w * 0.5, feet_y)
-	holder.z_index = 4
-	holder.mouse_filter = Control.MOUSE_FILTER_STOP
-	holder.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	holder.tooltip_text = char_name
-	_world.add_child(holder)
-
-	var shadow := TextureRect.new()
-	shadow.texture = _make_ground_shadow_texture()
-	shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shadow.stretch_mode = TextureRect.STRETCH_SCALE
-	var sw: float = 40.0 * char_scale
-	var sh: float = 13.0 * char_scale
-	shadow.position = Vector2(box_w * 0.5 - sw * 0.5, feet_y - sh * 0.45)
-	shadow.size = Vector2(sw, sh)
-	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(shadow)
-
-	var outline_mat := ShaderMaterial.new()
-	outline_mat.shader = SHADER_UNIT_OUTLINE
-	outline_mat.set_shader_parameter("hover_strength", 0.0)
-
-	var anim := AnimatedSprite2D.new()
-	anim.sprite_frames = _build_unit_idle_frames(sheet, hframes, vframes, frame_count, fps)
-	anim.position = Vector2(box_w * 0.5, box_h * 0.5)
-	anim.scale = Vector2(char_scale, char_scale)
-	anim.flip_h = flip_h
-	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	anim.material = outline_mat
-	anim.play("idle")
-	anim.frame = randi() % frame_count
-	holder.add_child(anim)
-
-	var base_holder_y: float = holder.position.y
-	_squad_holders[char_name] = {
-		"holder": holder,
-		"base_y": base_holder_y,
-		"quote_anchor": pos + Vector2(0.0, -feet_y * 0.85),
-		"lines": lines,
-	}
-	holder.mouse_entered.connect(func():
-		if not _can_use_hub():
-			return
-		AudioManager.play("ui_hover", 0.05, -15.0)
-		var tw := holder.create_tween().set_parallel(true)
-		tw.tween_property(holder, "scale", Vector2(1.025, 1.025), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_method(func(v: float): outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 0.78, 0.14)
-	)
-	holder.mouse_exited.connect(func():
-		var tw := holder.create_tween().set_parallel(true)
-		tw.tween_property(holder, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_method(func(v: float): outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 0.0, 0.16)
-	)
-	holder.gui_input.connect(func(ev: InputEvent):
-		if not _can_use_hub():
-			return
-		var is_click: bool = (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT)
-		var is_touch: bool = (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed)
-		if is_click or is_touch:
-			_trigger_character_quote(char_name)
-	)
-
 func _build_squad() -> void:
-	# Footpad warming beside the hearth (4x1 idle strip, 4 frames of 80x80).
-	_spawn_tavern_character("Footpad", SHEET_FOOTPAD, 4, 1, 4, Vector2(438.0, 366.0), 8.0, false, 1.38, 33.0, [
+	# Footpad seated casually on the round wooden stool at the end of the dining table, tossing a silver dagger.
+	_spawn_tavern_pose_character("Footpad", TEX_FOOTPAD_TAVERN, Vector2(474.0, 449.0), Vector2(128.0, 128.0), false, 0.0, 0.90625, [
 		"Keep your blades oiled and your coin pouch close.",
 		"The stone hearth hides my shadow well enough.",
 	])
-	# Herbalist Monk tending lantern and herbs beside the hearth (4x1 idle strip, 4 frames of 80x80).
-	_spawn_tavern_character("Herbalist Monk", SHEET_HERBALIST_MONK, 4, 1, 4, Vector2(546.0, 340.0), 8.0, true, 1.38, 33.0, [
+	# Herbalist Monk leaning gently on his lantern staff beside the hearth with steaming tea.
+	_spawn_tavern_pose_character("Herbalist Monk", TEX_HERBALIST_MONK_TAVERN, Vector2(454.0, 356.0), Vector2(128.0, 128.0), false, 56.0, 0.90625, [
 		"Warm tea and steady hands mend any battered squad.",
 		"Keep your allies close and your lantern bright!",
 	])
@@ -1232,13 +1791,13 @@ func _build_squad() -> void:
 		"A toast to our next Royal Flush!",
 		"Pull up a bench and rest before the next run.",
 	])
-	# Militia Woodsman standing grounded near the Blacksmith forge archway (4x1 idle strip, 4 frames of 80x80).
-	_spawn_tavern_character("Militia Woodsman", SHEET_MILITIA_WOODSMAN, 4, 1, 4, Vector2(746.0, 358.0), 8.0, true, 1.38, 34.0, [
+	# Militia Woodsman raising a foamy ale tankard in a toast with his axe over his shoulder.
+	_spawn_tavern_pose_character("Militia Woodsman", TEX_MILITIA_WOODSMAN_TAVERN, Vector2(768.0, 370.0), Vector2(128.0, 128.0), true, 62.0, 0.90625, [
 		"An axe stays sharp when you tend the forge.",
 		"No goblin makes it past my timber wall.",
 	])
-	# Village Hunter keeping watch near the Card Table (4x1 idle strip, 4 frames of 80x80).
-	_spawn_tavern_character("Village Hunter", SHEET_VILLAGE_HUNTER, 4, 1, 4, Vector2(688.0, 444.0), 8.0, true, 1.38, 33.0, [
+	# Village Hunter standing beside the Card Table studying a fanned hand of playing cards.
+	_spawn_tavern_pose_character("Village Hunter", TEX_VILLAGE_HUNTER_TAVERN, Vector2(660.0, 474.0), Vector2(128.0, 128.0), false, 58.0, 0.90625, [
 		"Care for a round at the card table?",
 		"My bowstring is dry and ready for the next wave.",
 	])
@@ -1302,6 +1861,8 @@ func _build_hotspots() -> void:
 	for id in STATION_ORDER:
 		var st: Dictionary = STATIONS[id]
 		var hit: Rect2 = st["hit"]
+		var room_id: String = str(st.get("room", ROOM_MAIN))
+		var target_world := _guild_world if room_id == ROOM_GUILD else _world
 		var btn := Button.new()
 		btn.name = "Station_" + id
 		btn.text = ""
@@ -1313,7 +1874,7 @@ func _build_hotspots() -> void:
 		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 			btn.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		btn.mouse_entered.connect(func():
-			if not _can_use_hub():
+			if not _can_use_hub() or _current_room != room_id:
 				return
 			_set_hover_station(id, true)
 		)
@@ -1321,19 +1882,22 @@ func _build_hotspots() -> void:
 			_set_hover_station(id, false)
 		)
 		btn.pressed.connect(func():
-			if not _can_use_hub():
+			if not _can_use_hub() or _current_room != room_id:
 				return
 			AudioManager.play("ui_click", 0.05, -4.0)
 			station_activated.emit(id)
 		)
-		_world.add_child(btn)
+		target_world.add_child(btn)
 		_hotspots[id] = btn
 
 func _set_hub_hotspots_enabled(enabled: bool) -> void:
 	for id in _hotspots.keys():
 		var btn: Button = _hotspots[id]
 		if is_instance_valid(btn):
-			btn.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+			var st_room: String = str(STATIONS.get(id, {}).get("room", ROOM_MAIN))
+			var active := enabled and (st_room == _current_room)
+			btn.mouse_filter = Control.MOUSE_FILTER_STOP if active else Control.MOUSE_FILTER_IGNORE
+			btn.visible = (st_room == _current_room)
 
 func _build_badges() -> void:
 	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
@@ -1380,7 +1944,7 @@ func _build_badges() -> void:
 
 		badge.reset_size()
 		badge.pivot_offset = badge.size * 0.5
-		_badge_nodes[id] = {"panel": badge, "label": lbl, "anchor": st["badge"], "hovered": false, "is_play": is_play}
+		_badge_nodes[id] = {"panel": badge, "label": lbl, "anchor": st["badge"], "hovered": false, "is_play": is_play, "room": str(st.get("room", ROOM_MAIN))}
 	_update_badges()
 
 func _update_badges() -> void:
@@ -1389,6 +1953,10 @@ func _update_badges() -> void:
 		var entry: Dictionary = _badge_nodes[id]
 		var badge: PanelContainer = entry["panel"]
 		if not is_instance_valid(badge):
+			continue
+		var in_room := str(entry.get("room", ROOM_MAIN)) == _current_room
+		badge.visible = in_room
+		if not in_room:
 			continue
 		var anchor: Vector2 = entry["anchor"]
 		var sp := _screen_of(anchor)
@@ -1417,7 +1985,7 @@ func _tween_shader_hover(active_id: String) -> void:
 	if _shader_hover_tw != null and _shader_hover_tw.is_valid():
 		_shader_hover_tw.kill()
 	var changes: Array = []
-	for p in ["hover_entrance", "hover_merchant", "hover_ledger", "hover_fireplace", "hover_notice", "hover_blacksmith", "hover_cards"]:
+	for p in ["hover_entrance", "hover_merchant", "hover_ledger", "hover_fireplace", "hover_notice", "hover_blacksmith", "hover_cards", "hover_guild_door"]:
 		var cur: float = float(_bg_shader_mat.get_shader_parameter(p))
 		var tgt: float = 1.0 if p == active_param else 0.0
 		if absf(cur - tgt) > 0.005:
@@ -1455,6 +2023,7 @@ func _set_hover_station(id: String, hovered: bool) -> void:
 			_hover_glow_tw.kill()
 		_hover_glow_tw = _hover_glow.create_tween()
 		_hover_glow_tw.tween_property(_hover_glow, "modulate", Color(gc.r, gc.g, gc.b, 0.18), 0.16).from(Color(gc.r, gc.g, gc.b, _hover_glow.modulate.a))
+		_tween_cabinet_outline(1.0 if id == "relic_vault" else 0.0)
 	else:
 		if _hover_station != id:
 			return
@@ -1462,6 +2031,19 @@ func _set_hover_station(id: String, hovered: bool) -> void:
 		_style_badge(id, false)
 		_tween_shader_hover("")
 		_clear_hover_glow()
+		_tween_cabinet_outline(0.0)
+
+func _tween_cabinet_outline(target_v: float) -> void:
+	if _cabinet_outline_mat == null:
+		return
+	if _cabinet_hover_tw != null and _cabinet_hover_tw.is_valid():
+		_cabinet_hover_tw.kill()
+	_cabinet_hover_tw = create_tween()
+	_cabinet_hover_tw.tween_method(func(v: float) -> void:
+		if _cabinet_outline_mat != null:
+			_cabinet_outline_mat.set_shader_parameter("hover_strength", v),
+		float(_cabinet_outline_mat.get_shader_parameter("hover_strength")), target_v, 0.15
+	)
 
 func _clear_hover() -> void:
 	if _hover_station != "":
@@ -1469,6 +2051,7 @@ func _clear_hover() -> void:
 		_hover_station = ""
 	_tween_shader_hover("")
 	_clear_hover_glow()
+	_tween_cabinet_outline(0.0)
 
 func _clear_hover_glow() -> void:
 	if _hover_glow == null or not is_instance_valid(_hover_glow):
@@ -1574,6 +2157,10 @@ func _build_chrome() -> void:
 	_refresh_resource_hud()
 	if not GameConfig.profile_changed.is_connected(_refresh_resource_hud):
 		GameConfig.profile_changed.connect(_refresh_resource_hud)
+
+	# Single clean arrow on the left side of Room 1 to enter the Guild Wing (Room 2)
+	_left_room_arrow_btn = _build_left_room_arrow_button(is_mob)
+	_chrome_layer.add_child(_left_room_arrow_btn)
 
 	# Adventurer Profile / Dossier button in top-right HUD.
 	_profile_btn = Button.new()
@@ -1681,6 +2268,98 @@ func _refresh_resource_hud() -> void:
 		_gold_hud_lbl.text = "%d G" % GameConfig.treasury_gold
 	if _ember_hud_lbl != null and is_instance_valid(_ember_hud_lbl):
 		_ember_hud_lbl.text = "%d" % GameConfig.forge_embers
+
+
+func _make_left_arrow_badge_tex(bright: bool) -> ImageTexture:
+	var w := 28
+	var h := 34
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var outline := Color(0.08, 0.04, 0.02, 1.0)
+	var wood_bg := Color(0.24, 0.13, 0.07, 0.96) if not bright else Color(0.32, 0.18, 0.10, 0.98)
+	var gold_rim := Color(0.76, 0.56, 0.22, 1.0) if not bright else Color(0.98, 0.80, 0.36, 1.0)
+	var chev_fill := Color(0.95, 0.80, 0.38, 1.0) if not bright else Color(1.0, 0.94, 0.62, 1.0)
+	var chev_dark := Color(0.54, 0.36, 0.12, 1.0)
+
+	# Medieval notched shield/tab pinned on the left edge
+	for y in range(2, h - 2):
+		var inset := 0
+		if y <= 5:
+			inset = 6 - y
+		elif y >= h - 6:
+			inset = y - (h - 7)
+		for x in range(1, w - 2 - inset):
+			var is_outer := (x == 1 or x == w - 3 - inset or y == 2 or y == h - 3)
+			var is_rim := (x == 2 or x == w - 4 - inset or y == 3 or y == h - 4)
+			if is_outer:
+				img.set_pixel(x, y, outline)
+			elif is_rim:
+				img.set_pixel(x, y, gold_rim)
+			else:
+				img.set_pixel(x, y, wood_bg)
+
+	# Crisp bold golden left-pointing double chevron inside the shield
+	var cy := h / 2
+	for dy in range(-7, 8):
+		var ady := absi(dy)
+		var tip_x := 6 + ady
+		for dx in range(4):
+			var px := tip_x + dx
+			if px >= 4 and px < w - 5:
+				img.set_pixel(px, cy + dy, chev_fill if dy <= 0 else chev_dark)
+		var tip2_x := 13 + ady
+		if tip2_x + 2 < w - 5:
+			for dx in range(3):
+				img.set_pixel(tip2_x + dx, cy + dy, chev_fill if dy <= 1 else chev_dark)
+	return ImageTexture.create_from_image(img)
+
+
+func _build_left_room_arrow_button(is_mob: bool) -> TextureButton:
+	var b := TextureButton.new()
+	b.name = "LeftGuildArrowBtn"
+	var w := 52.0 if is_mob else 42.0
+	var h := 62.0 if is_mob else 52.0
+	b.texture_normal = _make_left_arrow_badge_tex(false)
+	b.texture_hover = _make_left_arrow_badge_tex(true)
+	b.texture_pressed = _make_left_arrow_badge_tex(false)
+	b.ignore_texture_size = true
+	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.anchor_left = 0.0
+	b.anchor_right = 0.0
+	b.anchor_top = 0.5
+	b.anchor_bottom = 0.5
+	b.offset_left = 6.0
+	b.offset_right = 6.0 + w
+	b.offset_top = -h * 0.5 - 6.0
+	b.offset_bottom = h * 0.5 - 6.0
+	b.pivot_offset = Vector2(w * 0.5, h * 0.5)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = "Enter Guild Wing (Relic Vault, Rankings, Skins & Multiplayer)"
+
+	var bob_tw := b.create_tween().set_loops()
+	bob_tw.tween_property(b, "offset_left", 2.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	bob_tw.parallel().tween_property(b, "offset_right", 2.0 + w, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	bob_tw.tween_property(b, "offset_left", 7.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	bob_tw.parallel().tween_property(b, "offset_right", 7.0 + w, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	b.mouse_entered.connect(func():
+		AudioManager.play("ui_hover", 0.05, -14.0)
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2(1.10, 1.10), 0.12)
+	)
+	b.mouse_exited.connect(func():
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2.ONE, 0.12)
+	)
+	b.pressed.connect(func():
+		if not _can_use_hub():
+			return
+		AudioManager.play("ui_click", 0.05, -4.0)
+		switch_room(ROOM_GUILD)
+	)
+	return b
 
 func _build_closeup_chrome() -> void:
 	var is_mob_c := GameConfig != null and GameConfig.is_mobile_layout()

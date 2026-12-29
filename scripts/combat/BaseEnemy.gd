@@ -70,6 +70,7 @@ var attack_range: float = 26.0
 var chip_reward: int = 5
 var _slow_timer: float = 0.0
 var _slow_factor: float = 1.0
+var _freeze_timer: float = 0.0
 var _vuln_timer: float = 0.0
 var _vuln_mult: float = 1.0
 var _taunt_timer: float = 0.0
@@ -585,6 +586,16 @@ func _physics_process(delta: float) -> void:
 	if ws != null and (ws.get("tower_lost") == true or ws.get("heart_fountain_lost") == true):
 		velocity = Vector2.ZERO
 		return
+	if _freeze_timer > 0.0:
+		_freeze_timer -= delta
+		velocity = Vector2.ZERO
+		if _freeze_timer <= 0.0:
+			sprite.modulate = Color.WHITE
+			if _anim_sprite:
+				_anim_sprite.modulate = Color.WHITE
+				if not _anim_sprite.is_playing():
+					_anim_sprite.play("walk")
+		return
 	if _slow_timer > 0.0:
 		_slow_timer -= delta
 		if _slow_timer <= 0.0:
@@ -902,8 +913,20 @@ func _apply_synced_enemy_strike(target_id: int) -> void:
 		elif strike_target.has_method("take_damage"):
 			strike_target.take_damage(damage)
 
-func take_damage(amount: float) -> bool:
+func is_armored_enemy() -> bool:
+	return enemy_type in [
+		EnemyType.SKELETON_KNIGHT,
+		EnemyType.GOBLIN_GOLEM,
+		EnemyType.ELITE_DREAD_KNIGHT,
+		EnemyType.ELITE_GOBLIN_WARBOSS,
+		EnemyType.ELITE_SIEGE_OGRE,
+		EnemyType.BOSS_OVERLORD,
+	]
+
+func take_damage(amount: float, armor_piercing: bool = false) -> bool:
 	var final_amount := amount * _vuln_mult
+	if armor_piercing and is_armored_enemy():
+		final_amount *= 1.25
 	last_damage_taken = final_amount
 	hp -= final_amount
 	if _hp_bar:
@@ -940,10 +963,22 @@ func take_damage(amount: float) -> bool:
 	if _anim_sprite:
 		_anim_sprite.modulate = Color(2.0, 2.0, 2.0)
 	var tween := create_tween().set_parallel(true)
-	tween.tween_property(sprite, "modulate", Color.WHITE, 0.08)
+	var end_tint := Color(0.62, 0.90, 1.25) if _freeze_timer > 0.0 else Color.WHITE
+	tween.tween_property(sprite, "modulate", end_tint, 0.08)
 	if _anim_sprite:
-		tween.tween_property(_anim_sprite, "modulate", Color.WHITE, 0.08)
+		tween.tween_property(_anim_sprite, "modulate", end_tint, 0.08)
 	return false
+
+
+func apply_freeze(duration: float) -> void:
+	if duration <= 0.0 or hp <= 0.0:
+		return
+	_freeze_timer = maxf(_freeze_timer, duration)
+	velocity = Vector2.ZERO
+	sprite.modulate = Color(0.62, 0.90, 1.25)
+	if _anim_sprite:
+		_anim_sprite.modulate = Color(0.62, 0.90, 1.25)
+		_anim_sprite.pause()
 
 func _find_nearest_unit() -> Node2D:
 	if _taunt_timer > 0.0 and _taunt_target != null and is_instance_valid(_taunt_target) and _taunt_target.get("is_dead") != true and _taunt_target.get("stationed_on_tower") != true:

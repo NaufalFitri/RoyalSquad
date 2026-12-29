@@ -32,6 +32,9 @@ const ShopPanelScript := preload("res://scripts/ui/ShopPanel.gd")
 const BlacksmithWindowScript := preload("res://scripts/ui/BlacksmithWindow.gd")
 const CardArchiveWindowScript := preload("res://scripts/ui/CardArchiveWindow.gd")
 const ProfileDossierWindowScript := preload("res://scripts/ui/ProfileDossierWindow.gd")
+const RelicVaultWindowScript := preload("res://scripts/ui/RelicVaultWindow.gd")
+const RelicCatalogScript := preload("res://scripts/data/RelicCatalog.gd")
+const GuildFutureStationWindowScript := preload("res://scripts/ui/GuildFutureStationWindow.gd")
 
 const COLOR_GOLD := UITheme.GOLD_TEXT
 const COLOR_TEXT := UITheme.CREAM_TEXT
@@ -158,8 +161,8 @@ const EMPORIUM_ASCENDED := [
 const EMPORIUM_CATEGORIES := [
 	{
 		"id": "relics",
-		"label": "RELICS (13)",
-		"greeting": "Browse all 13 Merchant Relics! During battle, buy relics between waves for 160 Gold each.",
+		"label": "RELICS (15)",
+		"greeting": "Buy permanent Relic Vault treasures with Treasury Gold! (Battle-Shop Sun Joker appears between waves for 160G.)",
 	},
 	{
 		"id": "champions",
@@ -192,6 +195,10 @@ const STATION_VIEWS := {
 	"notice_board": TowerView.NOTICE_BOARD,
 	"fireplace": TowerView.HEARTH,
 	"profile": TowerView.PROFILE,
+	"relic_vault": TowerView.RELIC_VAULT,
+	"ranking_board": TowerView.FUTURE_STATION,
+	"skin_shop": TowerView.FUTURE_STATION,
+	"multiplayer_door": TowerView.FUTURE_STATION,
 }
 
 enum TowerView {
@@ -204,6 +211,8 @@ enum TowerView {
 	NOTICE_BOARD,
 	HEARTH,
 	PROFILE,
+	RELIC_VAULT,
+	FUTURE_STATION,
 }
 
 var _view: TowerView = TowerView.HUB
@@ -216,6 +225,11 @@ var _card_table_panel: Control
 var _profile_panel: Control
 var _notice_board_panel: Control
 var _hearth_panel: Control
+var _relic_vault_panel: RelicVaultWindow
+var _future_station_panel: GuildFutureStationWindow
+var _relic_prep_slots: Array[Dictionary] = []
+var _relic_prep_btn: Button
+var _relic_prep_summary_lbl: Label
 var _tower_hub_root: Control
 var _book_overlay: Control
 var _cards_overlay: Control
@@ -230,6 +244,10 @@ var _shop_tab_buttons: Array[Button] = []
 var _shop_grid: GridContainer
 var _shop_cards: Array[Panel] = []
 var _shop_deny_idx: int = 0
+var _shop_treasury_lbl: Label
+var _shop_buy_btn: Button
+var _shop_vault_btn: Button
+var _shop_foot_lbl: Label
 var _cards_window: Panel
 var _guide_relics_scroll: ScrollContainer
 var _book_prev_btn: Button
@@ -345,6 +363,17 @@ func _ready() -> void:
 	_hearth_panel.closed.connect(_on_tavern_subpanel_closed)
 	_hearth_panel.quote_requested.connect(_tavern_hub.play_character_quote)
 	add_child(_hearth_panel)
+
+	_relic_vault_panel = RelicVaultWindowScript.new()
+	_relic_vault_panel.closed.connect(_on_relic_vault_closed)
+	_relic_vault_panel.preparation_confirmed.connect(_on_relic_vault_prepared)
+	add_child(_relic_vault_panel)
+	_relic_vault_panel.z_index = 120
+
+	_future_station_panel = GuildFutureStationWindowScript.new()
+	_future_station_panel.closed.connect(_on_future_station_closed)
+	add_child(_future_station_panel)
+	_future_station_panel.z_index = 120
 
 	_view = TowerView.HUB
 	_tower_hub_root.visible = true
@@ -832,7 +861,7 @@ func _force_close_active_overlay() -> void:
 		_cards_overlay.visible = false
 	if _shop_overlay != null and _shop_overlay.visible:
 		_shop_overlay.visible = false
-	for p in [_blacksmith_panel, _card_table_panel, _profile_panel, _notice_board_panel, _hearth_panel]:
+	for p in [_blacksmith_panel, _card_table_panel, _profile_panel, _notice_board_panel, _hearth_panel, _relic_vault_panel, _future_station_panel]:
 		if p != null and p.visible:
 			p.visible = false
 	_view = TowerView.HUB
@@ -874,6 +903,16 @@ func _on_tavern_station_activated(station_id: String) -> void:
 			_enter_station("fireplace", _open_hearth)
 		"profile":
 			_enter_station("profile", _open_profile)
+		"relic_vault":
+			_open_relic_vault_floating()
+		"enter_guild_hall":
+			if _tavern_hub != null:
+				_tavern_hub.switch_room(TavernHub.ROOM_GUILD)
+		"back_to_main":
+			if _tavern_hub != null:
+				_tavern_hub.switch_room(TavernHub.ROOM_MAIN)
+		"ranking_board", "skin_shop", "multiplayer_door":
+			_open_future_station(station_id)
 
 func _enter_station(station_id: String, on_arrived: Callable = Callable()) -> void:
 	if _view != TowerView.HUB or _is_transitioning or _tavern_hub == null:
@@ -929,8 +968,59 @@ func _open_profile() -> void:
 		return
 	_profile_panel.open()
 
+func _open_future_station(station_key: String) -> void:
+	if _view != TowerView.HUB or _is_transitioning or _future_station_panel == null:
+		return
+	_view = TowerView.FUTURE_STATION
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_visible(false)
+	_future_station_panel.open_station(station_key)
+
+func _on_future_station_closed() -> void:
+	if _view == TowerView.FUTURE_STATION:
+		_view = TowerView.HUB
+		if _tower_hub_root != null:
+			_tower_hub_root.visible = true
+			_reset_buttons_recursive(_tower_hub_root)
+		if _tavern_hub != null:
+			_tavern_hub.reset_interactions()
+
+func _open_relic_vault_floating() -> void:
+	if _view != TowerView.HUB or _is_transitioning or _relic_vault_panel == null:
+		return
+	_view = TowerView.RELIC_VAULT
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_visible(false)
+	_relic_vault_panel.open(false)
+
+func _open_relic_vault() -> void:
+	if _view != TowerView.RELIC_VAULT or _relic_vault_panel == null:
+		return
+	_relic_vault_panel.open(false)
+
+func _on_relic_vault_prepared(_committed_ids: Array[String]) -> void:
+	if _tavern_hub != null:
+		_tavern_hub.refresh_relic_cabinet()
+	_refresh_battle_relic_prep_strip()
+
+func _on_relic_vault_closed() -> void:
+	if _tavern_hub != null:
+		_tavern_hub.refresh_relic_cabinet()
+	_refresh_battle_relic_prep_strip()
+	if _view == TowerView.SHOP and _shop_overlay != null and _shop_overlay.visible:
+		_refresh_shop_treasury()
+		_populate_shop_items(false)
+		_refresh_shop_action_bar()
+	if _view == TowerView.RELIC_VAULT:
+		_view = TowerView.HUB
+		if _tower_hub_root != null:
+			_tower_hub_root.visible = true
+			_reset_buttons_recursive(_tower_hub_root)
+		if _tavern_hub != null:
+			_tavern_hub.reset_interactions()
+
 func _on_tavern_subpanel_closed() -> void:
-	if _view in [TowerView.BLACKSMITH, TowerView.CARD_TABLE, TowerView.SHOP, TowerView.NOTICE_BOARD, TowerView.HEARTH, TowerView.PROFILE]:
+	if _view in [TowerView.BLACKSMITH, TowerView.CARD_TABLE, TowerView.SHOP, TowerView.NOTICE_BOARD, TowerView.HEARTH, TowerView.PROFILE, TowerView.RELIC_VAULT]:
 		_begin_return_to_hub()
 
 func _load_png_sequence(dir_path: String, prefix: String) -> Array[Texture2D]:
@@ -2016,8 +2106,8 @@ func _build_cards_overlay() -> void:
 	_cards_overlay.add_child(dim)
 
 	var win_w := 640.0
-	var win_h := 338.0
-	var cards_y_bias := 30.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else 48.0
+	var win_h := 388.0
+	var cards_y_bias := 30.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else 38.0
 	_cards_window = Panel.new()
 	_cards_window.anchor_left = 0.5
 	_cards_window.anchor_right = 0.5
@@ -2354,8 +2444,10 @@ func _build_cards_overlay() -> void:
 					_start_mode(mode_id, card, {})
 		)
 
+	_build_battle_relic_prep_strip(win_w, win_h)
 	_refresh_difficulty_buttons()
 	_refresh_mode_save_states()
+	_refresh_battle_relic_prep_strip()
 	TavernOverlaysScript._normalize_label_sizes.call_deferred(_cards_overlay)
 
 	_mode_zoom_veil = ColorRect.new()
@@ -2783,12 +2875,125 @@ func _load_saved_mode(mode_id: String, card: Control) -> void:
 	_start_mode(mode_id, card, loaded)
 
 
+func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
+	var strip := Panel.new()
+	strip.position = Vector2(18.0, win_h - 52.0)
+	strip.size = Vector2(win_w - 36.0, 38.0)
+	strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	strip.add_theme_stylebox_override("panel", UITheme.make_box_sb(
+		Color(0.08, 0.055, 0.04, 0.94), UITheme.GOLD_BORDER, 1, 6
+	))
+	_cards_window.add_child(strip)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "RUN RELICS"
+	title_lbl.position = Vector2(10.0, 4.0)
+	title_lbl.size = Vector2(94.0, 14.0)
+	title_lbl.add_theme_font_override("font", FONT_PIXEL)
+	title_lbl.add_theme_font_size_override("font_size", 8)
+	title_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	strip.add_child(title_lbl)
+
+	_relic_prep_summary_lbl = Label.new()
+	_relic_prep_summary_lbl.text = "0/%d ARMED (CONSUMED ON RUN END)" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+	_relic_prep_summary_lbl.position = Vector2(10.0, 19.0)
+	_relic_prep_summary_lbl.size = Vector2(260.0, 14.0)
+	_relic_prep_summary_lbl.add_theme_font_override("font", FONT_PIXEL)
+	_relic_prep_summary_lbl.add_theme_font_size_override("font_size", 7)
+	_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	strip.add_child(_relic_prep_summary_lbl)
+
+	_relic_prep_slots.clear()
+	for i in range(GameConfig.MAX_ACTIVE_RELICS_PER_RUN):
+		var slot := Panel.new()
+		slot.position = Vector2(280.0 + float(i) * 44.0, 4.0)
+		slot.size = Vector2(36.0, 30.0)
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.add_theme_stylebox_override("panel", UITheme.make_box_sb(
+			Color(0.05, 0.035, 0.025, 0.92), Color(0.38, 0.28, 0.16, 0.8), 1, 5
+		))
+		strip.add_child(slot)
+
+		var tex := TextureRect.new()
+		tex.position = Vector2(5.0, 2.0)
+		tex.size = Vector2(26.0, 26.0)
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(tex)
+
+		var empty_lbl := Label.new()
+		empty_lbl.text = "+"
+		empty_lbl.position = Vector2(0.0, 4.0)
+		empty_lbl.size = Vector2(36.0, 22.0)
+		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty_lbl.add_theme_font_override("font", FONT_PIXEL)
+		empty_lbl.add_theme_font_size_override("font_size", 10)
+		empty_lbl.add_theme_color_override("font_color", Color(0.55, 0.44, 0.28, 0.5))
+		slot.add_child(empty_lbl)
+
+		_relic_prep_slots.append({"panel": slot, "tex": tex, "empty": empty_lbl})
+
+	_relic_prep_btn = Button.new()
+	_relic_prep_btn.text = "RELIC VAULT"
+	_relic_prep_btn.position = Vector2(strip.size.x - 166.0, 5.0)
+	_relic_prep_btn.size = Vector2(156.0, 28.0)
+	_relic_prep_btn.focus_mode = Control.FOCUS_NONE
+	_relic_prep_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UITheme.style_medieval_button(_relic_prep_btn, 8, UITheme.GOLD_TEXT)
+	_relic_prep_btn.pressed.connect(func():
+		AudioManager.play("ui_click", 0.04, -3.0)
+		if _relic_vault_panel != null:
+			_relic_vault_panel.open(true)
+	)
+	strip.add_child(_relic_prep_btn)
+
+func _refresh_battle_relic_prep_strip() -> void:
+	var prepared: Array[String] = GameConfig.get_prepared_relics()
+	var vault_count: int = GameConfig.get_vault_relics().size()
+	if _relic_prep_summary_lbl != null:
+		if prepared.is_empty():
+			_relic_prep_summary_lbl.text = "0/%d ARMED · %d IN CABINET" % [GameConfig.MAX_ACTIVE_RELICS_PER_RUN, vault_count]
+			_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+		else:
+			_relic_prep_summary_lbl.text = "%d/%d ARMED (CONSUMED AT RUN END)" % [prepared.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
+			_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+	for i in range(_relic_prep_slots.size()):
+		var slot: Dictionary = _relic_prep_slots[i]
+		var panel: Panel = slot["panel"]
+		var tex: TextureRect = slot["tex"]
+		var empty_lbl: Label = slot["empty"]
+		if i < prepared.size():
+			var rid: String = prepared[i]
+			var info: Dictionary = RelicCatalogScript.get_relic(rid)
+			var col: Color = RelicCatalogScript.get_rarity_color(str(info.get("rarity", "Common")))
+			tex.texture = RelicCatalogScript.load_icon(rid)
+			tex.visible = true
+			empty_lbl.visible = false
+			panel.tooltip_text = "%s (%s)\n%s" % [str(info.get("name", rid)), str(info.get("rarity", "")), str(info.get("effect", ""))]
+			panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(
+				Color(0.11, 0.08, 0.04, 0.96), col, 1, 5
+			))
+		else:
+			tex.texture = null
+			tex.visible = false
+			empty_lbl.visible = true
+			panel.tooltip_text = "Empty Relic Slot — Open Relic Vault to take a relic into this run."
+			panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(
+				Color(0.05, 0.035, 0.025, 0.92), Color(0.38, 0.28, 0.16, 0.75), 1, 5
+			))
+	if _relic_prep_btn != null:
+		_relic_prep_btn.text = "PREPARE RELICS (%d)" % vault_count if prepared.size() < GameConfig.MAX_ACTIVE_RELICS_PER_RUN else "VIEW CABINET"
+
 func _open_mode_cards() -> void:
 	if _view != TowerView.CARDS:
 		return
 	_close_overwrite_confirm()
 	_refresh_difficulty_buttons()
 	_refresh_mode_save_states()
+	_refresh_battle_relic_prep_strip()
 	TavernOverlaysScript._normalize_label_sizes.call_deferred(_cards_overlay)
 	AudioManager.play("ui_click", 0.04, -3.0)
 	for card in _mode_cards:
@@ -2987,7 +3192,7 @@ func _build_shop_overlay() -> void:
 		_shop_tab_buttons.append(tbtn)
 
 	# Scrollable Catalog Grid inside recessed oak chamber
-	var cat_h := 348.0 if is_mob_shop else 326.0
+	var cat_h := 304.0 if is_mob_shop else 284.0
 	var catalog_box := Panel.new()
 	catalog_box.position = Vector2(18.0, 104.0)
 	catalog_box.size = Vector2(panel_w - 36.0, cat_h)
@@ -3007,16 +3212,71 @@ func _build_shop_overlay() -> void:
 	_shop_grid.add_theme_constant_override("v_separation", 10)
 	sc.add_child(_shop_grid)
 
-	var foot_lbl := Label.new()
-	foot_lbl.text = "Tap any entry to inspect its combat effect. Wave Shop opens between waves." if is_mob_shop else "Click any entry to inspect its combat effect. Wave Shop opens between waves."
-	foot_lbl.position = Vector2(18.0, 458.0 if is_mob_shop else 436.0)
-	foot_lbl.set_meta("_wsize", Vector2(panel_w - 36.0, 22.0))
-	foot_lbl.size = Vector2(panel_w - 36.0, 22.0)
-	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	foot_lbl.add_theme_font_override("font", FONT_CODEX)
-	foot_lbl.add_theme_font_size_override("font_size", 11 if is_mob_shop else 10)
-	foot_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
-	_shop_panel.add_child(foot_lbl)
+	# Bottom Purchase & Treasury Bar
+	var bar_y := 414.0 if is_mob_shop else 394.0
+	var bar_h := 40.0 if is_mob_shop else 36.0
+	var action_row := HBoxContainer.new()
+	action_row.position = Vector2(18.0, bar_y)
+	action_row.size = Vector2(panel_w - 36.0, bar_h)
+	action_row.add_theme_constant_override("separation", 10)
+	_shop_panel.add_child(action_row)
+
+	var gold_pill := PanelContainer.new()
+	gold_pill.custom_minimum_size = Vector2(118.0 if is_mob_shop else 108.0, bar_h)
+	gold_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.11, 0.065, 0.038, 0.96), UITheme.GOLD_BORDER, 1, 5, 4))
+	action_row.add_child(gold_pill)
+
+	var g_hb := HBoxContainer.new()
+	g_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	g_hb.add_theme_constant_override("separation", 5)
+	gold_pill.add_child(g_hb)
+
+	var g_ico := TextureRect.new()
+	g_ico.texture = TEX_COIN
+	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	g_ico.custom_minimum_size = Vector2(16.0, 16.0)
+	g_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	g_hb.add_child(g_ico)
+
+	_shop_treasury_lbl = Label.new()
+	_shop_treasury_lbl.text = "%d G" % GameConfig.treasury_gold
+	_shop_treasury_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_shop_treasury_lbl.add_theme_font_override("font", FONT_PIXEL)
+	_shop_treasury_lbl.add_theme_font_size_override("font_size", 11 if is_mob_shop else 10)
+	_shop_treasury_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+	g_hb.add_child(_shop_treasury_lbl)
+
+	_shop_buy_btn = Button.new()
+	_shop_buy_btn.name = "EmporiumBuyBtn"
+	_shop_buy_btn.text = "SELECT A RELIC"
+	_shop_buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shop_buy_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shop_buy_btn.clip_text = true
+	UITheme.style_confirm_button(_shop_buy_btn, 10 if is_mob_shop else 9)
+	_shop_buy_btn.pressed.connect(_on_shop_buy_pressed)
+	action_row.add_child(_shop_buy_btn)
+
+	_shop_vault_btn = Button.new()
+	_shop_vault_btn.name = "EmporiumVaultBtn"
+	_shop_vault_btn.text = "OPEN VAULT"
+	_shop_vault_btn.custom_minimum_size = Vector2(128.0 if is_mob_shop else 118.0, bar_h)
+	_shop_vault_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shop_vault_btn.clip_text = true
+	UITheme.style_primary_button(_shop_vault_btn, 10 if is_mob_shop else 9)
+	_shop_vault_btn.pressed.connect(_on_shop_open_vault_pressed)
+	action_row.add_child(_shop_vault_btn)
+
+	_shop_foot_lbl = Label.new()
+	_shop_foot_lbl.text = "Purchases go permanently into your Relic Vault. Wave Shop also stocks relics mid-run."
+	_shop_foot_lbl.position = Vector2(18.0, 462.0 if is_mob_shop else 438.0)
+	_shop_foot_lbl.set_meta("_wsize", Vector2(panel_w - 36.0, 20.0))
+	_shop_foot_lbl.size = Vector2(panel_w - 36.0, 20.0)
+	_shop_foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_foot_lbl.add_theme_font_override("font", FONT_CODEX)
+	_shop_foot_lbl.add_theme_font_size_override("font_size", 10 if is_mob_shop else 9)
+	_shop_foot_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	_shop_panel.add_child(_shop_foot_lbl)
 
 	_make_close_button(_shop_panel, Vector2(panel_w - 46.0, 8.0), "Back to tavern (Esc)", _close_shop)
 	_populate_shop_items(false)
@@ -3026,14 +3286,36 @@ func _current_shop_items() -> Array:
 	match _shop_cat_idx:
 		0:
 			var out: Array = []
-			for rel in ShopPanelScript.RELICS:
+			for rel in RelicCatalogScript.get_all_relics():
+				var rid := str(rel["id"])
+				var owned_vault := GameConfig.owns_relic_in_vault(rid)
+				var armed_run := GameConfig.is_relic_prepared_for_run(rid)
+				var t_price := RelicCatalogScript.get_treasury_price(rid)
+				var price_txt := "ARMED" if armed_run else ("IN VAULT" if owned_vault else "%d G" % t_price)
 				out.append({
+					"id": rid,
+					"is_vault_relic": true,
+					"treasury_price": t_price,
+					"owned_vault": owned_vault,
+					"armed_run": armed_run,
 					"name": str(rel["name"]),
-					"tag": "WAVE RELIC",
-					"price": "%d G" % ShopPanelScript.RELIC_PRICE,
-					"icon": ShopPanelScript.resolve_relic_icon_path(str(rel["file"])),
+					"tag": str(rel.get("rarity", "RARE")),
+					"price": price_txt,
+					"icon": RelicCatalogScript.get_icon_path(rid),
 					"desc": str(rel["desc"]),
 				})
+			out.append({
+				"id": ShopPanelScript.SUN_JOKER_RELIC_ID,
+				"is_vault_relic": false,
+				"treasury_price": 0,
+				"owned_vault": false,
+				"armed_run": false,
+				"name": "Sun Joker",
+				"tag": "BATTLE ONLY",
+				"price": "%d RUN G" % ShopPanelScript.RELIC_PRICE,
+				"icon": "card:joker_sun",
+				"desc": "In-run Battle Shop exclusive (160 Battle Gold): adds a radiant Sun Joker card and Draw discount for that run.",
+			})
 			return out
 		1:
 			return EMPORIUM_CHAMPIONS
@@ -3058,7 +3340,9 @@ func _select_shop_category(cat_idx: int, animate_cast: bool = true) -> void:
 		_play_shop_joker_cast()
 	var cat: Dictionary = EMPORIUM_CATEGORIES[_shop_cat_idx]
 	_set_shop_dialogue(str(cat.get("greeting", "")))
+	_refresh_shop_treasury()
 	_populate_shop_items(animate_cast)
+	_refresh_shop_action_bar()
 
 func _populate_shop_items(conjure_anim: bool) -> void:
 	for ch in _shop_grid.get_children():
@@ -3125,10 +3409,14 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		card.add_child(title)
 
 		var pill := Panel.new()
-		pill.position = Vector2(26.0 if is_mob_items else 30.0, 128.0 if is_mob_items else 122.0)
-		pill.size = Vector2(card_w - (52.0 if is_mob_items else 60.0), 24.0 if is_mob_items else 20.0)
+		pill.position = Vector2(18.0 if is_mob_items else 20.0, 128.0 if is_mob_items else 122.0)
+		pill.size = Vector2(card_w - (36.0 if is_mob_items else 40.0), 24.0 if is_mob_items else 20.0)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.94), UITheme.GOLD_BORDER_SUBTLE, 1, 5))
+		var is_owned_rel := bool(item.get("owned_vault", false)) or bool(item.get("armed_run", false))
+		var t_price_rel := int(item.get("treasury_price", 0))
+		var pill_col := UITheme.GREEN_TEXT if is_owned_rel else (COLOR_GOLD if (not bool(item.get("is_vault_relic", false)) or GameConfig.treasury_gold >= t_price_rel) else Color(1.0, 0.54, 0.44))
+		var pill_border := UITheme.GREEN_BORDER if is_owned_rel else UITheme.GOLD_BORDER_SUBTLE
+		pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.94), pill_border, 1, 5))
 		card.add_child(pill)
 
 		var price_lbl := Label.new()
@@ -3140,7 +3428,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		price_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		price_lbl.add_theme_font_override("font", FONT_PIXEL)
 		price_lbl.add_theme_font_size_override("font_size", 11 if is_mob_items else 9)
-		price_lbl.add_theme_color_override("font_color", COLOR_GOLD)
+		price_lbl.add_theme_color_override("font_color", pill_col)
 		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(price_lbl)
 
@@ -3177,13 +3465,103 @@ func _select_shop_ware(idx: int) -> void:
 		_style_shop_ware_card(_shop_cards[i], i == _shop_selected_idx)
 	var item: Dictionary = items[idx]
 	var item_name := str(item.get("name", ""))
+	_refresh_shop_action_bar()
 	if item_name == "Moon Joker" or "Apprentice Seer" in item_name:
 		var line := str(MOON_JOKER_DENIALS[_shop_deny_idx % MOON_JOKER_DENIALS.size()])
 		_play_shop_joker_deny()
 		_shop_deny_idx += 1
 		_set_shop_dialogue(line)
 		return
+	if _shop_cat_idx == 0 and bool(item.get("is_vault_relic", false)):
+		var price := int(item.get("treasury_price", 0))
+		if bool(item.get("armed_run", false)):
+			_set_shop_dialogue("%s — Already armed for your next run! %s" % [item_name, str(item.get("desc", ""))])
+		elif bool(item.get("owned_vault", false)):
+			_set_shop_dialogue("%s — Safely stored in your Relic Vault! %s" % [item_name, str(item.get("desc", ""))])
+		else:
+			_set_shop_dialogue("%s (%d Treasury G) — %s" % [item_name, price, str(item.get("desc", ""))])
+		return
 	_set_shop_dialogue("%s — %s" % [item_name, str(item.get("desc", ""))])
+
+
+func _refresh_shop_treasury() -> void:
+	if _shop_treasury_lbl != null and is_instance_valid(_shop_treasury_lbl):
+		_shop_treasury_lbl.text = "%d G" % GameConfig.treasury_gold
+
+
+func _refresh_shop_action_bar() -> void:
+	_refresh_shop_treasury()
+	if _shop_buy_btn == null or not is_instance_valid(_shop_buy_btn):
+		return
+	if _shop_cat_idx != 0:
+		_shop_buy_btn.disabled = true
+		_shop_buy_btn.text = "SWITCH TO RELICS TO BUY"
+		if _shop_foot_lbl != null:
+			_shop_foot_lbl.text = "Upgrade Heroes in the Blacksmith Forge or view Ascension tiers here."
+		return
+	if _shop_foot_lbl != null:
+		_shop_foot_lbl.text = "Purchases go permanently into your Relic Vault. Wave Shop also stocks relics mid-run."
+	var items: Array = _current_shop_items()
+	if _shop_selected_idx < 0 or _shop_selected_idx >= items.size():
+		_shop_buy_btn.disabled = true
+		_shop_buy_btn.text = "SELECT A RELIC"
+		return
+	var item: Dictionary = items[_shop_selected_idx]
+	if not bool(item.get("is_vault_relic", false)):
+		_shop_buy_btn.disabled = true
+		_shop_buy_btn.text = "BATTLE SHOP EXCLUSIVE"
+		return
+	if bool(item.get("armed_run", false)):
+		_shop_buy_btn.disabled = true
+		_shop_buy_btn.text = "ARMED FOR NEXT RUN"
+		return
+	if bool(item.get("owned_vault", false)):
+		_shop_buy_btn.disabled = true
+		_shop_buy_btn.text = "ALREADY IN VAULT"
+		return
+	var price := int(item.get("treasury_price", 0))
+	if GameConfig.treasury_gold < price:
+		_shop_buy_btn.disabled = true
+		_shop_buy_btn.text = "NEED %d G (%d G SHORT)" % [price, price - GameConfig.treasury_gold]
+	else:
+		_shop_buy_btn.disabled = false
+		_shop_buy_btn.text = "BUY TO VAULT (%d G)" % price
+
+
+func _on_shop_buy_pressed() -> void:
+	if _shop_cat_idx != 0:
+		return
+	var items: Array = _current_shop_items()
+	if _shop_selected_idx < 0 or _shop_selected_idx >= items.size():
+		return
+	var item: Dictionary = items[_shop_selected_idx]
+	var rid := str(item.get("id", ""))
+	var res := GameConfig.purchase_relic_with_treasury(rid)
+	if bool(res.get("ok", false)):
+		AudioManager.play("shop_purchase", 0.04, -3.0)
+		AudioManager.play("coins_clink", 0.06, -5.0)
+		_play_shop_joker_cast()
+		_set_shop_dialogue("Sold! %s has been sealed into your Relic Vault (%d G left)." % [str(item.get("name", rid)), int(res.get("remaining_gold", GameConfig.treasury_gold))])
+		if _tavern_hub != null:
+			_tavern_hub.refresh_relic_cabinet()
+		_refresh_battle_relic_prep_strip()
+		_populate_shop_items(false)
+		_refresh_shop_action_bar()
+	else:
+		AudioManager.play("ui_click", 0.04, -5.0)
+		var reason := str(res.get("reason", ""))
+		if reason == "no_gold":
+			_set_shop_dialogue("Not enough Treasury Gold! Need %d more G (clear waves to earn Treasury Gold)." % int(res.get("missing", 0)))
+		elif reason == "owned":
+			_set_shop_dialogue("You already hold %s in your Relic Vault!" % str(item.get("name", rid)))
+		_refresh_shop_action_bar()
+
+
+func _on_shop_open_vault_pressed() -> void:
+	if _relic_vault_panel == null:
+		return
+	AudioManager.play("ui_click", 0.04, -3.0)
+	_relic_vault_panel.open(false)
 
 func _open_shop() -> void:
 	if _view != TowerView.SHOP:
@@ -3230,12 +3608,17 @@ func _on_down_back_pressed() -> void:
 		TowerView.BOOK:
 			_close_book()
 		TowerView.CARDS:
-			if _overwrite_overlay != null and _overwrite_overlay.visible:
+			if _relic_vault_panel != null and _relic_vault_panel.visible:
+				_relic_vault_panel.close()
+			elif _overwrite_overlay != null and _overwrite_overlay.visible:
 				_close_overwrite_confirm()
 			else:
 				_close_mode_cards()
 		TowerView.SHOP:
-			_close_shop()
+			if _relic_vault_panel != null and _relic_vault_panel.visible:
+				_relic_vault_panel.close()
+			else:
+				_close_shop()
 		TowerView.BLACKSMITH:
 			if _blacksmith_panel != null:
 				_blacksmith_panel.close()
@@ -3251,9 +3634,19 @@ func _on_down_back_pressed() -> void:
 		TowerView.PROFILE:
 			if _profile_panel != null:
 				_profile_panel.close()
+		TowerView.RELIC_VAULT:
+			if _relic_vault_panel != null:
+				_relic_vault_panel.close()
+		TowerView.FUTURE_STATION:
+			if _future_station_panel != null:
+				_future_station_panel.close()
 		TowerView.HUB:
-			AudioManager.play("ui_click", 0.04, -4.0)
-			_open_settings_panel()
+			if _tavern_hub != null and _tavern_hub.get_current_room() == TavernHub.ROOM_GUILD:
+				AudioManager.play("ui_click", 0.04, -4.0)
+				_tavern_hub.switch_room(TavernHub.ROOM_MAIN)
+			else:
+				AudioManager.play("ui_click", 0.04, -4.0)
+				_open_settings_panel()
 
 func _on_exit_pressed() -> void:
 	AudioManager.play("ui_click", 0.04, -3.0)
@@ -3270,6 +3663,7 @@ func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = 
 	if loaded_state.is_empty():
 		GameConfig.pending_loaded_run = {}
 		GameConfig.clear_saved_run(mode)
+		GameConfig.consume_prepared_relics_for_new_run()
 	else:
 		GameConfig.pending_loaded_run = loaded_state.duplicate(true)
 		var saved_diff := str(loaded_state.get("difficulty", ""))

@@ -107,6 +107,22 @@ func take_damage(amount: float) -> bool:
 	AudioManager.play("shield_metal", 0.14, -9.0)
 	return false
 
+
+func heal(amount: float) -> float:
+	if is_dead or amount <= 0.0 or hp >= max_hp:
+		return 0.0
+	var old_hp := hp
+	hp = minf(max_hp, hp + amount)
+	var actual := hp - old_hp
+	if actual <= 0.0:
+		return 0.0
+	_update_bar()
+	FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -118.0), "+%d HP" % roundi(actual), Color(0.42, 1.0, 0.62))
+	modulate = Color(0.70, 1.50, 0.85)
+	var tw := create_tween()
+	tw.tween_property(self, "modulate", Color.WHITE, 0.30)
+	return actual
+
 func get_perch_position() -> Vector2:
 	return global_position + TOWER_PERCH_OFFSET
 
