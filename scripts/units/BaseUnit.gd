@@ -23,8 +23,15 @@ const ASCENDED_FORM_PREFIX := {
 	CardData.AscendedForm.STRAIGHT_AVATAR: "ascend",
 	CardData.AscendedForm.GREATER_FLUSH: "greater",
 	CardData.AscendedForm.FULL_HOUSE_PARAGON: "paragon",
+	CardData.AscendedForm.FOUR_KIND_CHAMPION: "champion",
 	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "sovereign",
 	CardData.AscendedForm.ROYAL_MONARCH: "monarch",
+	CardData.AscendedForm.MYTH_FIVE_KIND: "myth5k",
+	CardData.AscendedForm.MYTH_FOUR_FLUSH: "myth4f",
+	CardData.AscendedForm.MYTH_FLUSH_HOUSE: "mythfh",
+	CardData.AscendedForm.MYTH_FIVE_FLUSH: "myth5f",
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: "imp6",
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: "imp8",
 }
 const SUIT_SHEET_SLUG := {
 	CardData.Suit.SPADE: "wyvern",
@@ -59,6 +66,8 @@ const ATTACK_SYNC_META_PATH := "res://assets/sprites/attack_sync_meta.json"
 static var _unit_attack_sync_cache: Dictionary = {}
 static var _sprite_frames_cache: Dictionary = {}
 static var _death_frames_cache: Dictionary = {}
+static var _vfx_sf_cache: Dictionary = {}
+static var _active_vfx_count: int = 0
 static var _phoenix_aura_shader: Shader = null
 static var _wing_wind_frames: SpriteFrames = null
 const ASCENDED_NOVA_VFX_SHEET := preload("res://assets/sprites/vfx/ascended_nova_vfx.png")
@@ -76,6 +85,14 @@ const VFX_ARCANE_VOLLEY := preload("res://assets/sprites/vfx/vfx_arcane_volley.p
 const VFX_SUN_JOKER := preload("res://assets/sprites/vfx/vfx_sun_joker.png")
 const VFX_MOON_JOKER := preload("res://assets/sprites/vfx/vfx_moon_joker.png")
 const MONARCH_CATACLYSM_VFX_SHEET := preload("res://assets/sprites/vfx/monarch_cataclysm_vfx.png")
+const VFX_KINGDOM_HALBERD_CLEAVE := preload("res://assets/sprites/vfx/vfx_kingdom_halberd_cleave.png")
+const VFX_KINGDOM_CATHEDRAL_LIGHT := preload("res://assets/sprites/vfx/vfx_kingdom_cathedral_light.png")
+const VFX_KINGDOM_WARHAMMER_CRAG := preload("res://assets/sprites/vfx/vfx_kingdom_warhammer_crag.png")
+const VFX_KINGDOM_SIEGE_BASTION := preload("res://assets/sprites/vfx/vfx_kingdom_siege_bastion.png")
+const VFX_KINGDOM_CROWN_VOLLEY := preload("res://assets/sprites/vfx/vfx_kingdom_crown_volley.png")
+const VFX_KINGDOM_ABYSSAL_CROWN := preload("res://assets/sprites/vfx/vfx_kingdom_abyssal_crown.png")
+const VFX_KINGDOM_SOLAR_MANDATE := preload("res://assets/sprites/vfx/vfx_kingdom_solar_mandate.png")
+const VFX_KINGDOM_ASTRAL_SIGIL := preload("res://assets/sprites/vfx/vfx_kingdom_astral_sigil.png")
 
 const EVOLUTION_SKILL_NAMES := {
 	CardData.AscendedForm.STRAIGHT_AVATAR: {
@@ -96,6 +113,12 @@ const EVOLUTION_SKILL_NAMES := {
 		CardData.Suit.CLUB: "Bastion Vortex",
 		CardData.Suit.DIAMOND: "Prism Volley",
 	},
+	CardData.AscendedForm.FOUR_KIND_CHAMPION: {
+		CardData.Suit.SPADE: "Ravenblade Flurry",
+		CardData.Suit.HEART: "Brazier Benediction",
+		CardData.Suit.CLUB: "Warhammer Sunder",
+		CardData.Suit.DIAMOND: "Crownhead Salvo",
+	},
 	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: {
 		CardData.Suit.SPADE: "Phantom Guillotine",
 		CardData.Suit.HEART: "Celestial Halo",
@@ -107,6 +130,42 @@ const EVOLUTION_SKILL_NAMES := {
 		CardData.Suit.HEART: "Eternal Sunrise",
 		CardData.Suit.CLUB: "Worldbreaker Slam",
 		CardData.Suit.DIAMOND: "Crown Meteor Volley",
+	},
+	CardData.AscendedForm.MYTH_FIVE_KIND: {
+		CardData.Suit.SPADE: "Inquisitor's Verdict",
+		CardData.Suit.HEART: "Cathedral Choir",
+		CardData.Suit.CLUB: "Citadel Shatter",
+		CardData.Suit.DIAMOND: "Falconer's Skyfall",
+	},
+	CardData.AscendedForm.MYTH_FOUR_FLUSH: {
+		CardData.Suit.SPADE: "Spectral Templar Slash",
+		CardData.Suit.HEART: "Sunburst Aureole",
+		CardData.Suit.CLUB: "Siegebreaker Crash",
+		CardData.Suit.DIAMOND: "Tempest Boltstorm",
+	},
+	CardData.AscendedForm.MYTH_FLUSH_HOUSE: {
+		CardData.Suit.SPADE: "Abyssal Execution",
+		CardData.Suit.HEART: "Pontiff's Sanctuary",
+		CardData.Suit.CLUB: "Highland Cataclysm",
+		CardData.Suit.DIAMOND: "Starlight Barrage",
+	},
+	CardData.AscendedForm.MYTH_FIVE_FLUSH: {
+		CardData.Suit.SPADE: "Nightlord Apocalypse",
+		CardData.Suit.HEART: "Archangel Ascension",
+		CardData.Suit.CLUB: "Immortal Crusade",
+		CardData.Suit.DIAMOND: "Celestial Judgment",
+	},
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: {
+		CardData.Suit.SPADE: "Astral Seraph Execution",
+		CardData.Suit.HEART: "Seraphic Zenith Choir",
+		CardData.Suit.CLUB: "Starforged Bastion",
+		CardData.Suit.DIAMOND: "Astral Horizon Volley",
+	},
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: {
+		CardData.Suit.SPADE: "Void Imperial Oblivion",
+		CardData.Suit.HEART: "Divine Dawn Sanctuary",
+		CardData.Suit.CLUB: "Eternal Citadel Rupture",
+		CardData.Suit.DIAMOND: "Cosmic Orion Cataclysm",
 	},
 }
 
@@ -121,16 +180,30 @@ const SUN_JOKER_SKILL_NAMES := {
 	CardData.AscendedForm.STRAIGHT_AVATAR: "Solar Flash",
 	CardData.AscendedForm.GREATER_FLUSH: "Pyre Roulette",
 	CardData.AscendedForm.FULL_HOUSE_PARAGON: "Solstice Encore",
+	CardData.AscendedForm.FOUR_KIND_CHAMPION: "Chamberlain's Decree",
 	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Golden Corona",
 	CardData.AscendedForm.ROYAL_MONARCH: "Grand Solar Jackpot",
+	CardData.AscendedForm.MYTH_FIVE_KIND: "Imperial Solar Mandate",
+	CardData.AscendedForm.MYTH_FOUR_FLUSH: "Augustus Sunburst",
+	CardData.AscendedForm.MYTH_FLUSH_HOUSE: "Sovereign Crownblaze",
+	CardData.AscendedForm.MYTH_FIVE_FLUSH: "Sol Invictus Cataclysm",
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: "Imperial Sunburst Decree",
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: "Omnipotent Dawn Judgment",
 }
 
 const MOON_JOKER_SKILL_NAMES := {
 	CardData.AscendedForm.STRAIGHT_AVATAR: "Crescent Mirage",
 	CardData.AscendedForm.GREATER_FLUSH: "Tidal Hex",
 	CardData.AscendedForm.FULL_HOUSE_PARAGON: "Twin-Moon Swap",
+	CardData.AscendedForm.FOUR_KIND_CHAMPION: "Astrolabe Sigil",
 	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Midnight Voidfall",
 	CardData.AscendedForm.ROYAL_MONARCH: "Infinite Lunar Eclipse",
+	CardData.AscendedForm.MYTH_FIVE_KIND: "Astral Convergence",
+	CardData.AscendedForm.MYTH_FOUR_FLUSH: "Hierophant Requiem",
+	CardData.AscendedForm.MYTH_FLUSH_HOUSE: "Void Oracle Singularity",
+	CardData.AscendedForm.MYTH_FIVE_FLUSH: "Astral Eternity",
+	CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: "Astrolabe Rift Tempest",
+	CardData.AscendedForm.IMPOSSIBLE_DIVINE: "Cosmic Eternity Singularity",
 }
 
 static func get_card_skill_name(data: CardData) -> String:
@@ -191,6 +264,48 @@ const SKILL_DESCRIPTIONS := {
 	"Twin-Moon Swap": "Opens a 145px gravity rift pulling enemies inward for 2.25x ATK damage and siphoning 30% as HP.",
 	"Midnight Voidfall": "Warps into the densest enemy cluster with 45% Damage Reduction, chilling Curse DoT, and 2.65x ATK damage.",
 	"Infinite Lunar Eclipse": "Unleashes twin 125px eclipse rifts dealing 3.25x ATK + 45% Vulnerability while granting Frenzy and resetting Dash.",
+	"Ravenblade Flurry": "Steps rapidly across up to 4 foes within 230px with royal halberd slashes (2.15x ATK) + Bleed DoT and +12 Stamina.",
+	"Inquisitor's Verdict": "Brands top 2 threats with an Astral Sigil pulling nearby foes in for 2.85x ATK damage and +35% Vulnerability.",
+	"Spectral Templar Slash": "Carves twin crimson-abyssal templar arcs through a 210px line (3.0x ATK) while granting 30% Damage Reduction (3.5s).",
+	"Abyssal Execution": "Summons an Abyssal Crown over the densest pack (95px) dealing 2.6x-4.2x missing-HP execute damage and siphoning 35% HP.",
+	"Nightlord Apocalypse": "Chains 5 spectral crown-halberd strikes (3.85x ATK) across enemies while granting Eclipse Frenzy and resetting Dash.",
+	"Brazier Benediction": "Kindles a Solar Mandate cleansing & healing nearby allies (2.15x ATK) while scorching enemies within 115px + Burn DoT.",
+	"Cathedral Choir": "Calls Cathedral Light beams onto 3 lowest-HP allies, healing 2.65x ATK and granting 35% Damage Reduction barriers (3.5s).",
+	"Sunburst Aureole": "Blesses allies within 180px with 2.85x ATK Thorns Shields (45% reflect) + haste while burning foes nearby.",
+	"Pontiff's Sanctuary": "Raises a sacred cathedral sanctum pulsing 3 grand heals (1.55x ATK each) + +24 Stamina and scorching nearby foes.",
+	"Archangel Ascension": "Arena-wide Cathedral Mandate restoring 3.4x ATK HP, granting +35% haste, and smiting enemies within 260px + Burn.",
+	"Warhammer Sunder": "Crushes the frontline with a seismic warhammer shockwave (135px) for 2.4x ATK damage, +30% Vulnerability, and heavy Slow.",
+	"Citadel Shatter": "Drops a Siege Bastion fortifying allies within 165px (+40% Armor for 4s) while smashing foes for 2.75x ATK + knockback.",
+	"Siegebreaker Crash": "Charges into enemy clusters, healing 25% Max HP, taunting foes (4s), and shattering ground for 3.0x ATK damage.",
+	"Highland Cataclysm": "Erupts dual seismic warhammer crags (up to 165px) dealing 3.25x ATK damage and rooting all hit enemies for 2.0s.",
+	"Immortal Crusade": "Raises an unbreakable Siege Bastion granting 65% Armor + 50% Reflect Thorns and dealing 3.9x ATK AoE shockwave.",
+	"Crownhead Salvo": "Launches 5 armored royal bolts in a 220px fan volley (2.05x ATK each) with piercing crown bursts + tactical backstep.",
+	"Falconer's Skyfall": "Locks the highest-HP enemy under an Astral Sigil, crashing 4 skyfall arrows for 2.45x ATK splash and +35% Vulnerability.",
+	"Tempest Boltstorm": "Fires 5 staggered Crown Volley salvos bombarding enemies within 320px (1.75x ATK splash per wave) + move haste.",
+	"Starlight Barrage": "Channels Astral Sigil celestial beams across up to 8 foes (1.8x-2.9x ATK escalating), heals lowest ally, and adds +20 Stamina.",
+	"Celestial Judgment": "Calls an orbital Solar Crown storm onto the battlefield dealing 3.55x ATK area damage + granting +40% Attack Speed Frenzy.",
+	"Chamberlain's Decree": "Proclaims a Solar Mandate buffing nearby allies with ATK/SPD Frenzy, +16 Stamina, and 2.15x ATK golden blast.",
+	"Imperial Solar Mandate": "Sanctifies allies in Cathedral Light shields (2.4x ATK, 35% reflect) while detonating clusters for 2.75x ATK + Burn.",
+	"Augustus Sunburst": "Unleashes royal Crown Volleys across 4 priority enemies (2.55x ATK splash) while mending all allies nearby.",
+	"Sovereign Crownblaze": "Drops radiant Mandate pillars on top 3 threats (3.0x ATK + Burn) and restores 2.2x ATK HP + haste to allies.",
+	"Sol Invictus Cataclysm": "Summons an arena-wide Solar Judgment healing all allies (2.6x ATK), granting Frenzy, and obliterating foes for 3.7x ATK.",
+	"Astrolabe Sigil": "Etches an Astral Sigil pulling enemies within 155px inward for 2.15x ATK damage, Slow, and +30% Vulnerability.",
+	"Astral Convergence": "Arcs Astral Sigil lightning across up to 5 enemies (2.45x ATK) while siphoning 30% of damage dealt as HP.",
+	"Hierophant Requiem": "Manifests an Abyssal Crown granting 45% Damage Reduction while cursing foes within 135px (2.9x ATK + Curse DoT + Slow).",
+	"Void Oracle Singularity": "Collapses a 165px abyssal gravity singularity dealing missing-HP execute damage (2.7x-4.1x ATK) and +20 Stamina.",
+	"Astral Eternity": "Opens twin Abyssal-Astral apocalypses (3.85x ATK + 50% Vulnerability), resets Dash, and empowers self with Frenzy.",
+	"Astral Seraph Execution": "Channels Impossible Celestial blades across enemy ranks, dealing massive astral burst damage, siphoning HP, and resetting Dash.",
+	"Seraphic Zenith Choir": "Unleashes an Impossible Celestial sanctuary healing allies upward with +20% empower and burning nearby foes.",
+	"Starforged Bastion": "Raises an Impossible Celestial citadel crush rooting foes, pulsing +22% reinforced warhammer impact, and shielding self.",
+	"Astral Horizon Volley": "Fires an Impossible Celestial storm chaining across up to 8 foes with +45% Vulnerability and restoring Stamina.",
+	"Imperial Sunburst Decree": "Proclaims an Impossible Celestial solar mandate healing allies with +22% amplified starfire blast.",
+	"Astrolabe Rift Tempest": "Collapses an Impossible Celestial void singularity pulling enemies inward with massive amplified execute damage.",
+	"Void Imperial Oblivion": "Erases enemy clusters in an Impossible Divine storm (+42% power), chaining 5 cosmic strikes, Frenzy, and Dash reset.",
+	"Divine Dawn Sanctuary": "Bathes the entire battlefield in Impossible Divine radiance (+42% healing & haste) while incinerating foes with holy light.",
+	"Eternal Citadel Rupture": "Grants Immortal Shield + 50% Reflect Thorns and detonates an Impossible Divine +42% earthshattering shockwave.",
+	"Cosmic Orion Cataclysm": "Calls down an Impossible Divine star-crown barrage (+42% splash damage), +40% Frenzy, and +40% Vulnerability.",
+	"Omnipotent Dawn Judgment": "Triggers an Impossible Divine arena-wide solar judgment (+42% healing & cluster obliteration) with full Frenzy.",
+	"Cosmic Eternity Singularity": "Detonates twin Impossible Divine cosmic singularities (+42% damage, +50% Vulnerability), Dash reset, and Frenzy.",
 }
 
 static func get_card_skill_description(data: CardData) -> String:
@@ -200,6 +315,49 @@ static func get_card_skill_description(data: CardData) -> String:
 static func get_card_skill_icon_path(data: CardData) -> String:
 	if data == null:
 		return "res://assets/sprites/ui/skills/skill_spade.png"
+	match data.highest_fusion_hand:
+		PokerEvaluator.HandType.DOUBLE_TRIPS:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_twin_trips.png"
+		PokerEvaluator.HandType.SIX_OF_A_KIND:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_six_kind.png"
+		PokerEvaluator.HandType.FULL_MANSION:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_full_mansion.png"
+		PokerEvaluator.HandType.SEVEN_OF_A_KIND:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_seven_kind.png"
+		PokerEvaluator.HandType.OCTET_FLUSH:
+			return "res://assets/sprites/ui/skills/skill_evo_imp_octet_flush.png"
+	if data.ascended_form != CardData.AscendedForm.NONE:
+		match data.ascended_form:
+			CardData.AscendedForm.STRAIGHT_AVATAR:
+				return "res://assets/sprites/ui/skills/skill_evo_ascend.png"
+			CardData.AscendedForm.GREATER_FLUSH:
+				return "res://assets/sprites/ui/skills/skill_evo_greater.png"
+			CardData.AscendedForm.FULL_HOUSE_PARAGON:
+				return "res://assets/sprites/ui/skills/skill_evo_paragon.png"
+			CardData.AscendedForm.FOUR_KIND_CHAMPION:
+				if data.is_joker:
+					return "res://assets/sprites/ui/skills/skill_evo_champion_heart.png" if not data.is_moon_joker() else "res://assets/sprites/ui/skills/skill_evo_champion_diamond.png"
+				match data.suit:
+					CardData.Suit.SPADE: return "res://assets/sprites/ui/skills/skill_evo_champion_spade.png"
+					CardData.Suit.HEART: return "res://assets/sprites/ui/skills/skill_evo_champion_heart.png"
+					CardData.Suit.CLUB: return "res://assets/sprites/ui/skills/skill_evo_champion_club.png"
+					CardData.Suit.DIAMOND: return "res://assets/sprites/ui/skills/skill_evo_champion_diamond.png"
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+				return "res://assets/sprites/ui/skills/skill_evo_sovereign.png"
+			CardData.AscendedForm.ROYAL_MONARCH:
+				return "res://assets/sprites/ui/skills/skill_evo_monarch.png"
+			CardData.AscendedForm.MYTH_FIVE_KIND:
+				return "res://assets/sprites/ui/skills/skill_evo_myth_five.png"
+			CardData.AscendedForm.MYTH_FOUR_FLUSH:
+				return "res://assets/sprites/ui/skills/skill_evo_myth_four_flush.png"
+			CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+				return "res://assets/sprites/ui/skills/skill_evo_myth_flush_house.png"
+			CardData.AscendedForm.MYTH_FIVE_FLUSH:
+				return "res://assets/sprites/ui/skills/skill_evo_myth_apex.png"
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL:
+				return "res://assets/sprites/ui/skills/skill_evo_imp_six_kind.png"
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+				return "res://assets/sprites/ui/skills/skill_evo_imp_octet_flush.png"
 	if data.is_joker:
 		return "res://assets/sprites/ui/skills/skill_moon_joker.png" if data.is_moon_joker() else "res://assets/sprites/ui/skills/skill_sun_joker.png"
 	match data.suit:
@@ -239,6 +397,11 @@ const STAY_BREAK_ALLY_RADIUS: float = 165.0
 var _base_move_speed: float = 95.0
 var _base_attack_wait: float = 0.8
 var _base_lifesteal: float = 0.0
+var _base_skill_max_cooldown: float = 6.0
+var _base_skill_stamina_cost: float = 25.0
+var _perm_damage_reduction: float = 0.0
+var _perm_reflect_ratio: float = 0.0
+var _execute_bonus: float = 0.0
 var _skill_power_mult: float = 1.0
 var stance: CombatStance = CombatStance.ATTACK
 var base_stance: CombatStance = CombatStance.ATTACK
@@ -305,11 +468,18 @@ var _prop_stall_time: float = 0.0
 var _skill_tweens: Array[Tween] = []
 var _cached_board: Node = null
 var _cached_map_node: Node = null
+var _cached_castle_node: Node = null
+var _cached_tower_node: Node = null
+var _cached_fountain_node: Node = null
 var _last_order_draw_pos: Vector2 = Vector2.INF
 var _cached_nearest_enemy: Node2D = null
 var _cached_nearest_enemy_frame: int = -1
 var _cached_obstacles: Array = []
 var _cached_obstacles_frame: int = -100
+var _nav_cached_dir: Vector2 = Vector2.ZERO
+var _nav_cached_time: float = -10.0
+var _nav_cached_goal: Vector2 = Vector2.ZERO
+var _order_kill_resumed: bool = false
 
 var ring_state: String = "normal" # "normal", "hand", "fusion", "off"
 var _rank_badge: PanelContainer
@@ -332,39 +502,88 @@ const STAR_SYM_PATH := "res://assets/sprites/ui/cards/star.png"
 const ROYAL_LABEL_TEX := preload("res://assets/sprites/ui/royal_unit_label.png")
 const FONT_ROYAL := preload("res://assets/fonts/Silkscreen.ttf")
 
+func _sync_combat_arrow_color() -> void:
+	if _combat_arrow == null or not is_instance_valid(_combat_arrow):
+		return
+	var col := Color(1.0, 0.56, 0.12) if stance == CombatStance.STAY else Color.WHITE
+	_combat_arrow.modulate = Color(col.r, col.g, col.b, _combat_arrow.modulate.a)
+
+
+func _steer_with_nav(goal: Vector2) -> Vector2:
+	var raw := goal - global_position
+	if raw.length_squared() <= 9.0:
+		return Vector2.ZERO
+	var direct := raw.normalized()
+	if not is_inside_tree():
+		return direct
+	if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+		_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+	if _cached_map_node == null or not _cached_map_node.has_method("find_nav_direction"):
+		return direct
+	var now_s := Time.get_ticks_msec() * 0.001
+	if (now_s - _nav_cached_time) >= 0.18 or _nav_cached_goal.distance_squared_to(goal) > 2304.0 or _nav_cached_dir == Vector2.ZERO:
+		_nav_cached_dir = _cached_map_node.call("find_nav_direction", global_position, goal)
+		_nav_cached_time = now_s
+		_nav_cached_goal = goal
+	return _nav_cached_dir if _nav_cached_dir.length_squared() > 0.01 else direct
+
+
 func _push_outside_props(pos: Vector2, extra_pad: float = 14.0) -> Vector2:
 	var out := pos
-	for obs in get_tree().get_nodes_in_group("map_obstacles"):
-		if not (obs is Node2D) or not is_instance_valid(obs):
+	if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+		_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+	var obs_list: Array = []
+	if _cached_map_node != null and _cached_map_node.has_method("get_cached_obstacles"):
+		obs_list = _cached_map_node.call("get_cached_obstacles")
+	else:
+		var cur_frame := Engine.get_physics_frames()
+		if _cached_obstacles_frame < 0 or (cur_frame - _cached_obstacles_frame) >= 30:
+			_cached_obstacles_frame = cur_frame
+			_cached_obstacles = get_tree().get_nodes_in_group("map_obstacles")
+		obs_list = _cached_obstacles
+	for obs in obs_list:
+		var obs_pos := Vector2.ZERO
+		var base_r := 10.0
+		if obs is Dictionary:
+			obs_pos = obs["pos"]
+			base_r = float(obs["radius"])
+		elif obs is Node2D and is_instance_valid(obs):
+			obs_pos = (obs as Node2D).global_position
+			base_r = float((obs as Node).get_meta("obstacle_radius", 10.0))
+		else:
 			continue
-		var obs_node := obs as Node2D
-		var min_r := float(obs_node.get_meta("obstacle_radius", 10.0)) + extra_pad
-		var diff := out - obs_node.global_position
+		var min_r := base_r + extra_pad
+		var diff := out - obs_pos
 		if absf(diff.x) > min_r or absf(diff.y) > min_r:
 			continue
 		var d2 := diff.length_squared()
 		if d2 < min_r * min_r:
 			var d := sqrt(d2)
 			var push_dir := diff / d if d > 0.01 else Vector2.RIGHT
-			out = obs_node.global_position + push_dir * min_r
+			out = obs_pos + push_dir * min_r
 	return out
 
 
 func _push_outside_obstacles(pos: Vector2, allow_tower: bool = false) -> Vector2:
 	var clamped := pos
 	if not allow_tower and is_inside_tree():
-		var tower := get_tree().get_first_node_in_group("tower")
-		if tower != null and is_instance_valid(tower) and tower.has_method("push_outside_tower"):
-			clamped = tower.push_outside_tower(clamped, 10.0)
-		var fountain := get_tree().get_first_node_in_group("heart_fountain")
-		if fountain != null and is_instance_valid(fountain) and fountain.has_method("push_outside_fountain"):
-			clamped = fountain.push_outside_fountain(clamped, 4.0)
-		var castle := get_tree().get_first_node_in_group("royal_castle")
-		if castle != null and is_instance_valid(castle) and castle.has_method("push_outside_castle"):
-			clamped = castle.push_outside_castle(clamped, 8.0)
 		if _cached_map_node == null or not is_instance_valid(_cached_map_node):
 			_cached_map_node = get_tree().get_first_node_in_group("arena_map")
 		var map_node := _cached_map_node
+		var is_castle := map_node != null and map_node.has_method("is_castle_siege_map") and bool(map_node.is_castle_siege_map())
+		if not is_castle:
+			if _cached_tower_node == null or not is_instance_valid(_cached_tower_node):
+				_cached_tower_node = get_tree().get_first_node_in_group("tower")
+			if _cached_tower_node != null and is_instance_valid(_cached_tower_node) and _cached_tower_node.has_method("push_outside_tower"):
+				clamped = _cached_tower_node.push_outside_tower(clamped, 10.0)
+			if _cached_fountain_node == null or not is_instance_valid(_cached_fountain_node):
+				_cached_fountain_node = get_tree().get_first_node_in_group("heart_fountain")
+			if _cached_fountain_node != null and is_instance_valid(_cached_fountain_node) and _cached_fountain_node.has_method("push_outside_fountain"):
+				clamped = _cached_fountain_node.push_outside_fountain(clamped, 4.0)
+		if _cached_castle_node == null or not is_instance_valid(_cached_castle_node):
+			_cached_castle_node = get_tree().get_first_node_in_group("royal_castle")
+		if _cached_castle_node != null and is_instance_valid(_cached_castle_node) and _cached_castle_node.has_method("push_outside_castle"):
+			clamped = _cached_castle_node.push_outside_castle(clamped, 8.0)
 		if map_node != null and map_node.has_method("push_outside_moat"):
 			clamped = map_node.push_outside_moat(clamped, 10.0)
 		clamped = _push_outside_props(clamped, 13.0)
@@ -411,7 +630,8 @@ func _is_on_own_gate_path(pos: Vector2, max_dist: float = 92.0) -> bool:
 
 
 func _clamp_to_arena(pos: Vector2, allow_tower: bool = false) -> Vector2:
-	if (has_order_point and not is_training_unit) or _is_on_own_gate_path(pos):
+	# Non-training units are bounded strictly to the full playable map size (plus obstacle/moat avoidance).
+	if not is_training_unit:
 		return _clamp_to_full_map(pos, allow_tower)
 	var wb := _get_map_bounds()
 	var min_x := maxf(arena_min.x, wb.position.x)
@@ -429,10 +649,16 @@ func _clamp_to_arena(pos: Vector2, allow_tower: bool = false) -> Vector2:
 	)
 
 
+func get_gate_idle_flip_h() -> bool:
+	return assigned_gate_id == "sw_gate"
+
+
 func set_assigned_gate(gate_id: String, s_min: Vector2, s_max: Vector2) -> void:
 	assigned_gate_id = gate_id
 	arena_min = s_min
 	arena_max = s_max
+	if desired_move_dir.length_squared() < 0.01 and _action_anim == "":
+		_set_visual_flip_h(get_gate_idle_flip_h())
 
 func set_tower_stationed(stationed: bool, perch_pos: Vector2 = Vector2.ZERO) -> void:
 	stationed_on_tower = stationed
@@ -665,6 +891,7 @@ func set_badge_visible(show: bool, duration: float = 0.25) -> void:
 	if _combat_arrow != null and is_instance_valid(_combat_arrow):
 		_combat_arrow.visible = (not show) and not is_training_unit
 		_combat_arrow.modulate.a = 1.0
+		_sync_combat_arrow_color()
 	if _rank_badge == null or card_data == null:
 		return
 
@@ -836,6 +1063,7 @@ func _setup_rank_badge() -> void:
 		_combat_arrow.z_index = 6
 		add_child(_combat_arrow)
 	_combat_arrow.visible = (not _show_badge) and not is_training_unit
+	_sync_combat_arrow_color()
 
 var _badge_tween: Tween
 
@@ -845,6 +1073,8 @@ func _setup_health_bar() -> void:
 	add_child(_hp_bar)
 
 func _input_event(_viewport: Viewport, event: InputEvent, _shape_idx: int) -> void:
+	if is_inside_tree() and get_tree().get_first_node_in_group("modal_open") != null:
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var board := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 		if board and board.is_selecting_fusion_target:
@@ -861,9 +1091,20 @@ func _input_event(_viewport: Viewport, event: InputEvent, _shape_idx: int) -> vo
 		if event.double_click:
 			unit_clicked.emit(slot_index)
 
+static var _sep_cache_frame: int = -1
+static var _sep_cache_units: Array = []
+static var _sep_cache_enemies: Array = []
+
 func _get_separation_force(group_name: String, min_dist: float = 44.0) -> Vector2:
+	var fid := Engine.get_physics_frames()
+	if _sep_cache_frame != fid:
+		_sep_cache_frame = fid
+		_sep_cache_units = get_tree().get_nodes_in_group("player_units")
+		_sep_cache_enemies = get_tree().get_nodes_in_group("enemies")
+	var list: Array = _sep_cache_units if group_name == "player_units" else (_sep_cache_enemies if group_name == "enemies" else get_tree().get_nodes_in_group(group_name))
 	var push := Vector2.ZERO
-	for other in get_tree().get_nodes_in_group(group_name):
+	var min_d2 := min_dist * min_dist
+	for other in list:
 		if other == self or not is_instance_valid(other):
 			continue
 		if other.get("is_dead") == true or other.get("stationed_on_tower") == true:
@@ -873,7 +1114,7 @@ func _get_separation_force(group_name: String, min_dist: float = 44.0) -> Vector
 			continue
 		var iso_diff := Vector2(diff.x, diff.y * 1.45)
 		var d2 := iso_diff.length_squared()
-		if d2 > 0.0001 and d2 < min_dist * min_dist:
+		if d2 > 0.0001 and d2 < min_d2:
 			var d := sqrt(d2)
 			push += diff.normalized() * ((min_dist - d) / min_dist)
 	return push
@@ -884,12 +1125,22 @@ func _resolve_visual_hand_rank() -> int:
 	if card_data.highest_fusion_hand > 0:
 		return card_data.highest_fusion_hand
 	match card_data.ascended_form:
+		CardData.AscendedForm.IMPOSSIBLE_DIVINE: return 18
+		CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: return 15
+		CardData.AscendedForm.MYTH_FIVE_FLUSH: return 13
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE: return 12
+		CardData.AscendedForm.MYTH_FOUR_FLUSH: return 11
+		CardData.AscendedForm.MYTH_FIVE_KIND: return 10
 		CardData.AscendedForm.ROYAL_MONARCH: return 9
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: return 8
+		CardData.AscendedForm.FOUR_KIND_CHAMPION: return 7
 		CardData.AscendedForm.FULL_HOUSE_PARAGON: return 6
 		CardData.AscendedForm.GREATER_FLUSH: return 5
 		CardData.AscendedForm.STRAIGHT_AVATAR: return 4
-	if card_data.evolution_tier >= 7: return 9
+	if card_data.evolution_tier >= 10: return 13
+	if card_data.evolution_tier == 9: return 11
+	if card_data.evolution_tier == 8: return 10
+	if card_data.evolution_tier == 7: return 9
 	if card_data.evolution_tier == 6: return 8
 	if card_data.evolution_tier == 5: return 7
 	if card_data.evolution_tier == 4: return 3
@@ -911,15 +1162,35 @@ func _update_fusion_visuals() -> void:
 	if is_hovered or is_tactical_selected:
 		outline_col = Color.WHITE
 		outline_mode = 0
-	elif hand_rank >= 9 or card_data.ascended_form == CardData.AscendedForm.ROYAL_MONARCH:
+	elif hand_rank >= 14:
+		outline_col = Color(0.32, 0.96, 1.0, 1.0)
+		outline_col_b = Color(1.0, 0.88, 0.34, 1.0)
+		outline_mode = 2 # Impossible Combinations — Cosmic Cyan/Gold Prismatic
+	elif hand_rank == 13 or card_data.ascended_form == CardData.AscendedForm.MYTH_FIVE_FLUSH:
+		outline_col = Color(1.0, 0.32, 0.62, 1.0)
+		outline_col_b = Color(1.0, 0.92, 0.34, 1.0)
+		outline_mode = 2 # Myth: 5 of a Kind Flush — Cosmic Prismatic Rainbow
+	elif hand_rank == 12 or card_data.ascended_form == CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+		outline_col = Color(1.0, 0.18, 0.32, 1.0)
+		outline_col_b = Color(1.0, 0.88, 0.24, 1.0)
+		outline_mode = 1 # Myth: Flush House — Crimson & Solar Gold
+	elif hand_rank == 11 or card_data.ascended_form == CardData.AscendedForm.MYTH_FOUR_FLUSH:
+		outline_col = Color(1.0, 0.22, 0.84, 1.0)
+		outline_col_b = Color(0.46, 0.28, 1.0, 1.0)
+		outline_mode = 1 # Myth: 4 of a Kind Flush — Astral Magenta & Violet
+	elif hand_rank == 10 or card_data.ascended_form == CardData.AscendedForm.MYTH_FIVE_KIND:
+		outline_col = Color(0.18, 0.96, 1.0, 1.0)
+		outline_col_b = Color(1.0, 0.86, 0.28, 1.0)
+		outline_mode = 1 # Myth: 5 of a Kind — Celestial Frost & Gold
+	elif hand_rank == 9 or card_data.ascended_form == CardData.AscendedForm.ROYAL_MONARCH:
 		outline_col = Color(1.0, 0.3, 0.4, 1.0)
-		outline_mode = 2 # Animated moving rainbow for Monarch
+		outline_mode = 2 # Animated moving rainbow for Royal Monarch
 	elif hand_rank == 8 or card_data.ascended_form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 		outline_col = Color(0.22, 0.92, 1.0, 1.0)
 		outline_col_b = Color(0.88, 0.28, 1.0, 1.0)
 		outline_mode = 1 # Two-color animated gradient for Sovereign
-	elif hand_rank == 7:
-		outline_col = Color(1.0, 0.48, 0.14, 1.0) # Four of a Kind: Flame Orange
+	elif hand_rank == 7 or card_data.ascended_form == CardData.AscendedForm.FOUR_KIND_CHAMPION:
+		outline_col = Color(1.0, 0.48, 0.14, 1.0) # Four of a Kind Champion: Flame Orange
 	elif hand_rank == 6:
 		outline_col = Color(1.0, 0.26, 0.56, 1.0) # Paragon: Crimson Rose
 	elif hand_rank == 5:
@@ -1012,6 +1283,11 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	_base_move_speed = move_speed
 	_base_attack_wait = attack_timer.wait_time
 	_base_lifesteal = 0.0
+	_base_skill_max_cooldown = skill_max_cooldown
+	_base_skill_stamina_cost = skill_stamina_cost
+	_perm_damage_reduction = 0.0
+	_perm_reflect_ratio = 0.0
+	_execute_bonus = 0.0
 	_skill_power_mult = 1.0
 	var raw_stance := clampi(data.combat_stance, 0, 2)
 	base_stance = CombatStance.DEFENSE if raw_stance == int(CombatStance.DEFENSE) else CombatStance.ATTACK
@@ -1056,13 +1332,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	# --- 1. JOKER & ASCENDED FORM SPRITE OVERRIDES ---
 	if data.is_joker:
 		var variant := "MoonJoker" if data.is_moon_joker() else "SunJoker"
-		var j_form: String = {
-			CardData.AscendedForm.STRAIGHT_AVATAR: "Ascend",
-			CardData.AscendedForm.GREATER_FLUSH: "Greater",
-			CardData.AscendedForm.FULL_HOUSE_PARAGON: "Paragon",
-			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign",
-			CardData.AscendedForm.ROYAL_MONARCH: "Monarch",
-		}.get(data.ascended_form, "")
+		var j_form: String = CardData.get_form_portrait_prefix(data.ascended_form)
 		var joker_path := ("res://assets/sprites/units/%s%s.png" % [j_form, variant]) if j_form != "" else ("res://assets/sprites/units/moonJoker.png" if data.is_moon_joker() else "res://assets/sprites/units/sunJoker.png")
 		if ResourceLoader.exists(joker_path):
 			sprite.texture = load(joker_path) as Texture2D
@@ -1076,19 +1346,13 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			CardData.Suit.CLUB: "Golem",
 			CardData.Suit.DIAMOND: "Elf",
 		}.get(data.suit, "Wyvern")
-		var form_prefix: String = {
-			CardData.AscendedForm.STRAIGHT_AVATAR: "Ascend",
-			CardData.AscendedForm.GREATER_FLUSH: "Greater",
-			CardData.AscendedForm.FULL_HOUSE_PARAGON: "Paragon",
-			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign",
-			CardData.AscendedForm.ROYAL_MONARCH: "Monarch",
-		}.get(data.ascended_form, "")
+		var form_prefix: String = CardData.get_form_portrait_prefix(data.ascended_form)
 
 		if form_prefix != "":
 			var path := "res://assets/sprites/units/%s%s.png" % [form_prefix, suit_name]
 			if ResourceLoader.exists(path):
 				var tex := load(path) as Texture2D
-				sprite.texture = _get_sheet_frame(tex, 4, 4, 0) # Frame 0 for 4x4 sheets, full image for 64x64 Elf
+				sprite.texture = _get_sheet_frame(tex, 4, 4, 0) # Frame 0 for 4x4 sheets, full image for single portraits
 				used_custom_sprite = true
 
 	# Fallback tint only if the custom sprite file isn't found yet
@@ -1178,7 +1442,10 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 		var board := get_tree().get_first_node_in_group("board_manager")
 		if board == null or board.get("training_mode") != true:
 			if ai_controller.has_method("load_suit_policy"):
-				ai_controller.load_suit_policy(data.suit, "800k")
+				var policy_var := "200k"
+				if board != null and board.has_method("get_drl_policy_variant"):
+					policy_var = str(board.call("get_drl_policy_variant"))
+				ai_controller.load_suit_policy(data.suit, policy_var)
 	var board_ref2 := get_tree().get_first_node_in_group("board_manager")
 	if board_ref2 != null and board_ref2.get("active_run_buffs") is Dictionary:
 		apply_run_buffs(board_ref2.get("active_run_buffs"))
@@ -1303,14 +1570,22 @@ func _resolve_action_sheet(data: CardData, action_slug: String) -> Texture2D:
 		var j_path := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, action_slug]
 		if ResourceLoader.exists(j_path):
 			return load(j_path) as Texture2D
+		var fallback_action := "move" if action_slug == "dash" else "attack"
+		if data.ascended_form != CardData.AscendedForm.NONE:
+			# Never revert evolved Jokers (Ascended/Greater/.../Divine) back to tier-1 base Joker sprites during dash or skill.
+			var j_fb := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, fallback_action]
+			if ResourceLoader.exists(j_fb):
+				return load(j_fb) as Texture2D
+			var j_idle_fb := "res://assets/sprites/units/%s_idle_sheet.png" % joker_slug
+			if ResourceLoader.exists(j_idle_fb):
+				return load(j_idle_fb) as Texture2D
 		var base_j := "moon_joker" if data.is_moon_joker() else "sun_joker"
 		var j_base_path := "res://assets/sprites/units/%s_%s_sheet.png" % [base_j, action_slug]
 		if ResourceLoader.exists(j_base_path):
 			return load(j_base_path) as Texture2D
-		var fallback_action := "move" if action_slug == "dash" else "attack"
-		var j_fb := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, fallback_action]
-		if ResourceLoader.exists(j_fb):
-			return load(j_fb) as Texture2D
+		var j_fb2 := "res://assets/sprites/units/%s_%s_sheet.png" % [joker_slug, fallback_action]
+		if ResourceLoader.exists(j_fb2):
+			return load(j_fb2) as Texture2D
 		return null
 
 	var suit_slug: String = SUIT_SHEET_SLUG.get(data.suit, "")
@@ -1328,6 +1603,9 @@ func _resolve_action_sheet(data: CardData, action_slug: String) -> Texture2D:
 			var asc_fallback := "res://assets/sprites/units/%s_%s_%s_sheet.png" % [form_prefix, suit_slug, fallback_action]
 			if ResourceLoader.exists(asc_fallback):
 				return load(asc_fallback) as Texture2D
+			var asc_idle := "res://assets/sprites/units/%s_%s_idle_sheet.png" % [form_prefix, suit_slug]
+			if ResourceLoader.exists(asc_idle):
+				return load(asc_idle) as Texture2D
 
 	var base_path := "res://assets/sprites/units/%s_%s_sheet.png" % [suit_slug, action_slug]
 	if ResourceLoader.exists(base_path):
@@ -1491,6 +1769,7 @@ func set_combat_stance(new_stance: CombatStance) -> void:
 			stance = new_stance
 		if card_data != null:
 			card_data.combat_stance = int(base_stance)
+	_sync_combat_arrow_color()
 	queue_redraw()
 
 
@@ -1510,6 +1789,7 @@ func break_stay() -> void:
 	if card_data != null:
 		card_data.combat_stance = int(base_stance)
 		card_data.is_staying = false
+	_sync_combat_arrow_color()
 	queue_redraw()
 
 
@@ -1522,6 +1802,7 @@ func _get_order_walk_duration(target_pos: Vector2) -> float:
 func set_order_target(pos: Vector2) -> void:
 	order_target_pos = _clamp_to_full_map(pos)
 	has_order_point = true
+	_order_kill_resumed = false
 	var prev_gate := assigned_gate_id
 	_order_gate_id = ""
 	if is_inside_tree() and not is_training_unit:
@@ -1561,8 +1842,20 @@ func is_post_kill_order_active() -> bool:
 
 
 func _on_unit_killed_enemy() -> void:
-	if has_order_point:
+	if has_order_point and not _order_kill_resumed:
+		_order_kill_resumed = true
 		_order_move_timer = _get_order_walk_duration(order_target_pos)
+
+
+func _clear_shared_order_at(reached_pos: Vector2) -> void:
+	clear_order_target()
+	if not is_inside_tree() or is_training_unit:
+		return
+	for node in get_tree().get_nodes_in_group("player_units"):
+		if node is BaseUnit and node != self and is_instance_valid(node):
+			var ally := node as BaseUnit
+			if ally.has_order_point and ally.order_target_pos.distance_to(reached_pos) <= 28.0:
+				ally.clear_order_target()
 
 
 func apply_run_buffs(buffs: Dictionary) -> void:
@@ -1574,6 +1867,13 @@ func apply_run_buffs(buffs: Dictionary) -> void:
 	var atk_spd_mult: float = float(buffs.get("atk_speed_mult", 1.0))
 	var ls_bonus: float = float(buffs.get("lifesteal_bonus", 0.0))
 	var sk_dmg: float = float(buffs.get("skill_dmg_mult", 1.0))
+	var perm_dr: float = clampf(float(buffs.get("damage_reduction", 0.0)), -0.45, 0.55)
+	var perm_ref: float = clampf(float(buffs.get("thorn_reflect", 0.0)), 0.0, 0.85)
+	var cd_mult: float = clampf(float(buffs.get("skill_cd_mult", 1.0)), 0.45, 1.0)
+	var stam_mult: float = clampf(float(buffs.get("skill_stam_mult", 1.0)), 0.50, 1.80)
+	var exec_b: float = clampf(float(buffs.get("execute_bonus", 0.0)), 0.0, 1.20)
+	var evo_mult: float = float(buffs.get("evo_power_mult", 1.0)) if (card_data != null and card_data.evolution_tier >= 2) else 1.0
+	var base_atk_curse: float = float(buffs.get("base_tier_atk_mult", 1.0)) if (card_data != null and card_data.evolution_tier <= 1) else 1.0
 	if card_data != null:
 		var rank_mult := 1.0 + (card_data.rank - 2) * 0.06
 		var tier_mult := 1.0 + (card_data.evolution_tier - 1) * 0.45
@@ -1609,9 +1909,9 @@ func apply_run_buffs(buffs: Dictionary) -> void:
 					base_spd = 100.0
 					base_wait = 0.78
 		var prev_ratio := hp / maxf(1.0, max_hp)
-		max_hp = (base_hp * rank_mult * tier_mult + card_data.bonus_hp) * hp_mult
+		max_hp = (base_hp * rank_mult * tier_mult + card_data.bonus_hp) * hp_mult * evo_mult
 		hp = clampf(max_hp * prev_ratio, 1.0, max_hp)
-		attack_damage = (base_atk * rank_mult * tier_mult + card_data.bonus_atk) * atk_mult
+		attack_damage = (base_atk * rank_mult * tier_mult + card_data.bonus_atk) * atk_mult * evo_mult * base_atk_curse
 		_base_move_speed = base_spd * spd_mult
 		move_speed = _base_move_speed
 		_base_attack_wait = maxf(0.24, base_wait / maxf(0.5, atk_spd_mult))
@@ -1619,6 +1919,11 @@ func apply_run_buffs(buffs: Dictionary) -> void:
 			attack_timer.wait_time = _base_attack_wait
 		_base_lifesteal = ls_bonus
 		_lifesteal_ratio = maxf(_lifesteal_ratio, ls_bonus)
+		_perm_damage_reduction = perm_dr
+		_perm_reflect_ratio = perm_ref
+		_execute_bonus = exec_b
+		skill_max_cooldown = maxf(1.8, _base_skill_max_cooldown * cd_mult)
+		skill_stamina_cost = maxf(8.0, _base_skill_stamina_cost * cd_mult * stam_mult)
 		_skill_power_mult = sk_dmg
 		_relic_base_hp = max_hp
 		_relic_base_atk = attack_damage
@@ -1722,8 +2027,10 @@ func _physics_process(delta: float) -> void:
 		_apply_fallback_tactics()
 	_apply_stance_and_order_steering(delta)
 	
-	var ally_sep := _get_separation_force("player_units", 54.0) * 1.65
-	var enemy_sep := _get_separation_force("enemies", 32.0) * 0.90
+	var ally_sep_r := 44.0 if stance == CombatStance.DEFENSE else 54.0
+	var ally_sep_w := 1.05 if stance == CombatStance.DEFENSE else 1.65
+	var ally_sep := _get_separation_force("player_units", ally_sep_r) * ally_sep_w
+	var enemy_sep := _get_separation_force("enemies", 36.0 if stance == CombatStance.DEFENSE else 32.0) * (1.25 if stance == CombatStance.DEFENSE else 0.90)
 	var prop_avoid := _get_prop_avoidance_force(desired_move_dir)
 	var unstick_bias := _prop_unstick_dir * 1.25 if _prop_unstick_timer > 0.0 else Vector2.ZERO
 	_prop_unstick_timer = maxf(0.0, _prop_unstick_timer - delta)
@@ -1951,41 +2258,69 @@ func _tick_unit_buffs(delta: float) -> void:
 func _get_defense_backline_context(delta: float = 0.016) -> Dictionary:
 	var atk_center := Vector2.ZERO
 	var atk_count := 0
+	var def_units: Array[BaseUnit] = []
 	for node in get_tree().get_nodes_in_group("player_units"):
-		if node is BaseUnit and node != self:
-			var ally := node as BaseUnit
-			if not is_training_unit and assigned_gate_id != "" and ally.assigned_gate_id != "" and ally.assigned_gate_id != assigned_gate_id:
-				continue
-			if not ally.is_dead and ally.stance == CombatStance.ATTACK:
-				atk_center += ally.global_position
-				atk_count += 1
+		if not (node is BaseUnit):
+			continue
+		var ally := node as BaseUnit
+		if ally.is_dead or ally.stationed_on_tower:
+			continue
+		if not is_training_unit and assigned_gate_id != "" and ally.assigned_gate_id != "" and ally.assigned_gate_id != assigned_gate_id:
+			continue
+		if ally.stance == CombatStance.DEFENSE:
+			def_units.append(ally)
+		elif ally != self and ally.stance == CombatStance.ATTACK:
+			atk_center += ally.global_position
+			atk_count += 1
+	var def_idx := def_units.find(self)
+	if def_idx < 0:
+		def_idx = 0
+	var def_count := maxi(1, def_units.size())
 	var gate_mid := (arena_min + arena_max) * 0.5
-	var frontline := (atk_center / float(atk_count)) if atk_count > 0 else global_position
+	if not is_training_unit and assigned_gate_id != "":
+		if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+			_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+		if _cached_map_node != null and _cached_map_node.has_method("get_gate_by_id"):
+			var g_cfg: Dictionary = _cached_map_node.call("get_gate_by_id", assigned_gate_id)
+			if not g_cfg.is_empty():
+				gate_mid = g_cfg.get("plaza_center", gate_mid)
+	var frontline := (atk_center / float(atk_count)) if atk_count > 0 else gate_mid
 
-	# Aggregate proximity-weighted threat direction across ALL nearby gate-relevant enemies so
-	# enemies on multiple sides never snap back_dir by 180 deg every frame.
+	# Aggregate proximity-weighted threat direction and nearest enemy cluster center
 	var threat_vec := Vector2.ZERO
+	var enemy_center := Vector2.ZERO
 	var total_weight := 0.0
+	var enemy_w_sum := 0.0
 	var nearest_threat: Node2D = null
 	var nearest_d := INF
+	var self_nearest_d := INF
+	var self_nearest_enemy: Node2D = null
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e is Node2D and _is_enemy_visible_to_units(e):
-			var d := frontline.distance_to(e.global_position)
+			var en := e as Node2D
+			var ds := global_position.distance_to(en.global_position)
+			if ds < self_nearest_d:
+				self_nearest_d = ds
+				self_nearest_enemy = en
+			var d := frontline.distance_to(en.global_position)
 			if d < nearest_d:
 				nearest_d = d
-				nearest_threat = e as Node2D
+				nearest_threat = en
 			if d <= 340.0:
 				var w := 1.0 / maxf(40.0, d)
-				var from_front: Vector2 = (e.global_position - frontline)
+				var from_front: Vector2 = en.global_position - frontline
 				if from_front.length_squared() > 1.0:
 					threat_vec += from_front.normalized() * w
 					total_weight += w
+				enemy_center += en.global_position * w
+				enemy_w_sum += w
+	if enemy_w_sum > 0.0:
+		enemy_center /= enemy_w_sum
 
 	var desired_back := _defense_back_dir
 	if total_weight > 0.0 and threat_vec.length() >= total_weight * 0.14:
 		desired_back = (-threat_vec).normalized()
 	elif atk_count > 0:
-		# Balanced multi-side pressure: bias gently toward gate sector center rather than oscillating.
 		var to_center := gate_mid - frontline
 		if to_center.length() > 12.0:
 			desired_back = to_center.normalized()
@@ -1995,28 +2330,30 @@ func _get_defense_backline_context(delta: float = 0.016) -> Dictionary:
 	else:
 		_defense_back_dir = _defense_back_dir.lerp(desired_back, clampf(delta * 4.5, 0.0, 1.0)).normalized()
 
-	return { "atk_count": atk_count, "frontline": frontline, "threat": nearest_threat, "back_dir": _defense_back_dir }
+	return {
+		"atk_count": atk_count,
+		"frontline": frontline,
+		"gate_mid": gate_mid,
+		"threat": nearest_threat,
+		"self_threat": self_nearest_enemy,
+		"self_threat_dist": self_nearest_d,
+		"enemy_center": enemy_center,
+		"has_enemy_cluster": enemy_w_sum > 0.0,
+		"back_dir": _defense_back_dir,
+		"def_idx": def_idx,
+		"def_count": def_count,
+	}
 
 
 func _get_order_steer_dir(target_pos: Vector2) -> Vector2:
-	# Route around the central castle moat apron when marching across gates.
-	var crossing_sw_to_se := global_position.x < 1185.0 and target_pos.x > 1215.0
-	var crossing_se_to_sw := global_position.x > 1215.0 and target_pos.x < 1185.0
-	if (crossing_sw_to_se or crossing_se_to_sw) and global_position.y < 595.0:
-		var skirt_x := 1200.0 if absf(global_position.x - 1200.0) > 95.0 else target_pos.x
-		var waypoint := Vector2(skirt_x, 624.0)
-		var to_wp := waypoint - global_position
-		if to_wp.length() > 6.0:
-			return to_wp.normalized()
-	var to_ord := target_pos - global_position
-	return to_ord.normalized() if to_ord.length() > 0.5 else Vector2.ZERO
+	return _steer_with_nav(target_pos)
 
 
 func _apply_stance_and_order_steering(delta: float) -> void:
 	if has_order_point:
 		var dist_ord := global_position.distance_to(order_target_pos)
-		if dist_ord <= 22.0:
-			clear_order_target()
+		if dist_ord <= 28.0:
+			_clear_shared_order_at(order_target_pos)
 		elif _order_move_timer > 0.0:
 			_order_move_timer -= delta
 			desired_move_dir = _get_order_steer_dir(order_target_pos)
@@ -2034,12 +2371,12 @@ func _apply_stance_and_order_steering(delta: float) -> void:
 		var enemy_close := stay_enemy != null and global_position.distance_to(stay_enemy.global_position) <= STAY_TRIGGER_RADIUS
 		if not enemy_close:
 			var to_hold := _stay_anchor - global_position
-			desired_move_dir = to_hold.normalized() if to_hold.length() > 14.0 else Vector2.ZERO
+			desired_move_dir = _steer_with_nav(_stay_anchor) if to_hold.length() > 14.0 else Vector2.ZERO
 		elif stay_enemy != null:
 			var to_e := stay_enemy.global_position - global_position
 			var edist := to_e.length()
 			if edist > attack_range * 0.90:
-				desired_move_dir = to_e / edist if edist > 0.001 else Vector2.ZERO
+				desired_move_dir = _steer_with_nav(stay_enemy.global_position)
 			else:
 				desired_move_dir = Vector2.ZERO
 		return
@@ -2048,28 +2385,60 @@ func _apply_stance_and_order_steering(delta: float) -> void:
 		var ctx := _get_defense_backline_context(delta)
 		var atk_count: int = int(ctx["atk_count"])
 		var frontline: Vector2 = ctx["frontline"]
+		var gate_mid: Vector2 = ctx["gate_mid"]
 		var threat: Node2D = ctx["threat"]
+		var self_threat: Node2D = ctx["self_threat"]
+		var self_threat_dist: float = float(ctx["self_threat_dist"])
+		var enemy_center: Vector2 = ctx["enemy_center"]
+		var has_cluster: bool = bool(ctx["has_enemy_cluster"])
 		var back_dir: Vector2 = ctx["back_dir"]
-		if atk_count <= 0:
-			_defense_repositioning = false
+		var def_idx: int = int(ctx["def_idx"])
+		var def_count: int = int(ctx["def_count"])
+
+		# Keep defensive units well behind the frontline (>54px ally separation) and spaced laterally from each other
+		var perp := Vector2(-back_dir.y, back_dir.x)
+		var lat_off := (float(def_idx) - float(def_count - 1) * 0.5) * 44.0
+		var base_anchor := (frontline + back_dir * 86.0) if atk_count > 0 else gate_mid
+		var anchor := base_anchor + perp * lat_off
+
+		# Even if a frontline ally charges solo into the enemy pack, keep DEFENSE anchor clear of the enemy cluster
+		var min_safe_enemy_r := 118.0 if (card_data != null and (card_data.suit == CardData.Suit.DIAMOND or card_data.suit == CardData.Suit.HEART)) else 98.0
+		if has_cluster:
+			var from_cluster := anchor - enemy_center
+			var cd := from_cluster.length()
+			if cd < min_safe_enemy_r:
+				var push_dir := from_cluster.normalized() if cd > 1.0 else back_dir
+				anchor = enemy_center + push_dir * min_safe_enemy_r + perp * (lat_off * 0.65)
+		if threat != null and is_instance_valid(threat):
+			var from_th := anchor - threat.global_position
+			var td := from_th.length()
+			if td < min_safe_enemy_r * 0.92:
+				var tdir := from_th.normalized() if td > 1.0 else back_dir
+				anchor = threat.global_position + tdir * (min_safe_enemy_r * 0.92)
+		anchor = _clamp_to_arena(anchor)
+
+		# If an enemy walks directly toward this defensive unit, step cleanly away instead of diving into the brawl
+		if self_threat != null and is_instance_valid(self_threat) and self_threat_dist < (min_safe_enemy_r * 0.86):
+			var away_e := global_position - self_threat.global_position
+			desired_move_dir = (away_e.normalized() if away_e.length_squared() > 1.0 else back_dir)
+			_defense_repositioning = true
 			return
-		# Stand ~34px behind frontline allies with hysteresis deadzone to prevent multi-side jitter.
-		var anchor := _clamp_to_arena(frontline + back_dir * 34.0)
+
 		var to_anchor := anchor - global_position
 		var dist_anchor := to_anchor.length()
 		if _defense_repositioning:
 			if dist_anchor <= 14.0:
 				_defense_repositioning = false
-		elif dist_anchor > 40.0:
+		elif dist_anchor > 30.0:
 			_defense_repositioning = true
 
 		if _defense_repositioning:
-			desired_move_dir = to_anchor.normalized() if dist_anchor > 1.0 else Vector2.ZERO
-		elif dist_anchor > 16.0:
-			# Inside buffer: stop opposing multi-side fallback flee/chase reversals on the spot.
-			desired_move_dir = desired_move_dir * 0.35
-		elif threat != null and global_position.distance_to(threat.global_position) <= attack_range * 1.1:
+			desired_move_dir = _steer_with_nav(anchor)
+		elif dist_anchor > 14.0:
+			desired_move_dir = to_anchor.normalized() * 0.45
+		else:
 			desired_move_dir = Vector2.ZERO
+		return
 
 func apply_defense_buff(dr: float, duration: float) -> void:
 	_damage_reduction = maxf(_damage_reduction, clampf(dr, 0.0, 0.75))
@@ -2206,9 +2575,9 @@ func take_damage(amount: float) -> bool:
 		if is_inside_tree() and not is_training_unit:
 			FloatingText.spawn(get_tree().current_scene, global_position + Vector2(0.0, -14.0), "IMMUNE", Color(1.0, 0.68, 0.25))
 		return false
-	var eff_dr := _damage_reduction
+	var eff_dr := clampf(_perm_damage_reduction + _damage_reduction, -0.45, 0.80)
 	if _relic_base_dr > 0.0:
-		eff_dr = clampf(1.0 - (1.0 - _damage_reduction) * (1.0 - _relic_base_dr), 0.0, 0.85)
+		eff_dr = clampf(1.0 - (1.0 - eff_dr) * (1.0 - _relic_base_dr), -0.45, 0.85)
 	var dmg := amount * (1.0 - eff_dr)
 	if _shield_hp > 0.0:
 		var absorbed := minf(_shield_hp, dmg)
@@ -2218,8 +2587,9 @@ func take_damage(amount: float) -> bool:
 		var p_absorbed := minf(_persistent_shield_hp, dmg)
 		_persistent_shield_hp -= p_absorbed
 		dmg -= p_absorbed
-	if _reflect_ratio > 0.0 and dmg > 0.0 and is_inside_tree():
-		var thorn_dmg := maxf(2.0, amount * _reflect_ratio)
+	var eff_reflect := maxf(_perm_reflect_ratio, _reflect_ratio)
+	if eff_reflect > 0.0 and dmg > 0.0 and is_inside_tree():
+		var thorn_dmg := maxf(2.0, amount * eff_reflect)
 		for en in get_tree().get_nodes_in_group("enemies"):
 			if en is Node2D and is_instance_valid(en) and global_position.distance_to(en.global_position) <= 52.0:
 				if en.has_method("take_damage"):
@@ -2628,7 +2998,7 @@ func snap_to_pedestal(pos: Vector2) -> void:
 	global_position = pos
 	_stay_anchor = pos
 	_stay_anchor_set = true
-	_set_visual_flip_h(false)
+	_set_visual_flip_h(get_gate_idle_flip_h())
 	_set_visual_rotation(0.0)
 	if sprite:
 		sprite.position = Vector2.ZERO
@@ -2644,19 +3014,32 @@ func snap_to_pedestal(pos: Vector2) -> void:
 func _get_prop_avoidance_force(move_dir: Vector2) -> Vector2:
 	if not is_inside_tree():
 		return Vector2.ZERO
-	var cur_frame := Engine.get_physics_frames()
-	if _cached_obstacles_frame < 0 or (cur_frame - _cached_obstacles_frame) >= 30:
-		_cached_obstacles_frame = cur_frame
-		_cached_obstacles = get_tree().get_nodes_in_group("map_obstacles")
+	if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+		_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+	var obs_list: Array = []
+	if _cached_map_node != null and _cached_map_node.has_method("get_cached_obstacles"):
+		obs_list = _cached_map_node.call("get_cached_obstacles")
+	else:
+		var cur_frame := Engine.get_physics_frames()
+		if _cached_obstacles_frame < 0 or (cur_frame - _cached_obstacles_frame) >= 30:
+			_cached_obstacles_frame = cur_frame
+			_cached_obstacles = get_tree().get_nodes_in_group("map_obstacles")
+		obs_list = _cached_obstacles
 	var steer := Vector2.ZERO
 	var is_moving_intent := move_dir.length() > 0.1
-	for obs in _cached_obstacles:
-		if not (obs is Node2D) or not is_instance_valid(obs):
+	for obs in obs_list:
+		var obs_pos := Vector2.ZERO
+		var obs_r := 10.0
+		if obs is Dictionary:
+			obs_pos = obs["pos"]
+			obs_r = float(obs["radius"])
+		elif obs is Node2D and is_instance_valid(obs):
+			obs_pos = (obs as Node2D).global_position
+			obs_r = float((obs as Node).get_meta("obstacle_radius", 10.0))
+		else:
 			continue
-		var obs_node := obs as Node2D
-		var obs_r := float(obs_node.get_meta("obstacle_radius", 10.0))
 		var clear_r := obs_r + (22.0 if is_moving_intent else 13.0)
-		var diff := global_position - obs_node.global_position
+		var diff := global_position - obs_pos
 		if absf(diff.x) > clear_r or absf(diff.y) > clear_r:
 			continue
 		var iso_d2 := diff.x * diff.x + (diff.y * 1.45) * (diff.y * 1.45)
@@ -2714,27 +3097,38 @@ func _is_enemy_visible_to_units(enemy: Node) -> bool:
 		return false
 	if enemy.get("is_dead") == true:
 		return false
-	if not is_training_unit and enemy.get("has_entered_frame") == false:
+	var e_pos := (enemy as Node2D).global_position if enemy is Node2D else global_position
+	var near_threat_r := maxf(210.0, attack_range + 65.0)
+	var dist_self := global_position.distance_to(e_pos) if enemy is Node2D else INF
+	if not is_training_unit and enemy.get("has_entered_frame") == false and dist_self > near_threat_r:
 		return false
-	if not is_training_unit and assigned_gate_id != "":
-		var e_gate := str(enemy.get("target_gate_id")) if enemy.get("target_gate_id") != null else ""
-		if e_gate != "" and e_gate != assigned_gate_id:
-			var near_self := enemy is Node2D and global_position.distance_to((enemy as Node2D).global_position) <= 135.0
-			var ordered_there := has_order_point and _order_gate_id == e_gate
-			if not near_self and not ordered_there:
+	if not is_training_unit:
+		if _cached_map_node == null or not is_instance_valid(_cached_map_node):
+			_cached_map_node = get_tree().get_first_node_in_group("arena_map")
+		if assigned_gate_id != "":
+			var e_gate := str(enemy.get("target_gate_id")) if enemy.get("target_gate_id") != null else ""
+			if e_gate != "" and e_gate != assigned_gate_id:
+				var near_self := dist_self <= near_threat_r
+				var ordered_there := has_order_point and _order_gate_id == e_gate
+				if not near_self and not ordered_there:
+					return false
+		# Keep units stationed near the castle until enemies reach the inner castle-side detection zone (unless already close to this unit)
+		if dist_self > near_threat_r and _cached_map_node != null and _cached_map_node.has_method("is_in_unit_detection_zone"):
+			var check_gate := _order_gate_id if (has_order_point and _order_gate_id != "") else assigned_gate_id
+			if not bool(_cached_map_node.call("is_in_unit_detection_zone", e_pos, check_gate)):
 				return false
 	return true
 
 
 func _get_nearest_enemy_distance() -> float:
-	var min_dist := INF
+	var min_d2 := INF
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not _is_enemy_visible_to_units(enemy):
 			continue
-		var d := global_position.distance_to(enemy.global_position)
-		if d < min_dist:
-			min_dist = d
-	return min_dist
+		var d2 := global_position.distance_squared_to(enemy.global_position)
+		if d2 < min_d2:
+			min_d2 = d2
+	return sqrt(min_d2) if min_d2 < INF else INF
 
 func trigger_skill() -> void:
 	if is_dead or not _is_combat_active() or _is_action_locked() or _skill_pending or skill_cooldown > 0.0 or card_data == null:
@@ -2821,54 +3215,92 @@ func _trigger_ascended_skill(form: CardData.AscendedForm) -> int:
 			CardData.AscendedForm.GREATER_FLUSH:
 				AudioManager.play("water_splash", 0.08, -3.0)
 				AudioManager.play("mystic_submerge", 0.06, -5.0)
-			CardData.AscendedForm.FULL_HOUSE_PARAGON:
+			CardData.AscendedForm.FULL_HOUSE_PARAGON, CardData.AscendedForm.FOUR_KIND_CHAMPION:
 				AudioManager.play("arcane_charge", 0.06, -5.0)
 				AudioManager.play("explosion_med", 0.08, -5.0)
-			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, CardData.AscendedForm.MYTH_FIVE_KIND:
 				AudioManager.play("magic_ui_2", 0.06, -3.0)
 				AudioManager.play("explosion_large", 0.06, -4.0)
-			CardData.AscendedForm.ROYAL_MONARCH:
+			CardData.AscendedForm.ROYAL_MONARCH, CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE, CardData.AscendedForm.MYTH_FIVE_FLUSH, CardData.AscendedForm.IMPOSSIBLE_CELESTIAL, CardData.AscendedForm.IMPOSSIBLE_DIVINE:
 				AudioManager.play("explosion_large", 0.06, -3.0)
-	var tier_idx: int = {
-		CardData.AscendedForm.STRAIGHT_AVATAR: 1,
-		CardData.AscendedForm.GREATER_FLUSH: 2,
-		CardData.AscendedForm.FULL_HOUSE_PARAGON: 3,
-		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: 4,
-		CardData.AscendedForm.ROYAL_MONARCH: 5,
-	}.get(form, 1)
+	var dispatch_meta: Array = {
+		CardData.AscendedForm.STRAIGHT_AVATAR: [1, CardData.AscendedForm.STRAIGHT_AVATAR, 1.0],
+		CardData.AscendedForm.GREATER_FLUSH: [2, CardData.AscendedForm.GREATER_FLUSH, 1.0],
+		CardData.AscendedForm.FULL_HOUSE_PARAGON: [3, CardData.AscendedForm.FULL_HOUSE_PARAGON, 1.0],
+		CardData.AscendedForm.FOUR_KIND_CHAMPION: [4, CardData.AscendedForm.FOUR_KIND_CHAMPION, 1.0],
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: [4, CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, 1.0],
+		CardData.AscendedForm.ROYAL_MONARCH: [5, CardData.AscendedForm.ROYAL_MONARCH, 1.0],
+		CardData.AscendedForm.MYTH_FIVE_KIND: [6, CardData.AscendedForm.MYTH_FIVE_KIND, 1.0],
+		CardData.AscendedForm.MYTH_FOUR_FLUSH: [7, CardData.AscendedForm.MYTH_FOUR_FLUSH, 1.0],
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE: [8, CardData.AscendedForm.MYTH_FLUSH_HOUSE, 1.0],
+		CardData.AscendedForm.MYTH_FIVE_FLUSH: [9, CardData.AscendedForm.MYTH_FIVE_FLUSH, 1.0],
+		CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: [10, CardData.AscendedForm.MYTH_FLUSH_HOUSE, 1.22],
+		CardData.AscendedForm.IMPOSSIBLE_DIVINE: [11, CardData.AscendedForm.MYTH_FIVE_FLUSH, 1.42],
+	}.get(form, [1, form, 1.0])
+	if form == CardData.AscendedForm.IMPOSSIBLE_CELESTIAL or form == CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+		_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, global_position, 4, 4, 14, 18.0, Vector2.ZERO, Vector2.ONE * (1.35 if form == CardData.AscendedForm.IMPOSSIBLE_DIVINE else 1.15), true, Color(0.55, 1.15, 1.35))
+		if form == CardData.AscendedForm.IMPOSSIBLE_DIVINE:
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, global_position, 4, 4, 14, 16.0, Vector2.ZERO, Vector2.ONE * 1.25, true, Color(0.85, 1.15, 1.4))
+	var tier_idx: int = int(dispatch_meta[0])
+	var dispatch_form: CardData.AscendedForm = dispatch_meta[1] as CardData.AscendedForm
+	var extra_mult: float = float(dispatch_meta[2])
+	var prev_mult: float = _skill_power_mult
+	_skill_power_mult *= extra_mult
+	match form:
+		CardData.AscendedForm.STRAIGHT_AVATAR:
+			_spawn_sheet_vfx(ASCENDED_NOVA_VFX_SHEET, global_position, 9, 1, 9, 16.0, Vector2.ZERO, Vector2.ONE * 1.10, true, SUIT_VFX_TINT.get(card_data.suit, Color.WHITE) if card_data != null else Color.WHITE)
+		CardData.AscendedForm.GREATER_FLUSH:
+			_spawn_sheet_vfx(GREATER_TEMPEST_VFX_SHEET, global_position, 9, 1, 9, 15.0, Vector2.ZERO, Vector2.ONE * 1.18, true, SUIT_VFX_TINT.get(card_data.suit, Color.WHITE) if card_data != null else Color.WHITE)
+		CardData.AscendedForm.FULL_HOUSE_PARAGON:
+			_spawn_sheet_vfx(PARAGON_CONVERGENCE_VFX_SHEET, global_position, 9, 1, 9, 16.0, Vector2.ZERO, Vector2.ONE * 1.25, true, SUIT_VFX_TINT.get(card_data.suit, Color.WHITE) if card_data != null else Color.WHITE)
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			_spawn_sheet_vfx(SOVEREIGN_DECREE_VFX_SHEET, global_position, 9, 1, 9, 16.0, Vector2.ZERO, Vector2.ONE * 1.35, true, Color.WHITE)
+		CardData.AscendedForm.ROYAL_MONARCH:
+			_spawn_sheet_vfx(MONARCH_CATACLYSM_VFX_SHEET, global_position, 9, 1, 9, 16.0, Vector2.ZERO, Vector2.ONE * 1.40, true, Color.WHITE)
+	var out := 0
 	if card_data != null and card_data.is_joker:
 		if card_data.is_moon_joker():
-			return _skill_evo_moon_joker(tier_idx, form)
-		return _skill_evo_sun_joker(tier_idx, form)
-	match card_data.suit:
-		CardData.Suit.SPADE:
-			return _skill_evo_wyvern(tier_idx, form)
-		CardData.Suit.HEART:
-			return _skill_evo_phoenix(tier_idx, form)
-		CardData.Suit.CLUB:
-			return _skill_evo_golem(tier_idx, form)
-		CardData.Suit.DIAMOND:
-			return _skill_evo_archer(tier_idx, form)
-	return 0
+			out = _skill_evo_moon_joker(tier_idx, dispatch_form)
+		else:
+			out = _skill_evo_sun_joker(tier_idx, dispatch_form)
+	else:
+		match card_data.suit:
+			CardData.Suit.SPADE:
+				out = _skill_evo_wyvern(tier_idx, dispatch_form)
+			CardData.Suit.HEART:
+				out = _skill_evo_phoenix(tier_idx, dispatch_form)
+			CardData.Suit.CLUB:
+				out = _skill_evo_golem(tier_idx, dispatch_form)
+			CardData.Suit.DIAMOND:
+				out = _skill_evo_archer(tier_idx, dispatch_form)
+	_skill_power_mult = prev_mult
+	return out
 
 
 func _collect_enemies_in_range(max_range: float) -> Array[Node2D]:
 	var out: Array[Node2D] = []
+	var max_r2 := max_range * max_range
 	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node2D and _is_enemy_visible_to_units(node) and global_position.distance_to(node.global_position) <= max_range:
+		if node is Node2D and _is_enemy_visible_to_units(node) and global_position.distance_squared_to(node.global_position) <= max_r2:
 			out.append(node as Node2D)
 	return out
 
 func _deal_enemy_damage(enemy: Node, dmg: float) -> bool:
 	if enemy == null or not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
 		return false
+	var eff_dmg := dmg
+	if _execute_bonus > 0.0 and ("hp" in enemy) and ("max_hp" in enemy):
+		var e_hp := float(enemy.get("hp"))
+		var e_max := maxf(1.0, float(enemy.get("max_hp")))
+		if e_hp <= e_max * 0.50:
+			eff_dmg *= (1.0 + _execute_bonus)
 	var armor_pierce := false
 	if not is_training_unit and is_inside_tree():
 		var board_ap := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 		if board_ap != null and board_ap.has_method("does_unit_pierce_armor"):
 			armor_pierce = board_ap.does_unit_pierce_armor(self)
-	var killed: bool = enemy.take_damage(dmg, armor_pierce) if armor_pierce else enemy.take_damage(dmg)
-	var recorded := dmg
+	var killed: bool = enemy.take_damage(eff_dmg, armor_pierce) if armor_pierce else enemy.take_damage(eff_dmg)
+	var recorded := eff_dmg
 	if "last_damage_taken" in enemy:
 		recorded = float(enemy.last_damage_taken)
 	if recorded > 0.0 and not is_training_unit and is_inside_tree():
@@ -2974,6 +3406,98 @@ func _skill_evo_wyvern(tier_idx: int, form: CardData.AscendedForm) -> int:
 					_hit_enemy_node(target_n, dealt)
 			heal(total_dmg * 0.35)
 
+		CardData.AscendedForm.FOUR_KIND_CHAMPION:
+			# Ravenblade Flurry: Step rapidly across up to 4 enemies carving royal halberd slashes + Bleed + Stamina.
+			var hits := _collect_enemies_in_range(235.0)
+			if hits.is_empty():
+				return 0
+			hits.sort_custom(func(a, b): return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position))
+			var strikes := mini(4, hits.size())
+			for i in range(strikes):
+				var en := hits[i]
+				if is_instance_valid(en):
+					affected += 1
+					_spawn_dash_afterimages(global_position, en.global_position)
+					_spawn_sheet_vfx(VFX_KINGDOM_HALBERD_CLEAVE, en.global_position, 4, 3, 12, 16.0, Vector2.ZERO, Vector2.ONE * 1.15, false, Color(1.0, 0.92, 1.12))
+					if en.has_method("apply_dot"):
+						en.apply_dot(attack_damage * 0.70, 2.5, Color(0.85, 0.45, 1.25))
+					_hit_enemy_node(en, attack_damage * 2.15)
+			var bm_ch := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+			if bm_ch:
+				bm_ch.add_squad_stamina(12.0)
+
+		CardData.AscendedForm.MYTH_FIVE_KIND:
+			# Inquisitor's Verdict: Stamp top 2 threats with Astral Sigil pulling nearby foes in + 35% Vulnerability.
+			var pool := _collect_enemies_in_range(260.0)
+			if pool.is_empty():
+				return 0
+			pool.sort_custom(func(a, b): return float(a.get("hp")) > float(b.get("hp")))
+			for i in range(mini(2, pool.size())):
+				var boss := pool[i]
+				if is_instance_valid(boss):
+					_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, boss.global_position, 4, 4, 14, 18.0, Vector2.ZERO, Vector2.ONE * 0.72, false, Color(0.95, 0.75, 1.35))
+					for en in _collect_enemies_in_range(270.0):
+						if is_instance_valid(en) and en.global_position.distance_to(boss.global_position) <= 86.0:
+							affected += 1
+							en.global_position = _clamp_to_arena(en.global_position.lerp(boss.global_position, 0.45))
+							if en.has_method("apply_vulnerable"):
+								en.apply_vulnerable(1.35, 4.0)
+							_hit_enemy_node(en, attack_damage * 2.85)
+
+		CardData.AscendedForm.MYTH_FOUR_FLUSH:
+			# Spectral Templar Slash: Carve a 210px royal templar corridor + 30% DR barrier.
+			var target := _find_nearest_enemy()
+			if target == null:
+				target = enemies[0]
+			var start_p := global_position
+			var aim_dir := (target.global_position - start_p).normalized() if start_p.distance_to(target.global_position) > 1.0 else Vector2.RIGHT
+			var end_p := _clamp_to_arena(start_p + aim_dir * 210.0)
+			_spawn_dash_afterimages(start_p, end_p)
+			_spawn_vfx_beam(start_p + Vector2(0.0, -12.0), end_p + Vector2(0.0, -12.0), Color(0.90, 0.48, 1.35))
+			global_position = end_p
+			apply_defense_buff(0.30, 3.5)
+			_spawn_sheet_vfx(VFX_KINGDOM_HALBERD_CLEAVE, end_p, 4, 3, 12, 16.0, Vector2.ZERO, Vector2.ONE * 1.45, false, Color(1.05, 0.72, 1.35))
+			for en in enemies:
+				if is_instance_valid(en):
+					var cp := Geometry2D.get_closest_point_to_segment(en.global_position, start_p, end_p)
+					if en.global_position.distance_to(cp) <= 36.0:
+						affected += 1
+						_spawn_sheet_vfx(VFX_KINGDOM_ABYSSAL_CROWN, en.global_position, 4, 3, 12, 16.0, Vector2.ZERO, Vector2.ONE * 0.65, false, Color(1.0, 0.72, 1.3))
+						_hit_enemy_node(en, attack_damage * 3.0)
+
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			# Abyssal Execution: Summon Abyssal Crown over densest pack for missing-HP execute damage + 35% siphon heal.
+			var center := _find_densest_enemy_center(270.0, 90.0)
+			if center == Vector2.ZERO:
+				return 0
+			_spawn_sheet_vfx(VFX_KINGDOM_ABYSSAL_CROWN, center, 4, 3, 12, 16.0, Vector2.ZERO, Vector2.ONE * 0.95, true, Color.WHITE)
+			var total_dealt := 0.0
+			for en in _collect_enemies_in_range(290.0):
+				if is_instance_valid(en) and center.distance_to(en.global_position) <= 95.0:
+					affected += 1
+					var miss_ratio := clampf(1.0 - float(en.get("hp")) / maxf(1.0, float(en.get("max_hp"))), 0.0, 1.0)
+					var dmg_m := attack_damage * (2.6 + miss_ratio * 1.6)
+					total_dealt += dmg_m
+					_hit_enemy_node(en, dmg_m)
+			heal(total_dealt * 0.35)
+
+		CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			# Nightlord Apocalypse: Chain 5 crown-halberd executions + Eclipse Frenzy + Dash reset.
+			var targets := _collect_enemies_in_range(310.0)
+			if targets.is_empty():
+				return 0
+			targets.sort_custom(func(a, b): return float(a.get("hp")) > float(b.get("hp")))
+			for i in range(mini(5, targets.size())):
+				var en := targets[i]
+				if is_instance_valid(en):
+					affected += 1
+					_spawn_dash_afterimages(global_position, en.global_position)
+					_spawn_sheet_vfx(VFX_KINGDOM_ABYSSAL_CROWN, en.global_position, 4, 3, 12, 16.0, Vector2.ZERO, Vector2.ONE * 0.85, true, Color(1.1, 0.78, 1.35))
+					_spawn_sheet_vfx(VFX_KINGDOM_HALBERD_CLEAVE, en.global_position, 4, 3, 12, 18.0, Vector2.ZERO, Vector2.ONE * 1.25, false, Color(1.15, 0.85, 1.4))
+					_hit_enemy_node(en, attack_damage * 3.85)
+			apply_frenzy_buff(1.35, 1.40, 0.35, 4.5)
+			dash_cooldown = 0.0
+
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			# Phantom Guillotine: Execute dive onto the highest-HP enemy (+missing HP execute) + vortex pull + dash reset.
 			var pool := _collect_enemies_in_range(250.0)
@@ -3077,6 +3601,79 @@ func _skill_evo_phoenix(tier_idx: int, form: CardData.AscendedForm) -> int:
 			if b3:
 				b3.add_squad_stamina(22.0)
 
+		CardData.AscendedForm.FOUR_KIND_CHAMPION:
+			# Brazier Benediction: Ignite Solar Mandate healing nearby allies (2.15x ATK) & scorching foes + Burn DoT.
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, global_position, 4, 4, 14, 15.0, Vector2(0.0, -10.0), Vector2.ONE * 0.90, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 135.0:
+					affected += 1
+					node.heal(attack_damage * 2.15, self)
+			for en in _collect_enemies_in_range(115.0):
+				if is_instance_valid(en):
+					affected += 1
+					_hit_enemy_node(en, attack_damage * 1.75)
+					if is_instance_valid(en) and en.has_method("apply_dot"):
+						en.apply_dot(attack_damage * 0.60, 2.8, Color(1.25, 0.82, 0.30))
+
+		CardData.AscendedForm.MYTH_FIVE_KIND:
+			# Cathedral Choir: Call Cathedral Light pillars onto top 3 lowest-HP allies (2.65x ATK heal + 35% DR).
+			var allies: Array[BaseUnit] = []
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead:
+					allies.append(node as BaseUnit)
+			allies.sort_custom(func(a, b): return (a.hp / maxf(1.0, a.max_hp)) < (b.hp / maxf(1.0, b.max_hp)))
+			for i in range(mini(3, allies.size())):
+				var ally := allies[i]
+				affected += 1
+				_spawn_sheet_vfx(VFX_KINGDOM_CATHEDRAL_LIGHT, ally.global_position, 4, 4, 14, 15.0, Vector2(0.0, -12.0), Vector2.ONE * 0.85, true, Color.WHITE)
+				ally.heal(attack_damage * 2.65, self)
+				ally.apply_defense_buff(0.35, 3.5)
+
+		CardData.AscendedForm.MYTH_FOUR_FLUSH:
+			# Sunburst Aureole: Bless allies within 180px with 2.85x ATK Thorns Shield (45% reflect) + haste.
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, global_position, 4, 4, 14, 15.0, Vector2.ZERO, Vector2.ONE * 1.05, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 180.0:
+					affected += 1
+					node.apply_thorns_shield(attack_damage * 2.85, 0.45, 4.5)
+					node.apply_frenzy_buff(1.20, 1.25, 0.0, 4.0)
+			for en in _collect_enemies_in_range(140.0):
+				if is_instance_valid(en):
+					affected += 1
+					_hit_enemy_node(en, attack_damage * 1.95)
+
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			# Pontiff's Sanctuary: Sacred cathedral sanctum pulsing 3 grand heals + +24 Squad Stamina.
+			_spawn_sheet_vfx(VFX_KINGDOM_CATHEDRAL_LIGHT, global_position, 4, 4, 14, 13.0, Vector2(0.0, -12.0), Vector2.ONE * 1.15, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead:
+					affected += 1
+					node.heal(attack_damage * 1.65, self)
+			var tw_p := _track_skill_tween(create_tween())
+			for t in range(3):
+				if t > 0:
+					tw_p.tween_interval(0.70)
+				tw_p.tween_callback(_tick_verdant_renewal.bind(global_position))
+			var bm_p := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+			if bm_p:
+				bm_p.add_squad_stamina(24.0)
+
+		CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			# Archangel Ascension: Arena-wide Cathedral Mandate restoring 3.4x ATK HP, haste, and smiting enemies.
+			_spawn_sheet_vfx(VFX_KINGDOM_CATHEDRAL_LIGHT, global_position, 4, 4, 14, 14.0, Vector2(0.0, -14.0), Vector2.ONE * 1.35, true, Color.WHITE)
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, global_position, 4, 4, 14, 14.0, Vector2.ZERO, Vector2.ONE * 1.25, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead:
+					affected += 1
+					node.heal(attack_damage * 3.4, self)
+					node.apply_frenzy_buff(1.25, 1.35, 0.0, 5.0)
+			for en in _collect_enemies_in_range(260.0):
+				if is_instance_valid(en):
+					affected += 1
+					_hit_enemy_node(en, attack_damage * 2.4)
+					if is_instance_valid(en) and en.has_method("apply_dot"):
+						en.apply_dot(attack_damage * 0.90, 3.2, Color(1.3, 0.88, 0.35))
+
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			# Celestial Halo: Wrap nearby allies in absorbing Flame Barriers + 45% fire reflect thorns with seraph halo VFX.
 			_spawn_sheet_vfx(PHOENIX_VFX_HALO, global_position, 9, 1, 9, 15.0, Vector2.ZERO, Vector2.ONE * 1.35, true, Color(1.0, 1.0, 1.0, 0.92))
@@ -3165,6 +3762,76 @@ func _skill_evo_golem(tier_idx: int, form: CardData.AscendedForm) -> int:
 			for node in get_tree().get_nodes_in_group("player_units"):
 				if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 115.0:
 					node.heal(ally_heal, self)
+
+		CardData.AscendedForm.FOUR_KIND_CHAMPION:
+			# Warhammer Sunder: Frontline warhammer shockwave (135px) for 2.4x ATK + 30% Vuln + Heavy Slow.
+			_spawn_sheet_vfx(VFX_KINGDOM_WARHAMMER_CRAG, global_position, 5, 4, 18, 15.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color.WHITE)
+			for en in _collect_enemies_in_range(135.0):
+				if is_instance_valid(en):
+					affected += 1
+					if en.has_method("apply_slow"):
+						en.apply_slow(0.45, 2.2)
+					if en.has_method("apply_vulnerable"):
+						en.apply_vulnerable(1.30, 3.5)
+					_hit_enemy_node(en, attack_damage * 2.4)
+
+		CardData.AscendedForm.MYTH_FIVE_KIND:
+			# Citadel Shatter: Siege Bastion fortifying allies (+40% DR 4s) & smashing foes for 2.75x ATK + knockback.
+			_spawn_sheet_vfx(VFX_KINGDOM_SIEGE_BASTION, global_position, 4, 3, 12, 14.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 165.0:
+					affected += 1
+					node.apply_defense_buff(0.40, 4.0)
+			for en in _collect_enemies_in_range(145.0):
+				if is_instance_valid(en):
+					affected += 1
+					var away := (en.global_position - global_position)
+					var ad := away.normalized() if away.length_squared() > 0.01 else Vector2.RIGHT
+					en.global_position = _clamp_to_arena(en.global_position + ad * 24.0)
+					_hit_enemy_node(en, attack_damage * 2.75)
+
+		CardData.AscendedForm.MYTH_FOUR_FLUSH:
+			# Siegebreaker Crash: Leap into cluster, heal 25% HP, taunt 4s, erupt Warhammer Crag (3.0x ATK).
+			var center := _find_densest_enemy_center(185.0, 75.0)
+			if center == Vector2.ZERO:
+				center = global_position
+			var land_pos := _clamp_to_arena(center)
+			_spawn_dash_afterimages(global_position, land_pos)
+			global_position = land_pos
+			heal(max_hp * 0.25)
+			_spawn_sheet_vfx(VFX_KINGDOM_WARHAMMER_CRAG, land_pos, 5, 4, 18, 16.0, Vector2.ZERO, Vector2.ONE * 1.35, true, Color.WHITE)
+			for en in _collect_enemies_in_range(145.0):
+				if is_instance_valid(en):
+					affected += 1
+					if en.has_method("apply_taunt"):
+						en.apply_taunt(self, 4.0)
+					_hit_enemy_node(en, attack_damage * 3.0)
+
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			# Highland Cataclysm: Dual warhammer crags (up to 165px) dealing 3.25x ATK damage + root 2.0s.
+			_spawn_sheet_vfx(VFX_KINGDOM_WARHAMMER_CRAG, global_position, 5, 4, 18, 14.0, Vector2.ZERO, Vector2.ONE * 1.50, true, Color(1.15, 0.92, 0.65))
+			_spawn_vfx_ring(global_position, 165.0, Color(1.0, 0.72, 0.28, 0.32))
+			for en in _collect_enemies_in_range(165.0):
+				if is_instance_valid(en):
+					affected += 1
+					if en.has_method("apply_slow"):
+						en.apply_slow(0.0, 2.0)
+					_hit_enemy_node(en, attack_damage * 3.25)
+
+		CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			# Immortal Crusade: Unbreakable Siege Bastion (65% Armor + 50% Reflect Thorns + 3.9x ATK shockwave).
+			_spawn_sheet_vfx(VFX_KINGDOM_SIEGE_BASTION, global_position, 4, 3, 12, 14.0, Vector2.ZERO, Vector2.ONE * 1.55, true, Color.WHITE)
+			_spawn_sheet_vfx(VFX_KINGDOM_WARHAMMER_CRAG, global_position, 5, 4, 18, 15.0, Vector2.ZERO, Vector2.ONE * 1.45, true, Color.WHITE)
+			apply_thorns_shield(attack_damage * 3.5, 0.50, 5.0)
+			apply_defense_buff(0.65, 5.0)
+			heal(max_hp * 0.30)
+			for en in _collect_enemies_in_range(175.0):
+				if is_instance_valid(en):
+					affected += 1
+					var away := (en.global_position - global_position)
+					var ad := away.normalized() if away.length_squared() > 0.01 else Vector2.RIGHT
+					en.global_position = _clamp_to_arena(en.global_position + ad * 36.0)
+					_hit_enemy_node(en, attack_damage * 3.9)
 
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			# Titan Rupture: 3 sequential expanding tremor rings (60 -> 105 -> 150px) crushing elites & knocking outward.
@@ -3278,6 +3945,105 @@ func _skill_evo_archer(tier_idx: int, form: CardData.AscendedForm) -> int:
 			var bm4 := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 			if bm4:
 				bm4.add_squad_stamina(12.0)
+
+		CardData.AscendedForm.FOUR_KIND_CHAMPION:
+			# Crownhead Salvo: 5 royal bolts in a 220px fan volley (2.05x ATK each) + Crown burst + kite backstep.
+			var target := _find_nearest_enemy()
+			if target == null:
+				return 0
+			var aim_dir := (target.global_position - global_position).normalized() if global_position.distance_to(target.global_position) > 0.1 else Vector2.RIGHT
+			var spread := [-0.34, -0.17, 0.0, 0.17, 0.34]
+			var all_enemies := _collect_enemies_in_range(225.0)
+			var hit_set := {}
+			_spawn_sheet_vfx(VFX_KINGDOM_CROWN_VOLLEY, target.global_position, 6, 6, 34, 20.0, Vector2.ZERO, Vector2.ONE * 0.72, true, Color.WHITE)
+			for ang_off in spread:
+				var ray_end := global_position + aim_dir.rotated(ang_off) * 215.0
+				_spawn_projectile_vfx(ARCHER_ARROW_TEX, global_position + Vector2(0.0, -14.0), ray_end + Vector2(0.0, -12.0), Color(1.25, 0.98, 0.45), 0.78, 1, 1, 1, 0.10)
+				for en in all_enemies:
+					if is_instance_valid(en) and not hit_set.has(en.get_instance_id()):
+						var cp := Geometry2D.get_closest_point_to_segment(en.global_position, global_position, ray_end)
+						if en.global_position.distance_to(cp) <= 24.0:
+							hit_set[en.get_instance_id()] = true
+							affected += 1
+							_hit_enemy_node(en, attack_damage * 2.05)
+			var hop_pos := _clamp_to_arena(global_position - aim_dir * 34.0)
+			_spawn_dash_afterimages(global_position, hop_pos)
+			global_position = hop_pos
+
+		CardData.AscendedForm.MYTH_FIVE_KIND:
+			# Falconer's Skyfall: Mark highest-HP foe with Astral Sigil & crash 4 skyfall arrows (2.45x ATK + 35% Vuln).
+			var pool := _collect_enemies_in_range(340.0)
+			if pool.is_empty():
+				return 0
+			pool.sort_custom(func(a, b): return float(a.get("hp")) > float(b.get("hp")))
+			var mark := pool[0]
+			_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, mark.global_position, 4, 4, 14, 18.0, Vector2.ZERO, Vector2.ONE * 0.85, false, Color(0.85, 1.15, 1.4))
+			if mark.has_method("apply_vulnerable"):
+				mark.apply_vulnerable(1.35, 4.5)
+			for en in pool:
+				if is_instance_valid(en) and en.global_position.distance_to(mark.global_position) <= 90.0:
+					affected += 1
+					_hit_enemy_node(en, attack_damage * 2.45)
+
+		CardData.AscendedForm.MYTH_FOUR_FLUSH:
+			# Tempest Boltstorm: 5 staggered Crown Volley salvos bombarding enemies within 320px + move haste.
+			var targets := _collect_enemies_in_range(320.0)
+			if targets.is_empty():
+				return 0
+			apply_frenzy_buff(1.25, 1.25, 0.0, 3.8)
+			affected = targets.size()
+			var tw_tb := _track_skill_tween(create_tween())
+			for idx in range(5):
+				if idx > 0:
+					tw_tb.tween_interval(0.14)
+				tw_tb.tween_callback(_tick_crown_meteor.bind(idx))
+
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			# Starlight Barrage: Chain Astral Sigil beams across up to 8 enemies + heal lowest ally + +20 Stamina.
+			var pool := _collect_enemies_in_range(310.0)
+			if pool.is_empty():
+				return 0
+			var cur_pos := global_position + Vector2(0.0, -14.0)
+			var used := {}
+			for b in range(mini(8, pool.size())):
+				var next_e: Node2D = null
+				var best_d := INF
+				for cand in pool:
+					if is_instance_valid(cand) and not used.has(cand.get_instance_id()):
+						var d := cur_pos.distance_to(cand.global_position)
+						if d < best_d:
+							best_d = d
+							next_e = cand
+				if next_e == null:
+					break
+				used[next_e.get_instance_id()] = true
+				affected += 1
+				var next_p := next_e.global_position + Vector2(0.0, -12.0)
+				_spawn_vfx_beam(cur_pos, next_p, Color(0.75, 1.15, 1.45))
+				_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, next_e.global_position, 4, 4, 14, 18.0, Vector2.ZERO, Vector2.ONE * 0.55, false, Color(0.85, 1.15, 1.45))
+				_hit_enemy_node(next_e, attack_damage * (1.80 + 0.16 * float(b)))
+				cur_pos = next_p
+			var needy := _find_lowest_hp_ally()
+			if needy != null and not needy.is_dead:
+				needy.heal(attack_damage * 1.45, self)
+			var bm_sb := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+			if bm_sb:
+				bm_sb.add_squad_stamina(20.0)
+
+		CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			# Celestial Judgment: Orbital Solar Crown storm across densest pack (3.55x ATK) + +40% Attack Speed Frenzy.
+			var center := _find_densest_enemy_center(360.0, 95.0)
+			if center == Vector2.ZERO:
+				return 0
+			_spawn_sheet_vfx(VFX_KINGDOM_CROWN_VOLLEY, center, 6, 6, 34, 20.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color.WHITE)
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, center, 4, 4, 14, 16.0, Vector2.ZERO, Vector2.ONE * 1.10, true, Color(0.90, 1.18, 1.4))
+			apply_frenzy_buff(1.22, 1.40, 0.0, 4.5)
+			for en in _collect_enemies_in_range(360.0):
+				if is_instance_valid(en) and center.distance_to(en.global_position) <= 120.0:
+					affected += 1
+					if en.has_method("apply_vulnerable"):
+						en.apply_vulnerable(1.40, 4.5)
+					_hit_enemy_node(en, attack_damage * 3.55)
 
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			# Skyline Railshot: Global-range boss sniper beam targeting highest-HP enemy + 35% Vulnerability mark (4.5s).
@@ -3440,6 +4206,81 @@ func _skill_evo_sun_joker(_tier_idx: int, form: CardData.AscendedForm) -> int:
 			var bm := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
 			if bm:
 				bm.add_squad_stamina(18.0)
+		CardData.AscendedForm.FOUR_KIND_CHAMPION:
+			# Chamberlain's Decree: Solar Mandate buffing allies with ATK/SPD Frenzy + +16 Stamina + 2.15x ATK blast.
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, global_position, 4, 4, 14, 15.0, Vector2.ZERO, Vector2.ONE * 0.90, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 145.0:
+					affected += 1
+					node.apply_frenzy_buff(1.20, 1.24, 0.0, 3.8)
+			for en in enemies:
+				if is_instance_valid(en) and global_position.distance_to(en.global_position) <= 125.0:
+					affected += 1
+					_hit_enemy_node(en, attack_damage * 2.15)
+			var bm_cd := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+			if bm_cd:
+				bm_cd.add_squad_stamina(16.0)
+		CardData.AscendedForm.MYTH_FIVE_KIND:
+			# Imperial Solar Mandate: Cathedral Light shields on allies + cluster obliteration + Burn.
+			var center := _find_densest_enemy_center(270.0, 90.0)
+			if center == Vector2.ZERO:
+				center = global_position
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, center, 4, 4, 14, 15.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 165.0:
+					affected += 1
+					node.apply_thorns_shield(attack_damage * 2.4, 0.35, 4.0)
+			for en in enemies:
+				if is_instance_valid(en) and center.distance_to(en.global_position) <= 105.0:
+					affected += 1
+					_hit_enemy_node(en, attack_damage * 2.75)
+					if is_instance_valid(en) and en.has_method("apply_dot"):
+						en.apply_dot(attack_damage * 0.75, 3.0, Color(1.3, 0.85, 0.3))
+		CardData.AscendedForm.MYTH_FOUR_FLUSH:
+			# Augustus Sunburst: Royal Crown Volleys on top 4 threats + mend allies.
+			enemies.sort_custom(func(a, b): return float(a.get("hp")) > float(b.get("hp")))
+			for i in range(mini(4, enemies.size())):
+				var en := enemies[i]
+				if is_instance_valid(en):
+					affected += 1
+					_spawn_sheet_vfx(VFX_KINGDOM_CROWN_VOLLEY, en.global_position, 6, 6, 34, 20.0, Vector2.ZERO, Vector2.ONE * 0.75, true, Color.WHITE)
+					_hit_enemy_node(en, attack_damage * 2.55)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead and global_position.distance_to(node.global_position) <= 160.0:
+					affected += 1
+					node.heal(attack_damage * 1.65, self)
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			# Sovereign Crownblaze: Mandate pillars on top 3 threats + squad-wide heal + haste.
+			enemies.sort_custom(func(a, b): return float(a.get("hp")) > float(b.get("hp")))
+			for i in range(mini(3, enemies.size())):
+				var en := enemies[i]
+				if is_instance_valid(en):
+					affected += 1
+					_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, en.global_position, 4, 4, 14, 16.0, Vector2.ZERO, Vector2.ONE * 0.90, true, Color.WHITE)
+					_hit_enemy_node(en, attack_damage * 3.0)
+					if is_instance_valid(en) and en.has_method("apply_dot"):
+						en.apply_dot(attack_damage * 0.80, 3.0, Color(1.3, 0.88, 0.3))
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead:
+					affected += 1
+					node.heal(attack_damage * 2.2, self)
+					node.apply_frenzy_buff(1.22, 1.28, 0.0, 4.0)
+		CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			# Sol Invictus Cataclysm: Arena-wide Solar Judgment healing all allies & obliterating cluster.
+			var center := _find_densest_enemy_center(320.0, 100.0)
+			if center == Vector2.ZERO:
+				center = global_position
+			_spawn_sheet_vfx(VFX_KINGDOM_SOLAR_MANDATE, center, 4, 4, 14, 15.0, Vector2.ZERO, Vector2.ONE * 1.40, true, Color.WHITE)
+			_spawn_sheet_vfx(VFX_KINGDOM_CATHEDRAL_LIGHT, global_position, 4, 4, 14, 15.0, Vector2(0.0, -12.0), Vector2.ONE * 1.25, true, Color.WHITE)
+			for node in get_tree().get_nodes_in_group("player_units"):
+				if node is BaseUnit and not node.is_dead:
+					affected += 1
+					node.heal(attack_damage * 2.6, self)
+					node.apply_frenzy_buff(1.30, 1.38, 0.25, 4.5)
+			for en in _collect_enemies_in_range(320.0):
+				if is_instance_valid(en) and center.distance_to(en.global_position) <= 130.0:
+					affected += 1
+					_hit_enemy_node(en, attack_damage * 3.7)
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			# Helios Carnival: Detonate top 2 enemies + cloak allies in solar thorns barriers.
 			enemies.sort_custom(func(a, b): return float(a.get("hp")) > float(b.get("hp")))
@@ -3520,6 +4361,76 @@ func _skill_evo_moon_joker(_tier_idx: int, form: CardData.AscendedForm) -> int:
 					total_dmg += dealt
 					_hit_enemy_node(en, dealt)
 			heal(maxf(attack_damage, total_dmg * 0.30))
+		CardData.AscendedForm.FOUR_KIND_CHAMPION:
+			# Astrolabe Sigil: Pull foes within 155px inward into astral burst + Slow + 30% Vuln.
+			_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, global_position, 4, 4, 14, 17.0, Vector2.ZERO, Vector2.ONE * 0.90, true, Color.WHITE)
+			for en in enemies:
+				if is_instance_valid(en) and global_position.distance_to(en.global_position) <= 155.0:
+					affected += 1
+					en.global_position = _clamp_to_arena(global_position + (en.global_position - global_position).limit_length(22.0))
+					if en.has_method("apply_slow"):
+						en.apply_slow(0.45, 2.0)
+					if en.has_method("apply_vulnerable"):
+						en.apply_vulnerable(1.30, 3.8)
+					_hit_enemy_node(en, attack_damage * 2.15)
+		CardData.AscendedForm.MYTH_FIVE_KIND:
+			# Astral Convergence: Chain Astral Sigil lightning across top 5 foes + siphon 30% HP.
+			enemies.sort_custom(func(a, b): return float(a.get("hp")) > float(b.get("hp")))
+			var prev := global_position + Vector2(0.0, -12.0)
+			var total_d := 0.0
+			for i in range(mini(5, enemies.size())):
+				var en := enemies[i]
+				if is_instance_valid(en):
+					affected += 1
+					_spawn_vfx_beam(prev, en.global_position + Vector2(0.0, -12.0), Color(0.75, 0.58, 1.4))
+					_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, en.global_position, 4, 4, 14, 18.0, Vector2.ZERO, Vector2.ONE * 0.65, false, Color.WHITE)
+					var d := attack_damage * 2.45
+					total_d += d
+					_hit_enemy_node(en, d)
+					prev = en.global_position + Vector2(0.0, -12.0)
+			heal(total_d * 0.30)
+		CardData.AscendedForm.MYTH_FOUR_FLUSH:
+			# Hierophant Requiem: Abyssal Crown granting 45% DR + chilling curse across 135px.
+			_spawn_sheet_vfx(VFX_KINGDOM_ABYSSAL_CROWN, global_position, 4, 3, 12, 15.0, Vector2.ZERO, Vector2.ONE * 1.10, true, Color.WHITE)
+			apply_defense_buff(0.45, 4.0)
+			for en in enemies:
+				if is_instance_valid(en) and global_position.distance_to(en.global_position) <= 135.0:
+					affected += 1
+					if en.has_method("apply_slow"):
+						en.apply_slow(0.30, 2.8)
+					if en.has_method("apply_dot"):
+						en.apply_dot(attack_damage * 0.70, 2.8, Color(0.72, 0.55, 1.35))
+					_hit_enemy_node(en, attack_damage * 2.9)
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			# Void Oracle Singularity: Abyssal gravity collapse dealing missing-HP execute damage + +20 Stamina.
+			var center := _find_densest_enemy_center(280.0, 95.0)
+			if center == Vector2.ZERO:
+				center = global_position
+			_spawn_sheet_vfx(VFX_KINGDOM_ABYSSAL_CROWN, center, 4, 3, 12, 15.0, Vector2.ZERO, Vector2.ONE * 1.25, true, Color.WHITE)
+			for en in _collect_enemies_in_range(290.0):
+				if is_instance_valid(en) and center.distance_to(en.global_position) <= 165.0:
+					affected += 1
+					en.global_position = _clamp_to_arena(center + (en.global_position - center).limit_length(24.0))
+					var mr := clampf(1.0 - float(en.get("hp")) / maxf(1.0, float(en.get("max_hp"))), 0.0, 1.0)
+					_hit_enemy_node(en, attack_damage * (2.7 + mr * 1.4))
+			var bm_vo := get_tree().get_first_node_in_group("board_manager") as ArenaBoardManager
+			if bm_vo:
+				bm_vo.add_squad_stamina(20.0)
+		CardData.AscendedForm.MYTH_FIVE_FLUSH:
+			# Astral Eternity: Twin Abyssal-Astral apocalypses + 50% Vulnerability + Dash reset + Frenzy.
+			var center := _find_densest_enemy_center(320.0, 100.0)
+			if center == Vector2.ZERO:
+				center = global_position
+			_spawn_sheet_vfx(VFX_KINGDOM_ABYSSAL_CROWN, center, 4, 3, 12, 15.0, Vector2.ZERO, Vector2.ONE * 1.35, true, Color.WHITE)
+			_spawn_sheet_vfx(VFX_KINGDOM_ASTRAL_SIGIL, center, 4, 4, 14, 17.0, Vector2.ZERO, Vector2.ONE * 1.15, true, Color.WHITE)
+			for en in _collect_enemies_in_range(320.0):
+				if is_instance_valid(en) and center.distance_to(en.global_position) <= 135.0:
+					affected += 1
+					if en.has_method("apply_vulnerable"):
+						en.apply_vulnerable(1.50, 4.5)
+					_hit_enemy_node(en, attack_damage * 3.85)
+			apply_frenzy_buff(1.30, 1.40, 0.30, 4.5)
+			dash_cooldown = 0.0
 		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
 			# Nightfall Masquerade: Warp into densest pack with 45% Damage Reduction & chilling curse.
 			var center := _find_densest_enemy_center(260.0, 85.0)
@@ -3961,16 +4872,27 @@ func _spawn_sheet_vfx(sheet: Texture2D, world_pos: Vector2, hframes: int, vframe
 	return _spawn_sheet_vfx_on(target_layer, get_parent(), sheet, world_pos, hframes, vframes, frame_count, fps, vfx_offset, vfx_scale, on_ground, tint)
 
 
+static func _get_cached_vfx_frames(sheet: Texture2D, hframes: int, vframes: int, frame_count: int, fps: float, should_loop: bool = false) -> SpriteFrames:
+	var key := "%s|%d|%d|%d|%d|%d" % [sheet.resource_path, hframes, vframes, frame_count, int(round(fps * 10.0)), 1 if should_loop else 0]
+	if _vfx_sf_cache.has(key):
+		return _vfx_sf_cache[key]
+	var sf := SpriteFrames.new()
+	_add_sheet_animation_to(sf, "play", sheet, hframes, vframes, frame_count, fps, should_loop)
+	_vfx_sf_cache[key] = sf
+	return sf
+
+
 static func _spawn_sheet_vfx_on(target_layer: Node, fallback_parent: Node, sheet: Texture2D, world_pos: Vector2, hframes: int, vframes: int, frame_count: int, fps: float, vfx_offset: Vector2, vfx_scale: Vector2, on_ground: bool, tint: Color) -> AnimatedSprite2D:
-	if sheet == null:
+	if sheet == null or _active_vfx_count >= 38:
 		return null
 	var host: Node = target_layer if target_layer != null and is_instance_valid(target_layer) else fallback_parent
 	if host == null or not is_instance_valid(host):
 		return null
 
-	var sf := SpriteFrames.new()
-	_add_sheet_animation_to(sf, "play", sheet, hframes, vframes, frame_count, fps, false)
+	var sf := _get_cached_vfx_frames(sheet, hframes, vframes, frame_count, fps, false)
 	var vfx := AnimatedSprite2D.new()
+	_active_vfx_count += 1
+	vfx.tree_exited.connect(func(): _active_vfx_count = maxi(0, _active_vfx_count - 1))
 	vfx.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	vfx.sprite_frames = sf
 	vfx.offset = vfx_offset
@@ -3983,12 +4905,7 @@ static func _spawn_sheet_vfx_on(target_layer: Node, fallback_parent: Node, sheet
 	vfx.global_position = world_pos
 	host.add_child(vfx)
 	vfx.play("play")
-	vfx.animation_finished.connect(func():
-		if is_instance_valid(vfx):
-			var fade := vfx.create_tween()
-			fade.tween_property(vfx, "modulate:a", 0.0, 0.15)
-			fade.tween_callback(vfx.queue_free)
-	)
+	vfx.animation_finished.connect(vfx.queue_free)
 	return vfx
 
 
@@ -4069,7 +4986,7 @@ func _apply_fallback_tactics() -> void:
 		CardData.Suit.CLUB:
 			if enemy:
 				var to_enemy := enemy.global_position - global_position
-				desired_move_dir = to_enemy.normalized() if to_enemy.length() > attack_range * 0.8 else Vector2.ZERO
+				desired_move_dir = _steer_with_nav(enemy.global_position) if to_enemy.length() > attack_range * 0.8 else Vector2.ZERO
 				if skill_cooldown <= 0.0 and to_enemy.length() <= 48.0:
 					trigger_skill()
 			else:
@@ -4078,7 +4995,7 @@ func _apply_fallback_tactics() -> void:
 			if enemy:
 				var to_enemy := enemy.global_position - global_position
 				var dist := to_enemy.length()
-				desired_move_dir = to_enemy.normalized() if dist > attack_range * 0.8 else Vector2.ZERO
+				desired_move_dir = _steer_with_nav(enemy.global_position) if dist > attack_range * 0.8 else Vector2.ZERO
 				if skill_cooldown <= 0.0 and dist > 60.0 and dist <= 145.0:
 					trigger_skill()
 			else:
@@ -4090,7 +5007,7 @@ func _apply_fallback_tactics() -> void:
 				if dist < 75.0:
 					desired_move_dir = -to_enemy.normalized()
 				elif dist > attack_range * 0.9:
-					desired_move_dir = to_enemy.normalized()
+					desired_move_dir = _steer_with_nav(enemy.global_position)
 				else:
 					desired_move_dir = Vector2.ZERO
 				if skill_cooldown <= 0.0 and dist <= 165.0:
@@ -4101,7 +5018,7 @@ func _apply_fallback_tactics() -> void:
 			var ally := _find_lowest_hp_ally()
 			if ally:
 				var to_ally := ally.global_position - global_position
-				desired_move_dir = to_ally.normalized() if to_ally.length() > 45.0 else Vector2.ZERO
+				desired_move_dir = _steer_with_nav(ally.global_position) if to_ally.length() > 45.0 else Vector2.ZERO
 				if skill_cooldown <= 0.0 and ally.hp < ally.max_hp * 0.85 and to_ally.length() <= 85.0:
 					trigger_skill()
 			else:
@@ -4152,12 +5069,11 @@ func _spawn_projectile_vfx(sheet: Texture2D, from_pos: Vector2, to_pos: Vector2,
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		proj = spr
 	else:
-		var sf := SpriteFrames.new()
-		_add_sheet_animation_to(sf, "fly", sheet, hframes, vframes, frame_count, 16.0, true)
+		var sf := _get_cached_vfx_frames(sheet, hframes, vframes, frame_count, 16.0, true)
 		var anim_proj := AnimatedSprite2D.new()
 		anim_proj.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		anim_proj.sprite_frames = sf
-		anim_proj.play("fly")
+		anim_proj.play("play")
 		proj = anim_proj
 
 	proj.scale = Vector2.ONE * scale_mult
@@ -4172,7 +5088,8 @@ func _spawn_projectile_vfx(sheet: Texture2D, from_pos: Vector2, to_pos: Vector2,
 	tw.tween_callback(func():
 		if is_instance_valid(proj):
 			proj.queue_free()
-		_spawn_sheet_vfx_on(effect_host, parent_layer, IMPACT_BURST_VFX_SHEET, to_pos, 3, 3, 7, 18.0, Vector2.ZERO, Vector2.ONE * 0.5, true, tint)
+		if _active_vfx_count < 22:
+			_spawn_sheet_vfx_on(effect_host, parent_layer, IMPACT_BURST_VFX_SHEET, to_pos, 3, 3, 7, 18.0, Vector2.ZERO, Vector2.ONE * 0.5, true, tint)
 	)
 
 
@@ -4223,13 +5140,13 @@ func _find_nearest_enemy() -> Node2D:
 		if _cached_nearest_enemy != null and is_instance_valid(_cached_nearest_enemy) and _cached_nearest_enemy.get("is_dead") != true:
 			return _cached_nearest_enemy
 	var nearest: Node2D = null
-	var best_dist := INF
+	var best_d2 := INF
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not _is_enemy_visible_to_units(enemy):
 			continue
-		var d := global_position.distance_to(enemy.global_position)
-		if d < best_dist:
-			best_dist = d
+		var d2 := global_position.distance_squared_to(enemy.global_position)
+		if d2 < best_d2:
+			best_d2 = d2
 			nearest = enemy
 	_cached_nearest_enemy = nearest
 	_cached_nearest_enemy_frame = cur_frame

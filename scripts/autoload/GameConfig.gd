@@ -20,7 +20,7 @@ const DISCOVERY_SAVE_PATH := "user://discovered_cards.cfg"
 const PROFILE_SAVE_PATH := "user://player_profile.cfg"
 const RUN_SAVE_FMT := "user://save_run_%s.cfg"
 const MAX_CARD_UPGRADE_LEVEL := 5
-const MAX_ACTIVE_RELICS_PER_RUN := 3
+const MAX_ACTIVE_RELICS_PER_RUN := 6
 const BASE_CARD_STATS := {
 	CardData.Suit.SPADE: {"hp": 85.0, "atk": 24.0},
 	CardData.Suit.HEART: {"hp": 90.0, "atk": 14.0},
@@ -30,12 +30,14 @@ const BASE_CARD_STATS := {
 
 var _tooltip_theme: Theme = null
 var discovered_card_ids: Dictionary = {}
+var seen_evolution_showcases: Dictionary = {}
 var pending_loaded_run: Dictionary = {}
 
 var treasury_gold: int = 120
 var forge_embers: int = 3
 var card_upgrades: Dictionary = {}
 var discovered_relic_counts: Dictionary = {}
+var arena_tutorial_done: bool = false
 var vault_relics: Array[String] = []
 var prepared_relics: Array[String] = []
 var pending_new_run_relics: Array[String] = []
@@ -60,6 +62,11 @@ var run_history: Array[Dictionary] = []
 static func get_run_save_path(mode_id: String) -> String:
 	var clean := mode_id if mode_id in [MODE_NORMAL, MODE_INFINITY, MODE_TOWER] else MODE_NORMAL
 	return RUN_SAVE_FMT % clean
+
+
+static func haptic(ms: int = 16) -> void:
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available():
+		Input.vibrate_handheld(clampi(ms, 8, 80))
 
 
 static func serialize_card(card: CardData) -> Dictionary:
@@ -300,17 +307,17 @@ func purchase_relic_with_treasury(relic_id: String) -> Dictionary:
 		return {"ok": false, "reason": "invalid"}
 	if vault_relics.has(relic_id) or prepared_relics.has(relic_id):
 		return {"ok": false, "reason": "owned"}
-	var price := RelicCatalog.get_treasury_price(relic_id)
+	var price := RelicCatalog.get_shard_price(relic_id)
 	if price <= 0:
 		return {"ok": false, "reason": "invalid"}
-	if treasury_gold < price:
-		return {"ok": false, "reason": "no_gold", "price": price, "missing": price - treasury_gold}
-	treasury_gold -= price
+	if forge_embers < price:
+		return {"ok": false, "reason": "no_shards", "price": price, "missing": price - forge_embers}
+	forge_embers -= price
 	vault_relics.append(relic_id)
 	discovered_relic_counts[relic_id] = int(discovered_relic_counts.get(relic_id, 0)) + 1
 	save_player_profile()
 	profile_changed.emit()
-	return {"ok": true, "price": price, "remaining_gold": treasury_gold}
+	return {"ok": true, "price": price, "remaining_shards": forge_embers, "remaining_gold": treasury_gold}
 
 
 func commit_relics_for_run(relic_ids: Array[String]) -> bool:
@@ -472,6 +479,7 @@ func load_player_profile() -> void:
 		for item in hist:
 			if item is Dictionary:
 				run_history.append((item as Dictionary).duplicate(true))
+	arena_tutorial_done = bool(cfg.get_value("tutorial", "arena_tutorial_done", false))
 
 
 func save_player_profile() -> void:
@@ -484,6 +492,7 @@ func save_player_profile() -> void:
 	cfg.set_value("relics", "prepared_relics", prepared_relics)
 	cfg.set_value("career", "stats", career_stats)
 	cfg.set_value("career", "run_history", run_history)
+	cfg.set_value("tutorial", "arena_tutorial_done", arena_tutorial_done)
 	cfg.save(PROFILE_SAVE_PATH)
 
 
@@ -501,6 +510,7 @@ static func get_card_discovery_id(card: CardData) -> String:
 
 func load_discovered_cards() -> void:
 	discovered_card_ids.clear()
+	seen_evolution_showcases.clear()
 	var cfg := ConfigFile.new()
 	if cfg.load(DISCOVERY_SAVE_PATH) == OK:
 		var saved: Variant = cfg.get_value("cards", "discovered_ids", [])
@@ -509,6 +519,12 @@ func load_discovered_cards() -> void:
 				var key := str(cid)
 				if key != "":
 					discovered_card_ids[key] = true
+		var seen: Variant = cfg.get_value("cards", "showcase_seen_ids", [])
+		if seen is Array:
+			for sid in seen:
+				var skey := str(sid)
+				if skey != "":
+					seen_evolution_showcases[skey] = true
 
 
 func save_discovered_cards() -> void:
@@ -518,7 +534,23 @@ func save_discovered_cards() -> void:
 		list.append(str(k))
 	list.sort()
 	cfg.set_value("cards", "discovered_ids", list)
+	var seen_list: Array[String] = []
+	for k in seen_evolution_showcases.keys():
+		seen_list.append(str(k))
+	seen_list.sort()
+	cfg.set_value("cards", "showcase_seen_ids", seen_list)
 	cfg.save(DISCOVERY_SAVE_PATH)
+
+
+func mark_evolution_showcase_seen(card: CardData) -> bool:
+	if card == null or card.ascended_form == CardData.AscendedForm.NONE:
+		return false
+	var cid := get_card_discovery_id(card)
+	if cid == "" or seen_evolution_showcases.has(cid):
+		return false
+	seen_evolution_showcases[cid] = true
+	save_discovered_cards()
+	return true
 
 
 func discover_card(card: CardData) -> void:

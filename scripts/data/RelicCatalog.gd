@@ -7,10 +7,10 @@ extends RefCounted
 const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/"
 
 const RARITY_STYLES := {
-	"UNCOMMON": {"color": Color(0.32, 0.85, 0.50), "rank": 1, "treasury_price": 80},
-	"RARE": {"color": Color(0.30, 0.68, 1.0), "rank": 2, "treasury_price": 110},
-	"EPIC": {"color": Color(0.76, 0.42, 1.0), "rank": 3, "treasury_price": 150},
-	"LEGENDARY": {"color": Color(1.0, 0.82, 0.24), "rank": 4, "treasury_price": 200},
+	"UNCOMMON": {"color": Color(0.32, 0.85, 0.50), "rank": 1, "treasury_price": 80, "shard_price": 2},
+	"RARE": {"color": Color(0.30, 0.68, 1.0), "rank": 2, "treasury_price": 110, "shard_price": 3},
+	"EPIC": {"color": Color(0.76, 0.42, 1.0), "rank": 3, "treasury_price": 150, "shard_price": 4},
+	"LEGENDARY": {"color": Color(1.0, 0.82, 0.24), "rank": 4, "treasury_price": 200, "shard_price": 6},
 }
 
 const RELICS: Array[Dictionary] = [
@@ -174,6 +174,16 @@ const ENEMY_DROP_TABLES := {
 		"label": "Skeleton Knight",
 		"pool": ["seers_tactical_spyglass", "arcane_deck_satchel", "phoenix_ash_urn"],
 	},
+	BaseEnemy.EnemyType.SKELETON_CROSSBOW: {
+		"chance": 0.03,
+		"label": "Skeleton Crossbowman",
+		"pool": ["seers_tactical_spyglass", "jesters_miracle_bell", "runic_aspect_tablet"],
+	},
+	BaseEnemy.EnemyType.BOSS_VOID_ARBALEST: {
+		"chance": 1.0,
+		"label": "Void Arbalest",
+		"pool": ["judgement_cataclysm_seal", "jesters_miracle_bell", "chronos_sandglass", "runic_aspect_tablet"],
+	},
 	BaseEnemy.EnemyType.GOBLIN: {
 		"chance": 0.015,
 		"label": "Goblin Raider",
@@ -209,6 +219,15 @@ static func get_treasury_price(relic_id: String) -> int:
 	var rarity := str(r.get("rarity", "RARE")).to_upper()
 	var entry: Dictionary = RARITY_STYLES.get(rarity, RARITY_STYLES["RARE"])
 	return int(entry.get("treasury_price", 110))
+
+
+static func get_shard_price(relic_id: String) -> int:
+	var r := get_relic(relic_id)
+	if r.is_empty():
+		return 0
+	var rarity := str(r.get("rarity", "RARE")).to_upper()
+	var entry: Dictionary = RARITY_STYLES.get(rarity, RARITY_STYLES["RARE"])
+	return int(entry.get("shard_price", 3))
 
 
 static func get_icon_path(relic_id: String) -> String:

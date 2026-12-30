@@ -1,0 +1,495 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-warhammer-crag 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 1.png",
+   "frame": {
+    "x": 107,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 2.png",
+   "frame": {
+    "x": 214,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 3.png",
+   "frame": {
+    "x": 321,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 4.png",
+   "frame": {
+    "x": 428,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 5.png",
+   "frame": {
+    "x": 0,
+    "y": 67,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 6.png",
+   "frame": {
+    "x": 107,
+    "y": 67,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 7.png",
+   "frame": {
+    "x": 214,
+    "y": 67,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 8.png",
+   "frame": {
+    "x": 321,
+    "y": 67,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 9.png",
+   "frame": {
+    "x": 428,
+    "y": 67,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 10.png",
+   "frame": {
+    "x": 0,
+    "y": 134,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 11.png",
+   "frame": {
+    "x": 107,
+    "y": 134,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 12.png",
+   "frame": {
+    "x": 214,
+    "y": 134,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 13.png",
+   "frame": {
+    "x": 321,
+    "y": 134,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 14.png",
+   "frame": {
+    "x": 428,
+    "y": 134,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 15.png",
+   "frame": {
+    "x": 0,
+    "y": 201,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 16.png",
+   "frame": {
+    "x": 107,
+    "y": 201,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  },
+  {
+   "filename": "kingdom-warhammer-crag 17.png",
+   "frame": {
+    "x": 214,
+    "y": 201,
+    "w": 107,
+    "h": 67
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 107,
+    "h": 67
+   },
+   "sourceSize": {
+    "w": 107,
+    "h": 67
+   },
+   "pivot": {
+    "x": 0.4953271028037383,
+    "y": 0.6865671641791045
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-warhammer-crag.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 535,
+   "h": 268
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 53,
+   "y": 46
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-warhammer-crag",
+    "from": 0,
+    "to": 17,
+    "direction": "forward"
+   }
+  ]
+ }
+}

@@ -1,0 +1,911 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-crown-volley 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 1.png",
+   "frame": {
+    "x": 162,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 2.png",
+   "frame": {
+    "x": 324,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 3.png",
+   "frame": {
+    "x": 486,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 4.png",
+   "frame": {
+    "x": 648,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 5.png",
+   "frame": {
+    "x": 810,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 6.png",
+   "frame": {
+    "x": 0,
+    "y": 142,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 7.png",
+   "frame": {
+    "x": 162,
+    "y": 142,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 8.png",
+   "frame": {
+    "x": 324,
+    "y": 142,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 9.png",
+   "frame": {
+    "x": 486,
+    "y": 142,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 10.png",
+   "frame": {
+    "x": 648,
+    "y": 142,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 11.png",
+   "frame": {
+    "x": 810,
+    "y": 142,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 12.png",
+   "frame": {
+    "x": 0,
+    "y": 284,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 13.png",
+   "frame": {
+    "x": 162,
+    "y": 284,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 14.png",
+   "frame": {
+    "x": 324,
+    "y": 284,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 15.png",
+   "frame": {
+    "x": 486,
+    "y": 284,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 16.png",
+   "frame": {
+    "x": 648,
+    "y": 284,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 17.png",
+   "frame": {
+    "x": 810,
+    "y": 284,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 18.png",
+   "frame": {
+    "x": 0,
+    "y": 426,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 19.png",
+   "frame": {
+    "x": 162,
+    "y": 426,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 20.png",
+   "frame": {
+    "x": 324,
+    "y": 426,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 21.png",
+   "frame": {
+    "x": 486,
+    "y": 426,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 22.png",
+   "frame": {
+    "x": 648,
+    "y": 426,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 23.png",
+   "frame": {
+    "x": 810,
+    "y": 426,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 24.png",
+   "frame": {
+    "x": 0,
+    "y": 568,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 25.png",
+   "frame": {
+    "x": 162,
+    "y": 568,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 26.png",
+   "frame": {
+    "x": 324,
+    "y": 568,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 27.png",
+   "frame": {
+    "x": 486,
+    "y": 568,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 28.png",
+   "frame": {
+    "x": 648,
+    "y": 568,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 29.png",
+   "frame": {
+    "x": 810,
+    "y": 568,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 30.png",
+   "frame": {
+    "x": 0,
+    "y": 710,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 31.png",
+   "frame": {
+    "x": 162,
+    "y": 710,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 32.png",
+   "frame": {
+    "x": 324,
+    "y": 710,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  },
+  {
+   "filename": "kingdom-crown-volley 33.png",
+   "frame": {
+    "x": 486,
+    "y": 710,
+    "w": 162,
+    "h": 142
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 162,
+    "h": 142
+   },
+   "sourceSize": {
+    "w": 162,
+    "h": 142
+   },
+   "pivot": {
+    "x": 0.7037037037037037,
+    "y": 0.6126760563380281
+   },
+   "duration": 42
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-crown-volley.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 972,
+   "h": 852
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 114,
+   "y": 87
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-crown-volley",
+    "from": 0,
+    "to": 33,
+    "direction": "forward"
+   }
+  ]
+ }
+}

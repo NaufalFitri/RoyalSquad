@@ -1534,7 +1534,7 @@ func _add_book_heading(parent: Control, text: String, x: float, y: float, w: flo
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(14, 16))
 	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(lbl)
@@ -1554,7 +1554,7 @@ func _add_book_body(parent: Control, text: String, x: float, y: float, w: float,
 	body.text = text
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_override("font", FONT_CODEX)
-	body.add_theme_font_size_override("font_size", maxi(font_size, 10))
+	body.add_theme_font_size_override("font_size", UITheme.mob_font(maxi(font_size, 10), maxi(font_size + 2, 12)))
 	body.add_theme_color_override("font_color", COLOR_BOOK_INK)
 	body.add_theme_constant_override("line_spacing", 3)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1592,7 +1592,7 @@ func _add_book_note_box(parent: Control, text: String, x: float, y: float, w: fl
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.add_theme_font_override("font", FONT_CODEX)
-	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(font_size, font_size + 2))
 	lbl.add_theme_color_override("font_color", text_color)
 	lbl.add_theme_constant_override("line_spacing", 3)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1607,7 +1607,7 @@ func _add_book_subheading(parent: Control, text: String, x: float, y: float, w: 
 	lbl.position = Vector2(x, y)
 	lbl.size = Vector2(w, 18.0)
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(lbl)
@@ -2105,9 +2105,10 @@ func _build_cards_overlay() -> void:
 	)
 	_cards_overlay.add_child(dim)
 
-	var win_w := 640.0
-	var win_h := 388.0
-	var cards_y_bias := 30.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else 38.0
+	var is_mob := UITheme._is_mobile_layout()
+	var win_w := 816.0 if is_mob else 640.0
+	var win_h := 368.0 if is_mob else 338.0
+	var cards_y_bias := 24.0 if is_mob else 48.0
 	_cards_window = Panel.new()
 	_cards_window.anchor_left = 0.5
 	_cards_window.anchor_right = 0.5
@@ -2124,23 +2125,24 @@ func _build_cards_overlay() -> void:
 	_cards_overlay.add_child(_cards_window)
 
 	# Ornate Top Header Banner inside carved oak War Table
+	var rib_w := 304.0 if is_mob else 264.0
 	var ribbon := TextureRect.new()
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.texture = TEX_RIBBON_GOLD
-	ribbon.position = Vector2((win_w - 264.0) * 0.5, 2.0)
-	ribbon.size = Vector2(264.0, 36.0)
+	ribbon.position = Vector2((win_w - rib_w) * 0.5, 2.0)
+	ribbon.size = Vector2(rib_w, 40.0 if is_mob else 36.0)
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cards_window.add_child(ribbon)
 
 	var header := Label.new()
 	header.text = "CHOOSE YOUR BATTLE"
 	header.position = Vector2(0.0, 2.0)
-	header.size = Vector2(264.0, 28.0)
+	header.size = Vector2(rib_w, 32.0 if is_mob else 28.0)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_theme_font_override("font", FONT_PIXEL)
-	header.add_theme_font_size_override("font_size", 14)
+	header.add_theme_font_size_override("font_size", UITheme.mob_font(14, 17))
 	header.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	header.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	header.add_theme_constant_override("outline_size", 4)
@@ -2149,12 +2151,12 @@ func _build_cards_overlay() -> void:
 
 	var sub_hdr := Label.new()
 	sub_hdr.text = "SELECT GAME MODE & DIFFICULTY TO ENTER THE ARENA"
-	sub_hdr.position = Vector2(40.0, 38.0)
-	sub_hdr.set_meta("_wsize", Vector2(win_w - 80.0, 15.0))
-	sub_hdr.size = Vector2(win_w - 80.0, 15.0)
+	sub_hdr.position = Vector2(40.0, 42.0 if is_mob else 38.0)
+	sub_hdr.set_meta("_wsize", Vector2(win_w - 80.0, 18.0))
+	sub_hdr.size = Vector2(win_w - 80.0, 18.0)
 	sub_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_hdr.add_theme_font_override("font", FONT_PIXEL)
-	sub_hdr.add_theme_font_size_override("font_size", 8)
+	sub_hdr.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	sub_hdr.add_theme_color_override("font_color", COLOR_GOLD)
 	sub_hdr.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	sub_hdr.add_theme_constant_override("outline_size", 3)
@@ -2199,11 +2201,11 @@ func _build_cards_overlay() -> void:
 		},
 	]
 
-	var card_w := 198.0
-	var card_h := 272.0
-	var gap := 11.0
+	var card_w := 250.0 if is_mob else 198.0
+	var card_h := 296.0 if is_mob else 272.0
+	var gap := 14.0 if is_mob else 11.0
 	var start_x := (win_w - (card_w * 3.0 + gap * 2.0)) * 0.5
-	var base_y := 58.0
+	var base_y := 64.0 if is_mob else 58.0
 
 	for i in range(card_specs.size()):
 		var spec: Dictionary = card_specs[i]
@@ -2268,14 +2270,14 @@ func _build_cards_overlay() -> void:
 		tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		tag_lbl.add_theme_font_override("font", FONT_PIXEL)
-		tag_lbl.add_theme_font_size_override("font_size", 8)
+		tag_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 		tag_lbl.add_theme_color_override("font_color", spec["tag_color"])
 		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag_pill.add_child(tag_lbl)
 
 		var save_pill := Panel.new()
-		save_pill.position = Vector2(8.0, art_frame.size.y - 22.0)
-		save_pill.size = Vector2(art_frame.size.x - 16.0, 18.0)
+		save_pill.position = Vector2(8.0, art_frame.size.y - (24.0 if is_mob else 22.0))
+		save_pill.size = Vector2(art_frame.size.x - 16.0, 20.0 if is_mob else 18.0)
 		save_pill.visible = false
 		save_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		save_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.06, 0.11, 0.08, 0.94), UITheme.GREEN_BORDER, 1, 4))
@@ -2290,7 +2292,7 @@ func _build_cards_overlay() -> void:
 		save_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		save_lbl.clip_text = true
 		save_lbl.add_theme_font_override("font", FONT_PIXEL)
-		save_lbl.add_theme_font_size_override("font_size", 7)
+		save_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(7, 9))
 		save_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 		save_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		save_pill.add_child(save_lbl)
@@ -2299,32 +2301,32 @@ func _build_cards_overlay() -> void:
 		var title_lbl := Label.new()
 		title_lbl.text = spec["title"]
 		title_lbl.position = Vector2(8.0, 86.0)
-		title_lbl.set_meta("_wsize", Vector2(card_w - 16.0, 20.0))
-		title_lbl.size = Vector2(card_w - 16.0, 20.0)
+		title_lbl.set_meta("_wsize", Vector2(card_w - 16.0, 24.0 if is_mob else 20.0))
+		title_lbl.size = Vector2(card_w - 16.0, 24.0 if is_mob else 20.0)
 		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title_lbl.add_theme_font_override("font", FONT_PIXEL)
-		title_lbl.add_theme_font_size_override("font_size", 12)
+		title_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(12, 15))
 		title_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 		title_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 		title_lbl.add_theme_constant_override("outline_size", 4)
 		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(title_lbl)
 
-		UITheme.add_panel_divider(card, Vector2(card_w * 0.5 - 52.0, 106.0), 104.0)
+		UITheme.add_panel_divider(card, Vector2(card_w * 0.5 - 52.0, 110.0 if is_mob else 106.0), 104.0)
 
 		var desc := Label.new()
 		desc.text = spec["desc"]
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		desc.add_theme_font_override("font", FONT_CODEX)
-		desc.add_theme_font_size_override("font_size", 9)
+		desc.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 		desc.add_theme_color_override("font_color", COLOR_TEXT)
 		desc.add_theme_constant_override("line_spacing", 2)
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		desc.position = Vector2(8.0, 114.0)
-		desc.set_meta("_wsize", Vector2(card_w - 16.0, 34.0))
-		desc.size = Vector2(card_w - 16.0, 34.0)
+		desc.position = Vector2(8.0, 118.0 if is_mob else 114.0)
+		desc.set_meta("_wsize", Vector2(card_w - 16.0, 42.0 if is_mob else 34.0))
+		desc.size = Vector2(card_w - 16.0, 42.0 if is_mob else 34.0)
 		card.add_child(desc)
 
 		var on_card_leave := func():
@@ -2339,8 +2341,8 @@ func _build_cards_overlay() -> void:
 
 		# Mode-Specific Chamber (Difficulty buttons or Rule Summary)
 		var chamber := Panel.new()
-		chamber.position = Vector2(8.0, 150.0)
-		chamber.size = Vector2(card_w - 16.0, 48.0)
+		chamber.position = Vector2(8.0, 162.0 if is_mob else 150.0)
+		chamber.size = Vector2(card_w - 16.0, 54.0 if is_mob else 48.0)
 		chamber.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chamber.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		card.add_child(chamber)
@@ -2348,27 +2350,29 @@ func _build_cards_overlay() -> void:
 		if bool(spec["has_diff"]):
 			var diff_row := HBoxContainer.new()
 			diff_row.position = Vector2(4.0, 6.0)
-			diff_row.size = Vector2(chamber.size.x - 8.0, 24.0)
+			diff_row.size = Vector2(chamber.size.x - 8.0, 26.0 if is_mob else 24.0)
 			diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			diff_row.add_theme_constant_override("separation", 4)
+			diff_row.add_theme_constant_override("separation", 5 if is_mob else 4)
 			diff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chamber.add_child(diff_row)
+			var dw := 72.0 if is_mob else 56.0
+			var dh := 26.0 if is_mob else 22.0
 			for d in DIFFICULTIES:
 				var did: String = d["id"]
-				var dbtn := _make_word_button(d["label"], Vector2.ZERO, Vector2(56.0, 22.0), 8)
-				dbtn.custom_minimum_size = Vector2(56.0, 22.0)
+				var dbtn := _make_word_button(d["label"], Vector2.ZERO, Vector2(dw, dh), UITheme.mob_font(8, 10))
+				dbtn.custom_minimum_size = Vector2(dw, dh)
 				dbtn.pressed.connect(_on_difficulty_pressed.bind(did))
 				dbtn.mouse_exited.connect(on_card_leave)
 				diff_row.add_child(dbtn)
 				_diff_buttons[did] = dbtn
 
 			_diff_scale_lbl = Label.new()
-			_diff_scale_lbl.position = Vector2(4.0, 32.0)
-			_diff_scale_lbl.set_meta("_wsize", Vector2(chamber.size.x - 8.0, 16.0))
-			_diff_scale_lbl.size = Vector2(chamber.size.x - 8.0, 16.0)
+			_diff_scale_lbl.position = Vector2(4.0, 34.0 if is_mob else 32.0)
+			_diff_scale_lbl.set_meta("_wsize", Vector2(chamber.size.x - 8.0, 18.0))
+			_diff_scale_lbl.size = Vector2(chamber.size.x - 8.0, 18.0)
 			_diff_scale_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_diff_scale_lbl.add_theme_font_override("font", FONT_CODEX)
-			_diff_scale_lbl.add_theme_font_size_override("font_size", 9)
+			_diff_scale_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 			_diff_scale_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 			_diff_scale_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chamber.add_child(_diff_scale_lbl)
@@ -2376,13 +2380,13 @@ func _build_cards_overlay() -> void:
 			var info_lbl := Label.new()
 			info_lbl.text = spec["info"]
 			info_lbl.position = Vector2(6.0, 4.0)
-			info_lbl.set_meta("_wsize", Vector2(chamber.size.x - 12.0, 44.0))
-			info_lbl.size = Vector2(chamber.size.x - 12.0, 44.0)
+			info_lbl.set_meta("_wsize", Vector2(chamber.size.x - 12.0, chamber.size.y - 6.0))
+			info_lbl.size = Vector2(chamber.size.x - 12.0, chamber.size.y - 6.0)
 			info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			info_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			info_lbl.add_theme_font_override("font", FONT_CODEX)
-			info_lbl.add_theme_font_size_override("font_size", 9)
+			info_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 			info_lbl.add_theme_color_override("font_color", spec["tag_color"])
 			info_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			chamber.add_child(info_lbl)
@@ -2677,6 +2681,7 @@ func _animate_card_hover(card: Control, target_y: float, target_scale: Vector2) 
 	card.set_meta("_card_tw", tw)
 
 func _refresh_mode_save_states() -> void:
+	var is_mob := UITheme._is_mobile_layout()
 	for mode_id in _mode_save_controls.keys():
 		var ctrl: Dictionary = _mode_save_controls[mode_id]
 		var card_w: float = float(ctrl["card_w"])
@@ -2696,20 +2701,21 @@ func _refresh_mode_save_states() -> void:
 			else:
 				save_lbl.text = "SAVED - WAVE %d - %d G" % [wave_num, gold_num]
 			play_btn.text = "LOAD (WAVE %d)" % wave_num
-			play_btn.position = Vector2(12.0, 204.0)
-			play_btn.size = Vector2(card_w - 24.0, 30.0)
+			play_btn.position = Vector2(12.0, 222.0 if is_mob else 204.0)
+			play_btn.size = Vector2(card_w - 24.0, 34.0 if is_mob else 30.0)
 			play_btn.pivot_offset = play_btn.size * 0.5
-			UITheme.style_medieval_button(play_btn, 10)
+			UITheme.style_medieval_button(play_btn, UITheme.mob_font(10, 12))
 			new_btn.text = "NEW GAME"
-			new_btn.position = Vector2(12.0, 236.0)
-			new_btn.size = Vector2(card_w - 24.0, 28.0)
+			new_btn.position = Vector2(12.0, 259.0 if is_mob else 236.0)
+			new_btn.size = Vector2(card_w - 24.0, 30.0 if is_mob else 28.0)
 			new_btn.pivot_offset = new_btn.size * 0.5
+			UITheme.style_medieval_button(new_btn, UITheme.mob_font(9, 11), Color(1.0, 0.72, 0.68))
 		else:
 			play_btn.text = "ENTER BATTLE"
-			play_btn.position = Vector2(12.0, 218.0)
-			play_btn.size = Vector2(card_w - 24.0, 34.0)
+			play_btn.position = Vector2(12.0, 236.0 if is_mob else 218.0)
+			play_btn.size = Vector2(card_w - 24.0, 38.0 if is_mob else 34.0)
 			play_btn.pivot_offset = play_btn.size * 0.5
-			UITheme.style_medieval_button(play_btn, 11)
+			UITheme.style_medieval_button(play_btn, UITheme.mob_font(11, 13))
 
 
 func _build_overwrite_confirm() -> void:
@@ -3120,10 +3126,10 @@ func _build_shop_overlay() -> void:
 
 	var vp_sh := _vp_size()
 	var is_mob_shop := GameConfig != null and GameConfig.is_mobile_layout()
-	var panel_w := 542.0 if is_mob_shop else 518.0
-	var panel_h := 496.0 if is_mob_shop else 472.0
-	var shop_x := maxf(vp_sh.x - panel_w - 18.0, 406.0) if is_mob_shop else maxf(vp_sh.x - panel_w - 14.0, 428.0)
-	var shop_y := clampf((vp_sh.y - panel_h) * 0.5, 16.0, 34.0)
+	var panel_w := 568.0 if is_mob_shop else 518.0
+	var panel_h := 508.0 if is_mob_shop else 472.0
+	var shop_x := maxf(vp_sh.x - panel_w - 14.0, 378.0) if is_mob_shop else maxf(vp_sh.x - panel_w - 14.0, 428.0)
+	var shop_y := clampf((vp_sh.y - panel_h) * 0.5, 14.0, 34.0)
 	_shop_panel = Panel.new()
 	_shop_panel.position = Vector2(shop_x, shop_y)
 	_shop_panel.pivot_offset = Vector2(panel_w * 0.5, panel_h * 0.5)
@@ -3160,21 +3166,21 @@ func _build_shop_overlay() -> void:
 
 	_shop_dialogue_lbl = Label.new()
 	_shop_dialogue_lbl.text = ""
-	_shop_dialogue_lbl.custom_minimum_size = Vector2(376.0, 48.0 if is_mob_shop else 40.0)
+	_shop_dialogue_lbl.custom_minimum_size = Vector2(360.0 if is_mob_shop else 376.0, 52.0 if is_mob_shop else 40.0)
 	_shop_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_dialogue_lbl.add_theme_font_override("font", FONT_CODEX)
-	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 13 if is_mob_shop else 11)
+	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 14 if is_mob_shop else 11)
 	_shop_dialogue_lbl.add_theme_color_override("font_color", COLOR_TEXT)
 	_shop_dialogue_lbl.add_theme_constant_override("line_spacing", 3)
 	_shop_dialogue_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bubble_box.add_child(_shop_dialogue_lbl)
 
-	TavernOverlaysScript._add_ribbon_header(_shop_panel, panel_w, "ARCANE EMPORIUM", 300.0)
+	TavernOverlaysScript._add_ribbon_header(_shop_panel, panel_w, "ARCANE EMPORIUM", 320.0 if is_mob_shop else 300.0)
 
 	# 3 Category Tabs
 	_shop_tab_buttons.clear()
-	var tab_w := 162.0 if is_mob_shop else 152.0
-	var tab_h := 32.0 if is_mob_shop else 28.0
+	var tab_w := 170.0 if is_mob_shop else 152.0
+	var tab_h := 34.0 if is_mob_shop else 28.0
 	var tab_gap := 8.0
 	var tab_x0 := (panel_w - (tab_w * 3.0 + tab_gap * 2.0)) * 0.5
 	for i in range(EMPORIUM_CATEGORIES.size()):
@@ -3185,7 +3191,7 @@ func _build_shop_overlay() -> void:
 		tbtn.size = Vector2(tab_w, tab_h)
 		tbtn.custom_minimum_size = Vector2(tab_w, tab_h)
 		tbtn.set_meta("_bsize", Vector2(tab_w, tab_h))
-		UITheme.style_tab_button(tbtn, i == 0, 11 if is_mob_shop else 9)
+		UITheme.style_tab_button(tbtn, i == 0, 12 if is_mob_shop else 9)
 		var idx := i
 		tbtn.pressed.connect(func(): _select_shop_category(idx, true))
 		_shop_panel.add_child(tbtn)
@@ -3194,7 +3200,7 @@ func _build_shop_overlay() -> void:
 	# Scrollable Catalog Grid inside recessed oak chamber
 	var cat_h := 304.0 if is_mob_shop else 284.0
 	var catalog_box := Panel.new()
-	catalog_box.position = Vector2(18.0, 104.0)
+	catalog_box.position = Vector2(18.0, 106.0 if is_mob_shop else 104.0)
 	catalog_box.size = Vector2(panel_w - 36.0, cat_h)
 	catalog_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
 	_shop_panel.add_child(catalog_box)
@@ -3232,7 +3238,8 @@ func _build_shop_overlay() -> void:
 	gold_pill.add_child(g_hb)
 
 	var g_ico := TextureRect.new()
-	g_ico.texture = TEX_COIN
+	g_ico.name = "EmporiumCurrencyIcon"
+	g_ico.texture = TavernHubScript.TEX_EMBER
 	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	g_ico.custom_minimum_size = Vector2(16.0, 16.0)
@@ -3240,7 +3247,7 @@ func _build_shop_overlay() -> void:
 	g_hb.add_child(g_ico)
 
 	_shop_treasury_lbl = Label.new()
-	_shop_treasury_lbl.text = "%d G" % GameConfig.treasury_gold
+	_shop_treasury_lbl.text = "%d SHARDS" % GameConfig.forge_embers
 	_shop_treasury_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_shop_treasury_lbl.add_theme_font_override("font", FONT_PIXEL)
 	_shop_treasury_lbl.add_theme_font_size_override("font_size", 11 if is_mob_shop else 10)
@@ -3290,12 +3297,12 @@ func _current_shop_items() -> Array:
 				var rid := str(rel["id"])
 				var owned_vault := GameConfig.owns_relic_in_vault(rid)
 				var armed_run := GameConfig.is_relic_prepared_for_run(rid)
-				var t_price := RelicCatalogScript.get_treasury_price(rid)
-				var price_txt := "ARMED" if armed_run else ("IN VAULT" if owned_vault else "%d G" % t_price)
+				var s_price := RelicCatalogScript.get_shard_price(rid)
+				var price_txt := "ARMED" if armed_run else ("IN VAULT" if owned_vault else "%d SHARDS" % s_price)
 				out.append({
 					"id": rid,
 					"is_vault_relic": true,
-					"treasury_price": t_price,
+					"treasury_price": s_price,
 					"owned_vault": owned_vault,
 					"armed_run": armed_run,
 					"name": str(rel["name"]),
@@ -3312,9 +3319,9 @@ func _current_shop_items() -> Array:
 				"armed_run": false,
 				"name": "Sun Joker",
 				"tag": "BATTLE ONLY",
-				"price": "%d RUN G" % ShopPanelScript.RELIC_PRICE,
+				"price": "%d ORBS" % ShopPanelScript.RELIC_ORB_PRICE,
 				"icon": "card:joker_sun",
-				"desc": "In-run Battle Shop exclusive (160 Battle Gold): adds a radiant Sun Joker card and Draw discount for that run.",
+				"desc": "In-run Battle Shop exclusive (%d Energy Orbs): adds a radiant Sun Joker card and Draw discount for that run." % ShopPanelScript.RELIC_ORB_PRICE,
 			})
 			return out
 		1:
@@ -3332,7 +3339,7 @@ func _style_shop_ware_card(card: Panel, selected: bool) -> void:
 func _select_shop_category(cat_idx: int, animate_cast: bool = true) -> void:
 	_shop_cat_idx = clampi(cat_idx, 0, EMPORIUM_CATEGORIES.size() - 1)
 	_shop_selected_idx = -1
-	var tab_fs := 11 if (GameConfig != null and GameConfig.is_mobile_layout()) else 9
+	var tab_fs := 12 if (GameConfig != null and GameConfig.is_mobile_layout()) else 9
 	for i in range(_shop_tab_buttons.size()):
 		UITheme.style_tab_button(_shop_tab_buttons[i], i == _shop_cat_idx, tab_fs)
 	if animate_cast:
@@ -3352,8 +3359,8 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 
 	var is_mob_items := GameConfig != null and GameConfig.is_mobile_layout()
 	var items: Array = _current_shop_items()
-	var card_w := 152.0 if is_mob_items else 144.0
-	var card_h := 160.0 if is_mob_items else 148.0
+	var card_w := 162.0 if is_mob_items else 144.0
+	var card_h := 168.0 if is_mob_items else 148.0
 	for i in range(items.size()):
 		var item: Dictionary = items[i]
 		var card := Panel.new()
@@ -3372,7 +3379,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		tag.size = Vector2(card_w - 12.0, 14.0)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.add_theme_font_override("font", FONT_PIXEL)
-		tag.add_theme_font_size_override("font_size", 10 if is_mob_items else 8)
+		tag.add_theme_font_size_override("font_size", 11 if is_mob_items else 8)
 		tag.add_theme_color_override("font_color", Color(0.76, 0.68, 0.96))
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(tag)
@@ -3403,7 +3410,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.add_theme_font_override("font", FONT_CODEX)
-		title.add_theme_font_size_override("font_size", 12 if is_mob_items else 10)
+		title.add_theme_font_size_override("font_size", 13 if is_mob_items else 10)
 		title.add_theme_color_override("font_color", COLOR_TEXT)
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(title)
@@ -3414,7 +3421,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var is_owned_rel := bool(item.get("owned_vault", false)) or bool(item.get("armed_run", false))
 		var t_price_rel := int(item.get("treasury_price", 0))
-		var pill_col := UITheme.GREEN_TEXT if is_owned_rel else (COLOR_GOLD if (not bool(item.get("is_vault_relic", false)) or GameConfig.treasury_gold >= t_price_rel) else Color(1.0, 0.54, 0.44))
+		var pill_col := UITheme.GREEN_TEXT if is_owned_rel else (COLOR_GOLD if (not bool(item.get("is_vault_relic", false)) or GameConfig.forge_embers >= t_price_rel) else Color(1.0, 0.54, 0.44))
 		var pill_border := UITheme.GREEN_BORDER if is_owned_rel else UITheme.GOLD_BORDER_SUBTLE
 		pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.94), pill_border, 1, 5))
 		card.add_child(pill)
@@ -3427,7 +3434,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		price_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		price_lbl.add_theme_font_override("font", FONT_PIXEL)
-		price_lbl.add_theme_font_size_override("font_size", 11 if is_mob_items else 9)
+		price_lbl.add_theme_font_size_override("font_size", 12 if is_mob_items else 9)
 		price_lbl.add_theme_color_override("font_color", pill_col)
 		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(price_lbl)
@@ -3479,14 +3486,14 @@ func _select_shop_ware(idx: int) -> void:
 		elif bool(item.get("owned_vault", false)):
 			_set_shop_dialogue("%s — Safely stored in your Relic Vault! %s" % [item_name, str(item.get("desc", ""))])
 		else:
-			_set_shop_dialogue("%s (%d Treasury G) — %s" % [item_name, price, str(item.get("desc", ""))])
+			_set_shop_dialogue("%s (%d Shards) — %s" % [item_name, price, str(item.get("desc", ""))])
 		return
 	_set_shop_dialogue("%s — %s" % [item_name, str(item.get("desc", ""))])
 
 
 func _refresh_shop_treasury() -> void:
 	if _shop_treasury_lbl != null and is_instance_valid(_shop_treasury_lbl):
-		_shop_treasury_lbl.text = "%d G" % GameConfig.treasury_gold
+		_shop_treasury_lbl.text = "%d SHARDS" % GameConfig.forge_embers
 
 
 func _refresh_shop_action_bar() -> void:
@@ -3500,7 +3507,7 @@ func _refresh_shop_action_bar() -> void:
 			_shop_foot_lbl.text = "Upgrade Heroes in the Blacksmith Forge or view Ascension tiers here."
 		return
 	if _shop_foot_lbl != null:
-		_shop_foot_lbl.text = "Purchases go permanently into your Relic Vault. Wave Shop also stocks relics mid-run."
+		_shop_foot_lbl.text = "Relics cost Forge Shards and go into your Vault. Wave Shop uses Energy Orbs."
 	var items: Array = _current_shop_items()
 	if _shop_selected_idx < 0 or _shop_selected_idx >= items.size():
 		_shop_buy_btn.disabled = true
@@ -3520,12 +3527,12 @@ func _refresh_shop_action_bar() -> void:
 		_shop_buy_btn.text = "ALREADY IN VAULT"
 		return
 	var price := int(item.get("treasury_price", 0))
-	if GameConfig.treasury_gold < price:
+	if GameConfig.forge_embers < price:
 		_shop_buy_btn.disabled = true
-		_shop_buy_btn.text = "NEED %d G (%d G SHORT)" % [price, price - GameConfig.treasury_gold]
+		_shop_buy_btn.text = "NEED %d SHARDS (%d SHORT)" % [price, price - GameConfig.forge_embers]
 	else:
 		_shop_buy_btn.disabled = false
-		_shop_buy_btn.text = "BUY TO VAULT (%d G)" % price
+		_shop_buy_btn.text = "BUY (%d SHARDS)" % price
 
 
 func _on_shop_buy_pressed() -> void:
@@ -3541,17 +3548,18 @@ func _on_shop_buy_pressed() -> void:
 		AudioManager.play("shop_purchase", 0.04, -3.0)
 		AudioManager.play("coins_clink", 0.06, -5.0)
 		_play_shop_joker_cast()
-		_set_shop_dialogue("Sold! %s has been sealed into your Relic Vault (%d G left)." % [str(item.get("name", rid)), int(res.get("remaining_gold", GameConfig.treasury_gold))])
+		_set_shop_dialogue("Sold! %s has been sealed into your Relic Vault (%d Shards left)." % [str(item.get("name", rid)), int(res.get("remaining_shards", GameConfig.forge_embers))])
 		if _tavern_hub != null:
 			_tavern_hub.refresh_relic_cabinet()
+			_tavern_hub._refresh_resource_hud()
 		_refresh_battle_relic_prep_strip()
 		_populate_shop_items(false)
 		_refresh_shop_action_bar()
 	else:
 		AudioManager.play("ui_click", 0.04, -5.0)
 		var reason := str(res.get("reason", ""))
-		if reason == "no_gold":
-			_set_shop_dialogue("Not enough Treasury Gold! Need %d more G (clear waves to earn Treasury Gold)." % int(res.get("missing", 0)))
+		if reason == "no_shards":
+			_set_shop_dialogue("Not enough Forge Shards! Need %d more Shards (earned each wave & victory)." % int(res.get("missing", 0)))
 		elif reason == "owned":
 			_set_shop_dialogue("You already hold %s in your Relic Vault!" % str(item.get("name", rid)))
 		_refresh_shop_action_bar()

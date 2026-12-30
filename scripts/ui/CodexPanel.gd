@@ -987,6 +987,8 @@ func _build_profile() -> void:
 	var stamina_cur: int = roundi(board_manager.squad_stamina) if board_manager != null else 100
 	var stamina_max: int = roundi(board_manager.max_squad_stamina) if board_manager != null else 100
 	_heading(_left_page, "COMMANDER")
+	var ai_lvl: int = int(shop_panel.get("drl_relic_level")) if shop_panel != null and shop_panel.get("drl_relic_level") != null else 0
+	var ai_var: String = str(board_manager.get_drl_policy_variant()).to_upper() if board_manager != null and board_manager.has_method("get_drl_policy_variant") else "200K"
 	_stat_rows(_left_page, [
 		["WAVE", wave_text],
 		["PHASE", phase],
@@ -996,6 +998,7 @@ func _build_profile() -> void:
 		["HAND", "%d / %d" % [hand_count, hand_max]],
 		["DECK", str(deck_count)],
 		["RELICS", "%d / %d" % [_owned_relics().size(), relics.size()]],
+		["AI DOCTRINE", "LV.%d (%s)" % [ai_lvl, ai_var]],
 	], 64.0, 21.0, 11, 106.0)
 
 	_heading(_right_page, "SQUAD")

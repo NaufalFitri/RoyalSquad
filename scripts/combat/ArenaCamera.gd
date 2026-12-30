@@ -38,12 +38,16 @@ var _dragging: bool = false
 var _pinch_active: bool = false
 var _zoom_tween: Tween = null
 var _touch_points: Dictionary = {}
+var _touch_start_points: Dictionary = {}
 var _touch_blocked_ids: Dictionary = {}
 var _pinch_prev_dist: float = 0.0
 var _pinch_prev_mid: Vector2 = Vector2.ZERO
 var _board_manager: Node = null
 var _combat_hud: Node = null
 var _is_castle_mode: bool = false
+var _follow_unit: Node2D = null
+
+signal camera_follow_changed(unit: Node2D)
 
 func _ready() -> void:
 	offset = Vector2.ZERO
@@ -115,8 +119,24 @@ func _on_combat_phase_started(_w: int) -> void:
 	_dragging = false
 	_pinch_active = false
 	_touch_points.clear()
+	unlock_follow()
 	if _is_castle_mode:
 		var map_node := get_node_or_null("../ArenaMap")
+		var ws := get_node_or_null("../WaveSpawner")
+		var threatened: Array = ws.get("threatened_gate_ids") if (ws != null and ws.get("threatened_gate_ids") is Array) else []
+		if threatened.size() == 1 and map_node != null and map_node.has_method("get_gate_configs"):
+			var target_gid := str(threatened[0])
+			var gates: Array = map_node.get_gate_configs()
+			for i in range(gates.size()):
+				if str(gates[i].get("id", "")) == target_gid:
+					if _board_manager != null and is_instance_valid(_board_manager):
+						_board_manager.set("active_gate_index", i)
+					if _combat_hud != null and is_instance_valid(_combat_hud) and _combat_hud.has_method("_refresh_castle_siege_hud"):
+						_combat_hud.call("_refresh_castle_siege_hud")
+					var pan_pos: Vector2 = gates[i].get("cam_combat_pos", gates[i].get("cam_prep_pos", HOME_CENTER))
+					# Pan smoothly to the single threatened side without changing the player's zoom.
+					transition_to_view(_current_zoom, pan_pos, 0.50)
+					return
 		var cc := CASTLE_OVERVIEW_CENTER
 		if map_node != null and map_node.has_method("get_castle_center"):
 			cc = (map_node.call("get_castle_center") as Vector2) + Vector2(0.0, 175.0)
@@ -129,6 +149,7 @@ func _on_prep_phase_started(w: int) -> void:
 	_dragging = false
 	_pinch_active = false
 	_touch_points.clear()
+	unlock_follow()
 	if _is_castle_mode:
 		var bm := get_node_or_null("../BoardManager")
 		var map_node := get_node_or_null("../ArenaMap")
@@ -227,10 +248,12 @@ func _is_interaction_busy() -> bool:
 	if _pinch_active or _touch_points.size() >= 2:
 		return false
 	if _board_manager != null and is_instance_valid(_board_manager):
-		if int(_board_manager.get("_dragging_slot")) != -1 or (bool(_board_manager.get("_marquee_active")) and bool(_board_manager.get("_marquee_hold_ready"))):
+		var dslot = _board_manager.get("_dragging_slot")
+		if (dslot != null and int(dslot) != -1) or (bool(_board_manager.get("_marquee_active")) and bool(_board_manager.get("_marquee_hold_ready"))):
 			return true
 	if _combat_hud != null and is_instance_valid(_combat_hud):
-		if int(_combat_hud.get("_dragging_idx")) != -1 or bool(_combat_hud.get("_inspect_drag_active")):
+		var didx = _combat_hud.get("_dragging_idx")
+		if (didx != null and int(didx) != -1) or bool(_combat_hud.get("_inspect_drag_active")):
 			return true
 	return false
 
@@ -265,9 +288,17 @@ func _process(delta: float) -> void:
 		dir.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		dir.y += 1.0
+	var ui_delta := delta / maxf(Engine.time_scale, 0.01)
 	if dir != Vector2.ZERO:
-		var ui_delta := delta / maxf(Engine.time_scale, 0.01)
+		unlock_follow()
 		_move_center(dir.normalized() * move_speed * ui_delta)
+	elif _follow_unit != null:
+		if not is_instance_valid(_follow_unit) or _follow_unit.get("is_dead") == true:
+			unlock_follow()
+		else:
+			_kill_zoom_tween()
+			var fk := 1.0 - exp(-10.0 * ui_delta)
+			_move_center((_follow_unit.global_position - _center) * fk)
 
 func _is_point_over_touch_scrollable(screen_pos: Vector2) -> bool:
 	if not is_inside_tree():
@@ -297,14 +328,17 @@ func _input(event: InputEvent) -> void:
 				return
 			_kill_zoom_tween()
 			_touch_points[st.index] = st.position
+			_touch_start_points[st.index] = st.position
 			_reset_pinch_anchor()
 			if _touch_points.size() >= 2 and _board_manager != null and is_instance_valid(_board_manager) and _board_manager.has_method("cancel_active_touch_interactions"):
 				_board_manager.call("cancel_active_touch_interactions")
 		else:
 			if _touch_blocked_ids.has(st.index):
 				_touch_blocked_ids.erase(st.index)
+				_touch_start_points.erase(st.index)
 				return
 			_touch_points.erase(st.index)
+			_touch_start_points.erase(st.index)
 			_reset_pinch_anchor()
 	elif event is InputEventScreenDrag and not _is_modal_open() and not _is_interaction_busy():
 		var sd := event as InputEventScreenDrag
@@ -316,14 +350,24 @@ func _input(event: InputEvent) -> void:
 			_handle_pinch_drag()
 			get_viewport().set_input_as_handled()
 		elif _touch_points.size() == 1 and not _pinch_active:
-			var prev_pos: Vector2 = _touch_points.get(sd.index, sd.position)
-			_touch_points[sd.index] = sd.position
-			var delta_screen: Vector2 = sd.position - prev_pos
-			if delta_screen.length_squared() < 0.01:
-				delta_screen = sd.relative
-			_kill_zoom_tween()
-			_move_center(-delta_screen / zoom)
-			get_viewport().set_input_as_handled()
+			_handle_single_touch_pan(sd)
+
+func _handle_single_touch_pan(sd: InputEventScreenDrag) -> void:
+	var prev_pos: Vector2 = _touch_points.get(sd.index, sd.position)
+	_touch_points[sd.index] = sd.position
+	if not _touch_start_points.has(sd.index):
+		_touch_start_points[sd.index] = prev_pos
+	var start_pos: Vector2 = _touch_start_points[sd.index]
+	var delta_screen: Vector2 = sd.position - prev_pos
+	if delta_screen.length_squared() < 0.01:
+		delta_screen = sd.relative
+	# Require deliberate pan drag (>= 10px) before breaking camera follow so taps never unlock.
+	if sd.position.distance_to(start_pos) < 10.0 and delta_screen.length() < 10.0:
+		return
+	_kill_zoom_tween()
+	unlock_follow()
+	_move_center(-delta_screen / zoom)
+	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_modal_open() or _is_interaction_busy():
@@ -334,16 +378,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sd := event as InputEventScreenDrag
 		if _touch_blocked_ids.has(sd.index):
 			return
-		var prev_pos: Vector2 = _touch_points.get(sd.index, sd.position)
-		_touch_points[sd.index] = sd.position
-		_kill_zoom_tween()
 		if _touch_points.size() == 1 and not _pinch_active:
-			var delta_screen: Vector2 = sd.position - prev_pos
-			if delta_screen.length_squared() < 0.01:
-				delta_screen = sd.relative
-			_move_center(-delta_screen / zoom)
-			get_viewport().set_input_as_handled()
+			_handle_single_touch_pan(sd)
 		elif _touch_points.size() >= 2:
+			_touch_points[sd.index] = sd.position
+			_kill_zoom_tween()
 			_handle_pinch_drag()
 			get_viewport().set_input_as_handled()
 		return
@@ -354,6 +393,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	elif event is InputEventPanGesture:
 		var pg := event as InputEventPanGesture
+		if pg.delta.length_squared() > 0.01:
+			unlock_follow()
 		_move_center(pg.delta * 18.0 / zoom)
 		get_viewport().set_input_as_handled()
 		return
@@ -361,6 +402,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			_dragging = mb.pressed
+			if mb.pressed:
+				unlock_follow()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			if not _is_pointer_over_scrollable():
 				_set_zoom(_current_zoom + zoom_step)
@@ -369,8 +412,44 @@ func _unhandled_input(event: InputEvent) -> void:
 				_set_zoom(_current_zoom - zoom_step)
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
+		unlock_follow()
 		_move_center(-mm.relative / zoom)
 		get_viewport().set_input_as_handled()
+
+
+func follow_unit(unit: Node2D) -> void:
+	if unit == null or not is_instance_valid(unit) or unit.get("is_dead") == true:
+		unlock_follow()
+		return
+	if _follow_unit == unit:
+		return
+	_follow_unit = unit
+	_kill_zoom_tween()
+	camera_follow_changed.emit(_follow_unit)
+
+
+func unlock_follow() -> void:
+	if _follow_unit == null:
+		return
+	_follow_unit = null
+	camera_follow_changed.emit(null)
+
+
+func toggle_follow_unit(unit: Node2D) -> bool:
+	if unit == null or not is_instance_valid(unit) or unit.get("is_dead") == true:
+		unlock_follow()
+		return false
+	if _follow_unit == unit:
+		unlock_follow()
+		return false
+	follow_unit(unit)
+	return true
+
+
+func get_follow_unit() -> Node2D:
+	if _follow_unit != null and (not is_instance_valid(_follow_unit) or _follow_unit.get("is_dead") == true):
+		_follow_unit = null
+	return _follow_unit
 
 
 func _kill_zoom_tween() -> void:

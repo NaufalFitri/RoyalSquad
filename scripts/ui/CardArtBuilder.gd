@@ -31,14 +31,6 @@ const SUIT_PASCAL := {
 	CardData.Suit.DIAMOND: "Elf",
 }
 
-const ASCENDED_PREFIX := {
-	CardData.AscendedForm.STRAIGHT_AVATAR: "Ascend",
-	CardData.AscendedForm.GREATER_FLUSH: "Greater",
-	CardData.AscendedForm.FULL_HOUSE_PARAGON: "Paragon",
-	CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: "Sovereign",
-	CardData.AscendedForm.ROYAL_MONARCH: "Monarch",
-}
-
 const SHORT_NAME_OVERRIDES := {
 	"Herbalist Monk": "HERB MONK",
 	"Militia Woodsman": "WOODSMAN",
@@ -61,6 +53,34 @@ const SHORT_NAME_OVERRIDES := {
 	"Longbow Captain": "LONGBOW CPT",
 	"Sovereign King": "SOVEREIGN",
 	"Warlock Regent": "WARLOCK",
+	# Four-of-a-Kind Champion
+	"High Chamberlain": "CHAMBERLAIN",
+	"Runic Enchanter": "ENCHANTER",
+	"Ironclad Champion": "IRON CHAMP",
+	"Crown Marksman": "CROWN MARK",
+	# Myth Tier 8 (Five of a Kind)
+	"Imperial Elector": "ELECTOR",
+	"Dread Inquisitor": "INQUISITOR",
+	"Seraphic Canon": "SERAPH CANON",
+	"Bastion Warden": "BASTION WRD",
+	"Hawk-Eye Falconer": "FALCONER",
+	# Myth Tier 9 (Four of a Kind Flush / Flush House)
+	"Eclipse Hierophant": "HIEROPHANT",
+	"Solar Augustus": "AUGUSTUS",
+	"Phantom Templar": "TEMPLAR",
+	"Siege Juggernaut": "JUGGERNAUT",
+	"Storm Arbalest": "STORM ARB",
+	"Abyssal Sovereign": "ABYSS SOV",
+	"Sacred Patriarch": "PATRIARCH",
+	"Highland Warlord": "WARLORD",
+	"Starlight Warden": "STAR WARDEN",
+	# Myth Tier 10 (Five of a Kind Flush)
+	"God-Emperor Sol": "EMPEROR SOL",
+	"Astral Demigod": "DEMIGOD",
+	"Eternal Nightlord": "NIGHTLORD",
+	"Radiant Archangel": "ARCHANGEL",
+	"Immortal Paladin": "IMMORTAL",
+	"Celestial Ranger": "CELESTIAL",
 }
 
 # 3x5 micro pixel font (each string is 5 rows of 3-4 bits using '#' and '.')
@@ -253,16 +273,32 @@ static func load_icon_spec(spec: String) -> Texture2D:
 		var parts := spec.split(":")
 		if parts.size() >= 2:
 			var kind := parts[1]
+			var form := CardData.AscendedForm.NONE
+			var evo_tier := 1
+			if parts.size() >= 4:
+				match parts[3]:
+					"straight_avatar": form = CardData.AscendedForm.STRAIGHT_AVATAR; evo_tier = 3
+					"greater_flush": form = CardData.AscendedForm.GREATER_FLUSH; evo_tier = 4
+					"full_house_paragon": form = CardData.AscendedForm.FULL_HOUSE_PARAGON; evo_tier = 4
+					"champion": form = CardData.AscendedForm.FOUR_KIND_CHAMPION; evo_tier = 5
+					"sovereign": form = CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN; evo_tier = 6
+					"monarch": form = CardData.AscendedForm.ROYAL_MONARCH; evo_tier = 7
+					"myth_five": form = CardData.AscendedForm.MYTH_FIVE_KIND; evo_tier = 8
+					"myth_four_flush": form = CardData.AscendedForm.MYTH_FOUR_FLUSH; evo_tier = 9
+					"myth_flush_house": form = CardData.AscendedForm.MYTH_FLUSH_HOUSE; evo_tier = 9
+					"myth_five_flush": form = CardData.AscendedForm.MYTH_FIVE_FLUSH; evo_tier = 10
+					"imp_celestial": form = CardData.AscendedForm.IMPOSSIBLE_CELESTIAL; evo_tier = 11
+					"imp_divine": form = CardData.AscendedForm.IMPOSSIBLE_DIVINE; evo_tier = 13
 			if kind == "joker_sun":
-				return get_representative_card_texture(CardData.Suit.SPADE, 14, true, false)
+				return get_representative_card_texture(CardData.Suit.SPADE, 14, true, false, form, evo_tier)
 			if kind == "joker_moon":
-				return get_representative_card_texture(CardData.Suit.SPADE, 14, true, true)
+				return get_representative_card_texture(CardData.Suit.SPADE, 14, true, true, form, evo_tier)
 			var rank := int(parts[2]) if parts.size() >= 3 else 14
 			match kind:
-				"spade": return get_representative_card_texture(CardData.Suit.SPADE, rank)
-				"heart": return get_representative_card_texture(CardData.Suit.HEART, rank)
-				"club": return get_representative_card_texture(CardData.Suit.CLUB, rank)
-				"diamond": return get_representative_card_texture(CardData.Suit.DIAMOND, rank)
+				"spade": return get_representative_card_texture(CardData.Suit.SPADE, rank, false, false, form, evo_tier)
+				"heart": return get_representative_card_texture(CardData.Suit.HEART, rank, false, false, form, evo_tier)
+				"club": return get_representative_card_texture(CardData.Suit.CLUB, rank, false, false, form, evo_tier)
+				"diamond": return get_representative_card_texture(CardData.Suit.DIAMOND, rank, false, false, form, evo_tier)
 	if spec != "" and ResourceLoader.exists(spec):
 		return load(spec) as Texture2D
 	return null
@@ -282,7 +318,7 @@ static func get_card_texture(card: CardData) -> Texture2D:
 
 
 static func _get_unit_sprite_path(card: CardData) -> String:
-	var form_prefix: String = str(ASCENDED_PREFIX.get(card.ascended_form, ""))
+	var form_prefix := CardData.get_form_portrait_prefix(card.ascended_form)
 	if card.is_joker:
 		if form_prefix != "":
 			var j_pascal := "MoonJoker" if card.is_moon_joker() else "SunJoker"
@@ -398,13 +434,92 @@ static func _resolve_theme(card: CardData) -> Dictionary:
 
 	if is_merged:
 		var eff_tier := tier
-		match card.ascended_form:
+		var form := card.ascended_form
+		match form:
 			CardData.AscendedForm.STRAIGHT_AVATAR: eff_tier = maxi(eff_tier, 3)
 			CardData.AscendedForm.GREATER_FLUSH, CardData.AscendedForm.FULL_HOUSE_PARAGON: eff_tier = maxi(eff_tier, 4)
+			CardData.AscendedForm.FOUR_KIND_CHAMPION: eff_tier = maxi(eff_tier, 5)
 			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN: eff_tier = maxi(eff_tier, 6)
 			CardData.AscendedForm.ROYAL_MONARCH: eff_tier = maxi(eff_tier, 7)
+			CardData.AscendedForm.MYTH_FIVE_KIND: eff_tier = maxi(eff_tier, 8)
+			CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE: eff_tier = maxi(eff_tier, 9)
+			CardData.AscendedForm.MYTH_FIVE_FLUSH: eff_tier = maxi(eff_tier, 10)
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL: eff_tier = maxi(eff_tier, 11)
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE: eff_tier = maxi(eff_tier, 13)
 
-		if eff_tier >= 7:
+		if form == CardData.AscendedForm.IMPOSSIBLE_DIVINE or eff_tier >= 12:
+			bg_top = Color("071528")
+			bg_bot = Color("123254")
+			brick_col = Color("1c4a76")
+			pillar_col = Color("0b223e")
+			mote_col = Color("a6ffff")
+			frame_hi = Color("ffffff")
+			frame_mid = Color("46e6ff")
+			frame_lo = Color("184e7a")
+			trim_col = Color("ffe875")
+			aura_col = Color(0.45, 0.96, 1.0, 0.62)
+			gem_col = Color("ffe869")
+		elif form == CardData.AscendedForm.IMPOSSIBLE_CELESTIAL or eff_tier >= 11:
+			bg_top = Color("09142c")
+			bg_bot = Color("182e56")
+			brick_col = Color("244278")
+			pillar_col = Color("102042")
+			mote_col = Color("86e8ff")
+			frame_hi = Color("e0fcff")
+			frame_mid = Color("36b8e8")
+			frame_lo = Color("1a4270")
+			trim_col = Color("ffd864")
+			aura_col = Color(0.36, 0.86, 1.0, 0.56)
+			gem_col = Color("6cf2ff")
+		elif form == CardData.AscendedForm.MYTH_FIVE_FLUSH or eff_tier >= 10:
+			bg_top = Color("160a2c")
+			bg_bot = Color("2e144a")
+			brick_col = Color("441c68")
+			pillar_col = Color("220f3c")
+			mote_col = Color("96fff8")
+			frame_hi = Color("fff8c4")
+			frame_mid = Color("f04892")
+			frame_lo = Color("4a165e")
+			trim_col = Color("fff080")
+			aura_col = Color(1.0, 0.82, 0.45, 0.54)
+			gem_col = Color("72fff4")
+		elif form == CardData.AscendedForm.MYTH_FLUSH_HOUSE:
+			bg_top = Color("2a0812")
+			bg_bot = Color("4c1222")
+			brick_col = Color("681c30")
+			pillar_col = Color("390c18")
+			mote_col = Color("ffd868")
+			frame_hi = Color("ffea7a")
+			frame_mid = Color("d91c38")
+			frame_lo = Color("600818")
+			trim_col = Color("ffe05c")
+			aura_col = Color(1.0, 0.24, 0.36, 0.48)
+			gem_col = Color("ff2e52")
+		elif form == CardData.AscendedForm.MYTH_FOUR_FLUSH or eff_tier == 9:
+			bg_top = Color("1e092a")
+			bg_bot = Color("3b1256")
+			brick_col = Color("521c74")
+			pillar_col = Color("2b0e3e")
+			mote_col = Color("ffa8f4")
+			frame_hi = Color("ffa6f4")
+			frame_mid = Color("c22bd8")
+			frame_lo = Color("4c106e")
+			trim_col = Color("ff7ae4")
+			aura_col = Color(1.0, 0.25, 0.85, 0.46)
+			gem_col = Color("ff3fd6")
+		elif form == CardData.AscendedForm.MYTH_FIVE_KIND or eff_tier == 8:
+			bg_top = Color("0a1c2e")
+			bg_bot = Color("163d58")
+			brick_col = Color("1f5274")
+			pillar_col = Color("102d44")
+			mote_col = Color("96ffff")
+			frame_hi = Color("a6ffff")
+			frame_mid = Color("26b8dc")
+			frame_lo = Color("124468")
+			trim_col = Color("ffe66d")
+			aura_col = Color(0.24, 0.94, 1.0, 0.44)
+			gem_col = Color("4ef6ff")
+		elif eff_tier >= 7:
 			frame_hi = Color("ffe67a")
 			frame_mid = Color("d83a56")
 			frame_lo = Color("6b1224")
@@ -509,7 +624,15 @@ static func _render_card_image(card: CardData) -> Image:
 	# 2. Radiant halo behind merged or Joker characters
 	var aura_col: Color = theme["aura_col"]
 	if aura_col.a > 0.01:
-		_draw_aura(img, Vector2(31.5, 49.0), 23.0, aura_col)
+		var is_myth := card.ascended_form in [
+			CardData.AscendedForm.MYTH_FIVE_KIND,
+			CardData.AscendedForm.MYTH_FOUR_FLUSH,
+			CardData.AscendedForm.MYTH_FLUSH_HOUSE,
+			CardData.AscendedForm.MYTH_FIVE_FLUSH,
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL,
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE,
+		]
+		_draw_aura(img, Vector2(31.5, 49.0), 26.0 if is_myth else 23.0, aura_col)
 
 	# 3. Ground shadow + real medieval pixel unit portrait
 	_draw_unit_portrait(img, card)
@@ -712,12 +835,30 @@ static func _draw_frame(img: Image, card: CardData, theme: Dictionary, ink: Colo
 
 	# Top center jewel/crown accent on Ace, Joker, or Merged Tier >= 3
 	var eff_tier := maxi(1, card.evolution_tier)
-	if eff_tier >= 6 or card.ascended_form == CardData.AscendedForm.ROYAL_MONARCH or card.ascended_form == CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
-		# Tiny golden crown at top center
+	var is_crowned_form := card.ascended_form in [
+		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN,
+		CardData.AscendedForm.ROYAL_MONARCH,
+		CardData.AscendedForm.MYTH_FIVE_KIND,
+		CardData.AscendedForm.MYTH_FOUR_FLUSH,
+		CardData.AscendedForm.MYTH_FLUSH_HOUSE,
+		CardData.AscendedForm.MYTH_FIVE_FLUSH,
+		CardData.AscendedForm.IMPOSSIBLE_CELESTIAL,
+		CardData.AscendedForm.IMPOSSIBLE_DIVINE,
+	]
+	if eff_tier >= 6 or is_crowned_form:
+		# Tiny golden crown at top center (with center gem on Myth forms)
 		var crown := [
 			"#.#.#",
 			"#####",
 			"#####",
+		]
+		var is_myth_crown := eff_tier >= 8 or card.ascended_form in [
+			CardData.AscendedForm.MYTH_FIVE_KIND,
+			CardData.AscendedForm.MYTH_FOUR_FLUSH,
+			CardData.AscendedForm.MYTH_FLUSH_HOUSE,
+			CardData.AscendedForm.MYTH_FIVE_FLUSH,
+			CardData.AscendedForm.IMPOSSIBLE_CELESTIAL,
+			CardData.AscendedForm.IMPOSSIBLE_DIVINE,
 		]
 		for cy in range(crown.size()):
 			var row: String = crown[cy]
@@ -725,7 +866,10 @@ static func _draw_frame(img: Image, card: CardData, theme: Dictionary, ink: Colo
 				if row[cx] == "#":
 					var px := 29 + cx
 					var py := 1 + cy
-					img.set_pixel(px, py, Color("ffe869") if cy < 2 else Color("d99826"))
+					var px_col := Color("ffe869") if cy < 2 else Color("d99826")
+					if is_myth_crown and cy == 1 and cx == 2:
+						px_col = gem.lightened(0.3)
+					img.set_pixel(px, py, px_col)
 	elif card.rank >= 14 or card.is_joker or bool(theme["is_merged"]):
 		for dy in range(-1, 2):
 			for dx in range(-2, 3):
@@ -741,17 +885,17 @@ static func _draw_corner_badges(img: Image, card: CardData, theme: Dictionary) -
 	var is_merged := bool(theme["is_merged"])
 
 	if is_merged:
-		# Top-right dark-gold tier pill: e.g. "*3" .. "*7"
-		var pill_x := 42
+		# Top-right dark-gold tier pill: e.g. "*3" .. "*10"
+		var pill_w := 21 if tier >= 10 else 18
+		var pill_x := CARD_W - 4 - pill_w
 		var pill_y := 3
-		var pill_w := 18
 		var pill_h := 11
 		var trim: Color = theme["trim_col"]
 		for py in range(pill_y, pill_y + pill_h):
 			for px in range(pill_x, pill_x + pill_w):
 				var is_edge := (px == pill_x or px == pill_x + pill_w - 1 or py == pill_y or py == pill_y + pill_h - 1)
 				img.set_pixel(px, py, trim if is_edge else Color("160e18"))
-		var tier_str := "*%d" % clampi(tier, 2, 9)
+		var tier_str := "*%d" % clampi(tier, 2, 10)
 		var tw := _measure_pixel_text(tier_str)
 		_draw_pixel_text(img, tier_str, pill_x + (pill_w - tw) / 2, pill_y + 3, Color("ffe364"))
 

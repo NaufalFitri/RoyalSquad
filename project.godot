@@ -13,7 +13,10 @@ config_version=5
 config/name="RoyalSquad"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.055, 0.043, 0.075, 1)
+boot_splash/stretch_mode=0
+boot_splash/image="res://assets/sprites/ui/boot_splash.png"
+config/icon="res://assets/sprites/ui/app_icon_512.png"
 
 [autoload]
 

@@ -1922,7 +1922,7 @@ func _build_badges() -> void:
 			ico.texture = TEX_SWORDS
 			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ico.custom_minimum_size = Vector2(20.0, 20.0) if is_mob else Vector2(15.0, 15.0)
+			ico.custom_minimum_size = Vector2(24.0, 24.0) if is_mob else Vector2(15.0, 15.0)
 			ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(ico)
@@ -1932,7 +1932,7 @@ func _build_badges() -> void:
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		lbl.add_theme_font_size_override("font_size", (17 if is_play else 14) if is_mob else (13 if is_play else 11))
+		lbl.add_theme_font_size_override("font_size", (20 if is_play else 16) if is_mob else (13 if is_play else 11))
 		lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT if is_play else UITheme.CREAM_TEXT)
 		lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 		lbl.add_theme_constant_override("outline_size", 5)
@@ -2122,7 +2122,7 @@ func _build_chrome() -> void:
 
 	_gold_hud_lbl = Label.new()
 	_gold_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_gold_hud_lbl.add_theme_font_size_override("font_size", 14 if is_mob else 11)
+	_gold_hud_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 11)
 	_gold_hud_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_gold_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	_gold_hud_lbl.add_theme_constant_override("outline_size", 3)
@@ -2146,7 +2146,7 @@ func _build_chrome() -> void:
 
 	_ember_hud_lbl = Label.new()
 	_ember_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_ember_hud_lbl.add_theme_font_size_override("font_size", 14 if is_mob else 11)
+	_ember_hud_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 11)
 	_ember_hud_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	_ember_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	_ember_hud_lbl.add_theme_constant_override("outline_size", 3)
@@ -2200,7 +2200,7 @@ func _build_chrome() -> void:
 	var p_lbl := Label.new()
 	p_lbl.text = "PROFILE"
 	p_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	p_lbl.add_theme_font_size_override("font_size", 13 if is_mob else 10)
+	p_lbl.add_theme_font_size_override("font_size", 15 if is_mob else 10)
 	p_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	p_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	p_lbl.add_theme_constant_override("outline_size", 3)
@@ -2415,7 +2415,7 @@ func _build_closeup_chrome() -> void:
 	_hint_title = Label.new()
 	_hint_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_hint_title.add_theme_font_size_override("font_size", 15 if is_mob_c else 12)
+	_hint_title.add_theme_font_size_override("font_size", 17 if is_mob_c else 12)
 	_hint_title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_hint_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_box.add_child(_hint_title)
@@ -2423,7 +2423,7 @@ func _build_closeup_chrome() -> void:
 	_hint_body = Label.new()
 	_hint_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_body.add_theme_font_override("font", UITheme.FONT_BODY)
-	_hint_body.add_theme_font_size_override("font_size", 14 if is_mob_c else 12)
+	_hint_body.add_theme_font_size_override("font_size", 15 if is_mob_c else 12)
 	_hint_body.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	_hint_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_box.add_child(_hint_body)
@@ -2513,7 +2513,7 @@ func _build_feedback_popups() -> void:
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_label.add_theme_font_override("font", UITheme.FONT_BODY)
-	_toast_label.add_theme_font_size_override("font_size", 14 if is_mob_p else 11)
+	_toast_label.add_theme_font_size_override("font_size", 15 if is_mob_p else 11)
 	_toast_label.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_child(_toast_label)
@@ -2528,7 +2528,7 @@ func _build_feedback_popups() -> void:
 
 	_speech_label = Label.new()
 	_speech_label.add_theme_font_override("font", UITheme.FONT_BODY)
-	_speech_label.add_theme_font_size_override("font_size", 13 if is_mob_p else 10)
+	_speech_label.add_theme_font_size_override("font_size", 14 if is_mob_p else 10)
 	_speech_label.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 	_speech_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speech_panel.add_child(_speech_label)

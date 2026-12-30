@@ -27,6 +27,8 @@ const SUIT_TABS := [
 
 var _dim: ColorRect
 var _win: Panel
+var _win_w: float = WINDOW_W
+var _win_h: float = WINDOW_H
 var _gold_lbl: Label
 var _ember_lbl: Label
 var _mode_forge_btn: Button
@@ -92,20 +94,23 @@ func _ready() -> void:
 	add_child(_dim)
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var y_bias := 12.0 if (GameConfig != null and GameConfig.is_mobile_layout()) else WINDOW_Y_BIAS
+	var is_mob := UITheme._is_mobile_layout()
+	_win_w = 784.0 if is_mob else WINDOW_W
+	_win_h = 414.0 if is_mob else WINDOW_H
+	var y_bias := 12.0 if is_mob else WINDOW_Y_BIAS
 	_win = Panel.new()
 	_win.anchor_left = 0.5
 	_win.anchor_right = 0.5
 	_win.anchor_top = 0.5
 	_win.anchor_bottom = 0.5
-	_win.offset_left = -WINDOW_W * 0.5
-	_win.offset_right = WINDOW_W * 0.5
-	_win.offset_top = -WINDOW_H * 0.5 + y_bias
-	_win.offset_bottom = WINDOW_H * 0.5 + y_bias
-	_win.size = Vector2(WINDOW_W, WINDOW_H)
+	_win.offset_left = -_win_w * 0.5
+	_win.offset_right = _win_w * 0.5
+	_win.offset_top = -_win_h * 0.5 + y_bias
+	_win.offset_bottom = _win_h * 0.5 + y_bias
+	_win.size = Vector2(_win_w, _win_h)
 	_win.pivot_offset = _win.size * 0.5
 	_win.mouse_filter = Control.MOUSE_FILTER_STOP
-	UITheme.attach_shaped_frame(_win, UITheme.TEX_FRAME_BLACKSMITH, Rect2(25.0, 26.0, 300.0, 175.0), Vector2(WINDOW_W, WINDOW_H))
+	UITheme.attach_shaped_frame(_win, UITheme.TEX_FRAME_BLACKSMITH, Rect2(25.0, 26.0, 300.0, 175.0), Vector2(_win_w, _win_h))
 	add_child(_win)
 
 	_build_header()
@@ -123,9 +128,9 @@ func _build_iron_border_accents() -> void:
 	# Forged wrought-iron corner brackets with brass rivets
 	var corners := [
 		Vector2(6.0, 6.0),
-		Vector2(WINDOW_W - 14.0, 6.0),
-		Vector2(6.0, WINDOW_H - 14.0),
-		Vector2(WINDOW_W - 14.0, WINDOW_H - 14.0),
+		Vector2(_win_w - 14.0, 6.0),
+		Vector2(6.0, _win_h - 14.0),
+		Vector2(_win_w - 14.0, _win_h - 14.0),
 	]
 	for cp in corners:
 		var rivet := Panel.new()
@@ -137,9 +142,10 @@ func _build_iron_border_accents() -> void:
 
 
 func _build_header() -> void:
+	var is_mob := UITheme._is_mobile_layout()
 	var bar := Panel.new()
 	bar.position = Vector2(8.0, 6.0)
-	bar.size = Vector2(WINDOW_W - 16.0, 38.0)
+	bar.size = Vector2(_win_w - 16.0, 42.0 if is_mob else 38.0)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.055, 0.040, 0.036, 0.94), Color(0.48, 0.36, 0.22, 0.88), 1, 6))
 	_win.add_child(bar)
@@ -148,7 +154,7 @@ func _build_header() -> void:
 	anvil_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	anvil_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	anvil_ico.texture = TEX_ANVIL_ICO
-	anvil_ico.position = Vector2(10.0, 7.0)
+	anvil_ico.position = Vector2(10.0, 9.0 if is_mob else 7.0)
 	anvil_ico.size = Vector2(24.0, 24.0)
 	anvil_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	anvil_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -156,11 +162,11 @@ func _build_header() -> void:
 
 	var title := Label.new()
 	title.text = "BLACKSMITH FORGE"
-	title.position = Vector2(40.0, 7.0)
-	title.size = Vector2(190.0, 24.0)
+	title.position = Vector2(40.0, 9.0 if is_mob else 7.0)
+	title.size = Vector2(236.0 if is_mob else 190.0, 24.0)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	title.add_theme_font_size_override("font_size", 14)
+	title.add_theme_font_size_override("font_size", UITheme.mob_font(14, 17))
 	title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	title.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	title.add_theme_constant_override("outline_size", 3)
@@ -168,11 +174,14 @@ func _build_header() -> void:
 	bar.add_child(title)
 
 	# Mode Toggle: Card Upgrade vs Fusion Tier Reference
+	var tab_x0 := 284.0 if is_mob else 236.0
+	var tab_w := 98.0 if is_mob else 80.0
+	var tab_h := 30.0 if is_mob else 26.0
 	_mode_forge_btn = Button.new()
-	UITheme.style_tab_button(_mode_forge_btn, true, 8)
+	UITheme.style_tab_button(_mode_forge_btn, true, UITheme.mob_font(8, 11))
 	_mode_forge_btn.text = "UPGRADE"
-	_mode_forge_btn.position = Vector2(236.0, 6.0)
-	_mode_forge_btn.size = Vector2(80.0, 26.0)
+	_mode_forge_btn.position = Vector2(tab_x0, 6.0)
+	_mode_forge_btn.size = Vector2(tab_w, tab_h)
 	_mode_forge_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.05, -5.0)
 		_select_mode(0)
@@ -180,10 +189,10 @@ func _build_header() -> void:
 	bar.add_child(_mode_forge_btn)
 
 	_mode_tiers_btn = Button.new()
-	UITheme.style_tab_button(_mode_tiers_btn, false, 8)
+	UITheme.style_tab_button(_mode_tiers_btn, false, UITheme.mob_font(8, 11))
 	_mode_tiers_btn.text = "FUSIONS"
-	_mode_tiers_btn.position = Vector2(320.0, 6.0)
-	_mode_tiers_btn.size = Vector2(80.0, 26.0)
+	_mode_tiers_btn.position = Vector2(tab_x0 + tab_w + 6.0, 6.0)
+	_mode_tiers_btn.size = Vector2(tab_w, tab_h)
 	_mode_tiers_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.05, -5.0)
 		_select_mode(1)
@@ -191,9 +200,10 @@ func _build_header() -> void:
 	bar.add_child(_mode_tiers_btn)
 
 	# Resource Display Pill
+	var res_w := 214.0 if is_mob else 180.0
 	var res_box := Panel.new()
-	res_box.position = Vector2(412.0, 6.0)
-	res_box.size = Vector2(180.0, 26.0)
+	res_box.position = Vector2(bar.size.x - res_w - 46.0 if is_mob else 412.0, 6.0)
+	res_box.size = Vector2(res_w, tab_h)
 	res_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	res_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.09, 0.06, 0.04, 0.96), UITheme.GOLD_BORDER_SUBTLE, 1, 5))
 	bar.add_child(res_box)
@@ -202,17 +212,17 @@ func _build_header() -> void:
 	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	g_ico.texture = TEX_COIN
-	g_ico.position = Vector2(8.0, 5.0)
+	g_ico.position = Vector2(8.0, 7.0 if is_mob else 5.0)
 	g_ico.size = Vector2(16.0, 16.0)
 	g_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	res_box.add_child(g_ico)
 
 	_gold_lbl = Label.new()
-	_gold_lbl.position = Vector2(28.0, 3.0)
-	_gold_lbl.size = Vector2(68.0, 20.0)
+	_gold_lbl.position = Vector2(28.0, 5.0 if is_mob else 3.0)
+	_gold_lbl.size = Vector2(84.0 if is_mob else 68.0, 20.0)
 	_gold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_gold_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_gold_lbl.add_theme_font_size_override("font_size", 10)
+	_gold_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_gold_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	res_box.add_child(_gold_lbl)
 
@@ -220,17 +230,17 @@ func _build_header() -> void:
 	e_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	e_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	e_ico.texture = TEX_EMBER
-	e_ico.position = Vector2(104.0, 4.0)
+	e_ico.position = Vector2(120.0 if is_mob else 104.0, 6.0 if is_mob else 4.0)
 	e_ico.size = Vector2(18.0, 18.0)
 	e_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	res_box.add_child(e_ico)
 
 	_ember_lbl = Label.new()
-	_ember_lbl.position = Vector2(126.0, 3.0)
-	_ember_lbl.size = Vector2(46.0, 20.0)
+	_ember_lbl.position = Vector2(142.0 if is_mob else 126.0, 5.0 if is_mob else 3.0)
+	_ember_lbl.size = Vector2(58.0 if is_mob else 46.0, 20.0)
 	_ember_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ember_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_ember_lbl.add_theme_font_size_override("font_size", 10)
+	_ember_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_ember_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	res_box.add_child(_ember_lbl)
 
@@ -262,38 +272,43 @@ func _build_header() -> void:
 
 
 func _build_forge_view() -> void:
+	var is_mob := UITheme._is_mobile_layout()
+	var top_y := 52.0 if is_mob else 48.0
 	_forge_view = Control.new()
-	_forge_view.position = Vector2(8.0, 48.0)
-	_forge_view.size = Vector2(WINDOW_W - 16.0, WINDOW_H - 54.0)
+	_forge_view.position = Vector2(8.0, top_y)
+	_forge_view.size = Vector2(_win_w - 16.0, _win_h - top_y - 6.0)
 	_forge_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_win.add_child(_forge_view)
 
 	# Left Column: Card Selection Rack
+	var rack_w := 244.0 if is_mob else 204.0
 	var rack := Panel.new()
 	rack.position = Vector2(0.0, 0.0)
-	rack.size = Vector2(204.0, _forge_view.size.y)
+	rack.size = Vector2(rack_w, _forge_view.size.y)
 	rack.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.055, 0.038, 0.034, 0.94), Color(0.42, 0.32, 0.20, 0.88), 1, 7))
 	_forge_view.add_child(rack)
 
 	var rack_lbl := Label.new()
 	rack_lbl.text = "SELECT CARD"
 	rack_lbl.position = Vector2(4.0, 5.0)
-	rack_lbl.size = Vector2(196.0, 16.0)
+	rack_lbl.size = Vector2(rack_w - 8.0, 18.0)
 	rack_lbl.clip_text = true
 	rack_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rack_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	rack_lbl.add_theme_font_size_override("font_size", 9)
+	rack_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 	rack_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	rack.add_child(rack_lbl)
 
 	# 5 Suit Tabs
+	var tab_w_r := 44.0 if is_mob else 36.0
+	var tab_step_r := 47.0 if is_mob else 39.0
 	var tx := 6.0
 	for st_info in SUIT_TABS:
 		var sid: int = int(st_info["id"])
 		var btn := Button.new()
-		UITheme.style_tab_button(btn, sid == _selected_suit_tab, 8)
-		btn.position = Vector2(tx, 24.0)
-		btn.size = Vector2(36.0, 26.0)
+		UITheme.style_tab_button(btn, sid == _selected_suit_tab, UITheme.mob_font(8, 10))
+		btn.position = Vector2(tx, 26.0 if is_mob else 24.0)
+		btn.size = Vector2(tab_w_r, 30.0 if is_mob else 26.0)
 		btn.icon = st_info["icon"]
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -305,23 +320,23 @@ func _build_forge_view() -> void:
 		)
 		rack.add_child(btn)
 		_suit_btns[sid] = btn
-		tx += 39.0
+		tx += tab_step_r
 
 	var sc := ScrollContainer.new()
-	sc.position = Vector2(5.0, 54.0)
-	sc.size = Vector2(194.0, rack.size.y - 60.0)
+	sc.position = Vector2(6.0 if is_mob else 5.0, 60.0 if is_mob else 54.0)
+	sc.size = Vector2(rack_w - 12.0 if is_mob else 194.0, rack.size.y - (66.0 if is_mob else 60.0))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rack.add_child(sc)
 	UITheme.style_scrollbar(sc)
 
 	_card_grid = GridContainer.new()
 	_card_grid.columns = 3
-	_card_grid.add_theme_constant_override("h_separation", 4)
-	_card_grid.add_theme_constant_override("v_separation", 5)
+	_card_grid.add_theme_constant_override("h_separation", 6 if is_mob else 4)
+	_card_grid.add_theme_constant_override("v_separation", 6 if is_mob else 5)
 	sc.add_child(_card_grid)
 
 	# Right Column: Handcrafted Smithy Workshop Stage
-	var stage_x := 212.0
+	var stage_x := rack_w + 8.0
 	var stage_w := _forge_view.size.x - stage_x
 	var stage := Panel.new()
 	stage.position = Vector2(stage_x, 0.0)
@@ -387,17 +402,17 @@ func _build_forge_view() -> void:
 	var smith_hdr := Label.new()
 	smith_hdr.text = "BLACKSMITH"
 	smith_hdr.position = Vector2(6.0, 5.0)
-	smith_hdr.size = Vector2(action_col.size.x - 12.0, 13.0)
+	smith_hdr.size = Vector2(action_col.size.x - 12.0, 15.0 if is_mob else 13.0)
 	smith_hdr.clip_text = true
 	smith_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	smith_hdr.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	smith_hdr.add_theme_font_size_override("font_size", 7)
+	smith_hdr.add_theme_font_size_override("font_size", UITheme.mob_font(7, 10))
 	smith_hdr.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	action_col.add_child(smith_hdr)
 
 	var quote_box := Panel.new()
-	quote_box.position = Vector2(6.0, 20.0)
-	quote_box.size = Vector2(action_col.size.x - 12.0, 54.0)
+	quote_box.position = Vector2(6.0, 22.0 if is_mob else 20.0)
+	quote_box.size = Vector2(action_col.size.x - 12.0, 56.0 if is_mob else 54.0)
 	quote_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.04, 0.025, 0.022, 0.94), Color(0.46, 0.34, 0.20, 0.72), 1, 5))
 	action_col.add_child(quote_box)
 
@@ -410,7 +425,7 @@ func _build_forge_view() -> void:
 	_smith_quote_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_smith_quote_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_smith_quote_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-	_smith_quote_lbl.add_theme_font_size_override("font_size", 8)
+	_smith_quote_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	_smith_quote_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	_smith_quote_lbl.add_theme_constant_override("line_spacing", 1)
 	quote_box.add_child(_smith_quote_lbl)
@@ -418,17 +433,17 @@ func _build_forge_view() -> void:
 	var cost_hdr := Label.new()
 	cost_hdr.text = "FORGE COST"
 	cost_hdr.position = Vector2(6.0, 79.0)
-	cost_hdr.size = Vector2(action_col.size.x - 12.0, 12.0)
+	cost_hdr.size = Vector2(action_col.size.x - 12.0, 14.0 if is_mob else 12.0)
 	cost_hdr.clip_text = true
 	cost_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cost_hdr.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	cost_hdr.add_theme_font_size_override("font_size", 7)
+	cost_hdr.add_theme_font_size_override("font_size", UITheme.mob_font(7, 9))
 	cost_hdr.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	action_col.add_child(cost_hdr)
 
 	var cost_pill := Panel.new()
-	cost_pill.position = Vector2(6.0, 93.0)
-	cost_pill.size = Vector2(action_col.size.x - 12.0, 24.0)
+	cost_pill.position = Vector2(6.0, 94.0 if is_mob else 93.0)
+	cost_pill.size = Vector2(action_col.size.x - 12.0, 26.0 if is_mob else 24.0)
 	cost_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
 	action_col.add_child(cost_pill)
 
@@ -436,43 +451,43 @@ func _build_forge_view() -> void:
 	cg_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cg_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cg_ico.texture = TEX_COIN
-	cg_ico.position = Vector2(8.0, 4.0)
+	cg_ico.position = Vector2(8.0, 5.0 if is_mob else 4.0)
 	cg_ico.size = Vector2(16.0, 16.0)
 	cg_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	cost_pill.add_child(cg_ico)
 
 	_cost_gold_lbl = Label.new()
-	_cost_gold_lbl.position = Vector2(26.0, 2.0)
-	_cost_gold_lbl.size = Vector2(46.0, 20.0)
+	_cost_gold_lbl.position = Vector2(28.0 if is_mob else 26.0, 3.0 if is_mob else 2.0)
+	_cost_gold_lbl.size = Vector2(64.0 if is_mob else 46.0, 20.0)
 	_cost_gold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_cost_gold_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_cost_gold_lbl.add_theme_font_size_override("font_size", 10)
+	_cost_gold_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	cost_pill.add_child(_cost_gold_lbl)
 
 	var ce_ico := TextureRect.new()
 	ce_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ce_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ce_ico.texture = TEX_EMBER
-	ce_ico.position = Vector2(76.0, 3.0)
+	ce_ico.position = Vector2(action_col.size.x * 0.56 if is_mob else 76.0, 4.0 if is_mob else 3.0)
 	ce_ico.size = Vector2(17.0, 17.0)
 	ce_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	cost_pill.add_child(ce_ico)
 
 	_cost_ember_lbl = Label.new()
-	_cost_ember_lbl.position = Vector2(96.0, 2.0)
-	_cost_ember_lbl.size = Vector2(34.0, 20.0)
+	_cost_ember_lbl.position = Vector2(ce_ico.position.x + 21.0, 3.0 if is_mob else 2.0)
+	_cost_ember_lbl.size = Vector2(46.0 if is_mob else 34.0, 20.0)
 	_cost_ember_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_cost_ember_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_cost_ember_lbl.add_theme_font_size_override("font_size", 10)
+	_cost_ember_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	cost_pill.add_child(_cost_ember_lbl)
 
 	_forge_btn = Button.new()
 	_forge_btn.text = "UPGRADE"
-	_forge_btn.position = Vector2(6.0, 122.0)
-	_forge_btn.size = Vector2(action_col.size.x - 12.0, 36.0)
+	_forge_btn.position = Vector2(6.0, 123.0 if is_mob else 122.0)
+	_forge_btn.size = Vector2(action_col.size.x - 12.0, 38.0 if is_mob else 36.0)
 	_forge_btn.pivot_offset = _forge_btn.size * 0.5
 	_forge_btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	UITheme.style_medieval_button(_forge_btn, 10, Color(1.0, 0.90, 0.72))
+	UITheme.style_medieval_button(_forge_btn, UITheme.mob_font(10, 13), Color(1.0, 0.90, 0.72))
 	_forge_btn.mouse_entered.connect(func():
 		if not _forge_btn.disabled:
 			AudioManager.play("ui_hover", 0.05, -13.0)
@@ -514,37 +529,37 @@ func _build_forge_view() -> void:
 	var orig_tag := Label.new()
 	orig_tag.text = "CURRENT"
 	orig_tag.position = Vector2(76.0, 8.0)
-	orig_tag.size = Vector2(plaque_w - 82.0, 14.0)
+	orig_tag.size = Vector2(plaque_w - 82.0, 16.0)
 	orig_tag.clip_text = true
 	orig_tag.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	orig_tag.add_theme_font_size_override("font_size", 8)
+	orig_tag.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 	orig_tag.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	orig_box.add_child(orig_tag)
 
 	_orig_name_lbl = Label.new()
 	_orig_name_lbl.position = Vector2(76.0, 26.0)
-	_orig_name_lbl.size = Vector2(plaque_w - 82.0, 18.0)
+	_orig_name_lbl.size = Vector2(plaque_w - 82.0, 20.0)
 	_orig_name_lbl.clip_text = true
 	_orig_name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_orig_name_lbl.add_theme_font_size_override("font_size", 9)
+	_orig_name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 	_orig_name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	orig_box.add_child(_orig_name_lbl)
 
 	_orig_lvl_lbl = Label.new()
 	_orig_lvl_lbl.position = Vector2(76.0, 48.0)
-	_orig_lvl_lbl.size = Vector2(plaque_w - 82.0, 16.0)
+	_orig_lvl_lbl.size = Vector2(plaque_w - 82.0, 18.0)
 	_orig_lvl_lbl.clip_text = true
 	_orig_lvl_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_orig_lvl_lbl.add_theme_font_size_override("font_size", 8)
+	_orig_lvl_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	_orig_lvl_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	orig_box.add_child(_orig_lvl_lbl)
 
 	_orig_stats_lbl = Label.new()
 	_orig_stats_lbl.position = Vector2(76.0, 72.0)
-	_orig_stats_lbl.size = Vector2(plaque_w - 82.0, 26.0)
+	_orig_stats_lbl.size = Vector2(plaque_w - 82.0, 28.0)
 	_orig_stats_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_orig_stats_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-	_orig_stats_lbl.add_theme_font_size_override("font_size", 10)
+	_orig_stats_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 13))
 	_orig_stats_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	orig_box.add_child(_orig_stats_lbl)
 
@@ -588,45 +603,45 @@ func _build_forge_view() -> void:
 	var up_tag := Label.new()
 	up_tag.text = "NEXT LEVEL"
 	up_tag.position = Vector2(76.0, 8.0)
-	up_tag.size = Vector2(plaque_w - 82.0, 14.0)
+	up_tag.size = Vector2(plaque_w - 82.0, 16.0)
 	up_tag.clip_text = true
 	up_tag.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	up_tag.add_theme_font_size_override("font_size", 8)
+	up_tag.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 	up_tag.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_up_frame.add_child(up_tag)
 
 	_up_name_lbl = Label.new()
 	_up_name_lbl.position = Vector2(76.0, 26.0)
-	_up_name_lbl.size = Vector2(plaque_w - 82.0, 18.0)
+	_up_name_lbl.size = Vector2(plaque_w - 82.0, 20.0)
 	_up_name_lbl.clip_text = true
 	_up_name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_up_name_lbl.add_theme_font_size_override("font_size", 9)
+	_up_name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 	_up_name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_up_frame.add_child(_up_name_lbl)
 
 	_up_lvl_lbl = Label.new()
 	_up_lvl_lbl.position = Vector2(76.0, 48.0)
-	_up_lvl_lbl.size = Vector2(plaque_w - 82.0, 16.0)
+	_up_lvl_lbl.size = Vector2(plaque_w - 82.0, 18.0)
 	_up_lvl_lbl.clip_text = true
 	_up_lvl_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_up_lvl_lbl.add_theme_font_size_override("font_size", 8)
+	_up_lvl_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	_up_lvl_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	_up_frame.add_child(_up_lvl_lbl)
 
 	_up_stats_lbl = Label.new()
 	_up_stats_lbl.position = Vector2(76.0, 68.0)
-	_up_stats_lbl.size = Vector2(plaque_w - 82.0, 18.0)
+	_up_stats_lbl.size = Vector2(plaque_w - 82.0, 20.0)
 	_up_stats_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-	_up_stats_lbl.add_theme_font_size_override("font_size", 10)
+	_up_stats_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 13))
 	_up_stats_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	_up_frame.add_child(_up_stats_lbl)
 
 	_up_delta_lbl = Label.new()
-	_up_delta_lbl.position = Vector2(76.0, 88.0)
-	_up_delta_lbl.size = Vector2(plaque_w - 82.0, 16.0)
+	_up_delta_lbl.position = Vector2(76.0, 90.0 if is_mob else 88.0)
+	_up_delta_lbl.size = Vector2(plaque_w - 82.0, 18.0)
 	_up_delta_lbl.clip_text = true
 	_up_delta_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_up_delta_lbl.add_theme_font_size_override("font_size", 7)
+	_up_delta_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(7, 10))
 	_up_delta_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	_up_frame.add_child(_up_delta_lbl)
 
@@ -638,26 +653,28 @@ func _build_forge_view() -> void:
 
 	_status_lbl = Label.new()
 	_status_lbl.position = Vector2(8.0, plaque_h + 9.0)
-	_status_lbl.size = Vector2(bench.size.x - 16.0, 16.0)
+	_status_lbl.size = Vector2(bench.size.x - 16.0, 20.0)
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_lbl.clip_text = true
 	_status_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-	_status_lbl.add_theme_font_size_override("font_size", 9)
+	_status_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 	_status_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	bench.add_child(_status_lbl)
 
 
 func _build_tiers_view() -> void:
+	var is_mob := UITheme._is_mobile_layout()
+	var top_y := 52.0 if is_mob else 48.0
 	_tiers_view = Control.new()
-	_tiers_view.position = Vector2(8.0, 48.0)
-	_tiers_view.size = Vector2(WINDOW_W - 16.0, WINDOW_H - 54.0)
+	_tiers_view.position = Vector2(8.0, top_y)
+	_tiers_view.size = Vector2(_win_w - 16.0, _win_h - top_y - 6.0)
 	_tiers_view.visible = false
 	_tiers_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_win.add_child(_tiers_view)
 
 	# Suit strip
 	var suits := [CardData.Suit.SPADE, CardData.Suit.HEART, CardData.Suit.CLUB, CardData.Suit.DIAMOND]
-	var sw := 150.0
+	var sw := 178.0 if is_mob else 150.0
 	var sx := (_tiers_view.size.x - (sw * 4.0 + 10.0 * 3.0)) * 0.5
 	for i in range(suits.size()):
 		var s: int = suits[i]
@@ -667,8 +684,8 @@ func _build_tiers_view() -> void:
 		sbtn.icon = meta["icon"]
 		sbtn.expand_icon = true
 		sbtn.position = Vector2(sx + (sw + 10.0) * float(i), 2.0)
-		sbtn.size = Vector2(sw, 28.0)
-		UITheme.style_tab_button(sbtn, s == _tier_suit, 10)
+		sbtn.size = Vector2(sw, 32.0 if is_mob else 28.0)
+		UITheme.style_tab_button(sbtn, s == _tier_suit, UITheme.mob_font(10, 12))
 		sbtn.pressed.connect(func():
 			AudioManager.play("draw_weapon", 0.05, -6.0)
 			_tier_suit = s
@@ -677,22 +694,23 @@ func _build_tiers_view() -> void:
 		_tiers_view.add_child(sbtn)
 		_tier_suit_btns[s] = sbtn
 
+	var left_w := 312.0 if is_mob else 276.0
 	var left := Panel.new()
-	left.position = Vector2(0.0, 38.0)
-	left.size = Vector2(276.0, _tiers_view.size.y - 38.0)
+	left.position = Vector2(0.0, 40.0 if is_mob else 38.0)
+	left.size = Vector2(left_w, _tiers_view.size.y - (40.0 if is_mob else 38.0))
 	left.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
 	_tiers_view.add_child(left)
 
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(8.0, 8.0)
-	sc.size = Vector2(260.0, left.size.y - 16.0)
+	sc.size = Vector2(left_w - 16.0, left.size.y - 16.0)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(sc)
 	UITheme.style_scrollbar(sc)
 
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 4)
+	vb.add_theme_constant_override("separation", 5 if is_mob else 4)
 	sc.add_child(vb)
 
 	for i in range(TavernOverlays.FORGE_TIERS.size()):
@@ -700,8 +718,8 @@ func _build_tiers_view() -> void:
 		var tbtn := Button.new()
 		tbtn.text = "%s (%s)" % [str(td["label"]), str(td["hand"])]
 		tbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tbtn.custom_minimum_size = Vector2(242.0, 25.0)
-		UITheme.style_tab_button(tbtn, i == _tier_idx, 9)
+		tbtn.custom_minimum_size = Vector2(left_w - 34.0, 30.0 if is_mob else 25.0)
+		UITheme.style_tab_button(tbtn, i == _tier_idx, UITheme.mob_font(9, 11))
 		var idx := i
 		tbtn.pressed.connect(func():
 			AudioManager.play("ui_click", 0.05, -5.0)
@@ -711,9 +729,10 @@ func _build_tiers_view() -> void:
 		vb.add_child(tbtn)
 		_tier_btns.append(tbtn)
 
+	var right_x := left_w + 10.0
 	var right := Panel.new()
-	right.position = Vector2(286.0, 38.0)
-	right.size = Vector2(_tiers_view.size.x - 286.0, _tiers_view.size.y - 38.0)
+	right.position = Vector2(right_x, 40.0 if is_mob else 38.0)
+	right.size = Vector2(_tiers_view.size.x - right_x, _tiers_view.size.y - (40.0 if is_mob else 38.0))
 	right.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 7))
 	_tiers_view.add_child(right)
 
@@ -733,18 +752,18 @@ func _build_tiers_view() -> void:
 
 	_tier_title = Label.new()
 	_tier_title.position = Vector2(124.0, 22.0)
-	_tier_title.size = Vector2(right.size.x - 138.0, 28.0)
+	_tier_title.size = Vector2(right.size.x - 138.0, 30.0)
 	_tier_title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_tier_title.add_theme_font_size_override("font_size", 14)
+	_tier_title.add_theme_font_size_override("font_size", UITheme.mob_font(14, 17))
 	_tier_title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	right.add_child(_tier_title)
 
 	_tier_sub = Label.new()
-	_tier_sub.position = Vector2(124.0, 52.0)
-	_tier_sub.size = Vector2(right.size.x - 138.0, 44.0)
+	_tier_sub.position = Vector2(124.0, 54.0)
+	_tier_sub.size = Vector2(right.size.x - 138.0, 48.0)
 	_tier_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tier_sub.add_theme_font_override("font", UITheme.FONT_BODY)
-	_tier_sub.add_theme_font_size_override("font_size", 11)
+	_tier_sub.add_theme_font_size_override("font_size", UITheme.mob_font(11, 13))
 	_tier_sub.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	right.add_child(_tier_sub)
 
@@ -752,10 +771,10 @@ func _build_tiers_view() -> void:
 
 	_tier_stats = Label.new()
 	_tier_stats.position = Vector2(18.0, 142.0)
-	_tier_stats.size = Vector2(right.size.x - 36.0, 88.0)
+	_tier_stats.size = Vector2(right.size.x - 36.0, 96.0)
 	_tier_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tier_stats.add_theme_font_override("font", UITheme.FONT_BODY)
-	_tier_stats.add_theme_font_size_override("font_size", 12)
+	_tier_stats.add_theme_font_size_override("font_size", UITheme.mob_font(12, 14))
 	_tier_stats.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	_tier_stats.add_theme_constant_override("line_spacing", 4)
 	right.add_child(_tier_stats)
@@ -772,7 +791,7 @@ func _build_tiers_view() -> void:
 	_tier_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tier_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_tier_note.add_theme_font_override("font", UITheme.FONT_BODY)
-	_tier_note.add_theme_font_size_override("font_size", 10)
+	_tier_note.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	_tier_note.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	note_box.add_child(_tier_note)
 
@@ -781,8 +800,8 @@ func _select_mode(mode_idx: int) -> void:
 	var is_forge := mode_idx == 0
 	_forge_view.visible = is_forge
 	_tiers_view.visible = not is_forge
-	UITheme.style_tab_button(_mode_forge_btn, is_forge, 9)
-	UITheme.style_tab_button(_mode_tiers_btn, not is_forge, 9)
+	UITheme.style_tab_button(_mode_forge_btn, is_forge, UITheme.mob_font(9, 11))
+	UITheme.style_tab_button(_mode_tiers_btn, not is_forge, UITheme.mob_font(9, 11))
 	if not is_forge:
 		_refresh_tiers_preview()
 
@@ -801,8 +820,9 @@ func _make_card_obj(suit: int, rank: int, is_joker: bool, is_moon: bool) -> Card
 
 
 func _populate_card_rack() -> void:
+	var is_mob := UITheme._is_mobile_layout()
 	for sid in _suit_btns.keys():
-		UITheme.style_tab_button(_suit_btns[sid], int(sid) == _selected_suit_tab, 8)
+		UITheme.style_tab_button(_suit_btns[sid], int(sid) == _selected_suit_tab, UITheme.mob_font(8, 10))
 	for ch in _card_grid.get_children():
 		_card_grid.remove_child(ch)
 		ch.queue_free()
@@ -826,12 +846,14 @@ func _populate_card_rack() -> void:
 		_selected_card = cards[0]
 		sel_id = GameConfig.get_card_base_id(_selected_card)
 
+	var cw := 70.0 if is_mob else 60.0
+	var ch := 94.0 if is_mob else 86.0
 	for c in cards:
 		var cid := GameConfig.get_card_base_id(c)
 		var lvl := GameConfig.get_card_upgrade_level_by_id(cid)
 		var is_sel := cid == sel_id
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(60.0, 86.0)
+		btn.custom_minimum_size = Vector2(cw, ch)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var bg_col := Color(0.18, 0.11, 0.06, 0.98) if is_sel else Color(0.08, 0.055, 0.045, 0.94)
@@ -845,19 +867,19 @@ func _populate_card_rack() -> void:
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.texture = CardArt.get_card_texture(c)
-		tr.position = Vector2(7.0, 4.0)
-		tr.size = Vector2(46.0, 62.0)
+		tr.position = Vector2(8.0 if is_mob else 7.0, 4.0)
+		tr.size = Vector2(cw - (16.0 if is_mob else 14.0), ch - 26.0)
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(tr)
 
 		var lbl := Label.new()
 		lbl.text = ("+%d" % lvl) if lvl > 0 else ("SUN" if (c.is_joker and not c.is_moon_variant) else ("MOON" if c.is_joker else c.get_rank_label()))
-		lbl.position = Vector2(2.0, 68.0)
-		lbl.size = Vector2(56.0, 14.0)
+		lbl.position = Vector2(2.0, ch - 20.0 if is_mob else 68.0)
+		lbl.size = Vector2(cw - 4.0, 16.0 if is_mob else 14.0)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		lbl.add_theme_font_size_override("font_size", 8)
+		lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 		lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT if lvl > 0 else UITheme.CREAM_TEXT)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(lbl)
@@ -954,9 +976,9 @@ func _refresh_anvil_stage() -> void:
 
 func _refresh_tiers_preview() -> void:
 	for s in _tier_suit_btns.keys():
-		UITheme.style_tab_button(_tier_suit_btns[s], int(s) == _tier_suit, 10)
+		UITheme.style_tab_button(_tier_suit_btns[s], int(s) == _tier_suit, UITheme.mob_font(10, 12))
 	for i in range(_tier_btns.size()):
-		UITheme.style_tab_button(_tier_btns[i], i == _tier_idx, 9)
+		UITheme.style_tab_button(_tier_btns[i], i == _tier_idx, UITheme.mob_font(9, 11))
 
 	var meta: Dictionary = TavernOverlays.SUIT_META[_tier_suit]
 	var td: Dictionary = TavernOverlays.FORGE_TIERS[_tier_idx]
@@ -964,24 +986,10 @@ func _refresh_tiers_preview() -> void:
 	var asc: int = int(td["ascended"])
 	var tier_mult: float = 1.0 + float(tier - 1) * 0.45
 
-	var form_prefix := ""
-	var title_prefix := ""
-	match asc:
-		CardData.AscendedForm.STRAIGHT_AVATAR:
-			form_prefix = "Ascend"
-			title_prefix = "Ascended "
-		CardData.AscendedForm.GREATER_FLUSH:
-			form_prefix = "Greater"
-			title_prefix = "Greater "
-		CardData.AscendedForm.FULL_HOUSE_PARAGON:
-			form_prefix = "Paragon"
-			title_prefix = "Paragon "
-		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
-			form_prefix = "Sovereign"
-			title_prefix = "Sovereign "
-		CardData.AscendedForm.ROYAL_MONARCH:
-			form_prefix = "Monarch"
-			title_prefix = "Monarch "
+	var asc_form: CardData.AscendedForm = asc as CardData.AscendedForm
+	var form_prefix := CardData.get_form_portrait_prefix(asc_form)
+	var short_title := CardData.get_form_short_title(asc_form)
+	var title_prefix := ("%s " % short_title) if short_title != "" else ""
 
 	var tex: Texture2D = meta["unit_tex"]
 	if form_prefix != "":

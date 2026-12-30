@@ -8,6 +8,8 @@ const RelicCatalogScript := preload("res://scripts/data/RelicCatalog.gd")
 
 signal wave_changed(current_wave: int, max_waves: int)
 signal chips_changed(new_chips: int)
+signal energy_orbs_changed(new_orbs: int)
+signal energy_orbs_earned(amount: int, source_pos: Vector2, is_world_pos: bool)
 signal prep_phase_started(next_wave: int)
 signal combat_phase_started(active_wave: int)
 signal wave_cleared(cleared_wave: int)
@@ -28,6 +30,7 @@ signal relic_dropped(relic_data: Dictionary, enemy_type: int, drop_pos: Vector2)
 
 var current_wave: int = 0
 var chips: int = 30
+var energy_orbs: int = 0
 var is_wave_active: bool = false
 var tower: RoyalTower = null
 var tower_lost: bool = false
@@ -47,6 +50,130 @@ var wave_spawned_count: int = 0
 var wave_dead_count: int = 0
 var run_dropped_relic_ids: Array[String] = []
 var non_boss_drops_this_run: int = 0
+
+const BOSS_VARIANT_POOL: Array[BaseEnemy.EnemyType] = [
+	BaseEnemy.EnemyType.BOSS_OVERLORD,
+	BaseEnemy.EnemyType.BOSS_NECROMANCER,
+	BaseEnemy.EnemyType.BOSS_ARCHMAGE,
+	BaseEnemy.EnemyType.BOSS_BLOOD_LORD,
+	BaseEnemy.EnemyType.BOSS_FROST_COLOSSUS,
+	BaseEnemy.EnemyType.BOSS_VOID_ARBALEST,
+]
+enum WaveSquadTheme { MIXED, ONLY_GOBLIN, ONLY_SKELETON, ONLY_GOLEM }
+
+var _used_boss_types: Array[int] = []
+var current_boss_type: BaseEnemy.EnemyType = BaseEnemy.EnemyType.BOSS_OVERLORD
+var current_wave_theme: WaveSquadTheme = WaveSquadTheme.ONLY_GOBLIN
+var _last_pure_theme: int = -1
+var _boss_spawned_this_wave: bool = false
+
+
+func _pick_wave_theme(next_wave: int) -> void:
+	if is_boss_wave(next_wave):
+		current_wave_theme = WaveSquadTheme.MIXED
+		return
+	if next_wave <= 1:
+		current_wave_theme = WaveSquadTheme.ONLY_GOBLIN
+		_last_pure_theme = int(WaveSquadTheme.ONLY_GOBLIN)
+		return
+	if next_wave == 2:
+		var r2 := randf()
+		if r2 < 0.52:
+			current_wave_theme = WaveSquadTheme.ONLY_SKELETON
+		elif r2 < 0.82:
+			current_wave_theme = WaveSquadTheme.MIXED
+		else:
+			current_wave_theme = WaveSquadTheme.ONLY_GOBLIN
+		if current_wave_theme != WaveSquadTheme.MIXED:
+			_last_pure_theme = int(current_wave_theme)
+		return
+	var roll := randf()
+	if roll < 0.34:
+		current_wave_theme = WaveSquadTheme.MIXED
+		return
+	var pure_choices: Array[int] = [
+		int(WaveSquadTheme.ONLY_GOBLIN),
+		int(WaveSquadTheme.ONLY_SKELETON),
+		int(WaveSquadTheme.ONLY_GOLEM),
+	]
+	if _last_pure_theme != -1 and pure_choices.size() > 1:
+		pure_choices.erase(_last_pure_theme)
+	var picked: int = pure_choices[randi() % pure_choices.size()]
+	current_wave_theme = picked as WaveSquadTheme
+	_last_pure_theme = picked
+
+
+func get_wave_theme_label(_wave: int = current_wave) -> String:
+	match current_wave_theme:
+		WaveSquadTheme.ONLY_GOBLIN:
+			return "GOBLIN HORDE"
+		WaveSquadTheme.ONLY_SKELETON:
+			return "SKELETON LEGION"
+		WaveSquadTheme.ONLY_GOLEM:
+			return "GOLEM VANGUARD"
+	return ""
+
+
+func _get_boss_escort_elite_type() -> BaseEnemy.EnemyType:
+	match current_boss_type:
+		BaseEnemy.EnemyType.BOSS_NECROMANCER:
+			return BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT
+		BaseEnemy.EnemyType.BOSS_BLOOD_LORD:
+			return BaseEnemy.EnemyType.ELITE_GOBLIN_WARBOSS if randf() < 0.65 else BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT
+		BaseEnemy.EnemyType.BOSS_FROST_COLOSSUS:
+			return BaseEnemy.EnemyType.ELITE_SIEGE_OGRE
+		BaseEnemy.EnemyType.BOSS_ARCHMAGE:
+			return BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT if randf() < 0.5 else BaseEnemy.EnemyType.ELITE_SIEGE_OGRE
+		BaseEnemy.EnemyType.BOSS_VOID_ARBALEST:
+			return BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT if randf() < 0.55 else BaseEnemy.EnemyType.ELITE_GOBLIN_WARBOSS
+	var pool: Array[BaseEnemy.EnemyType] = [
+		BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT,
+		BaseEnemy.EnemyType.ELITE_GOBLIN_WARBOSS,
+		BaseEnemy.EnemyType.ELITE_SIEGE_OGRE,
+	]
+	return pool[randi() % pool.size()]
+
+
+func _get_boss_underling_type() -> BaseEnemy.EnemyType:
+	match current_boss_type:
+		BaseEnemy.EnemyType.BOSS_NECROMANCER:
+			return BaseEnemy.EnemyType.SKELETON_KNIGHT
+		BaseEnemy.EnemyType.BOSS_BLOOD_LORD:
+			return BaseEnemy.EnemyType.GOBLIN if randf() < 0.68 else BaseEnemy.EnemyType.GOBLIN_GOLEM
+		BaseEnemy.EnemyType.BOSS_FROST_COLOSSUS:
+			return BaseEnemy.EnemyType.GOBLIN_GOLEM if randf() < 0.62 else BaseEnemy.EnemyType.SKELETON_KNIGHT
+		BaseEnemy.EnemyType.BOSS_ARCHMAGE:
+			return BaseEnemy.EnemyType.SKELETON_CROSSBOW if randf() < 0.5 else BaseEnemy.EnemyType.GOBLIN_GOLEM
+		BaseEnemy.EnemyType.BOSS_VOID_ARBALEST:
+			return BaseEnemy.EnemyType.SKELETON_CROSSBOW if randf() < 0.65 else BaseEnemy.EnemyType.SKELETON_KNIGHT
+	var r := randf()
+	if r < 0.25:
+		return BaseEnemy.EnemyType.GOBLIN_GOLEM
+	elif r < 0.50:
+		return BaseEnemy.EnemyType.SKELETON_CROSSBOW
+	elif r < 0.78:
+		return BaseEnemy.EnemyType.SKELETON_KNIGHT
+	return BaseEnemy.EnemyType.GOBLIN
+
+
+func _pick_next_boss_variant() -> BaseEnemy.EnemyType:
+	var candidates: Array[BaseEnemy.EnemyType] = []
+	for bt in BOSS_VARIANT_POOL:
+		if not _used_boss_types.has(int(bt)):
+			candidates.append(bt)
+	if candidates.is_empty():
+		_used_boss_types.clear()
+		candidates = BOSS_VARIANT_POOL.duplicate()
+	var chosen: BaseEnemy.EnemyType = candidates[randi() % candidates.size()]
+	_used_boss_types.append(int(chosen))
+	current_boss_type = chosen
+	return chosen
+
+
+func get_boss_banner_name(wave: int = current_wave) -> String:
+	if is_boss_wave(wave):
+		return BaseEnemy.get_boss_display_name(current_boss_type)
+	return "ABYSSAL OVERLORD"
 
 func _emit_enemy_count() -> void:
 	enemy_count_changed.emit(alive_enemy_count, wave_dead_count, wave_spawned_count)
@@ -136,12 +263,15 @@ func _pick_wave_gates(next_wave: int) -> void:
 
 	var chosen: Array[String] = []
 	var desired_count := 1
-	if next_wave <= 2:
+	var boss_wave := is_boss_wave(next_wave)
+	_pick_wave_theme(next_wave)
+	if boss_wave:
+		desired_count = 1
+		_pick_next_boss_variant()
+	elif next_wave <= 2:
 		desired_count = 1
 	elif next_wave <= 4:
 		desired_count = 1 if randf() < 0.35 else 2
-	elif is_boss_wave(next_wave):
-		desired_count = 1 if next_wave <= 10 else 2
 	else:
 		var max_c := mini(candidates.size(), 3 if GameConfig.mode == GameConfig.MODE_INFINITY else 2)
 		desired_count = randi_range(1, maxi(1, max_c))
@@ -157,14 +287,22 @@ func _pick_wave_gates(next_wave: int) -> void:
 	for gid in threatened_gate_ids:
 		var g_cfg: Dictionary = map_node.get_gate_by_id(gid)
 		var br_list: Array = g_cfg.get("branches", [])
-		if br_list.size() >= 2:
-			# Multi-branch wave: sometimes send enemies from only 1 branch, sometimes from both branches.
+		if boss_wave:
+			var boss_bi := (randi() % br_list.size()) if not br_list.is_empty() else 0
+			threatened_branches[gid] = [boss_bi]
+		elif br_list.size() >= 2:
+			# Multi-branch wave: vary between 1 branch and up to all branches dynamically.
 			var active_b: Array[int] = []
-			if randf() < 0.55:
+			if randf() < 0.35:
 				active_b.append(randi() % br_list.size())
 			else:
+				var all_idx: Array[int] = []
 				for bi in range(br_list.size()):
-					active_b.append(bi)
+					all_idx.append(bi)
+				all_idx.shuffle()
+				var pick_n := randi_range(2, br_list.size())
+				for bi in range(pick_n):
+					active_b.append(all_idx[bi])
 			threatened_branches[gid] = active_b
 		else:
 			threatened_branches[gid] = [0]
@@ -260,20 +398,33 @@ func start_next_wave() -> bool:
 	wave_dead_count = 0
 	_emit_enemy_count()
 	if is_boss_wave(current_wave):
-		_enemies_to_spawn = 1
-		_elite_quota = 0
-		_spawn_interval = 0.5
-	elif is_elite_wave(current_wave):
-		_enemies_to_spawn = 3 + current_wave * 2
-		_elite_quota = clampi(1 + int(current_wave / 5), 2, 5)
-		_spawn_interval = maxf(0.45, 1.2 - current_wave * 0.06)
+		if not BOSS_VARIANT_POOL.has(current_boss_type):
+			_pick_next_boss_variant()
+		_boss_spawned_this_wave = false
+		var boss_cycle := maxi(1, int(current_wave / 10))
+		var escort_count := clampi(3 + boss_cycle * 2, 4, 9)
+		_enemies_to_spawn = 1 + escort_count
+		_elite_quota = clampi(1 + boss_cycle, 2, 4)
+		_spawn_interval = 0.75
 	else:
-		_enemies_to_spawn = 3 + current_wave * 2
-		_elite_quota = 0
+		var base_count := 3 + current_wave * 2
+		if current_wave_theme == WaveSquadTheme.ONLY_GOBLIN:
+			_enemies_to_spawn = base_count + 2
+		elif current_wave_theme == WaveSquadTheme.ONLY_GOLEM:
+			_enemies_to_spawn = maxi(3, int(round(float(base_count) * 0.72)))
+		else:
+			_enemies_to_spawn = base_count
+		if is_elite_wave(current_wave):
+			_elite_quota = clampi(1 + int(current_wave / 5), 2, 5)
+		else:
+			_elite_quota = 0
 		_spawn_interval = maxf(0.45, 1.2 - current_wave * 0.06)
 	_spawn_timer = 0.2
 	wave_changed.emit(current_wave, max_waves)
 	combat_phase_started.emit(current_wave)
+	if board_manager == null or not board_manager.training_mode:
+		add_energy_orbs(1)
+		energy_orbs_earned.emit(1, Vector2.ZERO, false)
 	AudioManager.play("draw_weapon", 0.06, -4.0)
 	return true
 
@@ -293,6 +444,9 @@ func _finish_current_wave() -> void:
 	var gold_mult := 1.35 if (board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch")) else 1.0
 	clear_bonus = roundi(float(clear_bonus) * gold_mult)
 	add_chips(clear_bonus)
+	if royal_castle != null and is_instance_valid(royal_castle) and not royal_castle.is_dead and royal_castle.has_method("heal"):
+		var heal_amt := maxf(25.0, roundf(royal_castle.max_hp * 0.08))
+		royal_castle.heal(heal_amt)
 	if board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch"):
 		board_manager.relic_triggered.emit("sovereigns_gold_pouch", "GOLD POUCH +35%", Color(1.0, 0.86, 0.30))
 	wave_cleared.emit(current_wave)
@@ -306,7 +460,7 @@ func _finish_current_wave() -> void:
 			if is_castle:
 				if GameConfig.mode == GameConfig.MODE_INFINITY:
 					var cur_tier: int = int(map_node.get_branch_tier()) if map_node.has_method("get_branch_tier") else 1
-					var want_tier := clampi(1 + int(current_wave / 10), 1, 2)
+					var want_tier := clampi(1 + int(current_wave / 10), 1, ArenaMapGenerator.MAX_BRANCHES_PER_GATE)
 					if want_tier > cur_tier:
 						map_node.generate_map(0, want_tier)
 			elif GameConfig.mode == GameConfig.MODE_INFINITY and current_wave > 0 and current_wave % 10 == 0:
@@ -317,7 +471,14 @@ func _finish_current_wave() -> void:
 		wave_changed.emit(next_wave, max_waves)
 		prep_phase_started.emit(next_wave)
 		if is_boss_wave(current_wave):
-			boss_buff_choice_requested.emit(current_wave)
+			var won_wave := current_wave
+			if is_inside_tree():
+				get_tree().create_timer(1.35, true, false, true).timeout.connect(func():
+					if is_instance_valid(self):
+						boss_buff_choice_requested.emit(won_wave)
+				, CONNECT_ONE_SHOT)
+			else:
+				boss_buff_choice_requested.emit(won_wave)
 
 func add_chips(amount: int) -> void:
 	chips += amount
@@ -328,6 +489,21 @@ func spend_chips(amount: int) -> bool:
 		return false
 	chips -= amount
 	chips_changed.emit(chips)
+	return true
+
+
+func add_energy_orbs(amount: int) -> void:
+	if amount == 0:
+		return
+	energy_orbs = maxi(0, energy_orbs + amount)
+	energy_orbs_changed.emit(energy_orbs)
+
+
+func spend_energy_orbs(amount: int) -> bool:
+	if energy_orbs < amount:
+		return false
+	energy_orbs -= amount
+	energy_orbs_changed.emit(energy_orbs)
 	return true
 
 func _spawn_one_enemy() -> void:
@@ -406,7 +582,15 @@ func _spawn_one_enemy() -> void:
 	var boss_cycle := maxi(1, int(current_wave / 10))
 	var type := BaseEnemy.EnemyType.GOBLIN
 	if is_boss_wave(current_wave):
-		type = BaseEnemy.EnemyType.BOSS_OVERLORD
+		if not _boss_spawned_this_wave:
+			_boss_spawned_this_wave = true
+			type = current_boss_type
+			GameConfig.haptic(34)
+		elif _elite_quota > 0 and (_enemies_to_spawn <= _elite_quota or randf() < 0.45):
+			type = _get_boss_escort_elite_type()
+			_elite_quota -= 1
+		else:
+			type = _get_boss_underling_type()
 	elif is_elite_wave(current_wave) and _elite_quota > 0 and (_enemies_to_spawn <= _elite_quota or randf() < 0.30):
 		var elite_pool: Array[BaseEnemy.EnemyType] = [
 			BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT,
@@ -416,20 +600,43 @@ func _spawn_one_enemy() -> void:
 		type = elite_pool[randi() % elite_pool.size()]
 		_elite_quota -= 1
 	else:
-		var roll := randf()
-		if current_wave >= 3 and roll < 0.2:
-			type = BaseEnemy.EnemyType.GOBLIN_GOLEM
-		elif current_wave >= 2 and roll < 0.48:
-			type = BaseEnemy.EnemyType.SKELETON_KNIGHT
+		match current_wave_theme:
+			WaveSquadTheme.ONLY_GOBLIN:
+				type = BaseEnemy.EnemyType.GOBLIN
+			WaveSquadTheme.ONLY_SKELETON:
+				type = BaseEnemy.EnemyType.SKELETON_CROSSBOW if (current_wave >= 2 and randf() < 0.35) else BaseEnemy.EnemyType.SKELETON_KNIGHT
+			WaveSquadTheme.ONLY_GOLEM:
+				type = BaseEnemy.EnemyType.GOBLIN_GOLEM
+			_:
+				var roll := randf()
+				if current_wave >= 3 and roll < 0.24:
+					type = BaseEnemy.EnemyType.GOBLIN_GOLEM
+				elif current_wave >= 2 and roll < 0.52:
+					type = BaseEnemy.EnemyType.SKELETON_CROSSBOW
+				elif current_wave >= 2 and roll < 0.78:
+					type = BaseEnemy.EnemyType.SKELETON_KNIGHT
+				else:
+					type = BaseEnemy.EnemyType.GOBLIN
 	enemy.setup(type, wave_scale, boss_cycle)
 	enemy.has_entered_frame = in_training
 	alive_enemy_count += 1
 	wave_spawned_count += 1
 	var death_tracked := [false]
+	var is_boss_enemy := BaseEnemy._is_boss_type(type)
+	var is_elite_enemy := BaseEnemy._is_elite_type(type)
 	enemy.enemy_died.connect(func(pos, reward):
+		if is_boss_enemy:
+			GameConfig.haptic(42)
 		var kill_mult := 1.35 if (board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch")) else 1.0
 		var final_reward := roundi(float(reward) * kill_mult)
 		add_chips(final_reward)
+		if not in_training:
+			if is_boss_enemy:
+				add_energy_orbs(10)
+				energy_orbs_earned.emit(10, pos, true)
+			elif is_elite_enemy:
+				add_energy_orbs(1)
+				energy_orbs_earned.emit(1, pos, true)
 		if board_manager != null and board_manager.has_active_relic("warhorn_of_fury"):
 			board_manager.trigger_warhorn_fury()
 		if not death_tracked[0]:
@@ -470,6 +677,7 @@ func _process_training_spawns(delta: float) -> void:
 
 func reset_for_training() -> void:
 	current_wave = randi_range(1, 4)
+	energy_orbs = 0
 	_spawn_timer = 0.25
 	alive_enemy_count = 0
 	wave_spawned_count = 0
@@ -479,7 +687,7 @@ func reset_for_training() -> void:
 	_emit_enemy_count()
 
 func _try_roll_enemy_relic_drop(enemy_type: int, drop_pos: Vector2) -> void:
-	var is_boss := (enemy_type == BaseEnemy.EnemyType.BOSS_OVERLORD)
+	var is_boss := BaseEnemy._is_boss_type(enemy_type)
 	if not is_boss and non_boss_drops_this_run >= 1:
 		return
 	var exclude_ids: Array[String] = []
@@ -536,7 +744,7 @@ func purge_non_boss_wave() -> int:
 	for node in list:
 		if node == null or not is_instance_valid(node):
 			continue
-		if node.get("enemy_type") == BaseEnemy.EnemyType.BOSS_OVERLORD:
+		if BaseEnemy._is_boss_type(int(node.get("enemy_type"))):
 			boss_alive = true
 			continue
 		if node.has_method("take_damage"):

@@ -116,9 +116,15 @@ const FORGE_TIERS := [
 	{"id": "straight", "label": "Ascended ★3", "tier": 3, "ascended": CardData.AscendedForm.STRAIGHT_AVATAR, "inherit": "+15% (4 units)", "hand": "Straight"},
 	{"id": "flush", "label": "Greater ★4", "tier": 4, "ascended": CardData.AscendedForm.GREATER_FLUSH, "inherit": "+18% (4 units)", "hand": "Flush"},
 	{"id": "full_house", "label": "Paragon ★4", "tier": 4, "ascended": CardData.AscendedForm.FULL_HOUSE_PARAGON, "inherit": "+20% (4 units)", "hand": "Full House"},
-	{"id": "four_kind", "label": "4-of-a-Kind ★5", "tier": 5, "ascended": CardData.AscendedForm.NONE, "inherit": "+22% (3 units)", "hand": "4 of a Kind"},
-	{"id": "straight_flush", "label": "Sovereign ★6", "tier": 6, "ascended": CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, "inherit": "+28% (4 units)", "hand": "Straight Flush (Locked)"},
-	{"id": "royal_flush", "label": "Monarch ★7", "tier": 7, "ascended": CardData.AscendedForm.ROYAL_MONARCH, "inherit": "+35% (4 units)", "hand": "Royal Flush (Locked)"},
+	{"id": "four_kind", "label": "Champion ★5", "tier": 5, "ascended": CardData.AscendedForm.FOUR_KIND_CHAMPION, "inherit": "+22% (3 units)", "hand": "4 of a Kind"},
+	{"id": "straight_flush", "label": "Sovereign ★6", "tier": 6, "ascended": CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, "inherit": "+28% (4 units)", "hand": "Straight Flush"},
+	{"id": "royal_flush", "label": "Monarch ★7", "tier": 7, "ascended": CardData.AscendedForm.ROYAL_MONARCH, "inherit": "+35% (4 units)", "hand": "Royal Flush"},
+	{"id": "myth_five", "label": "Myth Five ★8", "tier": 8, "ascended": CardData.AscendedForm.MYTH_FIVE_KIND, "inherit": "+40% (4 units)", "hand": "Myth: 5 of a Kind"},
+	{"id": "myth_four_flush", "label": "Myth 4-Flush ★9", "tier": 9, "ascended": CardData.AscendedForm.MYTH_FOUR_FLUSH, "inherit": "+45% (3 units)", "hand": "Myth: 4 of a Kind Flush"},
+	{"id": "myth_flush_house", "label": "Myth House ★9", "tier": 9, "ascended": CardData.AscendedForm.MYTH_FLUSH_HOUSE, "inherit": "+48% (4 units)", "hand": "Myth: Flush House"},
+	{"id": "myth_apex", "label": "Myth Apex ★10", "tier": 10, "ascended": CardData.AscendedForm.MYTH_FIVE_FLUSH, "inherit": "+55% (4 units)", "hand": "Myth: 5 of a Kind Flush"},
+	{"id": "imp_celestial", "label": "Celestial ★11", "tier": 11, "ascended": CardData.AscendedForm.IMPOSSIBLE_CELESTIAL, "inherit": "+62% (5 units)", "hand": "Impossible: Twin Trips / 6 of a Kind"},
+	{"id": "imp_divine", "label": "Divine ★13", "tier": 13, "ascended": CardData.AscendedForm.IMPOSSIBLE_DIVINE, "inherit": "+76% (7 units)", "hand": "Impossible: Full Mansion / 7K / Octet"},
 ]
 
 const POKER_HAND_ENTRIES := [
@@ -153,6 +159,16 @@ const ENEMY_BESTIARY := [
 		"speed": 38,
 		"bounty": 95,
 		"desc": "Heavy undead swordsman with high durability and punishing melee strikes.",
+	},
+	{
+		"name": "Skeleton Crossbowman",
+		"tag": "RANGED MARKSMAN",
+		"tex": "res://assets/sprites/enemies/skeleton_crossbow.png",
+		"hp": 58.0,
+		"dmg": 14.0,
+		"speed": 50,
+		"bounty": 68,
+		"desc": "Undead sharpshooter that halts at medium range (105px) to fire bone bolts across the battlefield.",
 	},
 	{
 		"name": "Goblin Golem",
@@ -234,9 +250,9 @@ static func _card_rarity_info(c: CardData) -> Dictionary:
 		return RARITY_TIERS[0]
 	if c.ascended_form != CardData.AscendedForm.NONE:
 		match c.ascended_form:
-			CardData.AscendedForm.ROYAL_MONARCH:
+			CardData.AscendedForm.ROYAL_MONARCH, CardData.AscendedForm.MYTH_FIVE_KIND, CardData.AscendedForm.MYTH_FOUR_FLUSH, CardData.AscendedForm.MYTH_FLUSH_HOUSE, CardData.AscendedForm.MYTH_FIVE_FLUSH, CardData.AscendedForm.IMPOSSIBLE_CELESTIAL, CardData.AscendedForm.IMPOSSIBLE_DIVINE:
 				return RARITY_TIERS[5] # Mythic
-			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
+			CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, CardData.AscendedForm.FOUR_KIND_CHAMPION:
 				return RARITY_TIERS[5] if c.is_joker else RARITY_TIERS[4] # Mythic Joker / Legendary
 			CardData.AscendedForm.GREATER_FLUSH, CardData.AscendedForm.FULL_HOUSE_PARAGON:
 				return RARITY_TIERS[4] if c.is_joker else RARITY_TIERS[3] # Legendary Joker / Epic
@@ -256,18 +272,7 @@ static func _card_rarity_info(c: CardData) -> Dictionary:
 static func _evolution_portrait_texture(c: CardData) -> Texture2D:
 	if c == null or c.ascended_form == CardData.AscendedForm.NONE:
 		return null
-	var prefix := ""
-	match c.ascended_form:
-		CardData.AscendedForm.STRAIGHT_AVATAR:
-			prefix = "Ascend"
-		CardData.AscendedForm.GREATER_FLUSH:
-			prefix = "Greater"
-		CardData.AscendedForm.FULL_HOUSE_PARAGON:
-			prefix = "Paragon"
-		CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN:
-			prefix = "Sovereign"
-		CardData.AscendedForm.ROYAL_MONARCH:
-			prefix = "Monarch"
+	var prefix := CardData.get_form_portrait_prefix(c.ascended_form)
 	if prefix == "":
 		return null
 	var pascal := ("MoonJoker" if c.is_moon_joker() else "SunJoker") if c.is_joker else str(SUIT_META.get(c.suit, {}).get("unit_pascal", "Wyvern"))
@@ -447,7 +452,7 @@ static func _add_ribbon_header(panel: Control, panel_w: float, text: String, rib
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_font_size_override("font_size", UITheme.mob_font(15, 17))
 	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	title.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
 	title.add_theme_constant_override("outline_size", 4)
@@ -466,13 +471,18 @@ class NoticeBoardPanel extends Control:
 
 	var _dim: ColorRect
 	var _panel: Panel
+	var _panel_w: float = PANEL_W
+	var _panel_h: float = PANEL_H
 	var _tab_btns: Array[Button] = []
 	var _tab_pages: Array[Control] = []
 	var _active_tab: int = 0
 	var _diff_banner_lbl: Label
 
 	func _ready() -> void:
-		var parts := TavernOverlays._make_floating_window(self, Vector2(PANEL_W, PANEL_H), Color(0.16, 0.095, 0.052, 0.98), Color(0.62, 0.44, 0.24, 0.95), close, 34.0, UITheme.TEX_FRAME_NOTICE_BOARD, Rect2(19.0, 31.0, 293.0, 174.0))
+		var is_mob := UITheme._is_mobile_layout()
+		_panel_w = 792.0 if is_mob else PANEL_W
+		_panel_h = 390.0 if is_mob else PANEL_H
+		var parts := TavernOverlays._make_floating_window(self, Vector2(_panel_w, _panel_h), Color(0.16, 0.095, 0.052, 0.98), Color(0.62, 0.44, 0.24, 0.95), close, 18.0 if is_mob else 34.0, UITheme.TEX_FRAME_NOTICE_BOARD, Rect2(19.0, 31.0, 293.0, 174.0))
 		_dim = parts["dim"]
 		_panel = parts["panel"]
 
@@ -481,25 +491,26 @@ class NoticeBoardPanel extends Control:
 		board_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		board_bg.texture = TavernOverlays.TEX_NOTICE_BG
 		board_bg.position = Vector2(2.0, 2.0)
-		board_bg.size = Vector2(PANEL_W - 4.0, PANEL_H - 4.0)
+		board_bg.size = Vector2(_panel_w - 4.0, _panel_h - 4.0)
 		board_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		board_bg.modulate = Color(0.62, 0.54, 0.48, 0.42)
 		board_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_panel.add_child(board_bg)
 
-		TavernOverlays._add_ribbon_header(_panel, PANEL_W, "ROYAL NOTICE BOARD", 280.0)
+		TavernOverlays._add_ribbon_header(_panel, _panel_w, "ROYAL NOTICE BOARD", 310.0 if is_mob else 280.0)
 
 		var tab_titles := ["POKER FUSION HANDS (9)", "ENEMY BESTIARY (3)"]
-		var tw := 244.0
-		var tx0 := (PANEL_W - (tw * 2.0 + 12.0)) * 0.5
+		var tw := 296.0 if is_mob else 244.0
+		var th := 28.0 if is_mob else 24.0
+		var tx0 := (_panel_w - (tw * 2.0 + 14.0)) * 0.5
 		for i in range(tab_titles.size()):
 			var tbtn := Button.new()
-			UITheme.style_tab_button(tbtn, i == 0, 9)
+			UITheme.style_tab_button(tbtn, i == 0, UITheme.mob_font(9, 11))
 			tbtn.text = tab_titles[i]
-			tbtn.position = Vector2(tx0 + (tw + 12.0) * i, 56.0)
-			tbtn.size = Vector2(tw, 24.0)
-			tbtn.custom_minimum_size = Vector2(tw, 24.0)
-			tbtn.set_meta("_bsize", Vector2(tw, 24.0))
+			tbtn.position = Vector2(tx0 + (tw + 14.0) * i, 56.0)
+			tbtn.size = Vector2(tw, th)
+			tbtn.custom_minimum_size = Vector2(tw, th)
+			tbtn.set_meta("_bsize", Vector2(tw, th))
 			var idx := i
 			tbtn.pressed.connect(func():
 				AudioManager.play("ui_click", 0.05, -5.0)
@@ -514,15 +525,17 @@ class NoticeBoardPanel extends Control:
 		TavernOverlays._normalize_label_sizes.call_deferred(_panel)
 
 	func _build_hands_tab() -> void:
+		var is_mob := UITheme._is_mobile_layout()
+		var top_y := 88.0 if is_mob else 86.0
 		var page := Control.new()
-		page.position = Vector2(14.0, 86.0)
-		page.size = Vector2(PANEL_W - 28.0, PANEL_H - 94.0)
+		page.position = Vector2(14.0, top_y)
+		page.size = Vector2(_panel_w - 28.0, _panel_h - top_y - 8.0)
 		_panel.add_child(page)
 		_tab_pages.append(page)
 
 		var rule_box := Panel.new()
 		rule_box.position = Vector2.ZERO
-		rule_box.size = Vector2(page.size.x, 30.0)
+		rule_box.size = Vector2(page.size.x, 34.0 if is_mob else 30.0)
 		rule_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.88, 0.80, 0.63, 0.94), Color(0.46, 0.30, 0.16), 1, 5))
 		page.add_child(rule_box)
 
@@ -532,70 +545,74 @@ class NoticeBoardPanel extends Control:
 		rule_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rule_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		rule_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-		rule_lbl.add_theme_font_size_override("font_size", 10)
+		rule_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		rule_lbl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
-		rule_lbl.set_meta("_wsize", Vector2(page.size.x - 20.0, 26.0))
-		rule_lbl.size = Vector2(page.size.x - 20.0, 26.0)
+		rule_lbl.set_meta("_wsize", Vector2(page.size.x - 20.0, rule_box.size.y - 4.0))
+		rule_lbl.size = Vector2(page.size.x - 20.0, rule_box.size.y - 4.0)
 		rule_box.add_child(rule_lbl)
 
 		var sc := ScrollContainer.new()
-		sc.position = Vector2(0.0, 36.0)
-		sc.size = Vector2(page.size.x, page.size.y - 38.0)
+		sc.position = Vector2(0.0, rule_box.size.y + 6.0)
+		sc.size = Vector2(page.size.x, page.size.y - (rule_box.size.y + 8.0))
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		page.add_child(sc)
 		UITheme.style_scrollbar(sc)
 
 		var vbox := VBoxContainer.new()
 		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vbox.add_theme_constant_override("separation", 6)
+		vbox.add_theme_constant_override("separation", 7 if is_mob else 6)
 		sc.add_child(vbox)
 
+		var row_h := 64.0 if is_mob else 56.0
+		var cw := 28.0 if is_mob else 24.0
+		var ch := 38.0 if is_mob else 34.0
+		var cstep := 31.0 if is_mob else 27.0
 		for h in TavernOverlays.POKER_HAND_ENTRIES:
 			var row := Panel.new()
-			row.custom_minimum_size = Vector2(page.size.x - 16.0, 56.0)
+			row.custom_minimum_size = Vector2(page.size.x - 16.0, row_h)
 			row.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 			vbox.add_child(row)
 
 			var title := Label.new()
 			title.text = str(h["name"]).to_upper()
-			title.position = Vector2(10.0, 6.0)
+			title.position = Vector2(12.0, 6.0)
 			title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			title.add_theme_font_size_override("font_size", 11)
+			title.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
 			title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-			title.set_meta("_wsize", Vector2(180.0, 18.0))
-			title.size = Vector2(180.0, 18.0)
+			title.set_meta("_wsize", Vector2(230.0 if is_mob else 180.0, 20.0))
+			title.size = Vector2(230.0 if is_mob else 180.0, 20.0)
 			row.add_child(title)
 
 			var rew := Label.new()
 			rew.text = str(h["reward"])
-			rew.position = Vector2(10.0, 28.0)
+			rew.position = Vector2(12.0, 32.0 if is_mob else 28.0)
 			rew.add_theme_font_override("font", UITheme.FONT_BODY)
-			rew.add_theme_font_size_override("font_size", 10)
+			rew.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 			rew.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
-			rew.set_meta("_wsize", Vector2(210.0, 18.0))
-			rew.size = Vector2(210.0, 18.0)
+			rew.set_meta("_wsize", Vector2(260.0 if is_mob else 210.0, 20.0))
+			rew.size = Vector2(260.0 if is_mob else 210.0, 20.0)
 			row.add_child(rew)
 
 			var inh := Label.new()
 			inh.text = str(h["inherit"])
-			inh.position = Vector2(204.0, 6.0)
+			inh.position = Vector2(262.0 if is_mob else 204.0, 8.0 if is_mob else 6.0)
 			inh.add_theme_font_override("font", UITheme.FONT_BODY)
-			inh.add_theme_font_size_override("font_size", 10)
+			inh.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 			inh.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-			inh.set_meta("_wsize", Vector2(170.0, 18.0))
-			inh.size = Vector2(170.0, 18.0)
+			inh.set_meta("_wsize", Vector2(220.0 if is_mob else 170.0, 20.0))
+			inh.size = Vector2(220.0 if is_mob else 170.0, 20.0)
 			row.add_child(inh)
 
 			var cards: Array = h["cards"]
-			var cx: float = page.size.x - 24.0 - float(cards.size()) * 27.0
+			var cx: float = page.size.x - 24.0 - float(cards.size()) * cstep
 			for ccode in cards:
 				var parts := str(ccode).split(":")
 				var card_bg := TextureRect.new()
 				card_bg.texture = TavernOverlays.TEX_FRAME
 				card_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				card_bg.stretch_mode = TextureRect.STRETCH_SCALE
-				card_bg.position = Vector2(cx, 10.0)
-				card_bg.size = Vector2(24.0, 34.0)
+				card_bg.position = Vector2(cx, (row_h - ch) * 0.5)
+				card_bg.size = Vector2(cw, ch)
 				card_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 				row.add_child(card_bg)
 
@@ -604,33 +621,35 @@ class NoticeBoardPanel extends Control:
 				r_lbl.position = Vector2(0.0, 2.0)
 				r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				r_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-				r_lbl.add_theme_font_size_override("font_size", 8)
+				r_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 				var is_red := (parts[1] == "H" or parts[1] == "D")
 				r_lbl.add_theme_color_override("font_color", Color(0.68, 0.14, 0.18) if is_red else Color(0.16, 0.14, 0.18))
-				r_lbl.set_meta("_wsize", Vector2(24.0, 12.0))
-				r_lbl.size = Vector2(24.0, 12.0)
+				r_lbl.set_meta("_wsize", Vector2(cw, 14.0))
+				r_lbl.size = Vector2(cw, 14.0)
 				card_bg.add_child(r_lbl)
 
 				var s_ico := TextureRect.new()
 				s_ico.texture = TavernOverlays.SUIT_TEXTURES.get(parts[1])
 				s_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				s_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				s_ico.position = Vector2(6.0, 16.0)
+				s_ico.position = Vector2((cw - 12.0) * 0.5, ch - 18.0)
 				s_ico.size = Vector2(12.0, 12.0)
 				s_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 				card_bg.add_child(s_ico)
-				cx += 27.0
+				cx += cstep
 
 	func _build_bestiary_tab() -> void:
+		var is_mob := UITheme._is_mobile_layout()
+		var top_y := 88.0 if is_mob else 86.0
 		var page := Control.new()
-		page.position = Vector2(14.0, 86.0)
-		page.size = Vector2(PANEL_W - 28.0, PANEL_H - 94.0)
+		page.position = Vector2(14.0, top_y)
+		page.size = Vector2(_panel_w - 28.0, _panel_h - top_y - 8.0)
 		_panel.add_child(page)
 		_tab_pages.append(page)
 
 		var diff_box := Panel.new()
 		diff_box.position = Vector2.ZERO
-		diff_box.size = Vector2(page.size.x, 28.0)
+		diff_box.size = Vector2(page.size.x, 32.0 if is_mob else 28.0)
 		diff_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		page.add_child(diff_box)
 
@@ -639,23 +658,34 @@ class NoticeBoardPanel extends Control:
 		_diff_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_diff_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_diff_banner_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-		_diff_banner_lbl.add_theme_font_size_override("font_size", 10)
+		_diff_banner_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		_diff_banner_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-		_diff_banner_lbl.set_meta("_wsize", Vector2(page.size.x - 20.0, 24.0))
-		_diff_banner_lbl.size = Vector2(page.size.x - 20.0, 24.0)
+		_diff_banner_lbl.set_meta("_wsize", Vector2(page.size.x - 20.0, diff_box.size.y - 4.0))
+		_diff_banner_lbl.size = Vector2(page.size.x - 20.0, diff_box.size.y - 4.0)
 		diff_box.add_child(_diff_banner_lbl)
 
-		var ey := 34.0
+		var sc_b := ScrollContainer.new()
+		sc_b.position = Vector2(0.0, diff_box.size.y + 6.0)
+		sc_b.size = Vector2(page.size.x, page.size.y - (diff_box.size.y + 8.0))
+		sc_b.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		page.add_child(sc_b)
+		UITheme.style_scrollbar(sc_b)
+
+		var vb_b := VBoxContainer.new()
+		vb_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb_b.add_theme_constant_override("separation", 6)
+		sc_b.add_child(vb_b)
+
+		var card_h := 82.0 if is_mob else 70.0
 		for e in TavernOverlays.ENEMY_BESTIARY:
 			var card := Panel.new()
-			card.position = Vector2(0.0, ey)
-			card.size = Vector2(page.size.x, 70.0)
+			card.custom_minimum_size = Vector2(page.size.x - 14.0, card_h)
 			card.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
-			page.add_child(card)
+			vb_b.add_child(card)
 
 			var ico_box := Panel.new()
-			ico_box.position = Vector2(10.0, 7.0)
-			ico_box.size = Vector2(56.0, 56.0)
+			ico_box.position = Vector2(10.0, (card_h - 58.0) * 0.5)
+			ico_box.size = Vector2(58.0, 58.0)
 			ico_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER, 1, 6))
 			card.add_child(ico_box)
 
@@ -663,47 +693,47 @@ class NoticeBoardPanel extends Control:
 			ico.texture = load(str(e["tex"])) as Texture2D
 			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ico.position = Vector2(6.0, 6.0)
+			ico.position = Vector2(5.0, 5.0)
 			ico.size = Vector2(48.0, 48.0)
 			ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			ico_box.add_child(ico)
 
+			var txt_w := page.size.x - 110.0
 			var name_lbl := Label.new()
 			name_lbl.text = "%s  ·  %s" % [str(e["name"]).to_upper(), str(e["tag"])]
 			name_lbl.position = Vector2(82.0, 6.0)
 			name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			name_lbl.add_theme_font_size_override("font_size", 11)
+			name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
 			name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-			name_lbl.set_meta("_wsize", Vector2(490.0, 18.0))
-			name_lbl.size = Vector2(490.0, 18.0)
+			name_lbl.set_meta("_wsize", Vector2(txt_w, 20.0))
+			name_lbl.size = Vector2(txt_w, 20.0)
 			card.add_child(name_lbl)
 
 			var stats_lbl := Label.new()
 			stats_lbl.text = "Base HP: %d  ·  DMG: %d  ·  Speed: %d  ·  Bounty: %d Gold" % [int(e["hp"]), int(e["dmg"]), int(e["speed"]), int(e["bounty"])]
-			stats_lbl.position = Vector2(82.0, 25.0)
+			stats_lbl.position = Vector2(82.0, 28.0 if is_mob else 25.0)
 			stats_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-			stats_lbl.add_theme_font_size_override("font_size", 10)
+			stats_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 			stats_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
-			stats_lbl.set_meta("_wsize", Vector2(490.0, 16.0))
-			stats_lbl.size = Vector2(490.0, 16.0)
+			stats_lbl.set_meta("_wsize", Vector2(txt_w, 18.0))
+			stats_lbl.size = Vector2(txt_w, 18.0)
 			card.add_child(stats_lbl)
 
 			var desc_lbl := Label.new()
 			desc_lbl.text = str(e["desc"])
-			desc_lbl.position = Vector2(82.0, 43.0)
+			desc_lbl.position = Vector2(82.0, 48.0 if is_mob else 43.0)
 			desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			desc_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-			desc_lbl.add_theme_font_size_override("font_size", 9)
+			desc_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 			desc_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-			desc_lbl.set_meta("_wsize", Vector2(490.0, 26.0))
-			desc_lbl.size = Vector2(490.0, 26.0)
+			desc_lbl.set_meta("_wsize", Vector2(txt_w, 30.0))
+			desc_lbl.size = Vector2(txt_w, 30.0)
 			card.add_child(desc_lbl)
-			ey += 75.0
 
 	func _set_tab(idx: int) -> void:
 		_active_tab = clampi(idx, 0, _tab_pages.size() - 1)
 		for i in range(_tab_btns.size()):
-			UITheme.style_tab_button(_tab_btns[i], i == _active_tab, 9)
+			UITheme.style_tab_button(_tab_btns[i], i == _active_tab, UITheme.mob_font(9, 11))
 		for i in range(_tab_pages.size()):
 			_tab_pages[i].visible = (i == _active_tab)
 		if _diff_banner_lbl != null:
@@ -733,6 +763,8 @@ class HearthPanel extends Control:
 
 	var _dim: ColorRect
 	var _panel: Panel
+	var _panel_w: float = PANEL_W
+	var _panel_h: float = PANEL_H
 	var _selected_idx: int = 0
 	var _hero_btns: Array[Button] = []
 	var _insp_tex: TextureRect
@@ -743,39 +775,46 @@ class HearthPanel extends Control:
 	var _insp_desc: Label
 
 	func _ready() -> void:
-		var parts := TavernOverlays._make_floating_window(self, Vector2(PANEL_W, PANEL_H), Color(0.085, 0.044, 0.032, 0.98), Color(0.82, 0.48, 0.22, 0.95), close, 42.0, UITheme.TEX_FRAME_HEARTH, Rect2(27.0, 37.0, 282.0, 170.0))
+		var is_mob := UITheme._is_mobile_layout()
+		_panel_w = 768.0 if is_mob else PANEL_W
+		_panel_h = 394.0 if is_mob else PANEL_H
+		var parts := TavernOverlays._make_floating_window(self, Vector2(_panel_w, _panel_h), Color(0.085, 0.044, 0.032, 0.98), Color(0.82, 0.48, 0.22, 0.95), close, 20.0 if is_mob else 42.0, UITheme.TEX_FRAME_HEARTH, Rect2(27.0, 37.0, 282.0, 170.0))
 		_dim = parts["dim"]
 		_panel = parts["panel"]
-		TavernOverlays._add_ribbon_header(_panel, PANEL_W, "THE HEARTH - SQUAD", 280.0)
+		TavernOverlays._add_ribbon_header(_panel, _panel_w, "THE HEARTH - SQUAD", 310.0 if is_mob else 280.0)
 
 		var sub := Label.new()
 		sub.text = "SELECT A SQUAD HERO TO INSPECT COMBAT ROLE & HEAR TAVERN BANTER"
-		sub.position = Vector2(20.0, 54.0)
+		sub.position = Vector2(20.0, 56.0 if is_mob else 54.0)
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sub.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		sub.add_theme_font_size_override("font_size", 8)
+		sub.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 		sub.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-		sub.set_meta("_wsize", Vector2(PANEL_W - 40.0, 14.0))
-		sub.size = Vector2(PANEL_W - 40.0, 14.0)
+		sub.set_meta("_wsize", Vector2(_panel_w - 40.0, 16.0))
+		sub.size = Vector2(_panel_w - 40.0, 16.0)
 		_panel.add_child(sub)
 
+		var list_w := 262.0 if is_mob else 218.0
+		var list_top := 78.0 if is_mob else 72.0
 		var list_box := Panel.new()
-		list_box.position = Vector2(12.0, 72.0)
-		list_box.size = Vector2(218.0, PANEL_H - 82.0)
+		list_box.position = Vector2(12.0, list_top)
+		list_box.size = Vector2(list_w, _panel_h - list_top - 10.0)
 		list_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
 		_panel.add_child(list_box)
 
-		var hy := 7.0
+		var hy := 8.0 if is_mob else 7.0
+		var hbtn_h := 43.0 if is_mob else 38.0
+		var hbtn_gap := 48.0 if is_mob else 43.0
 		for i in range(TavernOverlays.HEARTH_HEROES.size()):
 			var h: Dictionary = TavernOverlays.HEARTH_HEROES[i]
 			var btn := Button.new()
-			UITheme.style_tab_button(btn, i == _selected_idx, 8)
+			UITheme.style_tab_button(btn, i == _selected_idx, UITheme.mob_font(8, 11))
 			btn.text = "%s (%s)" % [str(h["title"]).to_upper(), str(h["sub"]).split(" · ")[1]]
 			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			btn.position = Vector2(8.0, hy)
-			btn.size = Vector2(202.0, 38.0)
-			btn.custom_minimum_size = Vector2(202.0, 38.0)
-			btn.set_meta("_bsize", Vector2(202.0, 38.0))
+			btn.size = Vector2(list_w - 16.0, hbtn_h)
+			btn.custom_minimum_size = Vector2(list_w - 16.0, hbtn_h)
+			btn.set_meta("_bsize", Vector2(list_w - 16.0, hbtn_h))
 			var suit_id: int = int(h["suit"])
 			btn.icon = TavernOverlays.SUIT_META[suit_id]["icon"] if suit_id >= 0 else TavernOverlays.ICON_JOKER
 			btn.expand_icon = true
@@ -786,17 +825,18 @@ class HearthPanel extends Control:
 			)
 			list_box.add_child(btn)
 			_hero_btns.append(btn)
-			hy += 43.0
+			hy += hbtn_gap
 
+		var insp_x := 12.0 + list_w + 10.0
 		var insp := Panel.new()
-		insp.position = Vector2(238.0, 72.0)
-		insp.size = Vector2(PANEL_W - 250.0, PANEL_H - 82.0)
+		insp.position = Vector2(insp_x, list_top)
+		insp.size = Vector2(_panel_w - insp_x - 12.0, _panel_h - list_top - 10.0)
 		insp.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 7))
 		_panel.add_child(insp)
 
 		var spr_frame := Panel.new()
-		spr_frame.position = Vector2((insp.size.x - 82.0) * 0.5, 8.0)
-		spr_frame.size = Vector2(82.0, 82.0)
+		spr_frame.position = Vector2((insp.size.x - 84.0) * 0.5, 8.0)
+		spr_frame.size = Vector2(84.0, 84.0)
 		spr_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_BRIGHT, 1, 8))
 		insp.add_child(spr_frame)
 
@@ -804,75 +844,77 @@ class HearthPanel extends Control:
 		_insp_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_insp_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_insp_tex.position = Vector2(7.0, 7.0)
-		_insp_tex.size = Vector2(68.0, 68.0)
+		_insp_tex.size = Vector2(70.0, 70.0)
 		_insp_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		spr_frame.add_child(_insp_tex)
 
 		_insp_name = Label.new()
-		_insp_name.position = Vector2(12.0, 94.0)
+		_insp_name.position = Vector2(12.0, 96.0)
 		_insp_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_name.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-		_insp_name.add_theme_font_size_override("font_size", 13)
+		_insp_name.add_theme_font_size_override("font_size", UITheme.mob_font(13, 16))
 		_insp_name.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-		_insp_name.set_meta("_wsize", Vector2(insp.size.x - 24.0, 20.0))
-		_insp_name.size = Vector2(insp.size.x - 24.0, 20.0)
+		_insp_name.set_meta("_wsize", Vector2(insp.size.x - 24.0, 22.0))
+		_insp_name.size = Vector2(insp.size.x - 24.0, 22.0)
 		insp.add_child(_insp_name)
 
 		_insp_sub = Label.new()
-		_insp_sub.position = Vector2(12.0, 114.0)
+		_insp_sub.position = Vector2(12.0, 118.0 if is_mob else 114.0)
 		_insp_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_sub.add_theme_font_override("font", UITheme.FONT_BODY)
-		_insp_sub.add_theme_font_size_override("font_size", 10)
+		_insp_sub.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		_insp_sub.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
-		_insp_sub.set_meta("_wsize", Vector2(insp.size.x - 24.0, 16.0))
-		_insp_sub.size = Vector2(insp.size.x - 24.0, 16.0)
+		_insp_sub.set_meta("_wsize", Vector2(insp.size.x - 24.0, 18.0))
+		_insp_sub.size = Vector2(insp.size.x - 24.0, 18.0)
 		insp.add_child(_insp_sub)
 
 		var stat_box := Panel.new()
-		stat_box.position = Vector2(12.0, 132.0)
-		stat_box.size = Vector2(insp.size.x - 24.0, 44.0)
+		stat_box.position = Vector2(12.0, 138.0 if is_mob else 132.0)
+		stat_box.size = Vector2(insp.size.x - 24.0, 50.0 if is_mob else 44.0)
 		stat_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		insp.add_child(stat_box)
 
 		_insp_stats = Label.new()
-		_insp_stats.position = Vector2(8.0, 2.0)
+		_insp_stats.position = Vector2(8.0, 3.0)
 		_insp_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_stats.add_theme_font_override("font", UITheme.FONT_BODY)
-		_insp_stats.add_theme_font_size_override("font_size", 10)
+		_insp_stats.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		_insp_stats.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-		_insp_stats.set_meta("_wsize", Vector2(stat_box.size.x - 16.0, 18.0))
-		_insp_stats.size = Vector2(stat_box.size.x - 16.0, 18.0)
+		_insp_stats.set_meta("_wsize", Vector2(stat_box.size.x - 16.0, 20.0))
+		_insp_stats.size = Vector2(stat_box.size.x - 16.0, 20.0)
 		stat_box.add_child(_insp_stats)
 
 		_insp_skill = Label.new()
-		_insp_skill.position = Vector2(8.0, 21.0)
+		_insp_skill.position = Vector2(8.0, 24.0 if is_mob else 21.0)
 		_insp_skill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_skill.add_theme_font_override("font", UITheme.FONT_BODY)
-		_insp_skill.add_theme_font_size_override("font_size", 10)
+		_insp_skill.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		_insp_skill.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-		_insp_skill.set_meta("_wsize", Vector2(stat_box.size.x - 16.0, 20.0))
-		_insp_skill.size = Vector2(stat_box.size.x - 16.0, 20.0)
+		_insp_skill.set_meta("_wsize", Vector2(stat_box.size.x - 16.0, 22.0))
+		_insp_skill.size = Vector2(stat_box.size.x - 16.0, 22.0)
 		stat_box.add_child(_insp_skill)
 
 		_insp_desc = Label.new()
-		_insp_desc.position = Vector2(14.0, 180.0)
+		_insp_desc.position = Vector2(14.0, 194.0 if is_mob else 180.0)
 		_insp_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_insp_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_desc.add_theme_font_override("font", UITheme.FONT_BODY)
-		_insp_desc.add_theme_font_size_override("font_size", 10)
+		_insp_desc.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		_insp_desc.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-		_insp_desc.set_meta("_wsize", Vector2(insp.size.x - 28.0, 48.0))
-		_insp_desc.size = Vector2(insp.size.x - 28.0, 48.0)
+		_insp_desc.set_meta("_wsize", Vector2(insp.size.x - 28.0, 58.0 if is_mob else 48.0))
+		_insp_desc.size = Vector2(insp.size.x - 28.0, 58.0 if is_mob else 48.0)
 		insp.add_child(_insp_desc)
 
+		var qbtn_w := 248.0 if is_mob else 210.0
+		var qbtn_h := 38.0 if is_mob else 32.0
 		var quote_btn := Button.new()
 		quote_btn.text = "HEAR TAVERN BANTER"
-		quote_btn.position = Vector2((insp.size.x - 210.0) * 0.5, insp.size.y - 38.0)
-		quote_btn.size = Vector2(210.0, 32.0)
-		quote_btn.custom_minimum_size = Vector2(210.0, 32.0)
+		quote_btn.position = Vector2((insp.size.x - qbtn_w) * 0.5, insp.size.y - qbtn_h - 6.0)
+		quote_btn.size = Vector2(qbtn_w, qbtn_h)
+		quote_btn.custom_minimum_size = Vector2(qbtn_w, qbtn_h)
 		quote_btn.clip_text = true
-		quote_btn.set_meta("_bsize", Vector2(210.0, 32.0))
-		UITheme.style_medieval_button(quote_btn, 10)
+		quote_btn.set_meta("_bsize", Vector2(qbtn_w, qbtn_h))
+		UITheme.style_medieval_button(quote_btn, UITheme.mob_font(10, 12))
 		quote_btn.pressed.connect(func():
 			AudioManager.play("ui_click", 0.04, -4.0)
 			var h: Dictionary = TavernOverlays.HEARTH_HEROES[_selected_idx]
@@ -886,7 +928,7 @@ class HearthPanel extends Control:
 	func _select_hero(idx: int) -> void:
 		_selected_idx = clampi(idx, 0, TavernOverlays.HEARTH_HEROES.size() - 1)
 		for i in range(_hero_btns.size()):
-			UITheme.style_tab_button(_hero_btns[i], i == _selected_idx, 8)
+			UITheme.style_tab_button(_hero_btns[i], i == _selected_idx, UITheme.mob_font(8, 11))
 		var h: Dictionary = TavernOverlays.HEARTH_HEROES[_selected_idx]
 		_insp_tex.texture = load(str(h["tex"])) as Texture2D
 		_insp_name.text = str(h["title"]).to_upper()

@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "kingdom-halberd-cleave 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 1.png",
+   "frame": {
+    "x": 66,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 2.png",
+   "frame": {
+    "x": 132,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 3.png",
+   "frame": {
+    "x": 198,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 4.png",
+   "frame": {
+    "x": 0,
+    "y": 77,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 5.png",
+   "frame": {
+    "x": 66,
+    "y": 77,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 6.png",
+   "frame": {
+    "x": 132,
+    "y": 77,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 7.png",
+   "frame": {
+    "x": 198,
+    "y": 77,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 8.png",
+   "frame": {
+    "x": 0,
+    "y": 154,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 9.png",
+   "frame": {
+    "x": 66,
+    "y": 154,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 10.png",
+   "frame": {
+    "x": 132,
+    "y": 154,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  },
+  {
+   "filename": "kingdom-halberd-cleave 11.png",
+   "frame": {
+    "x": 198,
+    "y": 154,
+    "w": 66,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 66,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 66,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.4025974025974026
+   },
+   "duration": 63
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "kingdom-halberd-cleave.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 264,
+   "h": 231
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 33,
+   "y": 31
+  },
+  "frameTags": [
+   {
+    "name": "kingdom-halberd-cleave",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

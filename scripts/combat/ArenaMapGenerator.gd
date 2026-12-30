@@ -49,22 +49,16 @@ const MOAT_WATER_IN_D: float = 123.0
 const MOAT_WATER_OUT_D: float = 183.0
 const MOAT_BANK_OUT_D: float = 195.0
 
-const CASTLE_TERRAIN_SHADER := """
+const CASTLE_TERRAIN_BAKE_SHADER := """
 shader_type canvas_item;
+render_mode blend_disabled;
 
 uniform vec2 box_origin;
 uniform vec2 box_size;
 uniform vec2 moat_center;
-uniform vec2 road_a[36];
-uniform vec2 road_b[36];
+uniform vec2 road_a[72];
+uniform vec2 road_b[72];
 uniform int road_count = 0;
-uniform vec2 threat_a[36];
-uniform vec2 threat_b[36];
-uniform float threat_prog_a[36];
-uniform float threat_prog_b[36];
-uniform int threat_count = 0;
-uniform float threat_alpha = 0.0;
-uniform sampler2D water_tex : repeat_enable, filter_nearest;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -110,12 +104,10 @@ float moat_shape_d(vec2 rel) {
 
 void fragment() {
 	vec2 raw_world = box_origin + UV * box_size;
-	// Crisp 2.5px pixel-art world grid: zero blocky tile grid lines & organic smooth paths
 	vec2 p = floor(raw_world / 2.5) * 2.5;
 	vec2 rel = p - moat_center;
 	float md = moat_shape_d(rel);
 
-	// 1. Meadow grass base with multi-scale organic shading (no repeating tiles)
 	float macro = fbm(p * 0.0042);
 	float med = fbm(p * 0.022 + vec2(5.3, 9.1));
 	float micro = vnoise(p * 0.14);
@@ -133,13 +125,11 @@ void fragment() {
 		grass_col -= vec3(0.03, 0.04, 0.02);
 	}
 	if (micro > 0.76 && grain > 0.72) {
-		// Subtle darker/lighter pixel grass blade clusters
 		grass_col = grain > 0.88 ? vec3(0.54, 0.72, 0.36) : vec3(0.31, 0.47, 0.20);
 	}
 
-	// 2. Smooth continuous medieval sandy-earth road network
 	float min_rd = 9999.0;
-	for (int i = 0; i < 36; i++) {
+	for (int i = 0; i < 72; i++) {
 		if (i >= road_count) {
 			break;
 		}
@@ -156,11 +146,10 @@ void fragment() {
 			dirt = vec3(0.52, 0.44, 0.32);
 		}
 		if (grain > 0.90) {
-			dirt -= vec3(0.08, 0.07, 0.05); // scattered fine pebbles
+			dirt -= vec3(0.08, 0.07, 0.05);
 		} else if (grain < 0.07 && rd < 21.0) {
 			dirt += vec3(0.06, 0.05, 0.03);
 		}
-		// Soft ragged grassy/mossy blend along outer shoulder
 		if (edge_fade < 0.55 || grain > edge_fade * 1.15) {
 			grass_col = dirt;
 		} else {
@@ -168,49 +157,11 @@ void fragment() {
 		}
 	}
 
-	// 2b. Flowing crimson warning shader along active enemy spawn path(s) toward the castle
-	if (threat_alpha > 0.005 && threat_count > 0 && md > 125.0) {
-		float min_trd = 9999.0;
-		float best_prog = 0.0;
-		for (int i = 0; i < 36; i++) {
-			if (i >= threat_count) {
-				break;
-			}
-			vec2 a = threat_a[i];
-			vec2 b = threat_b[i];
-			if (p.x < min(a.x, b.x) - 48.0 || p.x > max(a.x, b.x) + 48.0 || p.y < min(a.y, b.y) - 38.0 || p.y > max(a.y, b.y) + 38.0) {
-				continue;
-			}
-			vec2 ab = b - a;
-			float len2 = dot(ab, ab);
-			float st = len2 > 0.001 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
-			vec2 d = p - (a + ab * st);
-			float sd = length(vec2(d.x * 0.86, d.y * 1.42));
-			if (sd < min_trd) {
-				min_trd = sd;
-				best_prog = mix(threat_prog_a[i], threat_prog_b[i], st);
-			}
-		}
-		float rd_t = min_trd + road_wobble * 0.70;
-		if (rd_t < 29.0) {
-			float t_fade = 1.0 - smoothstep(13.0, 29.0, rd_t);
-			float flow = pow(0.5 + 0.5 * sin(best_prog * 24.0 - TIME * 4.6), 2.4);
-			float pulse = 0.80 + 0.20 * sin(TIME * 3.8);
-			vec3 red_base = vec3(0.80, 0.14, 0.14);
-			vec3 red_hot = vec3(1.0, 0.42, 0.22);
-			vec3 warn_col = mix(red_base, red_hot, flow * 0.75);
-			float mix_amt = clamp((0.46 + flow * 0.36) * t_fade * pulse * threat_alpha, 0.0, 0.85);
-			grass_col = mix(grass_col, warn_col, mix_amt);
-		}
-	}
-
-	// 3. Angled isometric chamfered-octagon Castle Island & Organic River Moat
 	float shore_wobble = (fbm(p * 0.020) - 0.5) * 15.0;
 	float inner_d = md;
 	float outer_d = md + shore_wobble;
 
 	if (inner_d <= 116.0) {
-		// Slate stone courtyard under castle keep (isometric diamond flagstones)
 		float u_iso = floor((rel.x * 0.5 + rel.y) / 15.0);
 		float v_iso = floor((-rel.x * 0.5 + rel.y) / 15.0);
 		float tile_id = hash21(vec2(u_iso, v_iso));
@@ -220,47 +171,126 @@ void fragment() {
 		if (seam_a > 0.44 || seam_b > 0.44) {
 			stone *= 0.80;
 		}
-		grass_col = stone;
+		COLOR = vec4(stone, 1.0);
 	} else if (inner_d <= 123.0) {
-		// Stepped castle island stone retaining wall descending into moat
 		float brick = mod(floor(p.x / 8.0) + floor(p.y / 5.0), 2.0);
 		vec3 wall = brick > 0.5 ? vec3(0.40, 0.43, 0.48) : vec3(0.32, 0.34, 0.39);
 		if (inner_d > 121.0) {
 			wall = vec3(0.16, 0.22, 0.28);
 		}
-		grass_col = wall;
+		COLOR = vec4(wall, 1.0);
 	} else if (outer_d <= 183.0) {
-		// PixelLab tiled medieval water sprite gently drifting inside the moat channel
 		float edge_prox = min(inner_d - 123.0, 183.0 - outer_d);
-		float scroll_x = floor(TIME * 6.0) * 0.014;
-		float scroll_y = sin(floor(TIME * 2.5) * 0.8) * 0.012;
-		vec2 w_uv = fract(p / 96.0 + vec2(scroll_x, scroll_y));
-		vec3 w_col = texture(water_tex, w_uv).rgb;
-		if (edge_prox < 6.5) {
-			float t_sh = clamp(edge_prox / 6.5, 0.0, 1.0);
-			w_col = mix(vec3(0.28, 0.54, 0.64), w_col, t_sh);
-		} else if (edge_prox > 22.0) {
-			w_col *= 0.92;
-		}
-		grass_col = w_col;
+		COLOR = vec4(clamp(edge_prox / 30.0, 0.0, 1.0), 0.0, 0.0, 0.0);
 	} else if (outer_d <= 193.0) {
-		// Soft earthy-mossy natural bank tapering down into the water (no ugly stone ring)
 		float t_bank = (outer_d - 183.0) / 10.0;
 		vec3 bank = mix(vec3(0.28, 0.38, 0.24), vec3(0.38, 0.54, 0.27), t_bank);
 		if (grain > 0.84) {
 			bank *= 0.86;
 		}
-		grass_col = bank;
+		COLOR = vec4(bank, 1.0);
+	} else {
+		COLOR = vec4(grass_col, 1.0);
 	}
+}
+"""
 
-	COLOR = vec4(grass_col, 1.0);
+const CASTLE_TERRAIN_LIVE_SHADER := """
+shader_type canvas_item;
+
+uniform sampler2D baked_terrain_tex : filter_nearest;
+uniform vec2 box_origin;
+uniform vec2 box_size;
+uniform vec2 moat_center;
+uniform vec2 threat_a[72];
+uniform vec2 threat_b[72];
+uniform float threat_prog_a[72];
+uniform float threat_prog_b[72];
+uniform int threat_count = 0;
+uniform float threat_alpha = 0.0;
+uniform sampler2D water_tex : repeat_enable, filter_nearest;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+	           mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float moat_shape_d(vec2 rel) {
+	float nx = abs(rel.x) / 1.82;
+	float ny = abs(rel.y);
+	return max((nx + ny) * 0.78, max(nx * 1.12, ny * 1.12));
+}
+
+void fragment() {
+	vec4 baked = texture(baked_terrain_tex, UV);
+	if (baked.a < 0.5) {
+		vec2 p = floor((box_origin + UV * box_size) / 2.5) * 2.5;
+		float edge_prox = baked.r * 30.0;
+		float scroll_x = floor(TIME * 6.0) * 0.014;
+		float scroll_y = sin(floor(TIME * 2.5) * 0.8) * 0.012;
+		vec2 w_uv = fract(p / 96.0 + vec2(scroll_x, scroll_y));
+		vec3 w_col = texture(water_tex, w_uv).rgb;
+		if (edge_prox < 6.5) {
+			w_col = mix(vec3(0.28, 0.54, 0.64), w_col, clamp(edge_prox / 6.5, 0.0, 1.0));
+		} else if (edge_prox > 22.0) {
+			w_col *= 0.92;
+		}
+		COLOR = vec4(w_col, 1.0);
+	} else {
+		vec3 grass_col = baked.rgb;
+		if (threat_alpha > 0.005 && threat_count > 0) {
+			vec2 p = floor((box_origin + UV * box_size) / 2.5) * 2.5;
+			float md = moat_shape_d(p - moat_center);
+			if (md > 125.0) {
+				float min_trd = 9999.0;
+				float best_prog = 0.0;
+				for (int i = 0; i < 72; i++) {
+					if (i >= threat_count) {
+						break;
+					}
+					vec2 a = threat_a[i];
+					vec2 b = threat_b[i];
+					if (p.x < min(a.x, b.x) - 48.0 || p.x > max(a.x, b.x) + 48.0 || p.y < min(a.y, b.y) - 38.0 || p.y > max(a.y, b.y) + 38.0) {
+						continue;
+					}
+					vec2 ab = b - a;
+					float len2 = dot(ab, ab);
+					float st = len2 > 0.001 ? clamp(dot(p - a, ab) / len2, 0.0, 1.0) : 0.0;
+					vec2 d = p - (a + ab * st);
+					float sd = length(vec2(d.x * 0.86, d.y * 1.42));
+					if (sd < min_trd) {
+						min_trd = sd;
+						best_prog = mix(threat_prog_a[i], threat_prog_b[i], st);
+					}
+				}
+				float rd_t = min_trd + (vnoise(p * 0.026) - 0.5) * 10.0;
+				if (rd_t < 29.0) {
+					float t_fade = 1.0 - smoothstep(13.0, 29.0, rd_t);
+					float flow = pow(0.5 + 0.5 * sin(best_prog * 24.0 - TIME * 4.6), 2.4);
+					float pulse = 0.80 + 0.20 * sin(TIME * 3.8);
+					vec3 warn_col = mix(vec3(0.80, 0.14, 0.14), vec3(1.0, 0.42, 0.22), flow * 0.75);
+					grass_col = mix(grass_col, warn_col, clamp((0.46 + flow * 0.36) * t_fade * pulse * threat_alpha, 0.0, 0.85));
+				}
+			}
+		}
+		COLOR = vec4(grass_col, 1.0);
+	}
 }
 """
 
 const DEFAULT_INITIAL_PATHS: int = 2
 const MAX_PROCEDURAL_PATHS: int = 6
 const MAX_CASTLE_GATES: int = 2
-const MAX_BRANCHES_PER_GATE: int = 2
+const MAX_BRANCHES_PER_GATE: int = 4
 
 const TERRAIN_GRASS: int = 0
 const TERRAIN_COBBLE: int = 1
@@ -385,6 +415,8 @@ static var _sprite_frames_cache: Dictionary = {}
 
 var _ground_layer: TileMapLayer = null
 var _castle_terrain_rect: ColorRect = null
+var _castle_bake_vp: SubViewport = null
+var _castle_bake_rect: ColorRect = null
 var _moat_root: Node2D = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var enemy_spawn_points: Array[Vector2] = []
@@ -397,12 +429,22 @@ var _tree_occluders: Array[Dictionary] = []
 var _tree_grid: Dictionary = {}
 var _faded_tree_indices: Array[int] = []
 var _tree_occlude_timer: float = 0.0
+var _prop_anim_timer: float = 0.0
+var _animated_glows: Array[Dictionary] = []
+var _animated_motes: Array[Dictionary] = []
 var _threat_alpha_tween: Tween = null
 var _threat_alpha: float = 0.0
 var _ws_bound: bool = false
 var _active_map_seed: int = 0
+var _obstacle_entries: Array[Dictionary] = []
+var _nav_grid: AStarGrid2D = null
+var _nav_origin: Vector2 = Vector2.ZERO
+var _nav_cols: int = 0
+var _nav_rows: int = 0
 
 const TREE_CELL_SIZE: float = 128.0
+const NAV_CELL_SIZE: float = 48.0
+const CASTLE_DETECTION_RADIUS: float = 470.0
 
 
 func get_map_seed() -> int:
@@ -446,10 +488,25 @@ func _bind_wave_spawner_threats() -> void:
 
 
 func _process(delta: float) -> void:
+	if _is_castle_mode and (not _animated_glows.is_empty() or not _animated_motes.is_empty()):
+		_prop_anim_timer += delta
+		if _prop_anim_timer >= 0.055:
+			_prop_anim_timer = 0.0
+			var now_s := Time.get_ticks_msec() * 0.001
+			for g_entry in _animated_glows:
+				var g_node := g_entry["node"] as CanvasItem
+				if g_node != null and is_instance_valid(g_node):
+					g_node.modulate.a = 1.015 + 0.335 * sin(now_s * float(g_entry["speed"]) + float(g_entry["phase"]))
+			for m_entry in _animated_motes:
+				var m_node := m_entry["node"] as Control
+				if m_node != null and is_instance_valid(m_node):
+					var p := fmod(now_s * float(m_entry["speed"]) + float(m_entry["phase"]), 1.0)
+					m_node.position.y = float(m_entry["base_y"]) - float(m_entry["rise"]) * p
+					m_node.modulate.a = sin(p * PI) * 0.85
 	if not _is_castle_mode or _tree_occluders.is_empty():
 		return
 	_tree_occlude_timer += delta
-	if _tree_occlude_timer < 0.085:
+	if _tree_occlude_timer < 0.11:
 		return
 	var step_dt := _tree_occlude_timer
 	_tree_occlude_timer = 0.0
@@ -517,10 +574,133 @@ func get_world_bounds() -> Rect2:
 
 
 func get_playable_unit_bounds() -> Rect2:
+	var wb := get_world_bounds()
 	if _is_castle_mode:
-		var max_y: float = 1395.0 if _branch_tier >= 2 else 1300.0
-		return Rect2(36.0, 150.0, 2328.0, max_y - 150.0)
-	return Rect2(72.0, 56.0, 816.0, 396.0)
+		# Keep units and entered enemies inside the visible HUD frame (away from left/right stone pillars & top/bottom bezel).
+		return Rect2(wb.position.x + 84.0, wb.position.y + 88.0, wb.size.x - 168.0, wb.size.y - 172.0)
+	return Rect2(68.0, 82.0, 824.0, 380.0)
+
+
+func is_in_unit_detection_zone(world_pos: Vector2, gate_id: String = "") -> bool:
+	if not _is_castle_mode or _castle_gates.is_empty():
+		return true
+	if gate_id != "":
+		var g := get_gate_by_id(gate_id)
+		var plaza: Vector2 = g.get("plaza_center", CASTLE_CENTER)
+		return world_pos.distance_to(plaza) <= CASTLE_DETECTION_RADIUS
+	for g in _castle_gates:
+		var plaza_g: Vector2 = g.get("plaza_center", CASTLE_CENTER)
+		if world_pos.distance_to(plaza_g) <= CASTLE_DETECTION_RADIUS:
+			return true
+	return false
+
+
+func get_cached_obstacles() -> Array[Dictionary]:
+	return _obstacle_entries
+
+
+func _is_nav_point_blocked(pt: Vector2, pad: float = 6.0) -> bool:
+	if is_point_in_moat_water(pt, pad):
+		return true
+	if _is_castle_mode and is_inside_tree():
+		var castle := get_tree().get_first_node_in_group("royal_castle")
+		if castle != null and is_instance_valid(castle) and castle.has_method("push_outside_castle"):
+			if (castle.call("push_outside_castle", pt, 0.0) as Vector2).distance_squared_to(pt) > 1.0:
+				return true
+	for obs in _obstacle_entries:
+		var op: Vector2 = obs["pos"]
+		var r: float = float(obs["radius"]) + pad
+		var diff := pt - op
+		if absf(diff.x) <= r and absf(diff.y) <= r and (diff.x * diff.x + (diff.y * 1.35) * (diff.y * 1.35)) < r * r:
+			return true
+	return false
+
+
+func _has_clear_nav_line(from_pos: Vector2, to_pos: Vector2) -> bool:
+	var dist := from_pos.distance_to(to_pos)
+	if dist <= 18.0:
+		return true
+	var steps := clampi(int(ceil(dist / 28.0)), 2, 16)
+	for i in range(1, steps):
+		var t := float(i) / float(steps)
+		var pt := from_pos.lerp(to_pos, t)
+		if _is_nav_point_blocked(pt, 5.0):
+			return false
+	return true
+
+
+func _rebuild_nav_grid() -> void:
+	var wb := get_world_bounds()
+	_nav_origin = wb.position
+	_nav_cols = maxi(4, int(ceil(wb.size.x / NAV_CELL_SIZE)))
+	_nav_rows = maxi(4, int(ceil(wb.size.y / NAV_CELL_SIZE)))
+	_nav_grid = AStarGrid2D.new()
+	_nav_grid.region = Rect2i(0, 0, _nav_cols, _nav_rows)
+	_nav_grid.cell_size = Vector2(NAV_CELL_SIZE, NAV_CELL_SIZE)
+	_nav_grid.offset = _nav_origin + Vector2(NAV_CELL_SIZE * 0.5, NAV_CELL_SIZE * 0.5)
+	_nav_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_nav_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_nav_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_nav_grid.update()
+	for gy in range(_nav_rows):
+		for gx in range(_nav_cols):
+			var c_pt := _nav_origin + Vector2((float(gx) + 0.5) * NAV_CELL_SIZE, (float(gy) + 0.5) * NAV_CELL_SIZE)
+			if _is_nav_point_blocked(c_pt, 4.0):
+				_nav_grid.set_point_solid(Vector2i(gx, gy), true)
+
+
+func _world_to_nav_cell(pos: Vector2) -> Vector2i:
+	var gx := clampi(int(floor((pos.x - _nav_origin.x) / NAV_CELL_SIZE)), 0, maxi(0, _nav_cols - 1))
+	var gy := clampi(int(floor((pos.y - _nav_origin.y) / NAV_CELL_SIZE)), 0, maxi(0, _nav_rows - 1))
+	var c := Vector2i(gx, gy)
+	if _nav_grid == null or not _nav_grid.is_point_solid(c):
+		return c
+	var best_c := c
+	var best_d := INF
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var nc := Vector2i(clampi(gx + dx, 0, _nav_cols - 1), clampi(gy + dy, 0, _nav_rows - 1))
+				if not _nav_grid.is_point_solid(nc):
+					var w_pt := _nav_grid.get_point_position(nc)
+					var d2 := pos.distance_squared_to(w_pt)
+					if d2 < best_d:
+						best_d = d2
+						best_c = nc
+		if best_d < INF:
+			return best_c
+	return best_c
+
+
+func find_nav_direction(from_pos: Vector2, to_pos: Vector2) -> Vector2:
+	var raw := to_pos - from_pos
+	if raw.length_squared() <= 9.0:
+		return Vector2.ZERO
+	var direct := raw.normalized()
+	if _has_clear_nav_line(from_pos, to_pos):
+		return direct
+	if _nav_grid == null or _nav_cols <= 0:
+		_rebuild_nav_grid()
+	if _nav_grid == null:
+		return direct
+	var c0 := _world_to_nav_cell(from_pos)
+	var c1 := _world_to_nav_cell(to_pos)
+	if c0 == c1:
+		return direct
+	var path: PackedVector2Array = _nav_grid.get_point_path(c0, c1)
+	if path.size() < 2:
+		return direct
+	# Pick farthest line-of-sight waypoint along A* path for smooth corner cutting
+	var chosen_wp: Vector2 = path[1]
+	var max_look := mini(path.size() - 1, 5)
+	for i in range(max_look, 0, -1):
+		if _has_clear_nav_line(from_pos, path[i]):
+			chosen_wp = path[i]
+			break
+	var to_wp := chosen_wp - from_pos
+	return to_wp.normalized() if to_wp.length_squared() > 4.0 else direct
 
 
 func get_gate_configs() -> Array[Dictionary]:
@@ -727,6 +907,8 @@ func generate_map(seed_override: int = 0, path_count_override: int = 0) -> void:
 		_setup_tile_layer()
 	_ground_layer.clear()
 	_clear_moat_visuals()
+	_animated_glows.clear()
+	_animated_motes.clear()
 
 	if seed_override != 0:
 		_active_map_seed = seed_override
@@ -741,6 +923,8 @@ func generate_map(seed_override: int = 0, path_count_override: int = 0) -> void:
 	else:
 		_generate_classic_map(path_count_override)
 	_sync_arena_walls()
+	_rebuild_nav_grid()
+	_rebuild_nav_grid.call_deferred()
 
 
 func _clear_moat_visuals() -> void:
@@ -814,6 +998,28 @@ func _generate_castle_siege_map(branch_tier_override: int = 0) -> void:
 
 func _build_castle_terrain_surface() -> void:
 	var b := get_world_bounds()
+	var bake_size := Vector2i(int(round(b.size.x / 2.5)), int(round(b.size.y / 2.5)))
+	if _castle_bake_vp == null or not is_instance_valid(_castle_bake_vp):
+		_castle_bake_vp = SubViewport.new()
+		_castle_bake_vp.name = "CastleTerrainBakeVP"
+		_castle_bake_vp.size = bake_size
+		_castle_bake_vp.transparent_bg = true
+		_castle_bake_vp.disable_3d = true
+		_castle_bake_vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+		_castle_bake_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(_castle_bake_vp)
+
+		_castle_bake_rect = ColorRect.new()
+		_castle_bake_rect.position = Vector2.ZERO
+		_castle_bake_rect.size = Vector2(bake_size)
+		_castle_bake_rect.color = Color.WHITE
+		var bake_sh := Shader.new()
+		bake_sh.code = CASTLE_TERRAIN_BAKE_SHADER
+		var bake_mat := ShaderMaterial.new()
+		bake_mat.shader = bake_sh
+		_castle_bake_rect.material = bake_mat
+		_castle_bake_vp.add_child(_castle_bake_rect)
+
 	if _castle_terrain_rect == null or not is_instance_valid(_castle_terrain_rect):
 		_castle_terrain_rect = ColorRect.new()
 		_castle_terrain_rect.name = "CastleTerrainSurface"
@@ -822,7 +1028,7 @@ func _build_castle_terrain_surface() -> void:
 		_castle_terrain_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_castle_terrain_rect.z_index = -9
 		var sh := Shader.new()
-		sh.code = CASTLE_TERRAIN_SHADER
+		sh.code = CASTLE_TERRAIN_LIVE_SHADER
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
 		_castle_terrain_rect.material = mat
@@ -837,7 +1043,7 @@ func _build_castle_terrain_surface() -> void:
 	for path_arr in _generated_paths:
 		var pts: Array = path_arr
 		for i in range(pts.size() - 1):
-			if seg_a.size() >= 36:
+			if seg_a.size() >= 72:
 				break
 			var a := pts[i] as Vector2
 			var b_pt := pts[i + 1] as Vector2
@@ -846,18 +1052,26 @@ func _build_castle_terrain_surface() -> void:
 			seg_a.append(a)
 			seg_b.append(b_pt)
 	var count := seg_a.size()
-	while seg_a.size() < 36:
+	while seg_a.size() < 72:
 		seg_a.append(Vector2(-9999.0, -9999.0))
 		seg_b.append(Vector2(-9999.0, -9999.0))
 
+	if _castle_bake_rect != null and _castle_bake_rect.material is ShaderMaterial:
+		var b_mat := _castle_bake_rect.material as ShaderMaterial
+		b_mat.set_shader_parameter("box_origin", b.position)
+		b_mat.set_shader_parameter("box_size", b.size)
+		b_mat.set_shader_parameter("moat_center", MOAT_CENTER)
+		b_mat.set_shader_parameter("road_a", seg_a)
+		b_mat.set_shader_parameter("road_b", seg_b)
+		b_mat.set_shader_parameter("road_count", count)
+		_castle_bake_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
 	var t_mat := _castle_terrain_rect.material as ShaderMaterial
 	if t_mat != null:
+		t_mat.set_shader_parameter("baked_terrain_tex", _castle_bake_vp.get_texture())
 		t_mat.set_shader_parameter("box_origin", b.position)
 		t_mat.set_shader_parameter("box_size", b.size)
 		t_mat.set_shader_parameter("moat_center", MOAT_CENTER)
-		t_mat.set_shader_parameter("road_a", seg_a)
-		t_mat.set_shader_parameter("road_b", seg_b)
-		t_mat.set_shader_parameter("road_count", count)
 		t_mat.set_shader_parameter("water_tex", TEX_MOAT_WATER)
 	var ws := get_tree().get_first_node_in_group("wave_spawner") if is_inside_tree() else null
 	if ws != null:
@@ -918,7 +1132,7 @@ func update_threatened_paths(gate_ids_var: Variant, branches_var: Variant, show_
 				continue
 			var denom := float(maxi(1, pts.size() - 1))
 			for i in range(pts.size() - 1):
-				if t_a.size() >= 36:
+				if t_a.size() >= 72:
 					break
 				var a := pts[i] as Vector2
 				var b_pt := pts[i + 1] as Vector2
@@ -929,7 +1143,7 @@ func update_threatened_paths(gate_ids_var: Variant, branches_var: Variant, show_
 				p_a.append(float(i) / denom)
 				p_b.append(float(i + 1) / denom)
 	var t_cnt := t_a.size()
-	while t_a.size() < 36:
+	while t_a.size() < 72:
 		t_a.append(Vector2(-9999.0, -9999.0))
 		t_b.append(Vector2(-9999.0, -9999.0))
 		p_a.append(0.0)
@@ -1009,36 +1223,74 @@ func _build_castle_procedural_branch(gate_side: int, branch_idx: int, junc: Vect
 	var pts: Array[Vector2] = []
 	var spawn_pos := Vector2.ZERO
 	if branch_idx == 0:
+		# Branch 1 (Mid West / East)
 		var sx: float = -150.0 if gate_side < 0 else 2550.0
-		var sy: float = br.randf_range(640.0, 910.0)
+		var sy: float = br.randf_range(640.0, 820.0)
 		var off_x: float = -240.0 if gate_side < 0 else 2640.0
-		var off_y: float = clampf(sy + br.randf_range(-18.0, 18.0), 580.0, 960.0)
+		var off_y: float = clampf(sy + br.randf_range(-18.0, 18.0), 600.0, 860.0)
 		spawn_pos = Vector2(sx, sy)
 		pts.append(Vector2(off_x, off_y))
 		pts.append(spawn_pos)
 		var wave_sign: float = -1.0 if br.randf() < 0.5 else 1.0
-		var amp: float = br.randf_range(38.0, 88.0)
+		var amp: float = br.randf_range(34.0, 76.0)
 		for t in [0.27, 0.53, 0.78]:
 			var base: Vector2 = spawn_pos.lerp(junc, t)
-			var bend: float = sin(t * PI * 1.45) * amp * wave_sign + br.randf_range(-24.0, 24.0)
-			var wy: float = clampf(base.y + bend, 455.0, 975.0)
-			var wp := Vector2(base.x + br.randf_range(-22.0, 22.0), wy)
+			var bend: float = sin(t * PI * 1.45) * amp * wave_sign + br.randf_range(-20.0, 20.0)
+			var wy: float = clampf(base.y + bend, 520.0, 880.0)
+			var wp := Vector2(base.x + br.randf_range(-20.0, 20.0), wy)
 			if _moat_shape_distance(wp - MOAT_CENTER) < (MOAT_BANK_OUT_D + 55.0):
 				wp.y = maxf(wp.y, 645.0)
 			pts.append(wp)
-	else:
-		var sx_s: float = br.randf_range(280.0, 650.0) if gate_side < 0 else br.randf_range(1750.0, 2120.0)
-		var off_xs: float = clampf(sx_s + (gate_side * br.randf_range(35.0, 75.0)), 140.0, 2260.0)
+	elif branch_idx == 1:
+		# Branch 2 (Bottom Left / Right)
+		var sx_s: float = br.randf_range(380.0, 680.0) if gate_side < 0 else br.randf_range(1720.0, 2020.0)
+		var off_xs: float = clampf(sx_s + (gate_side * br.randf_range(30.0, 70.0)), 180.0, 2220.0)
 		spawn_pos = Vector2(sx_s, 1390.0)
 		pts.append(Vector2(off_xs, 1492.0))
 		pts.append(spawn_pos)
 		var wave_sign_s: float = -1.0 if br.randf() < 0.5 else 1.0
-		var amp_s: float = br.randf_range(35.0, 82.0)
+		var amp_s: float = br.randf_range(34.0, 78.0)
 		for t in [0.26, 0.52, 0.77]:
 			var base_s: Vector2 = spawn_pos.lerp(junc, t)
-			var bend_s: float = sin(t * PI * 1.5) * amp_s * wave_sign_s + br.randf_range(-22.0, 22.0)
-			var wx: float = clampf(base_s.x + bend_s, 190.0, 1020.0) if gate_side < 0 else clampf(base_s.x + bend_s, 1380.0, 2210.0)
+			var bend_s: float = sin(t * PI * 1.5) * amp_s * wave_sign_s + br.randf_range(-20.0, 20.0)
+			var wx: float = clampf(base_s.x + bend_s, 220.0, 1020.0) if gate_side < 0 else clampf(base_s.x + bend_s, 1380.0, 2180.0)
 			pts.append(Vector2(wx, base_s.y + br.randf_range(-16.0, 16.0)))
+	elif branch_idx == 2:
+		# Branch 3 (Upper-Side Left / Right, high flank without going to the very top edge)
+		var sx_u: float = -150.0 if gate_side < 0 else 2550.0
+		var sy_u: float = br.randf_range(265.0, 410.0)
+		var off_xu: float = -240.0 if gate_side < 0 else 2640.0
+		var off_yu: float = clampf(sy_u + br.randf_range(-16.0, 16.0), 235.0, 435.0)
+		spawn_pos = Vector2(sx_u, sy_u)
+		pts.append(Vector2(off_xu, off_yu))
+		pts.append(spawn_pos)
+		var wave_sign_u: float = -1.0 if br.randf() < 0.5 else 1.0
+		var amp_u: float = br.randf_range(26.0, 58.0)
+		for t in [0.27, 0.54, 0.79]:
+			var base_u: Vector2 = spawn_pos.lerp(junc, t)
+			var bend_u: float = sin(t * PI * 1.35) * amp_u * wave_sign_u + br.randf_range(-16.0, 16.0)
+			var wy_u: float = clampf(base_u.y + bend_u, 220.0, 620.0)
+			var wx_u: float = base_u.x + br.randf_range(-18.0, 18.0)
+			var wp_u := Vector2(wx_u, wy_u)
+			if _moat_shape_distance(wp_u - MOAT_CENTER) < (MOAT_BANK_OUT_D + 62.0):
+				wp_u.x = minf(wp_u.x, MOAT_CENTER.x - 490.0) if gate_side < 0 else maxf(wp_u.x, MOAT_CENTER.x + 490.0)
+			pts.append(wp_u)
+	else:
+		# Branch 4 (Lower-Corner West / East)
+		var sx_l: float = -150.0 if gate_side < 0 else 2550.0
+		var sy_l: float = br.randf_range(980.0, 1180.0)
+		var off_xl: float = -240.0 if gate_side < 0 else 2640.0
+		var off_yl: float = clampf(sy_l + br.randf_range(-20.0, 20.0), 940.0, 1220.0)
+		spawn_pos = Vector2(sx_l, sy_l)
+		pts.append(Vector2(off_xl, off_yl))
+		pts.append(spawn_pos)
+		var wave_sign_l: float = -1.0 if br.randf() < 0.5 else 1.0
+		var amp_l: float = br.randf_range(34.0, 74.0)
+		for t in [0.27, 0.54, 0.78]:
+			var base_l: Vector2 = spawn_pos.lerp(junc, t)
+			var bend_l: float = sin(t * PI * 1.45) * amp_l * wave_sign_l + br.randf_range(-20.0, 20.0)
+			var wy_l: float = clampf(base_l.y + bend_l, 660.0, 1240.0)
+			pts.append(Vector2(base_l.x + br.randf_range(-20.0, 20.0), wy_l))
 	pts.append(junc)
 	pts.append(pre_bridge)
 	pts.append(bridge_outer)
@@ -1070,11 +1322,12 @@ func _build_castle_gates(branch_tier: int) -> void:
 	var se_b0 := _build_castle_procedural_branch(1, 0, se_junc, se_pre, se_bridge, se_anchor)
 	var sw_branches: Array = [sw_b0]
 	var se_branches: Array = [se_b0]
-	if branch_tier >= 2:
-		sw_branches.append(_build_castle_procedural_branch(-1, 1, sw_junc, sw_pre, sw_bridge, sw_anchor))
-		se_branches.append(_build_castle_procedural_branch(1, 1, se_junc, se_pre, se_bridge, se_anchor))
+	var capped_tier := clampi(branch_tier, 1, MAX_BRANCHES_PER_GATE)
+	for bi in range(1, capped_tier):
+		sw_branches.append(_build_castle_procedural_branch(-1, bi, sw_junc, sw_pre, sw_bridge, sw_anchor))
+		se_branches.append(_build_castle_procedural_branch(1, bi, se_junc, se_pre, se_bridge, se_anchor))
 
-	var is_multi_branch := branch_tier >= 2
+	var is_multi_branch := capped_tier >= 2
 	var sw_def := {
 		"id": "sw_gate",
 		"label": "SW GATE",
@@ -1088,7 +1341,7 @@ func _build_castle_gates(branch_tier: int) -> void:
 		"arc_end_deg": 216.0 if is_multi_branch else 206.0,
 		"arc_iso_y": 0.58,
 		"deploy_rect": Rect2(660.0, 455.0, 360.0, 260.0) if is_multi_branch else Rect2(700.0, 475.0, 310.0, 220.0),
-		"sector_min": Vector2(36.0, 160.0),
+		"sector_min": Vector2(36.0, 120.0),
 		"sector_max": Vector2(1195.0, 1395.0 if is_multi_branch else 1300.0),
 		"cam_prep_pos": Vector2(875.0, 640.0),
 		"cam_combat_pos": Vector2(915.0, 595.0),
@@ -1108,7 +1361,7 @@ func _build_castle_gates(branch_tier: int) -> void:
 		"arc_end_deg": 76.0 if is_multi_branch else 68.0,
 		"arc_iso_y": 0.58,
 		"deploy_rect": Rect2(1380.0, 455.0, 360.0, 260.0) if is_multi_branch else Rect2(1390.0, 475.0, 310.0, 220.0),
-		"sector_min": Vector2(1205.0, 160.0),
+		"sector_min": Vector2(1205.0, 120.0),
 		"sector_max": Vector2(2364.0, 1395.0 if is_multi_branch else 1300.0),
 		"cam_prep_pos": Vector2(1525.0, 640.0),
 		"cam_combat_pos": Vector2(1485.0, 595.0),
@@ -1316,6 +1569,7 @@ func _populate_castle_forest_props() -> void:
 	_tree_occluders.clear()
 	_tree_grid.clear()
 	_faded_tree_indices.clear()
+	_obstacle_entries.clear()
 	var props_root: Node = get_node_or_null("../Entities/MapProps")
 	if props_root == null:
 		return
@@ -1463,6 +1717,7 @@ func _populate_castle_forest_props() -> void:
 
 
 func _populate_classic_props() -> void:
+	_obstacle_entries.clear()
 	var props_root: Node = get_node_or_null("../Entities/MapProps")
 	if props_root == null:
 		return
@@ -1614,6 +1869,7 @@ void fragment() {
 	if kind.begins_with("iso_tree_") or kind == "iso_bush":
 		col_radius = 0.0
 	if col_radius > 0.0:
+		_obstacle_entries.append({ "pos": world_pos, "radius": col_radius })
 		prop.add_to_group("map_obstacles")
 		prop.set_meta("obstacle_radius", col_radius)
 		var body := StaticBody2D.new()
@@ -1639,9 +1895,11 @@ void fragment() {
 		glow.z_index = -2
 		glow.color = Color(1.0, 0.62, 0.22, 0.24) if kind == "iso_brazier" else Color(0.25, 0.88, 1.0, 0.20)
 		prop.add_child(glow)
-		var g_tw := prop.create_tween().set_loops()
-		g_tw.tween_property(glow, "modulate:a", 1.35, _rng.randf_range(0.45, 0.75))
-		g_tw.tween_property(glow, "modulate:a", 0.68, _rng.randf_range(0.45, 0.75))
+		_animated_glows.append({
+			"node": glow,
+			"speed": _rng.randf_range(3.6, 5.8),
+			"phase": _rng.randf_range(0.0, TAU),
+		})
 
 	if bool(def.get("motes", false)) or kind == "iso_rune_obelisk":
 		var mote_col: Color = Color(0.35, 0.95, 1.0, 0.85) if kind == "iso_rune_obelisk" else (Color(0.95, 0.92, 0.72, 0.65) if kind == "iso_stone_pillar" else Color(0.85, 0.95, 0.55, 0.7))
@@ -1657,15 +1915,12 @@ void fragment() {
 			prop.add_child(mote)
 			var rise: float = _rng.randf_range(8.0, 14.0)
 			var dur: float = _rng.randf_range(1.2, 1.9)
-			var tw := prop.create_tween().set_loops()
-			tw.tween_interval(_rng.randf_range(0.0, 0.9) + float(m_i) * 0.45)
-			tw.tween_property(mote, "modulate:a", 0.85, dur * 0.25)
-			tw.parallel().tween_property(mote, "position:y", start_y - rise * 0.35, dur * 0.25)
-			tw.tween_property(mote, "modulate:a", 0.0, dur * 0.75)
-			tw.parallel().tween_property(mote, "position:y", start_y - rise, dur * 0.75)
-			tw.tween_callback(func():
-				if is_instance_valid(mote):
-					mote.position = Vector2(start_x, start_y)
-			)
+			_animated_motes.append({
+				"node": mote,
+				"base_y": start_y,
+				"rise": rise,
+				"speed": 1.0 / maxf(0.4, dur),
+				"phase": _rng.randf_range(0.0, 1.0) + float(m_i) * 0.45,
+			})
 
 	parent_node.add_child(prop)
