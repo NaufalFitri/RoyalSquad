@@ -23,8 +23,8 @@ const SKIN_PREVIEW_HEROES := [
 		"sheet": "res://assets/sprites/units/wyvern_idle_sheet.png",
 		"skins": [
 			{"label": "Classic Midnight", "tint": Color(1.0, 1.0, 1.0), "rarity": "BASE", "cost": "Owned"},
-			{"label": "Gilded Sovereign", "tint": Color(1.18, 1.02, 0.68), "rarity": "ROYAL", "cost": "Future · 3 Embers"},
-			{"label": "Crimson Phantom", "tint": Color(1.22, 0.68, 0.72), "rarity": "EPIC", "cost": "Future · 4 Embers"},
+			{"label": "Gilded Sovereign", "tint": Color(1.18, 1.02, 0.68), "rarity": "ROYAL", "cost": "Future · 3 Shards"},
+			{"label": "Crimson Phantom", "tint": Color(1.22, 0.68, 0.72), "rarity": "EPIC", "cost": "Future · 4 Shards"},
 		],
 	},
 	{
@@ -33,8 +33,8 @@ const SKIN_PREVIEW_HEROES := [
 		"sheet": "res://assets/sprites/units/phoenix_idle_sheet.png",
 		"skins": [
 			{"label": "Sunfire Plume", "tint": Color(1.0, 1.0, 1.0), "rarity": "BASE", "cost": "Owned"},
-			{"label": "Celestial Ivory", "tint": Color(1.16, 1.16, 1.24), "rarity": "ROYAL", "cost": "Future · 3 Embers"},
-			{"label": "Azure Flame", "tint": Color(0.72, 1.04, 1.28), "rarity": "EPIC", "cost": "Future · 4 Embers"},
+			{"label": "Celestial Ivory", "tint": Color(1.16, 1.16, 1.24), "rarity": "ROYAL", "cost": "Future · 3 Shards"},
+			{"label": "Azure Flame", "tint": Color(0.72, 1.04, 1.28), "rarity": "EPIC", "cost": "Future · 4 Shards"},
 		],
 	},
 	{
@@ -43,8 +43,8 @@ const SKIN_PREVIEW_HEROES := [
 		"sheet": "res://assets/sprites/units/golem_idle_sheet.png",
 		"skins": [
 			{"label": "Ancient Granite", "tint": Color(1.0, 1.0, 1.0), "rarity": "BASE", "cost": "Owned"},
-			{"label": "Obsidian Gold", "tint": Color(1.10, 0.94, 0.64), "rarity": "ROYAL", "cost": "Future · 3 Embers"},
-			{"label": "Verdant Moss", "tint": Color(0.78, 1.16, 0.80), "rarity": "RARE", "cost": "Future · 2 Embers"},
+			{"label": "Obsidian Gold", "tint": Color(1.10, 0.94, 0.64), "rarity": "ROYAL", "cost": "Future · 3 Shards"},
+			{"label": "Verdant Moss", "tint": Color(0.78, 1.16, 0.80), "rarity": "RARE", "cost": "Future · 2 Shards"},
 		],
 	},
 	{
@@ -53,8 +53,8 @@ const SKIN_PREVIEW_HEROES := [
 		"sheet": "res://assets/sprites/units/elf_idle_sheet.png",
 		"skins": [
 			{"label": "Emerald Ranger", "tint": Color(1.0, 1.0, 1.0), "rarity": "BASE", "cost": "Owned"},
-			{"label": "Starlight Silver", "tint": Color(0.92, 1.06, 1.26), "rarity": "ROYAL", "cost": "Future · 3 Embers"},
-			{"label": "Autumn Amber", "tint": Color(1.20, 0.92, 0.68), "rarity": "RARE", "cost": "Future · 2 Embers"},
+			{"label": "Starlight Silver", "tint": Color(0.92, 1.06, 1.26), "rarity": "ROYAL", "cost": "Future · 3 Shards"},
+			{"label": "Autumn Amber", "tint": Color(1.20, 0.92, 0.68), "rarity": "RARE", "cost": "Future · 2 Shards"},
 		],
 	},
 	{
@@ -64,14 +64,14 @@ const SKIN_PREVIEW_HEROES := [
 		"skins": [
 			{"label": "Arcane Regalia", "tint": Color(1.0, 1.0, 1.0), "rarity": "BASE", "cost": "Owned"},
 			{"label": "Royal Foil Gold", "tint": Color(1.22, 1.08, 0.64), "rarity": "MYTHIC", "cost": "Future · Ladder"},
-			{"label": "Twilight Velvet", "tint": Color(0.96, 0.80, 1.22), "rarity": "EPIC", "cost": "Future · 5 Embers"},
+			{"label": "Twilight Velvet", "tint": Color(0.96, 0.80, 1.22), "rarity": "EPIC", "cost": "Future · 5 Shards"},
 		],
 	},
 ]
 
 const ATELIER_EXTRAS := {
 	"CARDS": [
-		{"name": "Royal Gold-Foil Back", "tag": "FUTURE CARD FINISH", "desc": "Burnished gold filigree diamond backing with ember shimmer on Royal Fusion draws."},
+		{"name": "Royal Gold-Foil Back", "tag": "FUTURE CARD FINISH", "desc": "Burnished gold filigree diamond backing with shardlight shimmer on Royal Fusion draws."},
 		{"name": "Crimson Velvet Deck", "tag": "FUTURE CARD FINISH", "desc": "Deep velvet suit pips and antique brass borders matched to the Guild Wing cabinet."},
 		{"name": "Moonlit Arcane Back", "tag": "FUTURE CARD FINISH", "desc": "Celestial silver trim reserved for unlocking every Joker & Straight Flush Sovereign form."},
 	],
@@ -162,12 +162,12 @@ func _ready() -> void:
 	add_child(_win)
 
 	_ribbon_rect = TextureRect.new()
-	_ribbon_rect.texture = UITheme.TEX_RIBBON_GOLD
+	_ribbon_rect.texture = UITheme.make_hd_ribbon_texture(270, 34, false)
 	_ribbon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_ribbon_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_ribbon_rect.position = Vector2((_win_w - 270.0) * 0.5, 4.0)
 	_ribbon_rect.size = Vector2(270.0, 34.0)
-	_ribbon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ribbon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_ribbon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_win.add_child(_ribbon_rect)
 
@@ -250,7 +250,7 @@ func open_station(station_key: String) -> void:
 			_sub_tab = "HEROES"
 			y_bias = 26.0 if _is_mob else 30.0
 			_apply_station_frame(UITheme.TEX_FRAME_SKIN_ATELIER, Rect2(33.0, 48.0, 414.0, 250.0))
-			_ribbon_rect.texture = UITheme.TEX_RIBBON_PURPLE
+			_ribbon_rect.texture = UITheme.make_hd_ribbon_texture(270, 34, true)
 			_title_lbl.text = "ROYAL ATELIER"
 			_badge_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.86))
 			_badge_lbl.text = "SKINS SHOP · ROYAL TAILOR WARDROBE"
@@ -259,7 +259,7 @@ func open_station(station_key: String) -> void:
 			_sub_tab = "MILESTONES"
 			y_bias = 30.0 if _is_mob else 34.0
 			_apply_station_frame(UITheme.TEX_FRAME_HALL_LEGENDS, Rect2(31.0, 59.0, 418.0, 230.0))
-			_ribbon_rect.texture = UITheme.TEX_RIBBON_GOLD
+			_ribbon_rect.texture = UITheme.make_hd_ribbon_texture(270, 34, false)
 			_title_lbl.text = "HALL OF LEGENDS"
 			_badge_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 			_badge_lbl.text = "RANKINGS · LIVE RECORDS & CHAMPION LEDGER"
@@ -268,7 +268,7 @@ func open_station(station_key: String) -> void:
 			_sub_tab = "modes"
 			y_bias = 42.0
 			_apply_station_frame(UITheme.TEX_FRAME_WAR_GATE, Rect2(26.0, 72.0, 427.0, 219.0))
-			_ribbon_rect.texture = UITheme.TEX_RIBBON_GOLD
+			_ribbon_rect.texture = UITheme.make_hd_ribbon_texture(270, 34, false)
 			_title_lbl.text = "WAR GATE"
 			_badge_lbl.add_theme_color_override("font_color", Color(0.74, 0.88, 1.0))
 			_badge_lbl.text = "MULTIPLAYER & TRIALS · ARENA PORTAL"
@@ -558,7 +558,7 @@ func _build_ranking_view() -> void:
 	var ch := _content_root.size.y
 	var st := GameConfig.career_stats if GameConfig != null else {}
 	var played := int(st.get("runs_played", 0))
-	var won := int(st.get("runs_won", 0))
+	var won := int(st.get("victories", 0))
 	var win_pct := int(round(100.0 * float(won) / float(played))) if played > 0 else 0
 	var vault_cnt := GameConfig.get_vault_relics().size() if GameConfig != null else 0
 
@@ -580,28 +580,39 @@ func _build_ranking_view() -> void:
 	rec_lbl.add_theme_font_size_override("font_size", 10)
 	rec_lbl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 	rec_lbl.add_theme_constant_override("line_spacing", 2)
-	rec_lbl.text = "CAREER:  Wins %d / %d (%d%%)   ·   Best Wave %d   ·   Best Score %d\nBest Hand: %s   ·   Royal Fusions: %d   ·   Relic Vault: %d / 12" % [
+	rec_lbl.text = "CAREER:  Wins %d / %d (%d%%)   ·   Best Wave %d   ·   Best Score %d\nBest Hand: %s   ·   Royal Fusions: %d   ·   Relic Vault: %d / %d" % [
 		won, played, win_pct,
 		int(st.get("best_wave", 0)),
 		int(st.get("best_score", 0)),
 		str(st.get("best_hand", "No Hand")),
 		int(st.get("total_fusions", 0)),
 		vault_cnt,
+		RelicCatalog.get_all_relics().size(),
 	]
 	scroll_bg.add_child(rec_lbl)
 
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(0.0, 68.0)
+	sc.size = Vector2(cw, ch - 68.0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_content_root.add_child(sc)
+	UITheme.style_scrollbar(sc)
+
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(0.0, 68.0)
-	vb.size = Vector2(cw, ch - 68.0)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 6)
-	_content_root.add_child(vb)
+	sc.add_child(vb)
 
 	var card_bg := Color(0.11, 0.08, 0.052, 0.95)
 	var card_br := UITheme.GOLD_BORDER_SUBTLE
 	if _sub_tab == "MILESTONES":
 		var best_w := int(st.get("best_wave", 0))
 		var fusions := int(st.get("total_fusions", 0))
-		var kills := int(st.get("enemies_defeated", 0))
+		var kills := 0
+		if GameConfig != null:
+			for k_entry in GameConfig.discovered_enemies.values():
+				if k_entry is Dictionary:
+					kills += int(k_entry.get("kills", 0))
 		for m in [
 			["First Royal Triumph", "COMPLETE" if won >= 1 else "LOCKED", "Win 1 full run (%d / 1 runs won)." % mini(won, 1)],
 			["Siege Veteran", "COMPLETE" if best_w >= 10 else "WAVE %d / 10" % best_w, "Reach Wave 10 against the Final Sovereign."],
@@ -620,6 +631,7 @@ func _build_ranking_view() -> void:
 			["Spades — Wyvern Guild", CardData.Suit.SPADE, [CardData.AscendedForm.GREATER_FLUSH, CardData.AscendedForm.STRAIGHT_AVATAR, CardData.AscendedForm.ROYAL_MONARCH]],
 			["Hearts — Phoenix Order", CardData.Suit.HEART, [CardData.AscendedForm.GREATER_FLUSH, CardData.AscendedForm.FULL_HOUSE_PARAGON, CardData.AscendedForm.ROYAL_MONARCH]],
 			["Clubs — Golem Bulwark", CardData.Suit.CLUB, [CardData.AscendedForm.FULL_HOUSE_PARAGON, CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, CardData.AscendedForm.ROYAL_MONARCH]],
+			["Diamonds — Archer Vanguard", CardData.Suit.DIAMOND, [CardData.AscendedForm.GREATER_FLUSH, CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN, CardData.AscendedForm.ROYAL_MONARCH]],
 		]:
 			var unlocked_n := 0
 			var suit_id := int(s_info[1])
@@ -672,6 +684,7 @@ func _build_multiplayer_view() -> void:
 	hdr_row.add_child(sw_ico)
 
 	var m_title := Label.new()
+	m_title.clip_text = true
 	m_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	m_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	m_title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
@@ -681,6 +694,7 @@ func _build_multiplayer_view() -> void:
 	hdr_row.add_child(m_title)
 
 	var m_pl := Label.new()
+	m_pl.clip_text = true
 	m_pl.position = Vector2(20.0, 34.0)
 	m_pl.size = Vector2(left_w - 40.0, 16.0)
 	m_pl.add_theme_font_override("font", UITheme.FONT_DISPLAY)

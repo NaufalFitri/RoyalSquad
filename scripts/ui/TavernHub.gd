@@ -23,8 +23,9 @@ const TEX_SETTINGS_BTN := preload("res://assets/sprites/HUD/settings_button_hd.p
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
 const TEX_EMBER := preload("res://assets/sprites/ui/tavern/workstations/forge_ember.png")
 const TEX_PORTRAIT := preload("res://assets/sprites/ui/tavern/workstations/adventurer_portrait.png")
+const TEX_RESOURCE_PLAQUE := preload("res://assets/sprites/ui/tavern/workstations/tavern_resource_plaque.png")
+const TEX_PROFILE_PLAQUE := preload("res://assets/sprites/ui/tavern/workstations/tavern_profile_plaque.png")
 
-const TEX_SUN_JOKER_TAVERN := preload("res://assets/sprites/ui/tavern/sun_joker_tavern.png")
 const TEX_FOOTPAD_TAVERN := preload("res://assets/sprites/ui/tavern/footpad_tavern.png")
 const TEX_HERBALIST_MONK_TAVERN := preload("res://assets/sprites/ui/tavern/herbalist_monk_tavern.png")
 const TEX_MILITIA_WOODSMAN_TAVERN := preload("res://assets/sprites/ui/tavern/militia_woodsman_tavern.png")
@@ -38,6 +39,9 @@ const TEX_BLACKSMITH_SHEET := preload("res://assets/sprites/ui/tavern/workstatio
 const TEX_COUNTER_FG := preload("res://assets/sprites/ui/tavern/merchant_counter_fg.png")
 const TEX_HOT_BLADE := preload("res://assets/sprites/ui/tavern/anvil_hot_blade.png")
 const TEX_SWORDS := preload("res://assets/sprites/ui/codex_sheet/res_swords.png")
+const TEX_MAILMAN_TAVERN := preload("res://assets/sprites/ui/tavern/medieval_mailman_tavern.png")
+const TEX_MAILBOX_ICON := preload("res://assets/sprites/ui/tavern/medieval_mailbox_icon.png")
+const TEX_WAX_SEAL := preload("res://assets/sprites/ui/tavern/workstations/wax_seal_gold.png")
 const SHADER_UNIT_OUTLINE := preload("res://shaders/unit_hover_outline.gdshader")
 
 const WORLD_SIZE := Vector2(960.0, 540.0)
@@ -66,16 +70,17 @@ const MERGED_HALL_HEROES := [
 		"form": CardData.AscendedForm.FULL_HOUSE_PARAGON,
 		"is_joker": false,
 		"moon": false,
-		"sheet": "res://assets/sprites/units/paragon_golem_idle_sheet.png",
-		"skill_sheet": "res://assets/sprites/units/paragon_golem_skill_sheet.png",
+		"sheet": "res://assets/sprites/ui/tavern/guild_paragon_tavern_sheet.png",
+		"skill_sheet": "",
 		"name": "Bastion Paragon",
 		"title": "Full House Paragon",
-		"role": "poker_toast",
+		"role": "tavern_loop",
 		"z_index": 2,
-		"pos": Vector2(248.0, 370.0),
-		"draw_size": Vector2(146.0, 146.0),
+		"pos": Vector2(256.0, 368.0),
+		"draw_size": Vector2(164.0, 164.0),
 		"flip_h": false,
-		"lean_deg": 2.0,
+		"lean_deg": 0.0,
+		"shadow_scale": 0.42,
 		"quote": "A Full House beats any bluff on this table!",
 	},
 	{
@@ -90,10 +95,11 @@ const MERGED_HALL_HEROES := [
 		"title": "Greater Flush",
 		"role": "poker_flame",
 		"z_index": 2,
-		"pos": Vector2(374.0, 382.0),
-		"draw_size": Vector2(138.0, 138.0),
+		"pos": Vector2(374.0, 386.0),
+		"draw_size": Vector2(154.0, 154.0),
 		"flip_h": true,
 		"lean_deg": -2.0,
+		"shadow_scale": 0.42,
 		"quote": "Raise a glass! A Flush warms the whole hall.",
 	},
 	{
@@ -102,16 +108,17 @@ const MERGED_HALL_HEROES := [
 		"form": CardData.AscendedForm.STRAIGHT_AVATAR,
 		"is_joker": false,
 		"moon": false,
-		"sheet": "res://assets/sprites/units/ascend_wyvern_idle_sheet.png",
-		"skill_sheet": "res://assets/sprites/units/ascend_wyvern_skill_sheet.png",
+		"sheet": "res://assets/sprites/ui/tavern/guild_wyvern_tavern_sheet.png",
+		"skill_sheet": "",
 		"name": "Tempest Wyvern",
 		"title": "Straight Avatar",
-		"role": "poker_cards",
+		"role": "tavern_loop",
 		"z_index": 4,
-		"pos": Vector2(280.0, 466.0),
-		"draw_size": Vector2(138.0, 138.0),
+		"pos": Vector2(298.0, 480.0),
+		"draw_size": Vector2(152.0, 152.0),
 		"flip_h": false,
-		"lean_deg": 4.0,
+		"lean_deg": 0.0,
+		"shadow_scale": 0.0,
 		"quote": "Shh—my Ace-King Straight stays hidden under my cloak!",
 	},
 	{
@@ -120,16 +127,17 @@ const MERGED_HALL_HEROES := [
 		"form": CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN,
 		"is_joker": false,
 		"moon": false,
-		"sheet": "res://assets/sprites/units/sovereign_elf_idle_sheet.png",
-		"skill_sheet": "res://assets/sprites/units/sovereign_elf_skill_sheet.png",
+		"sheet": "res://assets/sprites/ui/tavern/guild_archer_tavern_sheet.png",
+		"skill_sheet": "",
 		"name": "Astral Sovereign",
 		"title": "Straight Flush Sovereign",
-		"role": "poker_chips",
+		"role": "tavern_loop",
 		"z_index": 4,
-		"pos": Vector2(432.0, 474.0),
-		"draw_size": Vector2(138.0, 138.0),
+		"pos": Vector2(429.0, 484.0),
+		"draw_size": Vector2(146.0, 146.0),
 		"flip_h": true,
-		"lean_deg": -4.0,
+		"lean_deg": 0.0,
+		"shadow_scale": 0.0,
 		"quote": "Stack the chips high—precision always wins the pot.",
 	},
 	{
@@ -138,17 +146,18 @@ const MERGED_HALL_HEROES := [
 		"form": CardData.AscendedForm.ROYAL_MONARCH,
 		"is_joker": true,
 		"moon": false,
-		"sheet": "res://assets/sprites/units/monarch_sun_joker_idle_sheet.png",
-		"skill_sheet": "res://assets/sprites/units/monarch_sun_joker_skill_sheet.png",
+		"sheet": "res://assets/sprites/ui/tavern/guild_sun_monarch_tavern_sheet.png",
+		"skill_sheet": "",
 		"name": "Sun Monarch",
 		"title": "Royal Flush",
-		"role": "chess_white",
+		"role": "tavern_loop",
 		"z_index": 4,
-		"pos": Vector2(648.0, 424.0),
-		"draw_size": Vector2(140.0, 140.0),
+		"pos": Vector2(748.0, 440.0),
+		"draw_size": Vector2(156.0, 156.0),
 		"flip_h": false,
-		"lean_deg": 3.5,
-		"quote": "Knight to f6—your dark rook is pinned, Wyvern!",
+		"lean_deg": 0.0,
+		"shadow_scale": 0.0,
+		"quote": "Hold your nerve—a Sun Joker turns any busted draw into a Royal Flush!",
 	},
 	{
 		"id": "monarch_wyvern",
@@ -156,16 +165,17 @@ const MERGED_HALL_HEROES := [
 		"form": CardData.AscendedForm.ROYAL_MONARCH,
 		"is_joker": false,
 		"moon": false,
-		"sheet": "res://assets/sprites/units/monarch_wyvern_idle_sheet.png",
-		"skill_sheet": "res://assets/sprites/units/monarch_wyvern_skill_sheet.png",
+		"sheet": "res://assets/sprites/ui/tavern/guild_eclipse_monarch_tavern_sheet.png",
+		"skill_sheet": "",
 		"name": "Eclipse Monarch",
 		"title": "Royal Flush",
-		"role": "chess_black",
+		"role": "tavern_loop",
 		"z_index": 4,
-		"pos": Vector2(768.0, 434.0),
-		"draw_size": Vector2(144.0, 144.0),
-		"flip_h": true,
-		"lean_deg": -3.5,
+		"pos": Vector2(632.0, 426.0),
+		"draw_size": Vector2(158.0, 158.0),
+		"flip_h": false,
+		"lean_deg": 0.0,
+		"shadow_scale": 0.0,
 		"quote": "A bold sacrifice... wait until you see my queen's gambit.",
 	},
 	{
@@ -174,16 +184,17 @@ const MERGED_HALL_HEROES := [
 		"form": CardData.AscendedForm.ROYAL_MONARCH,
 		"is_joker": true,
 		"moon": true,
-		"sheet": "res://assets/sprites/units/monarch_moon_joker_idle_sheet.png",
-		"skill_sheet": "res://assets/sprites/units/monarch_moon_joker_skill_sheet.png",
+		"sheet": "res://assets/sprites/ui/tavern/guild_moon_regent_tavern_sheet.png",
+		"skill_sheet": "",
 		"name": "Moon Regent",
 		"title": "Royal Flush",
-		"role": "chess_watch",
+		"role": "tavern_loop",
 		"z_index": 2,
-		"pos": Vector2(686.0, 370.0),
-		"draw_size": Vector2(140.0, 140.0),
-		"flip_h": false,
+		"pos": Vector2(590.0, 366.0),
+		"draw_size": Vector2(172.0, 172.0),
+		"flip_h": true,
 		"lean_deg": 0.0,
+		"shadow_scale": 0.36,
 		"quote": "Both monarchs blind themselves to the pawn advancing on d4!",
 	},
 ]
@@ -405,7 +416,15 @@ var _resource_pill: PanelContainer
 var _gold_hud_lbl: Label
 var _ember_hud_lbl: Label
 var _profile_btn: Button
+var _profile_frame: Panel
+var _profile_img: TextureRect
+var _profile_lbl: Label
 var _settings_btn: Button
+var _mailbox_btn: Button
+var _mailbox_badge: Panel
+var _mailbox_badge_lbl: Label
+var _mailman_holder: Control
+var _mailman_badge: PanelContainer
 var _back_btn: Button
 var _back_tw: Tween
 var _hint_panel: PanelContainer
@@ -457,11 +476,16 @@ func _ready() -> void:
 	_build_squad()
 	_build_hover_glow()
 	_build_hotspots()
+	_build_mailman()
 	_build_badges()
 	_build_chrome()
 	_build_transit_curtain()
 	_build_feedback_popups()
 	_build_closeup_chrome()
+
+	if GameConfig != null and not GameConfig.mail_changed.is_connected(_refresh_mail_indicators):
+		GameConfig.mail_changed.connect(_refresh_mail_indicators)
+	_refresh_mail_indicators()
 
 	_apply_room_visibility(false)
 	_apply_camera(Vector2.ZERO, 1.0)
@@ -475,8 +499,8 @@ func play_enter_from_outside() -> void:
 	_current_station = ""
 	_set_hub_hotspots_enabled(false)
 	_clear_hover()
-	# No zoom: the room is revealed under the warm light carried in from the opening door.
-	_apply_camera(Vector2.ZERO, 1.0)
+	# Settle into the wide tavern room smoothly as the dark doorway threshold parts.
+	_apply_camera(Vector2(-28.0, -16.0), 1.06)
 	_badges_layer.modulate.a = 0.0
 	if _chrome_layer != null:
 		_chrome_layer.modulate.a = 0.0
@@ -486,19 +510,17 @@ func play_enter_from_outside() -> void:
 	_hide_hint()
 	if _enter_veil != null and is_instance_valid(_enter_veil):
 		_enter_veil.visible = true
-		_enter_veil.modulate.a = 0.36
+		_enter_veil.modulate.a = 0.45
 		var vtw := create_tween()
-		vtw.tween_property(_enter_veil, "modulate:a", 0.0, 0.52).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		vtw.tween_property(_enter_veil, "modulate:a", 0.0, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		vtw.tween_callback(func() -> void:
 			if is_instance_valid(_enter_veil):
 				_enter_veil.visible = false
 		)
-	var tw := create_tween()
-	tw.tween_interval(0.08)
-	tw.tween_callback(func() -> void:
+	_start_camera_tween(Vector2.ZERO, 1.0, 0.46, func() -> void:
 		_cam_busy = false
 		_set_hub_hotspots_enabled(true)
-		_tween_badges(1.0, 0.42, 0.0)
+		_tween_badges(1.0, 0.38, 0.0)
 		_tween_hub_chrome(true)
 	)
 
@@ -837,10 +859,10 @@ func _build_transit_curtain() -> void:
 	_curtain_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_curtain.add_child(_curtain_mark)
 
-	# Warm light veil carried in from the title-screen door when the tavern loads.
+	# Dark-warm threshold veil used when stepping into the tavern or switching halls.
 	_enter_veil = ColorRect.new()
 	_enter_veil.name = "TavernEnterVeil"
-	_enter_veil.color = Color(1.0, 0.90, 0.68, 1.0)
+	_enter_veil.color = Color(0.035, 0.020, 0.014, 1.0)
 	_enter_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_enter_veil.modulate.a = 0.0
 	_enter_veil.visible = false
@@ -1240,23 +1262,34 @@ func refresh_unlocked_merged_heroes() -> void:
 		holder.pivot_offset = Vector2(draw_size.x * 0.5, draw_size.y * 0.88)
 		holder.z_index = int(spec.get("z_index", 4))
 		holder.rotation = deg_to_rad(float(spec.get("lean_deg", 0.0)))
-		holder.mouse_filter = Control.MOUSE_FILTER_STOP
-		holder.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		holder.tooltip_text = "%s (%s · Unlocked)" % [str(spec["name"]), str(spec["title"])]
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_merged_heroes_layer.add_child(holder)
 
-		var shadow := TextureRect.new()
-		shadow.texture = _make_ground_shadow_texture()
-		shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		shadow.stretch_mode = TextureRect.STRETCH_SCALE
-		var sw := draw_size.x * 0.42
-		var sh := sw * 0.32
-		shadow.position = Vector2((draw_size.x - sw) * 0.5, draw_size.y * 0.86 - sh * 0.45)
-		shadow.size = Vector2(sw, sh)
-		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		holder.add_child(shadow)
+		var hit_sz := Vector2(draw_size.x * 0.58, draw_size.y * 0.74).round()
+		var hit_area := Control.new()
+		hit_area.name = "HitArea"
+		hit_area.position = ((draw_size - hit_sz) * 0.5).round()
+		hit_area.size = hit_sz
+		hit_area.mouse_filter = Control.MOUSE_FILTER_STOP
+		hit_area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		hit_area.tooltip_text = "%s (%s · Unlocked)" % [str(spec["name"]), str(spec["title"])]
+		holder.add_child(hit_area)
 
-		var sf := _build_idle_sprite_frames(tex)
+		var shadow_scale := float(spec.get("shadow_scale", 0.42))
+		if shadow_scale > 0.0:
+			var shadow := TextureRect.new()
+			shadow.texture = _make_ground_shadow_texture()
+			shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			shadow.stretch_mode = TextureRect.STRETCH_SCALE
+			var sw := draw_size.x * shadow_scale
+			var sh := sw * 0.32
+			shadow.position = Vector2((draw_size.x - sw) * 0.5, draw_size.y * 0.86 - sh * 0.45)
+			shadow.size = Vector2(sw, sh)
+			shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(shadow)
+
+		var idle_fps := 6.5 if str(spec.get("role", "")) == "tavern_loop" else 8.0
+		var sf := _build_idle_sprite_frames(tex, idle_fps)
 		var skill_path := str(spec.get("skill_sheet", ""))
 		if skill_path != "" and ResourceLoader.exists(skill_path):
 			var stex := load(skill_path) as Texture2D
@@ -1277,6 +1310,9 @@ func refresh_unlocked_merged_heroes() -> void:
 		outline_mat.set_shader_parameter("hover_strength", 0.0)
 		anim.material = outline_mat
 		anim.play("idle")
+		var idle_count := sf.get_frame_count("idle")
+		if idle_count > 1:
+			anim.frame = abs(str(spec["id"]).hash()) % idle_count
 		holder.add_child(anim)
 		_setup_hero_table_choreography(holder, anim, spec)
 
@@ -1287,7 +1323,7 @@ func refresh_unlocked_merged_heroes() -> void:
 			"quote_anchor": pos + Vector2(0.0, -draw_size.y * 0.85),
 			"lines": [str(spec["quote"]), "Forged via %s! Ready for your next battle." % str(spec["title"])],
 		}
-		holder.mouse_entered.connect(func():
+		hit_area.mouse_entered.connect(func():
 			if not _can_use_hub() or _current_room != ROOM_GUILD:
 				return
 			AudioManager.play("ui_hover", 0.05, -15.0)
@@ -1295,12 +1331,12 @@ func refresh_unlocked_merged_heroes() -> void:
 			tw.tween_property(holder, "scale", Vector2(1.06, 1.06), 0.14)
 			outline_mat.set_shader_parameter("hover_strength", 0.78)
 		)
-		holder.mouse_exited.connect(func():
+		hit_area.mouse_exited.connect(func():
 			var tw := holder.create_tween()
 			tw.tween_property(holder, "scale", Vector2.ONE, 0.14)
 			outline_mat.set_shader_parameter("hover_strength", 0.0)
 		)
-		holder.gui_input.connect(func(ev: InputEvent):
+		hit_area.gui_input.connect(func(ev: InputEvent):
 			if not _can_use_hub() or _current_room != ROOM_GUILD:
 				return
 			var clicked: bool = (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed)
@@ -1308,10 +1344,14 @@ func refresh_unlocked_merged_heroes() -> void:
 				_trigger_character_quote(h_name)
 		)
 
+	if _guild_world != null and is_instance_valid(_merged_heroes_layer):
+		var target_idx := mini(2, maxi(0, _guild_world.get_child_count() - 1))
+		_guild_world.move_child(_merged_heroes_layer, target_idx)
 
-func _build_idle_sprite_frames(sheet: Texture2D) -> SpriteFrames:
+
+func _build_idle_sprite_frames(sheet: Texture2D, fps: float = 8.0) -> SpriteFrames:
 	var sf := SpriteFrames.new()
-	_append_sheet_animation(sf, "idle", sheet, 8.0, true)
+	_append_sheet_animation(sf, "idle", sheet, fps, true)
 	return sf
 
 
@@ -1373,13 +1413,8 @@ func _setup_hero_table_choreography(holder: Control, anim: AnimatedSprite2D, spe
 				anim.play("idle")
 		)
 
-	if role == "poker_cards":
-		var hand_cards := _make_mini_poker_cards_prop()
-		hand_cards.position = Vector2(holder.size.x * 0.56, holder.size.y * 0.52)
-		hand_cards.size = Vector2(18.0, 14.0)
-		hand_cards.rotation = deg_to_rad(-10.0)
-		holder.add_child(hand_cards)
-
+	if role == "tavern_loop":
+		return
 	if role in ["chess_white", "chess_black", "poker_toast", "poker_flame", "poker_chips"]:
 		var phase_delay := 0.8
 		var lean_dir := 1.0
@@ -1452,36 +1487,36 @@ func _refresh_relic_cabinet_display() -> void:
 	if GameConfig == null:
 		return
 	var vault_ids := GameConfig.get_vault_relics()
-	# 3 arched bays (left, center, right) x 4 perspective shelf ledges = 12 dedicated display slots
-	var bay_xs := [58.0, 104.0, 140.0]
+	# 3 arched bays in the Relic Vault Cabinet (4 columns x 4 shelf rows = 16 display slots for all 15 relics)
+	var bay_xs := [48.0, 68.0, 104.0, 140.0]
 	var shelf_bottoms := [
-		[70.0, 69.0, 68.0],
-		[99.0, 98.0, 97.0],
-		[127.0, 125.0, 123.0],
-		[153.0, 150.0, 147.0],
+		[70.0, 70.0, 69.0, 68.0],
+		[99.0, 99.0, 98.0, 97.0],
+		[127.0, 127.0, 125.0, 123.0],
+		[153.0, 153.0, 150.0, 147.0],
 	]
-	for idx in range(mini(vault_ids.size(), 12)):
+	for idx in range(mini(vault_ids.size(), 16)):
 		var rid := vault_ids[idx]
 		var tex := RelicCatalog.load_icon(rid)
 		if tex == null:
 			continue
-		var row_i := int(idx / 3)
-		var col_i := idx % 3
-		var px := float(bay_xs[col_i]) - 10.0
-		var py := float(shelf_bottoms[row_i][col_i]) - 20.0
+		var row_i := int(idx / 4)
+		var col_i := idx % 4
+		var px := float(bay_xs[col_i]) - 9.0
+		var py := float(shelf_bottoms[row_i][col_i]) - 18.0
 		var ico := TextureRect.new()
 		ico.texture = tex
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ico.position = Vector2(px, py)
-		ico.size = Vector2(20.0, 20.0)
+		ico.size = Vector2(18.0, 18.0)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_cabinet_relics_layer.add_child(ico)
 
 		var shadow := ColorRect.new()
 		shadow.color = Color(0.04, 0.015, 0.01, 0.55)
-		shadow.position = Vector2(3.0, 17.0)
+		shadow.position = Vector2(2.0, 15.0)
 		shadow.size = Vector2(14.0, 3.0)
 		shadow.show_behind_parent = true
 		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1694,6 +1729,17 @@ const LEGACY_HERO_ALIASES := {
 	"Archer": "Village Hunter",
 }
 
+const EXTRA_BANTER := {
+	"Sun Joker": [
+		"Sunfire burns bright—pair me with any four cards for a Royal Flush!",
+		"A golden jest wins half the battle before steel is drawn.",
+	],
+	"Moon Joker": [
+		"Moonlight bends fate... and no, I am definitely not the Emporium shopkeeper.",
+		"Keep your potions dry and your Jokers ready for an Eclipse!",
+	],
+}
+
 func play_character_quote(char_name: String) -> void:
 	var key: String = LEGACY_HERO_ALIASES.get(char_name, char_name) if not _squad_holders.has(char_name) else char_name
 	if _squad_holders.has(key):
@@ -1701,6 +1747,10 @@ func play_character_quote(char_name: String) -> void:
 		var lines: Array = info["lines"]
 		if not lines.is_empty():
 			show_toast("%s: \"%s\"" % [key, str(lines[randi() % lines.size()])])
+	elif EXTRA_BANTER.has(char_name):
+		var lines: Array = EXTRA_BANTER[char_name]
+		if not lines.is_empty():
+			show_toast("%s: \"%s\"" % [char_name, str(lines[randi() % lines.size()])])
 
 func _spawn_tavern_pose_character(char_name: String, tex: Texture2D, pos: Vector2, draw_size: Vector2, flip_h: bool, shadow_w: float, feet_ratio: float, lines: Array) -> void:
 	var holder := Control.new()
@@ -1786,13 +1836,8 @@ func _build_squad() -> void:
 		"Warm tea and steady hands mend any battered squad.",
 		"Keep your allies close and your lantern bright!",
 	])
-	# Sun Joker relaxing on the bench near the notice board.
-	_spawn_tavern_pose_character("Sun Joker", TEX_SUN_JOKER_TAVERN, Vector2(636.0, 332.0), Vector2(96.0, 96.0), false, 54.0, 0.89, [
-		"A toast to our next Royal Flush!",
-		"Pull up a bench and rest before the next run.",
-	])
-	# Militia Woodsman raising a foamy ale tankard in a toast with his axe over his shoulder.
-	_spawn_tavern_pose_character("Militia Woodsman", TEX_MILITIA_WOODSMAN_TAVERN, Vector2(768.0, 370.0), Vector2(128.0, 128.0), true, 62.0, 0.90625, [
+	# Militia Woodsman raising a foamy ale tankard by the notice board in Sun Joker's old spot.
+	_spawn_tavern_pose_character("Militia Woodsman", TEX_MILITIA_WOODSMAN_TAVERN, Vector2(656.0, 334.0), Vector2(114.0, 114.0), true, 54.0, 0.90625, [
 		"An axe stays sharp when you tend the forge.",
 		"No goblin makes it past my timber wall.",
 	])
@@ -1804,9 +1849,9 @@ func _build_squad() -> void:
 	# Master Blacksmith tending the forge beside the glowing anvil (proportion-matched with crisp 1px dark outline to blend with tavern squad).
 	var smith_tex := _make_outlined_smith_texture()
 	_spawn_tavern_pose_character("Blacksmith", smith_tex, Vector2(822.0, 334.0), Vector2(64.0, 90.0), false, 56.0, 0.94, [
-		"Bring me your Aces and Embers—I'll temper 'em sharp!",
+		"Bring me your Aces and Shards—I'll temper 'em sharp!",
 		"Mind the glowing blade; that's Golem-grade folded steel.",
-		"Forge Embers turn tavern scraps into battle legends.",
+		"Forge Shards turn tavern scraps into battle legends.",
 		"Click the glowing anvil beside me whenever you're ready to forge!",
 	])
 
@@ -1889,6 +1934,130 @@ func _build_hotspots() -> void:
 		)
 		target_world.add_child(btn)
 		_hotspots[id] = btn
+	if _guild_world != null and _merged_heroes_layer != null and is_instance_valid(_merged_heroes_layer):
+		var target_idx := mini(2, maxi(0, _guild_world.get_child_count() - 1))
+		_guild_world.move_child(_merged_heroes_layer, target_idx)
+
+
+func _build_mailman() -> void:
+	var pos := Vector2(174.0, 434.0)
+	var draw_size := Vector2(114.0, 114.0)
+	var feet_ratio := 0.90625
+
+	_mailman_holder = Control.new()
+	_mailman_holder.name = "MedievalMailman"
+	_mailman_holder.position = (pos - Vector2(draw_size.x * 0.5, draw_size.y * feet_ratio)).round()
+	_mailman_holder.size = draw_size
+	_mailman_holder.pivot_offset = Vector2(draw_size.x * 0.5, draw_size.y * feet_ratio)
+	_mailman_holder.z_index = 5
+	_mailman_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world.add_child(_mailman_holder)
+
+	var shadow := TextureRect.new()
+	shadow.texture = _make_ground_shadow_texture()
+	shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shadow.stretch_mode = TextureRect.STRETCH_SCALE
+	var sw := 56.0
+	var sh := sw * 0.34
+	shadow.position = Vector2(draw_size.x * 0.5 - sw * 0.5, draw_size.y * feet_ratio - sh * 0.45)
+	shadow.size = Vector2(sw, sh)
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mailman_holder.add_child(shadow)
+
+	var outline_mat := ShaderMaterial.new()
+	outline_mat.shader = SHADER_UNIT_OUTLINE
+	outline_mat.set_shader_parameter("hover_strength", 0.0)
+
+	var spr := TextureRect.new()
+	spr.texture = TEX_MAILMAN_TAVERN
+	spr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	spr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	spr.position = Vector2.ZERO
+	spr.size = draw_size
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr.material = outline_mat
+	spr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mailman_holder.add_child(spr)
+
+	var breath_tw := spr.create_tween().set_loops()
+	breath_tw.tween_property(spr, "position:y", -1.6, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	breath_tw.tween_property(spr, "position:y", 0.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	# Floating medieval "MAIL!" badge above the courier's cap
+	_mailman_badge = PanelContainer.new()
+	_mailman_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mailman_badge.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.28, 0.07, 0.09, 0.96), UITheme.GOLD_BORDER_BRIGHT, 1, 5, 4))
+	_mailman_holder.add_child(_mailman_badge)
+
+	var b_row := HBoxContainer.new()
+	b_row.add_theme_constant_override("separation", 4)
+	b_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mailman_badge.add_child(b_row)
+
+	var b_ico := TextureRect.new()
+	b_ico.texture = TEX_WAX_SEAL
+	b_ico.custom_minimum_size = Vector2(12.0, 12.0)
+	b_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	b_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	b_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_row.add_child(b_ico)
+
+	var b_lbl := Label.new()
+	b_lbl.text = "MAIL!"
+	b_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	b_lbl.add_theme_font_size_override("font_size", 9)
+	b_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	b_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_row.add_child(b_lbl)
+
+	_mailman_badge.reset_size()
+	_mailman_badge.position = Vector2((draw_size.x - _mailman_badge.size.x) * 0.5, -14.0)
+	var bob_tw := _mailman_badge.create_tween().set_loops()
+	bob_tw.tween_property(_mailman_badge, "position:y", -18.0, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	bob_tw.tween_property(_mailman_badge, "position:y", -14.0, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	var hit_area := Control.new()
+	hit_area.name = "MailmanHitArea"
+	hit_area.position = Vector2(22.0, 4.0)
+	hit_area.size = Vector2(70.0, 102.0)
+	hit_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	hit_area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hit_area.tooltip_text = "Royal Courier — Click to open your mail!"
+	_mailman_holder.add_child(hit_area)
+
+	hit_area.mouse_entered.connect(func() -> void:
+		if not _can_use_hub() or _current_room != ROOM_MAIN:
+			return
+		AudioManager.play("ui_hover", 0.05, -14.0)
+		var tw := _mailman_holder.create_tween().set_parallel(true)
+		tw.tween_property(_mailman_holder, "scale", Vector2(1.04, 1.04), 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(v: float) -> void: outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 0.85, 0.14)
+	)
+	hit_area.mouse_exited.connect(func() -> void:
+		var tw := _mailman_holder.create_tween().set_parallel(true)
+		tw.tween_property(_mailman_holder, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_method(func(v: float) -> void: outline_mat.set_shader_parameter("hover_strength", v), float(outline_mat.get_shader_parameter("hover_strength")), 0.0, 0.16)
+	)
+	hit_area.gui_input.connect(func(ev: InputEvent) -> void:
+		if not _can_use_hub() or _current_room != ROOM_MAIN:
+			return
+		var clicked: bool = (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed)
+		if clicked:
+			AudioManager.play("ui_click", 0.05, -4.0)
+			station_activated.emit("mailman")
+	)
+
+
+func _refresh_mail_indicators() -> void:
+	var unread := GameConfig.get_unread_mail_count() if GameConfig != null else 0
+	var has_delivery := unread > 0
+	if _mailman_holder != null and is_instance_valid(_mailman_holder):
+		_mailman_holder.visible = has_delivery
+	if _mailbox_badge != null and is_instance_valid(_mailbox_badge):
+		_mailbox_badge.visible = has_delivery
+		if _mailbox_badge_lbl != null and is_instance_valid(_mailbox_badge_lbl):
+			_mailbox_badge_lbl.text = str(unread) if unread <= 9 else "9+"
 
 func _set_hub_hotspots_enabled(enabled: bool) -> void:
 	for id in _hotspots.keys():
@@ -2089,31 +2258,39 @@ func _build_chrome() -> void:
 	_resource_pill.name = "TreasuryHUD"
 	_resource_pill.anchor_left = 1.0
 	_resource_pill.anchor_right = 1.0
-	_resource_pill.offset_left = -454.0 if is_mob else -376.0
-	_resource_pill.offset_right = -234.0 if is_mob else -188.0
-	_resource_pill.offset_top = 10.0 if is_mob else 12.0
-	_resource_pill.offset_bottom = 54.0 if is_mob else 48.0
+	_resource_pill.offset_left = -542.0 if is_mob else -456.0
+	_resource_pill.offset_right = -242.0 if is_mob else -194.0
+	_resource_pill.offset_top = 8.0 if is_mob else 10.0
+	_resource_pill.offset_bottom = 56.0 if is_mob else 52.0
 	_resource_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var res_sb := UITheme.make_box_sb(Color(0.065, 0.042, 0.032, 0.92), UITheme.GOLD_BORDER, 2, 8, 6)
-	res_sb.content_margin_left = 12.0 if is_mob else 10.0
-	res_sb.content_margin_right = 12.0 if is_mob else 10.0
+	_resource_pill.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var res_sb := StyleBoxTexture.new()
+	res_sb.texture = TEX_RESOURCE_PLAQUE
+	res_sb.texture_margin_left = 24.0
+	res_sb.texture_margin_right = 24.0
+	res_sb.texture_margin_top = 12.0
+	res_sb.texture_margin_bottom = 12.0
+	res_sb.content_margin_left = 18.0 if is_mob else 14.0
+	res_sb.content_margin_right = 18.0 if is_mob else 14.0
+	res_sb.content_margin_top = 6.0
+	res_sb.content_margin_bottom = 6.0
 	_resource_pill.add_theme_stylebox_override("panel", res_sb)
 	_chrome_layer.add_child(_resource_pill)
 
 	var res_row := HBoxContainer.new()
 	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	res_row.add_theme_constant_override("separation", 12 if is_mob else 10)
+	res_row.add_theme_constant_override("separation", 10 if is_mob else 8)
 	res_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_resource_pill.add_child(res_row)
 
 	var g_box := HBoxContainer.new()
-	g_box.add_theme_constant_override("separation", 5 if is_mob else 4)
+	g_box.add_theme_constant_override("separation", 6 if is_mob else 5)
 	g_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	res_row.add_child(g_box)
 
 	var g_ico := TextureRect.new()
 	g_ico.texture = TEX_COIN
-	g_ico.custom_minimum_size = Vector2(22.0, 22.0) if is_mob else Vector2(18.0, 18.0)
+	g_ico.custom_minimum_size = Vector2(28.0, 28.0) if is_mob else Vector2(23.0, 23.0)
 	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	g_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -2122,7 +2299,7 @@ func _build_chrome() -> void:
 
 	_gold_hud_lbl = Label.new()
 	_gold_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_gold_hud_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 11)
+	_gold_hud_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 12)
 	_gold_hud_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_gold_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	_gold_hud_lbl.add_theme_constant_override("outline_size", 3)
@@ -2130,14 +2307,21 @@ func _build_chrome() -> void:
 	_gold_hud_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	g_box.add_child(_gold_hud_lbl)
 
+	var res_div := ColorRect.new()
+	res_div.color = Color(0.78, 0.58, 0.24, 0.45)
+	res_div.custom_minimum_size = Vector2(1.5, 22.0 if is_mob else 18.0)
+	res_div.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	res_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	res_row.add_child(res_div)
+
 	var e_box := HBoxContainer.new()
-	e_box.add_theme_constant_override("separation", 5 if is_mob else 4)
+	e_box.add_theme_constant_override("separation", 6 if is_mob else 5)
 	e_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	res_row.add_child(e_box)
 
 	var e_ico := TextureRect.new()
 	e_ico.texture = TEX_EMBER
-	e_ico.custom_minimum_size = Vector2(22.0, 22.0) if is_mob else Vector2(18.0, 18.0)
+	e_ico.custom_minimum_size = Vector2(28.0, 28.0) if is_mob else Vector2(23.0, 23.0)
 	e_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	e_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	e_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -2146,7 +2330,7 @@ func _build_chrome() -> void:
 
 	_ember_hud_lbl = Label.new()
 	_ember_hud_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_ember_hud_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 11)
+	_ember_hud_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 12)
 	_ember_hud_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	_ember_hud_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	_ember_hud_lbl.add_theme_constant_override("outline_size", 3)
@@ -2158,6 +2342,66 @@ func _build_chrome() -> void:
 	if not GameConfig.profile_changed.is_connected(_refresh_resource_hud):
 		GameConfig.profile_changed.connect(_refresh_resource_hud)
 
+	# Royal Mailbox button placed neatly beside the Treasury purse in top-right HUD.
+	var mb_sz := 48.0 if is_mob else 42.0
+	_mailbox_btn = Button.new()
+	_mailbox_btn.name = "MailboxButton"
+	_mailbox_btn.text = ""
+	_mailbox_btn.anchor_left = 1.0
+	_mailbox_btn.anchor_right = 1.0
+	_mailbox_btn.offset_left = (-550.0 - mb_sz) if is_mob else (-464.0 - mb_sz)
+	_mailbox_btn.offset_right = -550.0 if is_mob else -464.0
+	_mailbox_btn.offset_top = 8.0 if is_mob else 10.0
+	_mailbox_btn.offset_bottom = (8.0 + mb_sz) if is_mob else (10.0 + mb_sz)
+	_mailbox_btn.pivot_offset = Vector2(mb_sz * 0.5, mb_sz * 0.5)
+	_mailbox_btn.tooltip_text = "Royal Mailbox — Read & Delete Notifications"
+	UITheme.style_square_button(_mailbox_btn, 10)
+	_chrome_layer.add_child(_mailbox_btn)
+
+	var mb_ico := TextureRect.new()
+	mb_ico.texture = TEX_MAILBOX_ICON
+	mb_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mb_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mb_ico.position = Vector2(6.0, 6.0)
+	mb_ico.size = Vector2(mb_sz - 12.0, mb_sz - 12.0)
+	mb_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mb_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mailbox_btn.add_child(mb_ico)
+
+	_mailbox_badge = Panel.new()
+	_mailbox_badge.position = Vector2(mb_sz - 16.0, -4.0)
+	_mailbox_badge.size = Vector2(18.0, 18.0)
+	_mailbox_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mailbox_badge.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.76, 0.14, 0.16, 0.98), UITheme.GOLD_BORDER_BRIGHT, 1, 9))
+	_mailbox_badge.visible = false
+	_mailbox_btn.add_child(_mailbox_badge)
+
+	_mailbox_badge_lbl = Label.new()
+	_mailbox_badge_lbl.text = "1"
+	_mailbox_badge_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mailbox_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mailbox_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_mailbox_badge_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	_mailbox_badge_lbl.add_theme_font_size_override("font_size", 9)
+	_mailbox_badge_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	_mailbox_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mailbox_badge.add_child(_mailbox_badge_lbl)
+
+	_mailbox_btn.mouse_entered.connect(func() -> void:
+		AudioManager.play("ui_hover", 0.05, -14.0)
+		var tw := _mailbox_btn.create_tween()
+		tw.tween_property(_mailbox_btn, "scale", Vector2(1.07, 1.07), 0.12)
+	)
+	_mailbox_btn.mouse_exited.connect(func() -> void:
+		var tw := _mailbox_btn.create_tween()
+		tw.tween_property(_mailbox_btn, "scale", Vector2.ONE, 0.12)
+	)
+	_mailbox_btn.pressed.connect(func() -> void:
+		AudioManager.play("ui_click", 0.05, -4.0)
+		station_activated.emit("mailbox")
+	)
+	_refresh_mail_indicators()
+
 	# Single clean arrow on the left side of Room 1 to enter the Guild Wing (Room 2)
 	_left_room_arrow_btn = _build_left_room_arrow_button(is_mob)
 	_chrome_layer.add_child(_left_room_arrow_btn)
@@ -2168,44 +2412,84 @@ func _build_chrome() -> void:
 	_profile_btn.text = ""
 	_profile_btn.anchor_left = 1.0
 	_profile_btn.anchor_right = 1.0
-	_profile_btn.offset_left = -224.0 if is_mob else -180.0
+	_profile_btn.offset_left = -234.0 if is_mob else -188.0
 	_profile_btn.offset_right = -72.0 if is_mob else -62.0
-	_profile_btn.offset_top = 9.0 if is_mob else 11.0
-	_profile_btn.offset_bottom = 55.0 if is_mob else 49.0
-	_profile_btn.pivot_offset = Vector2(76.0, 23.0) if is_mob else Vector2(59.0, 19.0)
+	_profile_btn.offset_top = 8.0 if is_mob else 10.0
+	_profile_btn.offset_bottom = 56.0 if is_mob else 52.0
+	_profile_btn.pivot_offset = Vector2(81.0, 24.0) if is_mob else Vector2(63.0, 21.0)
 	_profile_btn.focus_mode = Control.FOCUS_NONE
 	_profile_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_profile_btn.tooltip_text = "Adventurer Profile & Records"
-	_profile_btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.11, 0.065, 0.048, 0.94), UITheme.GOLD_BORDER, 2, 8, 4))
-	_profile_btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.18, 0.105, 0.066, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 8, 4))
-	_profile_btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.08, 0.048, 0.036, 0.96), UITheme.GOLD_BORDER, 2, 8, 4))
+	_profile_btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for st_idx in 3:
+		var prof_sb := StyleBoxTexture.new()
+		prof_sb.texture = TEX_PROFILE_PLAQUE
+		prof_sb.texture_margin_left = 18.0
+		prof_sb.texture_margin_right = 18.0
+		prof_sb.texture_margin_top = 12.0
+		prof_sb.texture_margin_bottom = 12.0
+		prof_sb.content_margin_left = 12.0
+		prof_sb.content_margin_right = 12.0
+		prof_sb.content_margin_top = 5.0
+		prof_sb.content_margin_bottom = 5.0
+		match st_idx:
+			0:
+				prof_sb.modulate_color = Color.WHITE
+				_profile_btn.add_theme_stylebox_override("normal", prof_sb)
+			1:
+				prof_sb.modulate_color = Color(1.16, 1.12, 1.04)
+				_profile_btn.add_theme_stylebox_override("hover", prof_sb)
+			2:
+				prof_sb.modulate_color = Color(0.88, 0.85, 0.82)
+				_profile_btn.add_theme_stylebox_override("pressed", prof_sb)
 	_profile_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 	var p_row := HBoxContainer.new()
 	p_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	p_row.add_theme_constant_override("separation", 6)
+	p_row.add_theme_constant_override("separation", 7 if is_mob else 6)
 	p_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_profile_btn.add_child(p_row)
 	p_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var p_frame := Panel.new()
+	var pf_sz := 36.0 if is_mob else 30.0
+	p_frame.custom_minimum_size = Vector2(pf_sz, pf_sz)
+	p_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.06, 0.035, 0.028, 0.96), UITheme.GOLD_BORDER_BRIGHT, 2, 6))
+	p_row.add_child(p_frame)
+	_profile_frame = p_frame
+
 	var p_img := TextureRect.new()
 	p_img.texture = TEX_PORTRAIT
-	p_img.custom_minimum_size = Vector2(28.0, 28.0) if is_mob else Vector2(24.0, 24.0)
+	p_img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	p_img.offset_left = 2.0
+	p_img.offset_right = -2.0
+	p_img.offset_top = 2.0
+	p_img.offset_bottom = -2.0
 	p_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	p_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	p_img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	p_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p_row.add_child(p_img)
+	p_frame.add_child(p_img)
+	_profile_img = p_img
 
 	var p_lbl := Label.new()
 	p_lbl.text = "PROFILE"
+	p_lbl.clip_text = true
+	p_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	p_lbl.add_theme_font_size_override("font_size", 15 if is_mob else 10)
+	p_lbl.add_theme_font_size_override("font_size", 14 if is_mob else 10)
 	p_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	p_lbl.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	p_lbl.add_theme_constant_override("outline_size", 3)
 	p_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p_row.add_child(p_lbl)
+	_profile_lbl = p_lbl
+
+	_refresh_profile_hud()
+	if not GameConfig.profile_changed.is_connected(_refresh_profile_hud):
+		GameConfig.profile_changed.connect(_refresh_profile_hud)
 
 	_profile_btn.mouse_entered.connect(func():
 		AudioManager.play("ui_hover", 0.05, -14.0)
@@ -2268,6 +2552,27 @@ func _refresh_resource_hud() -> void:
 		_gold_hud_lbl.text = "%d G" % GameConfig.treasury_gold
 	if _ember_hud_lbl != null and is_instance_valid(_ember_hud_lbl):
 		_ember_hud_lbl.text = "%d" % GameConfig.forge_embers
+
+
+func _refresh_profile_hud() -> void:
+	if GameConfig == null:
+		return
+	if _profile_img != null and is_instance_valid(_profile_img):
+		_profile_img.texture = GameConfig.get_profile_avatar_texture()
+	var pname := GameConfig.get_profile_display_name()
+	var ptitle := GameConfig.get_profile_display_title()
+	var banner := GameConfig.get_profile_banner_spec()
+	if _profile_frame != null and is_instance_valid(_profile_frame):
+		_profile_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(
+			banner.get("bg", Color(0.06, 0.035, 0.028, 0.96)),
+			banner.get("border", UITheme.GOLD_BORDER_BRIGHT),
+			2, 6
+		))
+	if _profile_lbl != null and is_instance_valid(_profile_lbl):
+		_profile_lbl.text = "PROFILE" if pname == GameConfig.DEFAULT_PROFILE_NAME else pname
+		_profile_lbl.add_theme_color_override("font_color", banner.get("accent", UITheme.GOLD_TEXT))
+	if _profile_btn != null and is_instance_valid(_profile_btn):
+		_profile_btn.tooltip_text = "%s · %s (Click to open & customize Dossier)" % [pname, ptitle]
 
 
 func _make_left_arrow_badge_tex(bright: bool) -> ImageTexture:
@@ -2501,7 +2806,7 @@ func _build_feedback_popups() -> void:
 	var is_mob_p := GameConfig != null and GameConfig.is_mobile_layout()
 	_toast_panel = PanelContainer.new()
 	_toast_panel.visible = false
-	_toast_panel.z_index = 70
+	_toast_panel.z_index = 126
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.position = Vector2(210.0, 468.0) if is_mob_p else Vector2(240.0, 472.0)
 	_toast_panel.custom_minimum_size = Vector2(480.0, 38.0) if is_mob_p else Vector2(420.0, 32.0)
@@ -2527,6 +2832,7 @@ func _build_feedback_popups() -> void:
 	add_child(_speech_panel)
 
 	_speech_label = Label.new()
+	_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_speech_label.add_theme_font_override("font", UITheme.FONT_BODY)
 	_speech_label.add_theme_font_size_override("font_size", 14 if is_mob_p else 10)
 	_speech_label.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
@@ -2583,12 +2889,17 @@ func _show_merchant_pop(text: String) -> void:
 func _show_speech_bubble(world_anchor: Vector2, text: String) -> void:
 	if _speech_panel == null or _speech_label == null:
 		return
+	var sf := _speech_label.get_theme_font("font")
+	var sfs := _speech_label.get_theme_font_size("font_size")
+	var sw: float = minf(250.0, sf.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x + 6.0) if sf != null else 220.0
+	_speech_label.custom_minimum_size = Vector2(maxf(sw, 90.0), 0.0)
 	_speech_label.text = text
 	_speech_panel.visible = true
 	_speech_panel.reset_size()
+	var vp := _vp_size()
 	var sp := _screen_of(world_anchor)
-	var px: float = clampf(sp.x - _speech_panel.size.x * 0.5, 12.0, 948.0 - _speech_panel.size.x)
-	var py: float = clampf(sp.y - _speech_panel.size.y, 12.0, 480.0)
+	var px: float = clampf(sp.x - _speech_panel.size.x * 0.5, 12.0, maxf(12.0, vp.x - _speech_panel.size.x - 12.0))
+	var py: float = clampf(sp.y - _speech_panel.size.y, 12.0, maxf(12.0, vp.y - _speech_panel.size.y - 12.0))
 	_speech_panel.position = Vector2(px, py)
 	_speech_panel.modulate.a = 0.0
 	if _speech_tween != null and _speech_tween.is_valid():

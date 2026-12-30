@@ -121,7 +121,8 @@ func _build_header() -> void:
 	bar.add_child(ico)
 
 	_header_lbl = Label.new()
-	_header_lbl.text = "MAGICAL CARD ARCHIVE (0 / 84)"
+	_header_lbl.clip_text = true
+	_header_lbl.text = "MAGICAL CARD ARCHIVE (0 / 126)"
 	_header_lbl.position = Vector2(40.0, 9.0 if is_mob else 7.0)
 	_header_lbl.size = Vector2(440.0 if is_mob else 360.0, 24.0)
 	_header_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -132,11 +133,14 @@ func _build_header() -> void:
 	_header_lbl.add_theme_constant_override("outline_size", 3)
 	bar.add_child(_header_lbl)
 
-	var sbtn_w := 138.0 if is_mob else 118.0
+	var sbtn_w := 136.0 if is_mob else 114.0
+	var sbtn_h := 30.0 if is_mob else 26.0
 	_sort_btn = Button.new()
+	_sort_btn.clip_text = true
 	_sort_btn.text = "SORT: RANK"
-	_sort_btn.position = Vector2(bar.size.x - sbtn_w - 48.0, 6.0)
-	_sort_btn.size = Vector2(sbtn_w, 30.0 if is_mob else 26.0)
+	_sort_btn.position = Vector2(bar.size.x - sbtn_w - 46.0, 6.0)
+	_sort_btn.custom_minimum_size = Vector2(sbtn_w, sbtn_h)
+	_sort_btn.size = Vector2(sbtn_w, sbtn_h)
 	UITheme.style_tab_button(_sort_btn, false, UITheme.mob_font(8, 11))
 	_sort_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.05, -5.0)
@@ -321,6 +325,7 @@ func _build_lectern() -> void:
 	insp.add_child(seal)
 
 	_insp_rarity = Label.new()
+	_insp_rarity.clip_text = true
 	_insp_rarity.position = Vector2(8.0, 134.0)
 	_insp_rarity.size = Vector2(insp.size.x - 16.0, 16.0)
 	_insp_rarity.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -329,16 +334,17 @@ func _build_lectern() -> void:
 	insp.add_child(_insp_rarity)
 
 	_insp_name = Label.new()
+	_insp_name.clip_text = true
 	_insp_name.position = Vector2(8.0, 150.0)
 	_insp_name.size = Vector2(insp.size.x - 16.0, 22.0)
 	_insp_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_insp_name.clip_text = true
 	_insp_name.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	_insp_name.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
 	insp.add_child(_insp_name)
 
 	_insp_role = Label.new()
-	_insp_role.position = Vector2(8.0, 173.0 if is_mob else 166.0)
+	_insp_role.clip_text = true
+	_insp_role.position = Vector2(8.0, 175.0 if is_mob else 173.0)
 	_insp_role.size = Vector2(insp.size.x - 16.0, 18.0)
 	_insp_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_role.add_theme_font_override("font", UITheme.FONT_BODY)
@@ -347,7 +353,8 @@ func _build_lectern() -> void:
 	insp.add_child(_insp_role)
 
 	_insp_skill = Label.new()
-	_insp_skill.position = Vector2(8.0, 192.0 if is_mob else 182.0)
+	_insp_skill.clip_text = true
+	_insp_skill.position = Vector2(8.0, 194.0 if is_mob else 190.0)
 	_insp_skill.size = Vector2(insp.size.x - 16.0, 18.0)
 	_insp_skill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_skill.add_theme_font_override("font", UITheme.FONT_BODY)
@@ -356,8 +363,8 @@ func _build_lectern() -> void:
 	insp.add_child(_insp_skill)
 
 	var stat_panel := Panel.new()
-	stat_panel.position = Vector2(10.0, 214.0 if is_mob else 202.0)
-	stat_panel.size = Vector2(insp.size.x - 20.0, 54.0 if is_mob else 48.0)
+	stat_panel.position = Vector2(10.0, 214.0 if is_mob else 209.0)
+	stat_panel.size = Vector2(insp.size.x - 20.0, 52.0 if is_mob else 46.0)
 	stat_panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 	insp.add_child(stat_panel)
 
@@ -373,8 +380,8 @@ func _build_lectern() -> void:
 	stat_panel.add_child(_insp_stats)
 
 	_insp_note = Label.new()
-	_insp_note.position = Vector2(10.0, 274.0 if is_mob else 254.0)
-	_insp_note.size = Vector2(insp.size.x - 20.0, 56.0 if is_mob else 48.0)
+	_insp_note.position = Vector2(10.0, 272.0 if is_mob else 259.0)
+	_insp_note.size = Vector2(insp.size.x - 20.0, 56.0 if is_mob else 44.0)
 	_insp_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_insp_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_insp_note.add_theme_font_override("font", UITheme.FONT_BODY)

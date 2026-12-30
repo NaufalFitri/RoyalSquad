@@ -1,12 +1,34 @@
 # res://scripts/data/RelicCatalog.gd
-# Single source of truth for the 14 RoyalSquad relics, rarities,
+# Single source of truth for the 15 RoyalSquad relics, rarities,
 # factions, and enemy/boss drop associations.
 class_name RelicCatalog
 extends RefCounted
 
 const RELIC_DIR := "res://assets/sprites/relics/RoyalSquad_pixel_relics/native_128x128/"
 
+const ACTIVE_USE_RELIC_IDS: Array[String] = [
+	"twinsoul_mirror_prism",
+	"sacred_bastion_chalice",
+	"judgement_cataclysm_seal",
+	"bastion_lion_aegis",
+	"chronos_sandglass",
+	"seers_tactical_spyglass",
+]
+
+const LOADOUT_SLOT_LABELS := [
+	"COMMON / UNCOMMON",
+	"RARE / EPIC",
+	"LEGENDARY",
+]
+
+const LOADOUT_SLOT_SHORT_LABELS := [
+	"COM/UNC",
+	"RARE/EPIC",
+	"LEGEND",
+]
+
 const RARITY_STYLES := {
+	"COMMON": {"color": Color(0.62, 0.66, 0.74), "rank": 0, "treasury_price": 60, "shard_price": 1},
 	"UNCOMMON": {"color": Color(0.32, 0.85, 0.50), "rank": 1, "treasury_price": 80, "shard_price": 2},
 	"RARE": {"color": Color(0.30, 0.68, 1.0), "rank": 2, "treasury_price": 110, "shard_price": 3},
 	"EPIC": {"color": Color(0.76, 0.42, 1.0), "rank": 3, "treasury_price": 150, "shard_price": 4},
@@ -28,7 +50,7 @@ const RELICS: Array[Dictionary] = [
 		"name": "Arcane Deck Satchel",
 		"file": "arcane_deck_satchel.png",
 		"faction": "Neutral",
-		"rarity": "UNCOMMON",
+		"rarity": "EPIC",
 		"category": "Hand Expansion",
 		"desc": "Increases maximum hand size by +3 cards (from 5 up to 8).",
 	},
@@ -48,7 +70,7 @@ const RELICS: Array[Dictionary] = [
 		"faction": "Arcane / Prep",
 		"rarity": "EPIC",
 		"category": "Card Copy",
-		"desc": "Active (USE in Prep, 1x/wave): Pick any card in your hand to create an exact copy in your hand.",
+		"desc": "Active (USE in Prep, 1x/run): Pick any normal card in your hand to create an exact copy in your hand.",
 	},
 	{
 		"id": "phoenix_ash_urn",
@@ -140,6 +162,15 @@ const RELICS: Array[Dictionary] = [
 		"category": "Wildcard / Fusion",
 		"desc": "Jokers gain all 4 class buffs from Runic Aspect Tablet when deployed, and every Royal Fusion refunds +30 Battle Gold.",
 	},
+	{
+		"id": "grand_reliquary_belt",
+		"name": "Grand Reliquary Belt",
+		"file": "grand_reliquary_belt.png",
+		"faction": "Vault / Capacity",
+		"rarity": "EPIC",
+		"category": "Relic Capacity",
+		"desc": "Increases maximum held relics in a run by +2 (from 5 up to 7). Must stay active while holding 6-7 relics.",
+	},
 ]
 
 # Drop pools mapped strictly to existing BaseEnemy.EnemyType entities.
@@ -147,7 +178,7 @@ const ENEMY_DROP_TABLES := {
 	BaseEnemy.EnemyType.BOSS_OVERLORD: {
 		"chance": 1.0,
 		"label": "Abyssal Overlord",
-		"pool": ["judgement_cataclysm_seal", "jesters_miracle_bell", "silverwing_legion_whistle", "twinsoul_mirror_prism", "phoenix_ash_urn", "chronos_sandglass"],
+		"pool": ["judgement_cataclysm_seal", "jesters_miracle_bell", "silverwing_legion_whistle", "twinsoul_mirror_prism", "phoenix_ash_urn", "chronos_sandglass", "grand_reliquary_belt"],
 	},
 	BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT: {
 		"chance": 0.38,
@@ -157,12 +188,12 @@ const ENEMY_DROP_TABLES := {
 	BaseEnemy.EnemyType.ELITE_GOBLIN_WARBOSS: {
 		"chance": 0.38,
 		"label": "Goblin Warboss",
-		"pool": ["sovereigns_courier_scroll", "silverwing_legion_whistle", "sovereigns_gold_pouch"],
+		"pool": ["sovereigns_courier_scroll", "silverwing_legion_whistle", "sovereigns_gold_pouch", "grand_reliquary_belt"],
 	},
 	BaseEnemy.EnemyType.ELITE_SIEGE_OGRE: {
 		"chance": 0.38,
 		"label": "Siege Ogre",
-		"pool": ["sacred_bastion_chalice", "phoenix_ash_urn", "chronos_sandglass"],
+		"pool": ["sacred_bastion_chalice", "phoenix_ash_urn", "chronos_sandglass", "grand_reliquary_belt"],
 	},
 	BaseEnemy.EnemyType.GOBLIN_GOLEM: {
 		"chance": 0.035,
@@ -172,7 +203,7 @@ const ENEMY_DROP_TABLES := {
 	BaseEnemy.EnemyType.SKELETON_KNIGHT: {
 		"chance": 0.025,
 		"label": "Skeleton Knight",
-		"pool": ["seers_tactical_spyglass", "arcane_deck_satchel", "phoenix_ash_urn"],
+		"pool": ["seers_tactical_spyglass", "arcane_deck_satchel", "phoenix_ash_urn", "grand_reliquary_belt"],
 	},
 	BaseEnemy.EnemyType.SKELETON_CROSSBOW: {
 		"chance": 0.03,
@@ -183,6 +214,26 @@ const ENEMY_DROP_TABLES := {
 		"chance": 1.0,
 		"label": "Void Arbalest",
 		"pool": ["judgement_cataclysm_seal", "jesters_miracle_bell", "chronos_sandglass", "runic_aspect_tablet"],
+	},
+	BaseEnemy.EnemyType.BOSS_NECROMANCER: {
+		"chance": 1.0,
+		"label": "Malakor, Bone Summoner",
+		"pool": ["phoenix_ash_urn", "arcane_deck_satchel", "twinsoul_mirror_prism", "grand_reliquary_belt"],
+	},
+	BaseEnemy.EnemyType.BOSS_ARCHMAGE: {
+		"chance": 1.0,
+		"label": "Vaelen, Crimson Archmage",
+		"pool": ["runic_aspect_tablet", "seers_tactical_spyglass", "chronos_sandglass", "judgement_cataclysm_seal"],
+	},
+	BaseEnemy.EnemyType.BOSS_BLOOD_LORD: {
+		"chance": 1.0,
+		"label": "Vexor, Blood Sovereign",
+		"pool": ["sacred_bastion_chalice", "warhorn_of_fury", "phoenix_ash_urn", "grand_reliquary_belt"],
+	},
+	BaseEnemy.EnemyType.BOSS_FROST_COLOSSUS: {
+		"chance": 1.0,
+		"label": "Kraeg, Frost Colossus",
+		"pool": ["bastion_lion_aegis", "silverwing_legion_whistle", "sacred_bastion_chalice", "grand_reliquary_belt"],
 	},
 	BaseEnemy.EnemyType.GOBLIN: {
 		"chance": 0.015,
@@ -205,6 +256,53 @@ static func get_relic(relic_id: String) -> Dictionary:
 
 static func is_valid_vault_relic(relic_id: String) -> bool:
 	return not get_relic(relic_id).is_empty()
+
+
+static func is_passive_relic(relic_id: String) -> bool:
+	if relic_id == "":
+		return false
+	return not ACTIVE_USE_RELIC_IDS.has(relic_id)
+
+
+static func get_loadout_slot_index_for_rarity(rarity: String) -> int:
+	match rarity.to_upper():
+		"COMMON", "UNCOMMON":
+			return 0
+		"RARE", "EPIC":
+			return 1
+		"LEGENDARY":
+			return 2
+	return 1
+
+
+static func get_loadout_slot_index(relic_id: String) -> int:
+	var r := get_relic(relic_id)
+	if r.is_empty():
+		return -1
+	return get_loadout_slot_index_for_rarity(str(r.get("rarity", "RARE")))
+
+
+static func get_loadout_slot_label(slot_idx: int) -> String:
+	if slot_idx >= 0 and slot_idx < LOADOUT_SLOT_LABELS.size():
+		return LOADOUT_SLOT_LABELS[slot_idx]
+	return ""
+
+
+static func get_loadout_slot_short_label(slot_idx: int) -> String:
+	if slot_idx >= 0 and slot_idx < LOADOUT_SLOT_SHORT_LABELS.size():
+		return LOADOUT_SLOT_SHORT_LABELS[slot_idx]
+	return ""
+
+
+static func get_loadout_slot_color(slot_idx: int) -> Color:
+	match slot_idx:
+		0:
+			return RARITY_STYLES["UNCOMMON"]["color"] as Color
+		1:
+			return RARITY_STYLES["EPIC"]["color"] as Color
+		2:
+			return RARITY_STYLES["LEGENDARY"]["color"] as Color
+	return RARITY_STYLES["RARE"]["color"] as Color
 
 
 static func get_rarity_color(rarity: String) -> Color:
@@ -262,14 +360,22 @@ static func roll_drop_for_enemy(enemy_type: int, exclude_ids: Array[String]) -> 
 		if not exclude_ids.has(rid) and is_valid_vault_relic(rid):
 			candidates.append(rid)
 	# If the enemy's signature pool is already collected, fall back to any unowned GDD relic on bosses/elites
-	if candidates.is_empty() and (enemy_type == BaseEnemy.EnemyType.BOSS_OVERLORD or enemy_type in [BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT, BaseEnemy.EnemyType.ELITE_GOBLIN_WARBOSS, BaseEnemy.EnemyType.ELITE_SIEGE_OGRE]):
+	var is_boss := enemy_type in [
+		BaseEnemy.EnemyType.BOSS_OVERLORD,
+		BaseEnemy.EnemyType.BOSS_NECROMANCER,
+		BaseEnemy.EnemyType.BOSS_ARCHMAGE,
+		BaseEnemy.EnemyType.BOSS_BLOOD_LORD,
+		BaseEnemy.EnemyType.BOSS_FROST_COLOSSUS,
+		BaseEnemy.EnemyType.BOSS_VOID_ARBALEST,
+	]
+	if candidates.is_empty() and (is_boss or enemy_type in [BaseEnemy.EnemyType.ELITE_DREAD_KNIGHT, BaseEnemy.EnemyType.ELITE_GOBLIN_WARBOSS, BaseEnemy.EnemyType.ELITE_SIEGE_OGRE]):
 		for r in RELICS:
 			var rid := str(r.get("id", ""))
 			if not exclude_ids.has(rid):
 				candidates.append(rid)
 	if candidates.is_empty():
-		# All 12 relics already owned; still allow the boss to drop its signature relic so the player can view/decline or see "Already Owned"
-		if enemy_type == BaseEnemy.EnemyType.BOSS_OVERLORD and not pool.is_empty():
+		# All 15 relics already owned; still allow the boss to drop its signature relic so the player can view/decline or see "Already Owned"
+		if is_boss and not pool.is_empty():
 			candidates.append(str(pool[randi() % pool.size()]))
 		else:
 			return {}

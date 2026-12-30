@@ -161,8 +161,11 @@ static func make_medieval_btn_sb(tex: Texture2D, tint: Color = Color.WHITE, left
 	return sb
 
 static func _apply_button_family(btn: Button, font_size: int, n_tex: Texture2D, h_tex: Texture2D, p_tex: Texture2D, d_tex: Texture2D, fg: Color, fg_hover: Color, slice_h: float = 10.0, slice_v: float = 8.0, pad_h: float = 8.0) -> void:
+	var prev_sz := btn.size
+	btn.clip_text = true
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	btn.add_theme_font_override("font", FONT_DISPLAY)
 	btn.add_theme_font_size_override("font_size", font_size)
 	btn.add_theme_color_override("font_color", fg)
@@ -176,12 +179,39 @@ static func _apply_button_family(btn: Button, font_size: int, n_tex: Texture2D, 
 	btn.add_theme_stylebox_override("pressed", make_medieval_btn_sb(p_tex, Color.WHITE, pad_h, pad_h, 3.0, 1.0, slice_h, slice_v))
 	btn.add_theme_stylebox_override("disabled", make_medieval_btn_sb(d_tex, Color.WHITE, pad_h, pad_h, 2.0, 2.0, slice_h, slice_v))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if prev_sz.x > 0.0 and prev_sz.y > 0.0:
+		var min_sz := btn.get_combined_minimum_size()
+		var target_w := maxf(btn.custom_minimum_size.x, min_sz.x) if btn.custom_minimum_size.x > 0.0 else maxf(prev_sz.x, min_sz.x)
+		var target_h := maxf(btn.custom_minimum_size.y, min_sz.y) if btn.custom_minimum_size.y > 0.0 else maxf(prev_sz.y, min_sz.y)
+		btn.size = Vector2(target_w, target_h)
 
 static func style_primary_button(btn: Button, font_size: int = 11) -> void:
 	_apply_button_family(btn, font_size, TEX_BTN_NORMAL, TEX_BTN_HOVER, TEX_BTN_PRESSED, TEX_BTN_DISABLED, GOLD_TEXT, Color(1.0, 0.96, 0.80))
 
 static func style_secondary_button(btn: Button, font_size: int = 10) -> void:
 	_apply_button_family(btn, font_size, TEX_BTN_SEC_NORMAL, TEX_BTN_SEC_HOVER, TEX_BTN_SEC_PRESSED, TEX_BTN_SEC_DISABLED, CREAM_TEXT, Color(0.92, 0.96, 1.0))
+
+static func style_compact_button(btn: Button, font_size: int = 8, is_primary: bool = false, tint: Color = Color.WHITE) -> void:
+	if tint.g > tint.r * 1.15 and tint.g > tint.b * 1.15:
+		_apply_button_family(btn, font_size, TEX_BTN_CONF_NORMAL, TEX_BTN_CONF_HOVER, TEX_BTN_CONF_PRESSED, TEX_BTN_CONF_DISABLED, Color(0.92, 1.0, 0.88), Color(1.0, 0.98, 0.84), 6.0, 4.0, 6.0)
+	elif tint.r > tint.g * 1.20 and tint.r > tint.b * 1.20:
+		_apply_button_family(btn, font_size, TEX_BTN_NORMAL, TEX_BTN_HOVER, TEX_BTN_PRESSED, TEX_BTN_DISABLED, Color(1.0, 0.88, 0.84), Color(1.0, 0.96, 0.92), 6.0, 4.0, 6.0)
+		btn.add_theme_color_override("font_outline_color", Color(0.14, 0.03, 0.03))
+		btn.add_theme_stylebox_override("normal", make_medieval_btn_sb(TEX_BTN_NORMAL, Color(1.0, 0.56, 0.52), 6.0, 6.0, 2.0, 2.0, 6.0, 4.0))
+		btn.add_theme_stylebox_override("hover", make_medieval_btn_sb(TEX_BTN_HOVER, Color(1.08, 0.64, 0.58), 6.0, 6.0, 2.0, 2.0, 6.0, 4.0))
+		btn.add_theme_stylebox_override("pressed", make_medieval_btn_sb(TEX_BTN_PRESSED, Color(0.92, 0.48, 0.46), 6.0, 6.0, 3.0, 1.0, 6.0, 4.0))
+		btn.add_theme_stylebox_override("disabled", make_medieval_btn_sb(TEX_BTN_DISABLED, Color(0.86, 0.76, 0.76), 6.0, 6.0, 2.0, 2.0, 6.0, 4.0))
+	else:
+		var n_t := TEX_BTN_NORMAL if is_primary else TEX_BTN_SEC_NORMAL
+		var h_t := TEX_BTN_HOVER if is_primary else TEX_BTN_SEC_HOVER
+		var p_t := TEX_BTN_PRESSED if is_primary else TEX_BTN_SEC_PRESSED
+		var d_t := TEX_BTN_DISABLED if is_primary else TEX_BTN_SEC_DISABLED
+		var fg := GOLD_TEXT if is_primary else CREAM_TEXT
+		var fg_h := Color(1.0, 0.96, 0.80) if is_primary else Color(0.92, 0.96, 1.0)
+		_apply_button_family(btn, font_size, n_t, h_t, p_t, d_t, fg, fg_h, 6.0, 4.0, 6.0)
+		if tint != Color.WHITE:
+			btn.add_theme_color_override("font_color", tint)
+	btn.clip_text = true
 
 static func style_confirm_button(btn: Button, font_size: int = 10) -> void:
 	_apply_button_family(btn, font_size, TEX_BTN_CONF_NORMAL, TEX_BTN_CONF_HOVER, TEX_BTN_CONF_PRESSED, TEX_BTN_CONF_DISABLED, Color(0.92, 1.0, 0.88), Color(1.0, 0.98, 0.84))
@@ -194,10 +224,37 @@ static func style_tab_pill(btn: Button, active: bool, font_size: int = 9) -> voi
 static func style_square_button(btn: Button, font_size: int = 10) -> void:
 	_apply_button_family(btn, font_size, TEX_BTN_SQ_NORMAL, TEX_BTN_SQ_HOVER, TEX_BTN_SQ_PRESSED, TEX_BTN_SQ_DISABLED, GOLD_TEXT, CREAM_TEXT, 7.0, 7.0, 4.0)
 
+static func style_danger_button(btn: Button, font_size: int = 10) -> void:
+	var prev_sz := btn.size
+	btn.clip_text = true
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	btn.add_theme_font_override("font", FONT_DISPLAY)
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.84))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.92))
+	btn.add_theme_color_override("font_pressed_color", GOLD_TEXT)
+	btn.add_theme_color_override("font_disabled_color", Color(0.76, 0.70, 0.70))
+	btn.add_theme_color_override("font_outline_color", Color(0.14, 0.03, 0.03))
+	btn.add_theme_constant_override("outline_size", 3)
+	btn.add_theme_stylebox_override("normal", make_medieval_btn_sb(TEX_BTN_NORMAL, Color(1.0, 0.56, 0.52), 8.0, 8.0, 2.0, 2.0, 10.0, 8.0))
+	btn.add_theme_stylebox_override("hover", make_medieval_btn_sb(TEX_BTN_HOVER, Color(1.08, 0.64, 0.58), 8.0, 8.0, 2.0, 2.0, 10.0, 8.0))
+	btn.add_theme_stylebox_override("pressed", make_medieval_btn_sb(TEX_BTN_PRESSED, Color(0.92, 0.48, 0.46), 8.0, 8.0, 3.0, 1.0, 10.0, 8.0))
+	btn.add_theme_stylebox_override("disabled", make_medieval_btn_sb(TEX_BTN_DISABLED, Color(0.86, 0.76, 0.76), 8.0, 8.0, 2.0, 2.0, 10.0, 8.0))
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if prev_sz.x > 0.0 and prev_sz.y > 0.0:
+		var min_sz := btn.get_combined_minimum_size()
+		var target_w := maxf(btn.custom_minimum_size.x, min_sz.x) if btn.custom_minimum_size.x > 0.0 else maxf(prev_sz.x, min_sz.x)
+		var target_h := maxf(btn.custom_minimum_size.y, min_sz.y) if btn.custom_minimum_size.y > 0.0 else maxf(prev_sz.y, min_sz.y)
+		btn.size = Vector2(target_w, target_h)
+
 static func style_medieval_button(btn: Button, font_size: int = 11, tint: Color = Color.WHITE) -> void:
 	# Route existing callers cleanly to bespoke non-stretched button assets by semantic color
 	if tint.g > tint.r * 1.15 and tint.g > tint.b * 1.15:
 		style_confirm_button(btn, font_size)
+	elif tint.r > tint.g * 1.20 and tint.r > tint.b * 1.20:
+		style_danger_button(btn, font_size)
 	elif tint.b >= tint.r * 0.98 and tint != Color.WHITE and tint.b > 0.72:
 		style_secondary_button(btn, font_size)
 	elif tint == Color(0.84, 0.82, 0.86) or tint == Color(0.84, 0.80, 0.82) or tint == Color(0.86, 0.80, 0.78) or tint == SUBTLE_TEXT:
@@ -233,6 +290,7 @@ static func style_scrollbar(scroll: ScrollContainer) -> void:
 static func style_tab_button(btn: Button, active: bool, font_size: int = 10) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.clip_text = true
+	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_override("font", FONT_DISPLAY)
 	btn.add_theme_font_size_override("font_size", font_size)
@@ -253,6 +311,7 @@ static func style_tab_button(btn: Button, active: bool, font_size: int = 10) -> 
 		btn.add_theme_stylebox_override("normal", make_box_sb(OAK_DARK, GOLD_BORDER_SUBTLE, 1, 6, 4))
 		btn.add_theme_stylebox_override("hover", make_box_sb(OAK_HOVER, GOLD_BORDER, 1, 6, 4))
 		btn.add_theme_stylebox_override("pressed", make_box_sb(OAK_MID, GOLD_BORDER, 1, 6, 4))
+	btn.add_theme_stylebox_override("disabled", make_box_sb(OAK_MUTED, BRONZE_MUTED, 1, 6, 4))
 	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 static func make_card_sb(selected: bool, accent_border: Color = GOLD_BORDER_BRIGHT, radius: int = 8) -> StyleBoxFlat:
@@ -321,6 +380,79 @@ static func make_hd_parchment_texture(w: int, h: int, ruled: bool = true) -> Ima
 	_hd_parchment_cache[key] = tex
 	return tex
 
+static var _hd_ribbon_cache: Dictionary = {}
+
+static func make_hd_ribbon_texture(w: int, h: int, purple: bool = false) -> ImageTexture:
+	var key := "%dx%d_%s" % [w, h, str(purple)]
+	if _hd_ribbon_cache.has(key):
+		return _hd_ribbon_cache[key]
+	# 2x HD medieval heraldic banner ribbon with swallowtail wings and crisp ink borders.
+	var rw: int = maxi(w * 2, 128)
+	var rh: int = maxi(h * 2, 48)
+	var img := Image.create(rw, rh, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+
+	var ink := Color(0.11, 0.05, 0.03, 1.0)
+	var face_top := Color(0.45, 0.25, 0.68, 1.0) if purple else Color(0.84, 0.62, 0.22, 1.0)
+	var face_mid := Color(0.32, 0.16, 0.50, 1.0) if purple else Color(0.71, 0.49, 0.15, 1.0)
+	var face_bot := Color(0.22, 0.10, 0.36, 1.0) if purple else Color(0.52, 0.34, 0.09, 1.0)
+	var hi_line := Color(0.74, 0.56, 0.94, 0.85) if purple else Color(0.99, 0.88, 0.54, 0.90)
+	var trim_col := Color(0.90, 0.72, 0.30, 1.0)
+	var wing_dark := Color(0.18, 0.08, 0.30, 1.0) if purple else Color(0.44, 0.28, 0.07, 1.0)
+	var wing_mid := Color(0.26, 0.13, 0.42, 1.0) if purple else Color(0.58, 0.39, 0.11, 1.0)
+
+	var body_x0 := maxi(28, int(round(float(rw) * 0.11)))
+	var body_x1 := rw - body_x0
+	var body_y0 := 4
+	var body_y1 := rh - 10
+
+	# Left & right swallowtail wings tucked slightly below the center banner
+	var wy0 := 12
+	var wy1 := rh - 4
+	var wmid := (wy0 + wy1) / 2
+	for y in range(wy0, wy1):
+		var notch := int(round(float(14) * (1.0 - absf(float(y - wmid)) / maxf(1.0, float(wy1 - wmid)))))
+		var lx_start := 4 + notch
+		var rx_end := rw - 4 - notch
+		var is_edge_y := (y <= wy0 + 2 or y >= wy1 - 3)
+		var w_col := wing_dark if y > wmid + 4 else wing_mid
+		for x in range(lx_start, body_x0 + 8):
+			var is_border := is_edge_y or (x <= lx_start + 2)
+			img.set_pixel(x, y, ink if is_border else w_col)
+		for x in range(body_x1 - 8, rx_end):
+			var is_border := is_edge_y or (x >= rx_end - 3)
+			img.set_pixel(x, y, ink if is_border else w_col)
+
+	# Drop shadow under main banner
+	img.fill_rect(Rect2i(body_x0 + 2, body_y1, body_x1 - body_x0 - 4, 4), Color(0.04, 0.02, 0.01, 0.55))
+
+	# Main ribbon plaque with smooth vertical gradient and crisp inner gold trim
+	for y in range(body_y0, body_y1):
+		var t := float(y - body_y0) / maxf(1.0, float(body_y1 - body_y0 - 1))
+		var col := face_top.lerp(face_mid, minf(t * 2.0, 1.0)) if t < 0.5 else face_mid.lerp(face_bot, (t - 0.5) * 2.0)
+		img.fill_rect(Rect2i(body_x0, y, body_x1 - body_x0, 1), col)
+
+	# Highlight & inner frame line
+	img.fill_rect(Rect2i(body_x0 + 6, body_y0 + 5, body_x1 - body_x0 - 12, 2), hi_line)
+	img.fill_rect(Rect2i(body_x0 + 6, body_y1 - 7, body_x1 - body_x0 - 12, 2), trim_col)
+	img.fill_rect(Rect2i(body_x0 + 6, body_y0 + 5, 2, body_y1 - body_y0 - 10), trim_col)
+	img.fill_rect(Rect2i(body_x1 - 8, body_y0 + 5, 2, body_y1 - body_y0 - 10), trim_col)
+
+	# Crisp outer ink outline
+	img.fill_rect(Rect2i(body_x0, body_y0, body_x1 - body_x0, 3), ink)
+	img.fill_rect(Rect2i(body_x0, body_y1 - 3, body_x1 - body_x0, 3), ink)
+	img.fill_rect(Rect2i(body_x0, body_y0, 3, body_y1 - body_y0), ink)
+	img.fill_rect(Rect2i(body_x1 - 3, body_y0, 3, body_y1 - body_y0), ink)
+
+	# Brass corner rivets
+	for rx in [body_x0 + 11, body_x1 - 15]:
+		for ry in [body_y0 + 10, body_y1 - 14]:
+			img.fill_rect(Rect2i(rx, ry, 4, 4), hi_line)
+
+	var tex := ImageTexture.create_from_image(img)
+	_hd_ribbon_cache[key] = tex
+	return tex
+
 static func add_panel_divider(parent: Control, pos: Vector2, width: float, tint: Color = Color(1.0, 0.92, 0.72, 0.85)) -> TextureRect:
 	var div := TextureRect.new()
 	div.texture = TEX_DIVIDER
@@ -367,7 +499,7 @@ static func _is_mobile_layout() -> bool:
 static func mobile_window_scale(win_size: Vector2, max_w: float = 820.0, max_h: float = 460.0) -> float:
 	if not _is_mobile_layout():
 		return 1.0
-	return clampf(minf(max_w / maxf(win_size.x, 1.0), max_h / maxf(win_size.y, 1.0)), 1.0, 1.28)
+	return clampf(minf(max_w / maxf(win_size.x, 1.0), max_h / maxf(win_size.y, 1.0)), 0.84, 1.28)
 
 
 static func attach_shaped_frame(win: Panel, tex: Texture2D, tex_cavity: Rect2, win_size: Vector2) -> TextureRect:

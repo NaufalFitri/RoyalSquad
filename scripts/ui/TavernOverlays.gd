@@ -38,7 +38,7 @@ const SUIT_META := {
 		"skill": "Shadow Blink",
 		"hp": 85.0,
 		"atk": 24.0,
-		"range": 42,
+		"range": 46,
 		"atk_cd": 0.55,
 		"speed": 125,
 		"stam": 25,
@@ -76,7 +76,7 @@ const SUIT_META := {
 		"skill": "Seismic Slam",
 		"hp": 165.0,
 		"atk": 22.0,
-		"range": 38,
+		"range": 44,
 		"atk_cd": 0.90,
 		"speed": 75,
 		"stam": 25,
@@ -128,8 +128,8 @@ const FORGE_TIERS := [
 ]
 
 const POKER_HAND_ENTRIES := [
-	{"name": "Royal Flush", "inherit": "+35% Stats (4 Sacrificed)", "reward": "Monarch ★7 (Fusion Locked)", "cards": ["10:S", "J:S", "Q:S", "K:S", "A:S"]},
-	{"name": "Straight Flush", "inherit": "+28% Stats (4 Sacrificed)", "reward": "Sovereign ★6 (Fusion Locked)", "cards": ["5:H", "6:H", "7:H", "8:H", "9:H"]},
+	{"name": "Royal Flush", "inherit": "+35% Stats (4 Sacrificed)", "reward": "Monarch ★7", "cards": ["10:S", "J:S", "Q:S", "K:S", "A:S"]},
+	{"name": "Straight Flush", "inherit": "+28% Stats (4 Sacrificed)", "reward": "Sovereign ★6", "cards": ["5:H", "6:H", "7:H", "8:H", "9:H"]},
 	{"name": "4 of a Kind", "inherit": "+22% Stats (3 Sacrificed)", "reward": "Anchor ★5 Evolution", "cards": ["A:S", "A:H", "A:C", "A:D"]},
 	{"name": "Full House", "inherit": "+20% Stats (4 Sacrificed)", "reward": "Hybrid Paragon ★4", "cards": ["K:C", "K:D", "K:S", "7:H", "7:C"]},
 	{"name": "Flush", "inherit": "+18% Stats (4 Sacrificed)", "reward": "Greater [Suit] ★4", "cards": ["2:D", "5:D", "7:D", "J:D", "A:D"]},
@@ -141,44 +141,212 @@ const POKER_HAND_ENTRIES := [
 
 const ENEMY_BESTIARY := [
 	{
+		"type": 0,
 		"name": "Goblin Raider",
+		"tier": "COMMON",
 		"tag": "SWARM RUSHER",
 		"tex": "res://assets/sprites/enemies/goblin.png",
 		"hp": 40.0,
 		"dmg": 8.0,
 		"speed": 65,
+		"range": "Melee (34px)",
 		"bounty": 45,
-		"desc": "Fast vanguard skirmishers that pressure backline Marksmen and Medics in numbers.",
+		"orbs": 0,
+		"hint": "Appears from Wave 1.",
+		"desc": "Fast vanguard skirmisher that rushes in numbers to flank backline Marksmen and Medics.",
+		"traits": "High Move Speed (65) · Swarm Packs (+2 extra spawns on Goblin Horde waves) · Weak solo HP.",
 	},
 	{
+		"type": 1,
 		"name": "Skeleton Knight",
+		"tier": "COMMON",
 		"tag": "ARMORED VANGUARD",
 		"tex": "res://assets/sprites/enemies/skeleton_knight.png",
 		"hp": 110.0,
 		"dmg": 18.0,
 		"speed": 38,
+		"range": "Melee (34px)",
 		"bounty": 95,
+		"orbs": 0,
+		"hint": "Appears from Wave 2.",
 		"desc": "Heavy undead swordsman with high durability and punishing melee strikes.",
+		"traits": "Sturdy Frontliner · Relentless march · Chance to drop Common/Rare Vault relics.",
 	},
 	{
+		"type": 11,
 		"name": "Skeleton Crossbowman",
+		"tier": "COMMON",
 		"tag": "RANGED MARKSMAN",
 		"tex": "res://assets/sprites/enemies/skeleton_crossbow.png",
 		"hp": 58.0,
 		"dmg": 14.0,
 		"speed": 50,
+		"range": "Ranged (105px)",
 		"bounty": 68,
-		"desc": "Undead sharpshooter that halts at medium range (105px) to fire bone bolts across the battlefield.",
+		"orbs": 0,
+		"hint": "Appears from Wave 2.",
+		"desc": "Undead sharpshooter that halts at medium range to fire bone bolts across the battlefield.",
+		"traits": "105px Ranged Attacks · Snipes behind vanguards · Fragile when flanked by Assassins.",
 	},
 	{
+		"type": 2,
 		"name": "Goblin Golem",
+		"tier": "COMMON",
 		"tag": "SIEGE COLOSSUS",
 		"tex": "res://assets/sprites/enemies/EnemyGolem.png",
 		"hp": 155.0,
 		"dmg": 22.0,
 		"speed": 32,
+		"range": "Melee (38px)",
 		"bounty": 135,
-		"desc": "Towering siege brute with massive HP and devastating slams.",
+		"orbs": 0,
+		"hint": "Appears from Wave 3.",
+		"desc": "Towering siege brute with massive HP and devastating slams against frontline defenders.",
+		"traits": "High HP & Base DMG · Slow Advance (32) · High Castle/Tower siege threat.",
+	},
+	{
+		"type": 3,
+		"name": "Elite Dread Knight",
+		"tier": "ELITE",
+		"tag": "ELITE VANGUARD",
+		"tex": "res://assets/sprites/enemies/elite_knight.png",
+		"hp": 270.0,
+		"dmg": 34.0,
+		"speed": 46,
+		"range": "Melee (40px)",
+		"bounty": 220,
+		"orbs": 1,
+		"hint": "Appears in Wave 5+ Elite & Boss waves.",
+		"desc": "Black-armored champion commanding lethal heavy cleaves and relentless frontline pressure.",
+		"traits": "Drops +1 Energy Orb · Tough Armored HP (270) · High single-target burst.",
+	},
+	{
+		"type": 5,
+		"name": "Elite Goblin Warboss",
+		"tier": "ELITE",
+		"tag": "ELITE BERSERKER",
+		"tex": "res://assets/sprites/enemies/elite_goblin_warboss.png",
+		"hp": 235.0,
+		"dmg": 30.0,
+		"speed": 56,
+		"range": "Melee (38px)",
+		"bounty": 210,
+		"orbs": 1,
+		"hint": "Appears in Wave 5+ Elite & Boss waves.",
+		"desc": "Ferocious chieftain combining rapid pursuit speed with brutal warblade strikes.",
+		"traits": "Fast Elite Speed (56) · Drops +1 Energy Orb · Relic drop chance.",
+	},
+	{
+		"type": 6,
+		"name": "Elite Siege Ogre",
+		"tier": "ELITE",
+		"tag": "ELITE JUGGERNAUT",
+		"tex": "res://assets/sprites/enemies/elite_siege_ogre.png",
+		"hp": 335.0,
+		"dmg": 38.0,
+		"speed": 36,
+		"range": "Melee (42px)",
+		"bounty": 240,
+		"orbs": 1,
+		"hint": "Appears in Wave 5+ Elite & Boss waves.",
+		"desc": "Massive battering juggernaut built to shatter frontline tanks and fortifications.",
+		"traits": "Highest Non-Boss HP (335) & DMG (38) · Drops +1 Energy Orb · Relic drop chance.",
+	},
+	{
+		"type": 4,
+		"name": "Abyssal Overlord",
+		"tier": "BOSS",
+		"tag": "BOSS WARLORD",
+		"tex": "res://assets/sprites/enemies/boss_overlord.png",
+		"hp": 680.0,
+		"dmg": 33.0,
+		"speed": 36,
+		"range": "Melee (46px)",
+		"bounty": 680,
+		"orbs": 10,
+		"hint": "Wave 10+ Boss rotation.",
+		"desc": "Supreme abyssal warlord whose warcry shakes the arena before erupting a shockwave.",
+		"traits": "Skill: Abyssal Nova (92px AoE 1.4x DMG + 18px knockback) · Drops +10 Orbs & high relic chance.",
+	},
+	{
+		"type": 7,
+		"name": "Malakor, Bone Summoner",
+		"tier": "BOSS",
+		"tag": "BOSS NECROMANCER",
+		"tex": "res://assets/sprites/enemies/boss_necromancer.png",
+		"hp": 590.0,
+		"dmg": 28.0,
+		"speed": 32,
+		"range": "Ranged (122px)",
+		"bounty": 700,
+		"orbs": 10,
+		"hint": "Wave 10+ Boss rotation.",
+		"desc": "Dark ritualist who stays at range, heals himself, and raises skeletal reinforcements.",
+		"traits": "Skill: Summoner Rite (Heals 6% Max HP + raises 3 Skeleton/Goblin minions) · 122px Ranged.",
+	},
+	{
+		"type": 8,
+		"name": "Vaelen, Crimson Archmage",
+		"tier": "BOSS",
+		"tag": "BOSS SORCERER",
+		"tex": "res://assets/sprites/enemies/boss_archmage.png",
+		"hp": 540.0,
+		"dmg": 34.0,
+		"speed": 34,
+		"range": "Ranged (142px)",
+		"bounty": 720,
+		"orbs": 10,
+		"hint": "Wave 10+ Boss rotation.",
+		"desc": "Long-range crimson spellcaster who marks unit positions with explosive arcane sigils.",
+		"traits": "Skill: Arcane Tempest (3 targeted 58px sigil blasts dealing 1.25x DMG) · 142px Ranged.",
+	},
+	{
+		"type": 9,
+		"name": "Vexor, Blood Sovereign",
+		"tier": "BOSS",
+		"tag": "BOSS VAMPIRE",
+		"tex": "res://assets/sprites/enemies/boss_blood_lord.png",
+		"hp": 640.0,
+		"dmg": 36.0,
+		"speed": 44,
+		"range": "Melee (46px)",
+		"bounty": 740,
+		"orbs": 10,
+		"hint": "Wave 10+ Boss rotation.",
+		"desc": "Swift bloodlord that dives into squads and drains life force from every unit caught near him.",
+		"traits": "Skill: Crimson Siphon (92px AoE 1.25x DMG, steals 65% damage dealt up to 14% Max HP).",
+	},
+	{
+		"type": 10,
+		"name": "Kraeg, Frost Colossus",
+		"tier": "BOSS",
+		"tag": "BOSS TITAN",
+		"tex": "res://assets/sprites/enemies/boss_frost_colossus.png",
+		"hp": 820.0,
+		"dmg": 40.0,
+		"speed": 30,
+		"range": "Melee (50px)",
+		"bounty": 760,
+		"orbs": 10,
+		"hint": "Wave 10+ Boss rotation.",
+		"desc": "Titanic glacier brute boasting the highest base HP and punishing wide frost shockwaves.",
+		"traits": "Skill: Glacial Shatter (112px AoE 1.35x DMG + 22px knockback) · Highest Boss HP (820).",
+	},
+	{
+		"type": 12,
+		"name": "Khalor, Void Arbalest",
+		"tier": "BOSS",
+		"tag": "BOSS ARTILLERY",
+		"tex": "res://assets/sprites/enemies/boss_void_arbalest.png",
+		"hp": 610.0,
+		"dmg": 31.0,
+		"speed": 34,
+		"range": "Ranged (132px)",
+		"bounty": 750,
+		"orbs": 10,
+		"hint": "Wave 10+ Boss rotation.",
+		"desc": "Void artillery commander firing multi-target explosive bolts across the battlefield.",
+		"traits": "Skill: Void Barrage (3 splash void bolts up to 210px, 42px AoE 1.15x DMG) · 132px Ranged.",
 	},
 ]
 
@@ -228,20 +396,20 @@ const HEARTH_HEROES := [
 		"title": "Sun Joker",
 		"sub": "Wildcard · Solar",
 		"suit": -1,
-		"tex": "res://assets/sprites/ui/tavern/sun_joker_tavern.png",
-		"role_desc": "Counts as any suit or rank in Poker Fusion; transforms into the hand's champion.",
-		"stats_line": "Wildcard · Rank 14 Equivalent",
-		"skill_line": "Completes Royal Flushes & Straight Flushes",
+		"tex": "res://assets/sprites/units/sunJoker.png",
+		"role_desc": "Wildcard hero who counts as any suit or rank in Poker Fusion while scorching foes and inspiring allies.",
+		"stats_line": "92 HP · 22 ATK · 0.72s Attack · 112 Speed",
+		"skill_line": "Sunfire Card (25 Stamina · 5.5s CD)",
 	},
 	{
 		"id": "Moon Joker",
 		"title": "Moon Joker",
 		"sub": "Wildcard · Lunar",
 		"suit": -1,
-		"tex": "res://assets/sprites/ui/tavern/moon_joker_tavern.png",
-		"role_desc": "Bends suit synergies on any pedestal. Totally not the Arcane Emporium shopkeeper.",
-		"stats_line": "Wildcard · Rank 14 Equivalent",
-		"skill_line": "Completes Any Poker Hand Combination",
+		"tex": "res://assets/sprites/units/moonJoker.png",
+		"role_desc": "Mystic wildcard who bends Poker synergies and hexes foes. Totally not the Arcane Emporium shopkeeper.",
+		"stats_line": "92 HP · 22 ATK · 0.72s Attack · 112 Speed",
+		"skill_line": "Lunar Jinx (25 Stamina · 5.5s CD)",
 	},
 ]
 
@@ -436,16 +604,17 @@ static func _animate_side_close(host: Control, panel: Control, slide_x: float, o
 
 static func _add_ribbon_header(panel: Control, panel_w: float, text: String, ribbon_w: float = 300.0) -> void:
 	var ribbon := TextureRect.new()
-	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.texture = UITheme.make_hd_ribbon_texture(int(ribbon_w), 44, false)
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((panel_w - ribbon_w) * 0.5, 14.0)
 	ribbon.size = Vector2(ribbon_w, 44.0)
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(ribbon)
 
 	var title := Label.new()
+	title.clip_text = true
 	title.text = text
 	title.position = Vector2(0.0, 2.0)
 	title.size = Vector2(ribbon_w, 34.0)
@@ -461,28 +630,29 @@ static func _add_ribbon_header(panel: Control, panel_w: float, text: String, rib
 
 
 # ---------------------------------------------------------------------------
-# 1. ROYAL NOTICE BOARD PANEL (Poker Fusion Hands & Enemy Bestiary)
+# 1. ROYAL BOUNTIES PANEL (Discovered Enemy Bestiary & Characteristics)
 # ---------------------------------------------------------------------------
 class NoticeBoardPanel extends Control:
 	signal closed
 
-	const PANEL_W := 608.0
-	const PANEL_H := 356.0
+	const PANEL_W := 632.0
+	const PANEL_H := 380.0
 
 	var _dim: ColorRect
 	var _panel: Panel
 	var _panel_w: float = PANEL_W
 	var _panel_h: float = PANEL_H
 	var _tab_btns: Array[Button] = []
-	var _tab_pages: Array[Control] = []
-	var _active_tab: int = 0
+	var _active_filter: int = 0
 	var _diff_banner_lbl: Label
+	var _bestiary_vbox: VBoxContainer
+	var _bestiary_page_w: float = 590.0
 
 	func _ready() -> void:
 		var is_mob := UITheme._is_mobile_layout()
-		_panel_w = 792.0 if is_mob else PANEL_W
-		_panel_h = 390.0 if is_mob else PANEL_H
-		var parts := TavernOverlays._make_floating_window(self, Vector2(_panel_w, _panel_h), Color(0.16, 0.095, 0.052, 0.98), Color(0.62, 0.44, 0.24, 0.95), close, 18.0 if is_mob else 34.0, UITheme.TEX_FRAME_NOTICE_BOARD, Rect2(19.0, 31.0, 293.0, 174.0))
+		_panel_w = 804.0 if is_mob else PANEL_W
+		_panel_h = 396.0 if is_mob else PANEL_H
+		var parts := TavernOverlays._make_floating_window(self, Vector2(_panel_w, _panel_h), Color(0.16, 0.095, 0.052, 0.98), Color(0.62, 0.44, 0.24, 0.95), close, 10.0 if is_mob else 34.0, UITheme.TEX_FRAME_NOTICE_BOARD, Rect2(19.0, 31.0, 293.0, 174.0))
 		_dim = parts["dim"]
 		_panel = parts["panel"]
 
@@ -497,168 +667,57 @@ class NoticeBoardPanel extends Control:
 		board_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_panel.add_child(board_bg)
 
-		TavernOverlays._add_ribbon_header(_panel, _panel_w, "ROYAL NOTICE BOARD", 310.0 if is_mob else 280.0)
+		TavernOverlays._add_ribbon_header(_panel, _panel_w, "ROYAL BOUNTIES", 310.0 if is_mob else 280.0)
 
-		var tab_titles := ["POKER FUSION HANDS (9)", "ENEMY BESTIARY (3)"]
-		var tw := 296.0 if is_mob else 244.0
+		var tab_titles := ["ALL FOES (13)", "DISCOVERED (0)", "ELITES & BOSSES (9)"]
+		var tw := 230.0 if is_mob else 176.0
 		var th := 28.0 if is_mob else 24.0
-		var tx0 := (_panel_w - (tw * 2.0 + 14.0)) * 0.5
+		var tx0 := (_panel_w - (tw * 3.0 + 20.0)) * 0.5
 		for i in range(tab_titles.size()):
 			var tbtn := Button.new()
-			UITheme.style_tab_button(tbtn, i == 0, UITheme.mob_font(9, 11))
+			UITheme.style_tab_button(tbtn, i == 0, UITheme.mob_font(8, 10))
 			tbtn.text = tab_titles[i]
-			tbtn.position = Vector2(tx0 + (tw + 14.0) * i, 56.0)
+			tbtn.position = Vector2(tx0 + (tw + 10.0) * i, 60.0)
 			tbtn.size = Vector2(tw, th)
 			tbtn.custom_minimum_size = Vector2(tw, th)
+			tbtn.clip_text = true
 			tbtn.set_meta("_bsize", Vector2(tw, th))
 			var idx := i
 			tbtn.pressed.connect(func():
 				AudioManager.play("ui_click", 0.05, -5.0)
-				_set_tab(idx)
+				_set_filter(idx)
 			)
 			_panel.add_child(tbtn)
 			_tab_btns.append(tbtn)
 
-		_build_hands_tab()
-		_build_bestiary_tab()
-		_set_tab(0)
+		_build_bestiary_body()
+		if GameConfig != null and not GameConfig.discovery_changed.is_connected(_on_discovery_changed):
+			GameConfig.discovery_changed.connect(_on_discovery_changed)
+		_set_filter(0)
 		TavernOverlays._normalize_label_sizes.call_deferred(_panel)
 
-	func _build_hands_tab() -> void:
+	func _build_bestiary_body() -> void:
 		var is_mob := UITheme._is_mobile_layout()
-		var top_y := 88.0 if is_mob else 86.0
+		var top_y := 92.0 if is_mob else 88.0
 		var page := Control.new()
 		page.position = Vector2(14.0, top_y)
-		page.size = Vector2(_panel_w - 28.0, _panel_h - top_y - 8.0)
+		page.size = Vector2(_panel_w - 28.0, _panel_h - top_y - 10.0)
 		_panel.add_child(page)
-		_tab_pages.append(page)
-
-		var rule_box := Panel.new()
-		rule_box.position = Vector2.ZERO
-		rule_box.size = Vector2(page.size.x, 34.0 if is_mob else 30.0)
-		rule_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.88, 0.80, 0.63, 0.94), Color(0.46, 0.30, 0.16), 1, 5))
-		page.add_child(rule_box)
-
-		var rule_lbl := Label.new()
-		rule_lbl.text = "Deploy matching suits or ranks on pedestals, then press ROYAL FUSION to ascend!"
-		rule_lbl.position = Vector2(10.0, 2.0)
-		rule_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rule_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		rule_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-		rule_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
-		rule_lbl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
-		rule_lbl.set_meta("_wsize", Vector2(page.size.x - 20.0, rule_box.size.y - 4.0))
-		rule_lbl.size = Vector2(page.size.x - 20.0, rule_box.size.y - 4.0)
-		rule_box.add_child(rule_lbl)
-
-		var sc := ScrollContainer.new()
-		sc.position = Vector2(0.0, rule_box.size.y + 6.0)
-		sc.size = Vector2(page.size.x, page.size.y - (rule_box.size.y + 8.0))
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		page.add_child(sc)
-		UITheme.style_scrollbar(sc)
-
-		var vbox := VBoxContainer.new()
-		vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vbox.add_theme_constant_override("separation", 7 if is_mob else 6)
-		sc.add_child(vbox)
-
-		var row_h := 64.0 if is_mob else 56.0
-		var cw := 28.0 if is_mob else 24.0
-		var ch := 38.0 if is_mob else 34.0
-		var cstep := 31.0 if is_mob else 27.0
-		for h in TavernOverlays.POKER_HAND_ENTRIES:
-			var row := Panel.new()
-			row.custom_minimum_size = Vector2(page.size.x - 16.0, row_h)
-			row.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
-			vbox.add_child(row)
-
-			var title := Label.new()
-			title.text = str(h["name"]).to_upper()
-			title.position = Vector2(12.0, 6.0)
-			title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			title.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
-			title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-			title.set_meta("_wsize", Vector2(230.0 if is_mob else 180.0, 20.0))
-			title.size = Vector2(230.0 if is_mob else 180.0, 20.0)
-			row.add_child(title)
-
-			var rew := Label.new()
-			rew.text = str(h["reward"])
-			rew.position = Vector2(12.0, 32.0 if is_mob else 28.0)
-			rew.add_theme_font_override("font", UITheme.FONT_BODY)
-			rew.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
-			rew.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
-			rew.set_meta("_wsize", Vector2(260.0 if is_mob else 210.0, 20.0))
-			rew.size = Vector2(260.0 if is_mob else 210.0, 20.0)
-			row.add_child(rew)
-
-			var inh := Label.new()
-			inh.text = str(h["inherit"])
-			inh.position = Vector2(262.0 if is_mob else 204.0, 8.0 if is_mob else 6.0)
-			inh.add_theme_font_override("font", UITheme.FONT_BODY)
-			inh.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
-			inh.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-			inh.set_meta("_wsize", Vector2(220.0 if is_mob else 170.0, 20.0))
-			inh.size = Vector2(220.0 if is_mob else 170.0, 20.0)
-			row.add_child(inh)
-
-			var cards: Array = h["cards"]
-			var cx: float = page.size.x - 24.0 - float(cards.size()) * cstep
-			for ccode in cards:
-				var parts := str(ccode).split(":")
-				var card_bg := TextureRect.new()
-				card_bg.texture = TavernOverlays.TEX_FRAME
-				card_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				card_bg.stretch_mode = TextureRect.STRETCH_SCALE
-				card_bg.position = Vector2(cx, (row_h - ch) * 0.5)
-				card_bg.size = Vector2(cw, ch)
-				card_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-				row.add_child(card_bg)
-
-				var r_lbl := Label.new()
-				r_lbl.text = parts[0]
-				r_lbl.position = Vector2(0.0, 2.0)
-				r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				r_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-				r_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
-				var is_red := (parts[1] == "H" or parts[1] == "D")
-				r_lbl.add_theme_color_override("font_color", Color(0.68, 0.14, 0.18) if is_red else Color(0.16, 0.14, 0.18))
-				r_lbl.set_meta("_wsize", Vector2(cw, 14.0))
-				r_lbl.size = Vector2(cw, 14.0)
-				card_bg.add_child(r_lbl)
-
-				var s_ico := TextureRect.new()
-				s_ico.texture = TavernOverlays.SUIT_TEXTURES.get(parts[1])
-				s_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				s_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				s_ico.position = Vector2((cw - 12.0) * 0.5, ch - 18.0)
-				s_ico.size = Vector2(12.0, 12.0)
-				s_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-				card_bg.add_child(s_ico)
-				cx += cstep
-
-	func _build_bestiary_tab() -> void:
-		var is_mob := UITheme._is_mobile_layout()
-		var top_y := 88.0 if is_mob else 86.0
-		var page := Control.new()
-		page.position = Vector2(14.0, top_y)
-		page.size = Vector2(_panel_w - 28.0, _panel_h - top_y - 8.0)
-		_panel.add_child(page)
-		_tab_pages.append(page)
+		_bestiary_page_w = page.size.x
 
 		var diff_box := Panel.new()
 		diff_box.position = Vector2.ZERO
-		diff_box.size = Vector2(page.size.x, 32.0 if is_mob else 28.0)
+		diff_box.size = Vector2(page.size.x, 30.0 if is_mob else 26.0)
 		diff_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		page.add_child(diff_box)
 
 		_diff_banner_lbl = Label.new()
 		_diff_banner_lbl.position = Vector2(10.0, 2.0)
+		_diff_banner_lbl.clip_text = true
 		_diff_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_diff_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_diff_banner_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-		_diff_banner_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
+		_diff_banner_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 		_diff_banner_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 		_diff_banner_lbl.set_meta("_wsize", Vector2(page.size.x - 20.0, diff_box.size.y - 4.0))
 		_diff_banner_lbl.size = Vector2(page.size.x - 20.0, diff_box.size.y - 4.0)
@@ -666,27 +725,85 @@ class NoticeBoardPanel extends Control:
 
 		var sc_b := ScrollContainer.new()
 		sc_b.position = Vector2(0.0, diff_box.size.y + 6.0)
-		sc_b.size = Vector2(page.size.x, page.size.y - (diff_box.size.y + 8.0))
+		sc_b.size = Vector2(page.size.x, page.size.y - (diff_box.size.y + 6.0))
 		sc_b.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		page.add_child(sc_b)
 		UITheme.style_scrollbar(sc_b)
 
-		var vb_b := VBoxContainer.new()
-		vb_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vb_b.add_theme_constant_override("separation", 6)
-		sc_b.add_child(vb_b)
+		_bestiary_vbox = VBoxContainer.new()
+		_bestiary_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_bestiary_vbox.add_theme_constant_override("separation", 7)
+		sc_b.add_child(_bestiary_vbox)
 
-		var card_h := 82.0 if is_mob else 70.0
+	func _rebuild_bestiary_list() -> void:
+		if _bestiary_vbox == null:
+			return
+		for ch in _bestiary_vbox.get_children():
+			_bestiary_vbox.remove_child(ch)
+			ch.queue_free()
+
+		var is_mob := UITheme._is_mobile_layout()
+		var total_count := TavernOverlays.ENEMY_BESTIARY.size()
+		var disc_count := 0
+		var elite_boss_count := 0
 		for e in TavernOverlays.ENEMY_BESTIARY:
+			var etype := int(e.get("type", -1))
+			if GameConfig != null and GameConfig.is_enemy_discovered(etype):
+				disc_count += 1
+			var tier_s := str(e.get("tier", "COMMON"))
+			if tier_s == "ELITE" or tier_s == "BOSS":
+				elite_boss_count += 1
+
+		if _tab_btns.size() >= 3:
+			_tab_btns[0].text = "ALL FOES (%d)" % total_count
+			_tab_btns[1].text = "DISCOVERED (%d)" % disc_count
+			_tab_btns[2].text = "ELITES & BOSSES (%d)" % elite_boss_count
+
+		if _diff_banner_lbl != null:
+			_diff_banner_lbl.text = "Discovered: %d / %d  ·  Active Difficulty: %s (%.2fx HP & DMG)  ·  Wave Bonus: 120 + 40 × Wave G" % [
+				disc_count, total_count, GameConfig.difficulty_label(), GameConfig.enemy_scale()
+			]
+
+		var shown := 0
+		var card_w := _bestiary_page_w - 14.0
+		var txt_w := _bestiary_page_w - 114.0
+		for e in TavernOverlays.ENEMY_BESTIARY:
+			var etype := int(e.get("type", -1))
+			var tier_s := str(e.get("tier", "COMMON"))
+			var is_disc := GameConfig != null and GameConfig.is_enemy_discovered(etype)
+			if _active_filter == 1 and not is_disc:
+				continue
+			if _active_filter == 2 and tier_s != "ELITE" and tier_s != "BOSS":
+				continue
+			shown += 1
+			var kills := GameConfig.get_enemy_kill_count(etype) if GameConfig != null else 0
+			var card_h := 106.0 if is_mob else 98.0
+			if not is_disc:
+				card_h = 74.0 if is_mob else 66.0
+
+			var border_col := UITheme.GOLD_BORDER_SUBTLE
+			var tier_col := UITheme.CREAM_TEXT
+			if tier_s == "ELITE":
+				border_col = Color(0.76, 0.42, 1.0, 0.85)
+				tier_col = Color(0.84, 0.62, 1.0)
+			elif tier_s == "BOSS":
+				border_col = Color(0.95, 0.34, 0.28, 0.90)
+				tier_col = Color(1.0, 0.46, 0.38)
+
 			var card := Panel.new()
-			card.custom_minimum_size = Vector2(page.size.x - 14.0, card_h)
-			card.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
-			vb_b.add_child(card)
+			card.custom_minimum_size = Vector2(card_w, card_h)
+			card.clip_contents = true
+			card.add_theme_stylebox_override("panel", UITheme.make_box_sb(
+				UITheme.OAK_DARK if is_disc else Color(0.08, 0.055, 0.045, 0.92),
+				border_col if is_disc else Color(0.36, 0.26, 0.18, 0.65),
+				1, 7
+			))
+			_bestiary_vbox.add_child(card)
 
 			var ico_box := Panel.new()
 			ico_box.position = Vector2(10.0, (card_h - 58.0) * 0.5)
 			ico_box.size = Vector2(58.0, 58.0)
-			ico_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER, 1, 6))
+			ico_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, border_col if is_disc else Color(0.35, 0.26, 0.18, 0.5), 1, 6))
 			card.add_child(ico_box)
 
 			var ico := TextureRect.new()
@@ -696,52 +813,109 @@ class NoticeBoardPanel extends Control:
 			ico.position = Vector2(5.0, 5.0)
 			ico.size = Vector2(48.0, 48.0)
 			ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ico.modulate = Color.WHITE if is_disc else Color(0.08, 0.07, 0.09, 0.85)
 			ico_box.add_child(ico)
 
-			var txt_w := page.size.x - 110.0
 			var name_lbl := Label.new()
-			name_lbl.text = "%s  ·  %s" % [str(e["name"]).to_upper(), str(e["tag"])]
-			name_lbl.position = Vector2(82.0, 6.0)
+			name_lbl.position = Vector2(80.0, 6.0)
+			name_lbl.size = Vector2(txt_w - 116.0, 18.0)
 			name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
-			name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-			name_lbl.set_meta("_wsize", Vector2(txt_w, 20.0))
-			name_lbl.size = Vector2(txt_w, 20.0)
+			name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 13))
+			name_lbl.clip_text = true
+			if is_disc:
+				name_lbl.text = "%s  ·  %s" % [str(e["name"]).to_upper(), str(e["tag"])]
+				name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT if tier_s != "BOSS" else tier_col)
+			else:
+				name_lbl.text = "???  ·  UNDISCOVERED %s" % tier_s
+				name_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 			card.add_child(name_lbl)
 
-			var stats_lbl := Label.new()
-			stats_lbl.text = "Base HP: %d  ·  DMG: %d  ·  Speed: %d  ·  Bounty: %d Gold" % [int(e["hp"]), int(e["dmg"]), int(e["speed"]), int(e["bounty"])]
-			stats_lbl.position = Vector2(82.0, 28.0 if is_mob else 25.0)
-			stats_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-			stats_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
-			stats_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
-			stats_lbl.set_meta("_wsize", Vector2(txt_w, 18.0))
-			stats_lbl.size = Vector2(txt_w, 18.0)
-			card.add_child(stats_lbl)
+			var right_badge := Label.new()
+			right_badge.position = Vector2(card_w - 112.0, 6.0)
+			right_badge.size = Vector2(100.0, 18.0)
+			right_badge.clip_text = true
+			right_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			right_badge.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+			right_badge.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+			if is_disc:
+				right_badge.text = "%s · %d SLAIN" % [tier_s, kills]
+				right_badge.add_theme_color_override("font_color", tier_col)
+			else:
+				right_badge.text = tier_s
+				right_badge.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+			card.add_child(right_badge)
 
-			var desc_lbl := Label.new()
-			desc_lbl.text = str(e["desc"])
-			desc_lbl.position = Vector2(82.0, 48.0 if is_mob else 43.0)
-			desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			desc_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-			desc_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
-			desc_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-			desc_lbl.set_meta("_wsize", Vector2(txt_w, 30.0))
-			desc_lbl.size = Vector2(txt_w, 30.0)
-			card.add_child(desc_lbl)
+			if is_disc:
+				var orbs_txt := ("  ·  +%d Orbs" % int(e.get("orbs", 0))) if int(e.get("orbs", 0)) > 0 else ""
+				var stats_lbl := Label.new()
+				stats_lbl.text = "HP: %d  ·  DMG: %d  ·  SPD: %d  ·  %s  ·  %d G%s" % [
+					int(e["hp"]), int(e["dmg"]), int(e["speed"]), str(e.get("range", "Melee")), int(e["bounty"]), orbs_txt
+				]
+				stats_lbl.position = Vector2(80.0, 26.0)
+				stats_lbl.size = Vector2(txt_w, 16.0)
+				stats_lbl.clip_text = true
+				stats_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+				stats_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
+				stats_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+				card.add_child(stats_lbl)
 
-	func _set_tab(idx: int) -> void:
-		_active_tab = clampi(idx, 0, _tab_pages.size() - 1)
+				var desc_lbl := Label.new()
+				desc_lbl.text = str(e["desc"])
+				desc_lbl.position = Vector2(80.0, 44.0)
+				desc_lbl.size = Vector2(txt_w, 24.0)
+				desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				desc_lbl.clip_text = true
+				desc_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+				desc_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 10))
+				desc_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+				card.add_child(desc_lbl)
+
+				var traits_lbl := Label.new()
+				traits_lbl.text = str(e.get("traits", ""))
+				traits_lbl.position = Vector2(80.0, 70.0 if is_mob else 67.0)
+				traits_lbl.size = Vector2(txt_w, 30.0)
+				traits_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				traits_lbl.clip_text = true
+				traits_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+				traits_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+				traits_lbl.add_theme_color_override("font_color", Color(0.95, 0.80, 0.44))
+				card.add_child(traits_lbl)
+			else:
+				var hint_lbl := Label.new()
+				hint_lbl.text = "%s Encounter this enemy in battle to unlock bounty stats and combat characteristics." % str(e.get("hint", ""))
+				hint_lbl.position = Vector2(80.0, 28.0)
+				hint_lbl.size = Vector2(txt_w, 34.0)
+				hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				hint_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+				hint_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
+				hint_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+				card.add_child(hint_lbl)
+
+		if shown == 0:
+			var empty_lbl := Label.new()
+			empty_lbl.text = "No enemies discovered yet. Enter battle to record foes in your Royal Bounties!"
+			empty_lbl.custom_minimum_size = Vector2(card_w, 120.0)
+			empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			empty_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+			empty_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(11, 13))
+			empty_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+			_bestiary_vbox.add_child(empty_lbl)
+
+	func _set_filter(idx: int) -> void:
+		_active_filter = clampi(idx, 0, maxi(0, _tab_btns.size() - 1))
 		for i in range(_tab_btns.size()):
-			UITheme.style_tab_button(_tab_btns[i], i == _active_tab, UITheme.mob_font(9, 11))
-		for i in range(_tab_pages.size()):
-			_tab_pages[i].visible = (i == _active_tab)
-		if _diff_banner_lbl != null:
-			_diff_banner_lbl.text = "Active Difficulty: %s (%.2fx Enemy HP & DMG) · Wave Clear Bonus: 120 + 40 × Wave Gold" % [GameConfig.difficulty_label(), GameConfig.enemy_scale()]
+			UITheme.style_tab_button(_tab_btns[i], i == _active_filter, UITheme.mob_font(8, 10))
+		_rebuild_bestiary_list()
+
+	func _on_discovery_changed() -> void:
+		if visible:
+			_rebuild_bestiary_list()
 
 	func open() -> void:
 		AudioManager.play("book_page", 0.05, -4.0)
-		_set_tab(_active_tab)
+		_set_filter(_active_filter)
 		UITheme.animate_floating_open(self, _dim, _panel, 0.52)
 
 	func close() -> void:
@@ -781,7 +955,7 @@ class HearthPanel extends Control:
 		var parts := TavernOverlays._make_floating_window(self, Vector2(_panel_w, _panel_h), Color(0.085, 0.044, 0.032, 0.98), Color(0.82, 0.48, 0.22, 0.95), close, 20.0 if is_mob else 42.0, UITheme.TEX_FRAME_HEARTH, Rect2(27.0, 37.0, 282.0, 170.0))
 		_dim = parts["dim"]
 		_panel = parts["panel"]
-		TavernOverlays._add_ribbon_header(_panel, _panel_w, "THE HEARTH - SQUAD", 310.0 if is_mob else 280.0)
+		TavernOverlays._add_ribbon_header(_panel, _panel_w, "THE HEARTH - SQUAD", 320.0 if is_mob else 304.0)
 
 		var sub := Label.new()
 		sub.text = "SELECT A SQUAD HERO TO INSPECT COMBAT ROLE & HEAR TAVERN BANTER"
@@ -859,18 +1033,19 @@ class HearthPanel extends Control:
 		insp.add_child(_insp_name)
 
 		_insp_sub = Label.new()
-		_insp_sub.position = Vector2(12.0, 118.0 if is_mob else 114.0)
+		_insp_sub.position = Vector2(12.0, 120.0 if is_mob else 117.0)
 		_insp_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_sub.add_theme_font_override("font", UITheme.FONT_BODY)
 		_insp_sub.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		_insp_sub.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+		_insp_sub.clip_text = true
 		_insp_sub.set_meta("_wsize", Vector2(insp.size.x - 24.0, 18.0))
 		_insp_sub.size = Vector2(insp.size.x - 24.0, 18.0)
 		insp.add_child(_insp_sub)
 
 		var stat_box := Panel.new()
-		stat_box.position = Vector2(12.0, 138.0 if is_mob else 132.0)
-		stat_box.size = Vector2(insp.size.x - 24.0, 50.0 if is_mob else 44.0)
+		stat_box.position = Vector2(12.0, 140.0 if is_mob else 136.0)
+		stat_box.size = Vector2(insp.size.x - 24.0, 48.0 if is_mob else 44.0)
 		stat_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		insp.add_child(stat_box)
 
@@ -895,14 +1070,15 @@ class HearthPanel extends Control:
 		stat_box.add_child(_insp_skill)
 
 		_insp_desc = Label.new()
-		_insp_desc.position = Vector2(14.0, 194.0 if is_mob else 180.0)
+		_insp_desc.position = Vector2(14.0, 192.0 if is_mob else 184.0)
 		_insp_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_insp_desc.clip_text = true
 		_insp_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_insp_desc.add_theme_font_override("font", UITheme.FONT_BODY)
 		_insp_desc.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 		_insp_desc.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
-		_insp_desc.set_meta("_wsize", Vector2(insp.size.x - 28.0, 58.0 if is_mob else 48.0))
-		_insp_desc.size = Vector2(insp.size.x - 28.0, 58.0 if is_mob else 48.0)
+		_insp_desc.set_meta("_wsize", Vector2(insp.size.x - 28.0, 56.0 if is_mob else 48.0))
+		_insp_desc.size = Vector2(insp.size.x - 28.0, 56.0 if is_mob else 48.0)
 		insp.add_child(_insp_desc)
 
 		var qbtn_w := 248.0 if is_mob else 210.0

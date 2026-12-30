@@ -14,9 +14,9 @@ const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
 const TEX_EMBER := preload("res://assets/sprites/ui/tavern/workstations/forge_ember.png")
 const TEX_PARCHMENT := preload("res://assets/sprites/ui/codex_sheet/parchment_medium.png")
 
-const WINDOW_W := 640.0
-const WINDOW_H := 396.0
-const WINDOW_Y_BIAS := 34.0
+const WINDOW_W := 688.0
+const WINDOW_H := 404.0
+const WINDOW_Y_BIAS := 24.0
 
 var _dim: ColorRect
 var _win: Panel
@@ -26,11 +26,29 @@ var _tab_btns: Array[Button] = []
 var _pages: Array[Control] = []
 var _active_tab: int = 0
 
-# Left dossier identity labels
+# Left dossier identity widgets
+var _p_outer: Panel
+var _p_frame: Panel
+var _portrait_tex: TextureRect
+var _name_lbl: Label
 var _rank_lbl: Label
+var _motto_lbl: Label
 var _gold_lbl: Label
 var _ember_lbl: Label
 var _headline_vals: Array[Label] = []
+
+# Customization draft state (Page 3)
+var _draft_name: String = ""
+var _draft_avatar_id: String = "adventurer"
+var _draft_title: String = ""
+var _draft_banner_id: String = "royal_gold"
+var _draft_motto: String = ""
+var _name_input: LineEdit
+var _motto_input: LineEdit
+var _title_cycle_btn: Button
+var _avatar_btns: Array[Button] = []
+var _banner_btns: Array[Button] = []
+var _custom_status_lbl: Label
 
 
 func _ready() -> void:
@@ -51,9 +69,9 @@ func _ready() -> void:
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var is_mob := UITheme._is_mobile_layout()
-	_win_w = 796.0 if is_mob else WINDOW_W
-	_win_h = 426.0 if is_mob else WINDOW_H
-	var y_bias := 8.0 if is_mob else WINDOW_Y_BIAS
+	_win_w = 816.0 if is_mob else WINDOW_W
+	_win_h = 436.0 if is_mob else WINDOW_H
+	var y_bias := 10.0 if is_mob else WINDOW_Y_BIAS
 	_win = Panel.new()
 	_win.anchor_left = 0.5
 	_win.anchor_right = 0.5
@@ -79,6 +97,13 @@ func _ready() -> void:
 	desk_bg.modulate = Color(0.55, 0.48, 0.44, 0.42)
 	desk_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_win.add_child(desk_bg)
+
+	var inner_trim := Panel.new()
+	inner_trim.position = Vector2(3.0, 3.0)
+	inner_trim.size = Vector2(_win_w - 6.0, _win_h - 6.0)
+	inner_trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner_trim.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.0, 0.0, 0.0, 0.0), UITheme.GOLD_BORDER_SUBTLE, 2, 6))
+	_win.add_child(inner_trim)
 
 	_build_header()
 	_build_left_folio()
@@ -108,29 +133,31 @@ func _build_header() -> void:
 	bar.add_child(seal)
 
 	var title := Label.new()
-	title.text = "ADVENTURER'S DOSSIER"
-	title.position = Vector2(42.0, 9.0 if is_mob else 7.0)
-	title.size = Vector2(276.0 if is_mob else 230.0, 24.0)
+	title.text = "COMMANDER DOSSIER"
+	title.clip_text = true
+	title.position = Vector2(40.0, 9.0 if is_mob else 7.0)
+	title.size = Vector2(236.0 if is_mob else 192.0, 24.0)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	title.add_theme_font_size_override("font_size", UITheme.mob_font(13, 16))
+	title.add_theme_font_size_override("font_size", UITheme.mob_font(12, 14))
 	title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	title.add_theme_color_override("font_outline_color", UITheme.OUTLINE_DARK)
 	title.add_theme_constant_override("outline_size", 3)
 	bar.add_child(title)
 
-	var tab_names := ["CAREER", "COLLECTION", "HISTORY"]
+	var tab_names := ["CAREER", "COLLECTION", "HISTORY", "CUSTOMIZE"]
 	var tab_row := HBoxContainer.new()
-	var t_row_w := 378.0 if is_mob else 298.0
-	tab_row.position = Vector2(bar.size.x - t_row_w - 48.0 if is_mob else 262.0, 6.0)
+	var t_row_w := 456.0 if is_mob else 380.0
+	tab_row.position = Vector2(bar.size.x - t_row_w - 42.0 if is_mob else 238.0, 6.0)
 	tab_row.size = Vector2(t_row_w, 30.0 if is_mob else 26.0)
-	tab_row.add_theme_constant_override("separation", 6 if is_mob else 5)
+	tab_row.add_theme_constant_override("separation", 5 if is_mob else 4)
 	bar.add_child(tab_row)
 	for i in range(tab_names.size()):
 		var tbtn := Button.new()
-		UITheme.style_tab_button(tbtn, i == 0, UITheme.mob_font(8, 11))
+		UITheme.style_tab_button(tbtn, i == 0, UITheme.mob_font(8, 10))
 		tbtn.text = tab_names[i]
 		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbtn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		var idx := i
 		tbtn.pressed.connect(func():
 			AudioManager.play("book_page", 0.05, -6.0)
@@ -168,52 +195,88 @@ func _build_header() -> void:
 func _build_left_folio() -> void:
 	var is_mob := UITheme._is_mobile_layout()
 	var top_y := 56.0 if is_mob else 52.0
-	var folio_w := 248.0 if is_mob else 204.0
+	var folio_w := 264.0 if is_mob else 224.0
 	var folio := Panel.new()
 	folio.position = Vector2(10.0, top_y)
 	folio.size = Vector2(folio_w, _win_h - top_y - 8.0)
-	folio.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.11, 0.055, 0.044, 0.94), UITheme.GOLD_BORDER, 2, 8))
+	folio.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.11, 0.055, 0.044, 0.96), UITheme.GOLD_BORDER, 2, 8))
 	_win.add_child(folio)
 
-	# Commander Portrait Frame
-	var p_frame := Panel.new()
-	p_frame.position = Vector2((folio.size.x - 102.0) * 0.5, 12.0)
-	p_frame.size = Vector2(102.0, 102.0)
-	p_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.032, 0.028, 0.96), UITheme.GOLD_BORDER_BRIGHT, 2, 8))
-	folio.add_child(p_frame)
+	# Double-rimmed Commander Portrait Frame
+	var po_sz := 88.0 if is_mob else 82.0
+	_p_outer = Panel.new()
+	_p_outer.position = Vector2((folio.size.x - po_sz) * 0.5, 8.0)
+	_p_outer.size = Vector2(po_sz, po_sz)
+	_p_outer.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.18, 0.11, 0.06, 0.98), UITheme.GOLD_BORDER, 2, 9))
+	folio.add_child(_p_outer)
 
-	var portrait := TextureRect.new()
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.texture = TEX_PORTRAIT
-	portrait.position = Vector2(6.0, 6.0)
-	portrait.size = Vector2(90.0, 90.0)
-	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	p_frame.add_child(portrait)
+	_p_frame = Panel.new()
+	_p_frame.position = Vector2(3.0, 3.0)
+	_p_frame.size = Vector2(po_sz - 6.0, po_sz - 6.0)
+	_p_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.032, 0.028, 0.96), UITheme.GOLD_BORDER_BRIGHT, 2, 7))
+	_p_outer.add_child(_p_frame)
 
-	var name_lbl := Label.new()
-	name_lbl.text = "ROYAL COMMANDER"
-	name_lbl.position = Vector2(8.0, 120.0)
-	name_lbl.size = Vector2(folio.size.x - 16.0, 20.0)
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(11, 14))
-	name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-	folio.add_child(name_lbl)
+	_portrait_tex = TextureRect.new()
+	_portrait_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_portrait_tex.texture = TEX_PORTRAIT
+	_portrait_tex.position = Vector2(5.0, 5.0)
+	_portrait_tex.size = Vector2(_p_frame.size.x - 10.0, _p_frame.size.y - 10.0)
+	_portrait_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_p_frame.add_child(_portrait_tex)
+
+	var name_y := po_sz + 10.0
+	_name_lbl = Label.new()
+	_name_lbl.text = "ROYAL COMMANDER"
+	_name_lbl.clip_text = true
+	_name_lbl.position = Vector2(8.0, name_y)
+	_name_lbl.size = Vector2(folio.size.x - 16.0, 18.0)
+	_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	_name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
+	_name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	folio.add_child(_name_lbl)
 
 	_rank_lbl = Label.new()
-	_rank_lbl.position = Vector2(8.0, 142.0 if is_mob else 138.0)
-	_rank_lbl.size = Vector2(folio.size.x - 16.0, 18.0)
+	_rank_lbl.clip_text = true
+	_rank_lbl.position = Vector2(8.0, name_y + 18.0)
+	_rank_lbl.size = Vector2(folio.size.x - 16.0, 15.0)
 	_rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rank_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
-	_rank_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
+	_rank_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 	_rank_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	folio.add_child(_rank_lbl)
 
+	_motto_lbl = Label.new()
+	_motto_lbl.clip_text = true
+	_motto_lbl.position = Vector2(10.0, name_y + 33.0)
+	_motto_lbl.size = Vector2(folio.size.x - 20.0, 14.0)
+	_motto_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_motto_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+	_motto_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+	_motto_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	folio.add_child(_motto_lbl)
+
+	var edit_w := 148.0 if is_mob else 132.0
+	var edit_h := 26.0 if is_mob else 24.0
+	var edit_btn := Button.new()
+	edit_btn.clip_text = true
+	edit_btn.text = "EDIT PROFILE"
+	edit_btn.position = Vector2((folio.size.x - edit_w) * 0.5, name_y + 50.0)
+	edit_btn.custom_minimum_size = Vector2(edit_w, edit_h)
+	edit_btn.size = Vector2(edit_w, edit_h)
+	UITheme.style_compact_button(edit_btn, UITheme.mob_font(8, 9), false)
+	edit_btn.pressed.connect(func():
+		AudioManager.play("ui_click", 0.04, -5.0)
+		_select_tab(3)
+	)
+	folio.add_child(edit_btn)
+
 	# Purse Bar
+	var purse_y := name_y + 50.0 + edit_h + 6.0
 	var purse := Panel.new()
-	purse.position = Vector2(12.0, 164.0 if is_mob else 160.0)
-	purse.size = Vector2(folio.size.x - 24.0, 34.0 if is_mob else 32.0)
+	purse.position = Vector2(10.0, purse_y)
+	purse.size = Vector2(folio.size.x - 20.0, 32.0 if is_mob else 30.0)
 	purse.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 	folio.add_child(purse)
 
@@ -221,17 +284,19 @@ func _build_left_folio() -> void:
 	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	g_ico.texture = TEX_COIN
-	g_ico.position = Vector2(10.0, 8.0)
+	g_ico.position = Vector2(8.0, 7.0)
 	g_ico.size = Vector2(16.0, 16.0)
 	g_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	purse.add_child(g_ico)
 
+	var ember_x := purse.size.x - (84.0 if is_mob else 74.0)
 	_gold_lbl = Label.new()
-	_gold_lbl.position = Vector2(30.0, 6.0)
-	_gold_lbl.size = Vector2(84.0 if is_mob else 66.0, 20.0)
+	_gold_lbl.clip_text = true
+	_gold_lbl.position = Vector2(28.0, 5.0)
+	_gold_lbl.size = Vector2(ember_x - 34.0, 20.0)
 	_gold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_gold_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_gold_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
+	_gold_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 	_gold_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	purse.add_child(_gold_lbl)
 
@@ -239,36 +304,38 @@ func _build_left_folio() -> void:
 	e_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	e_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	e_ico.texture = TEX_EMBER
-	e_ico.position = Vector2(folio.size.x * 0.56 if is_mob else 104.0, 7.0)
+	e_ico.position = Vector2(ember_x, 6.0)
 	e_ico.size = Vector2(18.0, 18.0)
 	e_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	purse.add_child(e_ico)
 
 	_ember_lbl = Label.new()
-	_ember_lbl.position = Vector2(e_ico.position.x + 22.0, 6.0)
-	_ember_lbl.size = Vector2(60.0 if is_mob else 46.0, 20.0)
+	_ember_lbl.clip_text = true
+	_ember_lbl.position = Vector2(ember_x + 20.0, 5.0)
+	_ember_lbl.size = Vector2(purse.size.x - (ember_x + 24.0), 20.0)
 	_ember_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ember_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-	_ember_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
+	_ember_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 	_ember_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.34))
 	purse.add_child(_ember_lbl)
 
 	# 4 Key Headline Pills
 	var keys := ["RUNS PLAYED", "VICTORIES", "BEST SCORE", "BEST WAVE"]
-	var ky := 206.0 if is_mob else 202.0
-	var row_h_f := 34.0 if is_mob else 29.0
-	var row_step_f := 38.0 if is_mob else 33.0
+	var ky := purse_y + purse.size.y + 6.0
+	var row_h_f := 32.0 if is_mob else 28.0
+	var row_step_f := 36.0 if is_mob else 32.0
 	for k in keys:
 		var row := Panel.new()
-		row.position = Vector2(12.0, ky)
-		row.size = Vector2(folio.size.x - 24.0, row_h_f)
+		row.position = Vector2(10.0, ky)
+		row.size = Vector2(folio.size.x - 20.0, row_h_f)
 		row.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 5))
 		folio.add_child(row)
 
 		var kl := Label.new()
+		kl.clip_text = true
 		kl.text = k
-		kl.position = Vector2(10.0 if is_mob else 8.0, 5.0 if is_mob else 4.0)
-		kl.size = Vector2(130.0 if is_mob else 100.0, 22.0)
+		kl.position = Vector2(10.0 if is_mob else 8.0, 4.0)
+		kl.size = Vector2(130.0 if is_mob else 108.0, row_h_f - 8.0)
 		kl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		kl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 		kl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
@@ -276,8 +343,7 @@ func _build_left_folio() -> void:
 		row.add_child(kl)
 
 		var vl := Label.new()
-		vl.position = Vector2(row.size.x - 80.0 if is_mob else 106.0, 5.0 if is_mob else 4.0)
-		vl.size = Vector2(70.0 if is_mob else 66.0, 22.0)
+		vl.clip_text = true
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		vl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
@@ -291,7 +357,7 @@ func _build_left_folio() -> void:
 func _build_right_chronicle() -> void:
 	var is_mob := UITheme._is_mobile_layout()
 	var top_y := 56.0 if is_mob else 52.0
-	var sheet_x := 268.0 if is_mob else 222.0
+	var sheet_x := 284.0 if is_mob else 244.0
 	var sheet := Panel.new()
 	sheet.position = Vector2(sheet_x, top_y)
 	sheet.size = Vector2(_win_w - sheet_x - 10.0, _win_h - top_y - 8.0)
@@ -309,7 +375,7 @@ func _build_right_chronicle() -> void:
 	sheet.add_child(parch)
 	parch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	for _i in range(3):
+	for _i in range(4):
 		var pg := Control.new()
 		pg.position = Vector2(12.0, 10.0)
 		pg.size = Vector2(sheet.size.x - 24.0, sheet.size.y - 20.0)
@@ -321,7 +387,7 @@ func _build_right_chronicle() -> void:
 func _select_tab(idx: int) -> void:
 	_active_tab = clampi(idx, 0, _pages.size() - 1)
 	for i in range(_tab_btns.size()):
-		UITheme.style_tab_button(_tab_btns[i], i == _active_tab, UITheme.mob_font(8, 11))
+		UITheme.style_tab_button(_tab_btns[i], i == _active_tab, UITheme.mob_font(8, 10))
 	for i in range(_pages.size()):
 		_pages[i].visible = (i == _active_tab)
 
@@ -356,9 +422,8 @@ func _add_ink_row(parent: Control, k: String, v: String, y: float, alt: bool) ->
 		band.color = Color(0.45, 0.30, 0.14, 0.08)
 		parent.add_child(band)
 	var kl := Label.new()
+	kl.clip_text = true
 	kl.text = k
-	kl.position = Vector2(18.0, y + 1.0)
-	kl.size = Vector2(214.0 if is_mob else 174.0, row_h - 2.0)
 	kl.add_theme_font_override("font", UITheme.FONT_BODY)
 	kl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
 	kl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
@@ -377,9 +442,38 @@ func _add_ink_row(parent: Control, k: String, v: String, y: float, alt: bool) ->
 	parent.add_child(vl)
 
 
+func _apply_identity_preview(p_name: String, avatar_id: String, p_title: String, banner_id: String, p_motto: String) -> void:
+	var banner: Dictionary = GameConfig.get_profile_banner_spec(banner_id)
+	var b_border: Color = banner.get("border", UITheme.GOLD_BORDER_BRIGHT)
+	var b_bg: Color = banner.get("bg", Color(0.05, 0.032, 0.028, 0.96))
+	var b_accent: Color = banner.get("accent", UITheme.GOLD_TEXT)
+	if _p_outer != null and is_instance_valid(_p_outer):
+		_p_outer.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.14, 0.08, 0.04, 0.98), b_accent, 2, 9))
+	if _p_frame != null and is_instance_valid(_p_frame):
+		_p_frame.add_theme_stylebox_override("panel", UITheme.make_box_sb(b_bg, b_border, 2, 7))
+	if _portrait_tex != null and is_instance_valid(_portrait_tex):
+		_portrait_tex.texture = GameConfig.get_profile_avatar_texture(avatar_id)
+	if _name_lbl != null and is_instance_valid(_name_lbl):
+		var clean_n := p_name.strip_edges()
+		_name_lbl.text = clean_n if clean_n != "" else GameConfig.DEFAULT_PROFILE_NAME
+		_name_lbl.add_theme_color_override("font_color", b_accent)
+	if _rank_lbl != null and is_instance_valid(_rank_lbl):
+		var clean_t := p_title.strip_edges()
+		_rank_lbl.text = clean_t if clean_t != "" else GameConfig.get_adventurer_rank_title()
+	if _motto_lbl != null and is_instance_valid(_motto_lbl):
+		var clean_m := p_motto.strip_edges()
+		_motto_lbl.text = "\"%s\"" % (clean_m if clean_m != "" else GameConfig.DEFAULT_PROFILE_MOTTO)
+
+
 func _rebuild_pages() -> void:
 	var cs: Dictionary = GameConfig.career_stats
-	_rank_lbl.text = GameConfig.get_adventurer_rank_title()
+	_apply_identity_preview(
+		GameConfig.get_profile_display_name(),
+		GameConfig.profile_avatar_id,
+		GameConfig.profile_title,
+		GameConfig.profile_banner_id,
+		GameConfig.get_profile_display_motto()
+	)
 	_gold_lbl.text = "%d G" % GameConfig.treasury_gold
 	_ember_lbl.text = "%d" % GameConfig.forge_embers
 	_headline_vals[0].text = str(int(cs.get("runs_played", 0)))
@@ -445,7 +539,7 @@ func _rebuild_pages() -> void:
 			relics_found += 1
 
 	var rows1 := [
-		["Cards Discovered", "%d / 84" % cards_found],
+		["Cards Discovered", "%d / 126" % cards_found],
 		["Relics Collected", "%d / %d" % [relics_found, all_vault_relics.size()]],
 		["Total Forge Upgrades", "+%d Levels" % total_upgrades],
 		["Highest Card Level", "Lv. +%d / +%d" % [max_lvl, GameConfig.MAX_CARD_UPGRADE_LEVEL]],
@@ -529,15 +623,17 @@ func _rebuild_pages() -> void:
 			vb.add_child(row)
 
 			var res_lbl := Label.new()
+			res_lbl.clip_text = true
 			res_lbl.text = ("VICTORY" if win_flag else "DEFEAT") + " · " + str(entry.get("mode", "normal")).to_upper()
 			res_lbl.position = Vector2(10.0, 4.0)
-			res_lbl.size = Vector2(240.0 if is_mob_h else 210.0, 18.0)
+			res_lbl.size = Vector2(236.0 if is_mob_h else 206.0, 18.0)
 			res_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 			res_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 			res_lbl.add_theme_color_override("font_color", UITheme.GREEN_INK if win_flag else UITheme.PARCHMENT_INK_HEAD)
 			row.add_child(res_lbl)
 
 			var sc_lbl := Label.new()
+			sc_lbl.clip_text = true
 			sc_lbl.text = "SCORE %d" % int(entry.get("score", 0))
 			sc_lbl.position = Vector2(250.0 if is_mob_h else 220.0, 4.0)
 			sc_lbl.size = Vector2(row.custom_minimum_size.x - (262.0 if is_mob_h else 230.0), 18.0)
@@ -548,6 +644,7 @@ func _rebuild_pages() -> void:
 			row.add_child(sc_lbl)
 
 			var sub_lbl := Label.new()
+			sub_lbl.clip_text = true
 			sub_lbl.text = "Wave %d · Peak %d G · %d Fusions · Best: %s" % [
 				int(entry.get("wave", 0)),
 				int(entry.get("gold_peak", 0)),
@@ -560,6 +657,266 @@ func _rebuild_pages() -> void:
 			sub_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
 			sub_lbl.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_DIM)
 			row.add_child(sub_lbl)
+
+	# Page 3: PROFILE CUSTOMIZATION
+	_build_customize_page()
+
+
+func _build_customize_page() -> void:
+	var p3 := _pages[3]
+	_clear_node(p3)
+	_avatar_btns.clear()
+	_banner_btns.clear()
+	_draft_name = GameConfig.get_profile_display_name()
+	_draft_avatar_id = GameConfig.profile_avatar_id
+	_draft_title = GameConfig.profile_title
+	_draft_banner_id = GameConfig.profile_banner_id
+	_draft_motto = GameConfig.get_profile_display_motto()
+
+	_add_ink_heading(p3, "CUSTOMIZE COMMANDER DOSSIER", 0.0)
+	var is_mob := UITheme._is_mobile_layout()
+	var pw := p3.size.x
+
+	# Commander Name & Motto row
+	var name_cap := Label.new()
+	name_cap.clip_text = true
+	name_cap.text = "COMMANDER NAME"
+	name_cap.position = Vector2(8.0, 28.0)
+	name_cap.size = Vector2(pw * 0.46 - 12.0, 16.0)
+	name_cap.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	name_cap.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+	name_cap.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
+	p3.add_child(name_cap)
+
+	_name_input = LineEdit.new()
+	_name_input.text = _draft_name
+	_name_input.placeholder_text = GameConfig.DEFAULT_PROFILE_NAME
+	_name_input.max_length = 20
+	_name_input.position = Vector2(8.0, 46.0)
+	_name_input.size = Vector2(pw * 0.46 - 12.0, 28.0)
+	_name_input.add_theme_font_override("font", UITheme.FONT_BODY)
+	_name_input.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
+	_name_input.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	_name_input.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 5))
+	_name_input.add_theme_stylebox_override("focus", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_BRIGHT, 2, 5))
+	_name_input.text_changed.connect(func(new_txt: String) -> void:
+		_draft_name = new_txt
+		_apply_identity_preview(_draft_name, _draft_avatar_id, _draft_title, _draft_banner_id, _draft_motto)
+	)
+	p3.add_child(_name_input)
+
+	var title_cap := Label.new()
+	title_cap.clip_text = true
+	title_cap.text = "TITLE / HONORIFIC"
+	title_cap.position = Vector2(pw * 0.48, 28.0)
+	title_cap.size = Vector2(pw * 0.52 - 8.0, 16.0)
+	title_cap.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	title_cap.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+	title_cap.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
+	p3.add_child(title_cap)
+
+	_title_cycle_btn = Button.new()
+	_title_cycle_btn.position = Vector2(pw * 0.48, 46.0)
+	var tb_w := pw * 0.52 - 8.0
+	_title_cycle_btn.custom_minimum_size = Vector2(tb_w, 28.0)
+	_title_cycle_btn.size = Vector2(tb_w, 28.0)
+	UITheme.style_compact_button(_title_cycle_btn, UITheme.mob_font(9, 10), false)
+	_title_cycle_btn.pressed.connect(func() -> void:
+		AudioManager.play("ui_click", 0.04, -5.0)
+		var cur_i := GameConfig.PROFILE_TITLES.find(_draft_title)
+		var nxt := (cur_i + 1) % GameConfig.PROFILE_TITLES.size()
+		_draft_title = str(GameConfig.PROFILE_TITLES[nxt])
+		_refresh_customize_controls()
+	)
+	p3.add_child(_title_cycle_btn)
+
+	# Motto
+	var motto_cap := Label.new()
+	motto_cap.clip_text = true
+	motto_cap.text = "WAR MOTTO"
+	motto_cap.position = Vector2(8.0, 80.0)
+	motto_cap.size = Vector2(pw - 16.0, 16.0)
+	motto_cap.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	motto_cap.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+	motto_cap.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
+	p3.add_child(motto_cap)
+
+	_motto_input = LineEdit.new()
+	_motto_input.text = _draft_motto
+	_motto_input.placeholder_text = GameConfig.DEFAULT_PROFILE_MOTTO
+	_motto_input.max_length = 48
+	_motto_input.position = Vector2(8.0, 98.0)
+	_motto_input.size = Vector2(pw - 16.0, 28.0)
+	_motto_input.add_theme_font_override("font", UITheme.FONT_BODY)
+	_motto_input.add_theme_font_size_override("font_size", UITheme.mob_font(10, 11))
+	_motto_input.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	_motto_input.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 5))
+	_motto_input.add_theme_stylebox_override("focus", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_BRIGHT, 2, 5))
+	_motto_input.text_changed.connect(func(new_txt: String) -> void:
+		_draft_motto = new_txt
+		_apply_identity_preview(_draft_name, _draft_avatar_id, _draft_title, _draft_banner_id, _draft_motto)
+	)
+	p3.add_child(_motto_input)
+
+	# Portrait selector
+	var av_cap := Label.new()
+	av_cap.clip_text = true
+	av_cap.text = "PORTRAIT EMBLEM"
+	av_cap.position = Vector2(8.0, 132.0)
+	av_cap.size = Vector2(pw - 16.0, 16.0)
+	av_cap.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	av_cap.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+	av_cap.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
+	p3.add_child(av_cap)
+
+	var av_row := HBoxContainer.new()
+	av_row.position = Vector2(8.0, 150.0)
+	av_row.size = Vector2(pw - 16.0, 48.0 if is_mob else 44.0)
+	av_row.add_theme_constant_override("separation", 6)
+	p3.add_child(av_row)
+	for a in GameConfig.PROFILE_AVATARS:
+		var aid := str(a["id"])
+		var ab := Button.new()
+		ab.custom_minimum_size = Vector2(36.0, 44.0)
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		ab.focus_mode = Control.FOCUS_NONE
+		ab.tooltip_text = str(a["label"])
+		ab.set_meta("avatar_id", aid)
+		var ico := TextureRect.new()
+		ico.texture = GameConfig.get_profile_avatar_texture(aid)
+		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ico.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ico.offset_left = 4.0
+		ico.offset_right = -4.0
+		ico.offset_top = 4.0
+		ico.offset_bottom = -4.0
+		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ab.add_child(ico)
+		ab.pressed.connect(func() -> void:
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_draft_avatar_id = aid
+			_refresh_customize_controls()
+		)
+		av_row.add_child(ab)
+		_avatar_btns.append(ab)
+
+	# Banner crest color selector
+	var bn_cap := Label.new()
+	bn_cap.clip_text = true
+	bn_cap.text = "CREST FRAME"
+	bn_cap.position = Vector2(8.0, 202.0 if is_mob else 200.0)
+	bn_cap.size = Vector2(pw - 16.0, 16.0)
+	bn_cap.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	bn_cap.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
+	bn_cap.add_theme_color_override("font_color", UITheme.PARCHMENT_INK_HEAD)
+	p3.add_child(bn_cap)
+
+	var bn_row := HBoxContainer.new()
+	bn_row.position = Vector2(8.0, 220.0 if is_mob else 218.0)
+	bn_row.size = Vector2(pw - 16.0, 30.0)
+	bn_row.add_theme_constant_override("separation", 6)
+	p3.add_child(bn_row)
+	for b in GameConfig.PROFILE_BANNERS:
+		var bid := str(b["id"])
+		var bb := Button.new()
+		bb.text = str(b["label"]).split(" ")[0].to_upper()
+		bb.clip_text = true
+		bb.focus_mode = Control.FOCUS_NONE
+		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		bb.tooltip_text = str(b["label"])
+		bb.set_meta("banner_id", bid)
+		bb.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+		bb.add_theme_font_size_override("font_size", UITheme.mob_font(8, 9))
+		bb.pressed.connect(func() -> void:
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_draft_banner_id = bid
+			_refresh_customize_controls()
+		)
+		bn_row.add_child(bb)
+		_banner_btns.append(bb)
+
+	_custom_status_lbl = Label.new()
+	_custom_status_lbl.clip_text = true
+	_custom_status_lbl.text = ""
+	_custom_status_lbl.position = Vector2(8.0, p3.size.y - 58.0)
+	_custom_status_lbl.size = Vector2(pw - 16.0, 18.0)
+	_custom_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_custom_status_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+	_custom_status_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
+	_custom_status_lbl.add_theme_color_override("font_color", UITheme.GREEN_INK)
+	p3.add_child(_custom_status_lbl)
+
+	var reset_btn := Button.new()
+	reset_btn.clip_text = true
+	reset_btn.text = "RESET DEFAULT"
+	reset_btn.position = Vector2(8.0, p3.size.y - 34.0)
+	reset_btn.custom_minimum_size = Vector2(148.0, 32.0)
+	reset_btn.size = Vector2(148.0, 32.0)
+	UITheme.style_compact_button(reset_btn, UITheme.mob_font(9, 10), false)
+	reset_btn.pressed.connect(func() -> void:
+		AudioManager.play("ui_click", 0.04, -5.0)
+		_draft_name = GameConfig.DEFAULT_PROFILE_NAME
+		_draft_avatar_id = "adventurer"
+		_draft_title = ""
+		_draft_banner_id = "royal_gold"
+		_draft_motto = GameConfig.DEFAULT_PROFILE_MOTTO
+		if is_instance_valid(_name_input):
+			_name_input.text = _draft_name
+		if is_instance_valid(_motto_input):
+			_motto_input.text = _draft_motto
+		_refresh_customize_controls()
+		if is_instance_valid(_custom_status_lbl):
+			_custom_status_lbl.text = "Defaults restored — press SAVE PROFILE to apply."
+	)
+	p3.add_child(reset_btn)
+
+	var save_btn := Button.new()
+	save_btn.clip_text = true
+	save_btn.text = "SAVE PROFILE"
+	save_btn.position = Vector2(pw - 172.0, p3.size.y - 34.0)
+	save_btn.custom_minimum_size = Vector2(164.0, 32.0)
+	save_btn.size = Vector2(164.0, 32.0)
+	UITheme.style_compact_button(save_btn, UITheme.mob_font(9, 11), true)
+	save_btn.pressed.connect(func() -> void:
+		AudioManager.play("coin_bag", 0.05, -4.0)
+		GameConfig.set_profile_customization(_draft_name, _draft_avatar_id, _draft_title, _draft_banner_id, _draft_motto)
+		if is_instance_valid(_custom_status_lbl):
+			_custom_status_lbl.text = "Profile saved!"
+	)
+	p3.add_child(save_btn)
+
+	_refresh_customize_controls()
+
+
+func _refresh_customize_controls() -> void:
+	if is_instance_valid(_title_cycle_btn):
+		var t_lbl := _draft_title if _draft_title != "" else ("Auto (%s)" % GameConfig.get_adventurer_rank_title())
+		_title_cycle_btn.text = t_lbl + "  ▾"
+	for ab in _avatar_btns:
+		var aid := str(ab.get_meta("avatar_id", ""))
+		var sel := (aid == _draft_avatar_id)
+		var norm := UITheme.make_box_sb(UITheme.OAK_MID if sel else UITheme.OAK_DARK, UITheme.GOLD_BORDER_BRIGHT if sel else UITheme.GOLD_BORDER_SUBTLE, 2 if sel else 1, 6)
+		ab.add_theme_stylebox_override("normal", norm)
+		ab.add_theme_stylebox_override("hover", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_BRIGHT, 2, 6))
+		ab.add_theme_stylebox_override("pressed", norm)
+		ab.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for bb in _banner_btns:
+		var bid := str(bb.get_meta("banner_id", ""))
+		var spec := GameConfig.get_profile_banner_spec(bid)
+		var b_col: Color = spec.get("border", UITheme.GOLD_BORDER)
+		var bg_col: Color = spec.get("bg", UITheme.OAK_DARK)
+		var sel := (bid == _draft_banner_id)
+		var sb := UITheme.make_box_sb(bg_col, b_col if sel else Color(b_col.r, b_col.g, b_col.b, 0.45), 2 if sel else 1, 5)
+		bb.add_theme_stylebox_override("normal", sb)
+		bb.add_theme_stylebox_override("hover", UITheme.make_box_sb(bg_col.lightened(0.08), b_col, 2, 5))
+		bb.add_theme_stylebox_override("pressed", sb)
+		bb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		bb.add_theme_color_override("font_color", spec.get("accent", UITheme.GOLD_TEXT))
+	_apply_identity_preview(_draft_name, _draft_avatar_id, _draft_title, _draft_banner_id, _draft_motto)
 
 
 func _refresh_all() -> void:

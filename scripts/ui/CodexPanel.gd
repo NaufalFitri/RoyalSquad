@@ -111,6 +111,9 @@ const SUIT_ROWS := [
 	{"suit": CardData.Suit.DIAMOND, "faction": "ARCHER", "role": "Marksman", "skill": "Piercing Volley"},
 ]
 const RECORD_HANDS := [
+	"IMPOSSIBLE: OCTET IMPERIAL", "IMPOSSIBLE: 7 OF A KIND", "IMPOSSIBLE: FULL MANSION",
+	"IMPOSSIBLE: 6 OF A KIND", "IMPOSSIBLE: TWIN TRIPS",
+	"MYTH: 5 OF A KIND FLUSH", "MYTH: FLUSH HOUSE", "MYTH: 4 OF A KIND FLUSH", "MYTH: 5 OF A KIND",
 	"ROYAL FLUSH", "STRAIGHT FLUSH", "FOUR OF A KIND", "FULL HOUSE",
 	"FLUSH", "STRAIGHT", "THREE OF A KIND", "TWO PAIR", "PAIR",
 ]
@@ -902,9 +905,10 @@ func _hint(page: Control, text: String, y: float = 70.0) -> void:
 	var px := (page.size.x - pw) * 0.5
 	var py := y - 2.0
 	var slip := TextureRect.new()
-	slip.texture = TEX_PARCHMENT_SMALL
+	slip.texture = UITheme.make_hd_parchment_texture(int(pw), int(ph), false)
 	slip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	slip.stretch_mode = TextureRect.STRETCH_SCALE
+	slip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	slip.position = Vector2(px, py)
 	slip.size = Vector2(pw, ph)
 	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -978,7 +982,7 @@ func _owned_relics() -> Array:
 
 func _build_profile() -> void:
 	var hand_count: int = hud.hand.size() if hud != null else 0
-	var hand_max: int = hud.MAX_HAND_SIZE if hud != null else 5
+	var hand_max: int = hud._get_max_hand_size() if (hud != null and hud.has_method("_get_max_hand_size")) else (hud.MAX_HAND_SIZE if hud != null else 5)
 	var deck_count: int = hud.deck.size() if hud != null else 0
 	var phase := "COMBAT" if (wave_spawner != null and wave_spawner.is_wave_active) else "PREP"
 	var wave_max: int = wave_spawner.max_waves if wave_spawner != null else 0
@@ -1003,20 +1007,38 @@ func _build_profile() -> void:
 
 	_heading(_right_page, "SQUAD")
 	var any := false
-	var y := 64.0
 	if board_manager != null:
+		var squad_sc := ScrollContainer.new()
+		squad_sc.position = Vector2(4.0, 62.0)
+		squad_sc.size = Vector2(_right_page.size.x - 8.0, _right_page.size.y - 84.0)
+		squad_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		squad_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		_right_page.add_child(squad_sc)
+		_style_scrollbar(squad_sc)
+
+		var squad_vb := VBoxContainer.new()
+		squad_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		squad_vb.add_theme_constant_override("separation", 2)
+		squad_sc.add_child(squad_vb)
+
+		var row_w := _right_page.size.x - 22.0
 		for i in range(board_manager.slot_cards.size()):
 			var c: CardData = board_manager.slot_cards[i]
 			if c == null:
 				continue
 			any = true
+			var row := Control.new()
+			row.custom_minimum_size = Vector2(row_w, 22.0)
+			squad_vb.add_child(row)
 			if not c.is_joker and _suit_tex.has(c.suit):
-				_make_icon(_right_page, _suit_tex[c.suit], Vector2(8, y + 2), 16.0)
+				_make_icon(row, _suit_tex[c.suit], Vector2(4, 3), 16.0)
 			var txt := c.card_name.to_upper() if c.is_joker else "%s  %s" % [c.get_rank_label(), c.card_name.to_upper()]
-			_make_label(_right_page, txt, Vector2(30, y), Vector2(_right_page.size.x - 30 - 46, 20), 11, COLOR_BODY)
+			var name_l := _make_label(row, txt, Vector2(26, 1), Vector2(row_w - 68.0, 20), 11, COLOR_BODY)
+			name_l.clip_text = true
 			var tier_col := COLOR_VALUE if c.evolution_tier <= 1 else COLOR_GOOD
-			_make_label(_right_page, "T%d" % c.evolution_tier, Vector2(_right_page.size.x - 44, y), Vector2(36, 20), 10, tier_col, false, HORIZONTAL_ALIGNMENT_RIGHT)
-			y += 24.0
+			_make_label(row, "T%d" % c.evolution_tier, Vector2(row_w - 38.0, 1), Vector2(36, 20), 10, tier_col, false, HORIZONTAL_ALIGNMENT_RIGHT)
+		if not any:
+			squad_sc.queue_free()
 	if not any:
 		_seal(_right_page, 88.0, 56.0)
 		_hint(_right_page, "No units placed yet.\nPlay cards from your\nhand to form a poker\nhand.", 154.0)
@@ -1111,7 +1133,7 @@ func _build_cards() -> void:
 	var grid_w := slot_w * 6.0 + float(h_sep) * 5.0
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(floorf((_right_page.size.x - (grid_w + 14.0)) * 0.5), 90.0)
-	sc.size = Vector2(grid_w + 14.0, _right_page.size.y - 100.0)
+	sc.size = Vector2(grid_w + 14.0, _right_page.size.y - 110.0)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_right_page.add_child(sc)
@@ -1211,14 +1233,22 @@ func _build_relics() -> void:
 	else:
 		if selected_relic_id == "" or not _owned_relics().any(func(e): return str(e.get("id", "")) == selected_relic_id):
 			selected_relic_id = str(owned[0].get("id", ""))
-		# Single-column compact list: all 13 relics fit on the page, no scrolling.
+		# Scrollable single-column compact list supporting all vault/run relics cleanly above the footer.
+		var rel_sc := ScrollContainer.new()
+		rel_sc.position = Vector2(3.0, 61.0)
+		rel_sc.size = Vector2(_left_page.size.x - 6.0, _left_page.size.y - 82.0)
+		rel_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		rel_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		_left_page.add_child(rel_sc)
+		_style_scrollbar(rel_sc)
+
 		var grid := GridContainer.new()
 		grid.columns = 1
-		grid.position = Vector2(3, 61)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_theme_constant_override("h_separation", 0)
-		grid.add_theme_constant_override("v_separation", 0)
-		_left_page.add_child(grid)
-		var cell_w := _left_page.size.x - 6.0
+		grid.add_theme_constant_override("v_separation", 1)
+		rel_sc.add_child(grid)
+		var cell_w := _left_page.size.x - 20.0
 		for entry in owned:
 			var id := str(entry.get("id", ""))
 			var btn := Button.new()
@@ -1274,24 +1304,44 @@ func _build_relics() -> void:
 		icon_y += 60.0
 	else:
 		icon_y += 8.0
-	_make_label(_right_page, str(sel.get("name", "")).to_upper(), Vector2(4, icon_y), Vector2(_right_page.size.x - 8, 18), 11, COLOR_VALUE, true, HORIZONTAL_ALIGNMENT_CENTER, false)
-	# Parchment panel from hud_assets.png behind the lore text, sized to fit the full description.
+	var rel_title := _make_label(_right_page, str(sel.get("name", "")).to_upper(), Vector2(4, icon_y), Vector2(_right_page.size.x - 8, 18), 11, COLOR_VALUE, true, HORIZONTAL_ALIGNMENT_CENTER, false)
+	rel_title.clip_text = true
+	# Parchment panel from hud_assets.png behind the lore text, sized cleanly with scroll overflow support.
 	var pw := _right_page.size.x * 0.92
 	var px := (_right_page.size.x - pw) * 0.5
 	var py := icon_y + 22.0
 	var ph := minf(pw / 1.9, _right_page.size.y - 22.0 - py)
 	ph = maxf(ph, 70.0)
 	var paper := TextureRect.new()
-	paper.texture = TEX_PARCHMENT_MEDIUM
+	paper.texture = UITheme.make_hd_parchment_texture(int(pw), int(ph), false)
 	paper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	paper.stretch_mode = TextureRect.STRETCH_SCALE
+	paper.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	paper.position = Vector2(px, py)
 	paper.size = Vector2(pw, ph)
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_right_page.add_child(paper)
-	var desc := _make_label(_right_page, str(sel.get("desc", "")), Vector2(px + 12.0, py + 8.0), Vector2(pw - 24.0, ph - 16.0), 10 if (GameConfig != null and GameConfig.is_mobile_layout()) else 8, COLOR_BODY, false, HORIZONTAL_ALIGNMENT_CENTER, true)
+	var desc_sc := ScrollContainer.new()
+	desc_sc.position = Vector2(px + 10.0, py + 6.0)
+	desc_sc.size = Vector2(pw - 20.0, ph - 12.0)
+	desc_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	desc_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_right_page.add_child(desc_sc)
+	_style_scrollbar(desc_sc)
+
+	var desc := Label.new()
+	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(pw - 32.0, ph - 16.0)
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc.add_theme_font_override("font", FONT_PIXEL)
+	desc.add_theme_font_size_override("font_size", 10 if (GameConfig != null and GameConfig.is_mobile_layout()) else 8)
+	desc.add_theme_color_override("font_color", COLOR_BODY)
 	desc.add_theme_constant_override("line_spacing", 3)
+	desc.text = str(sel.get("desc", ""))
+	desc_sc.add_child(desc)
 
 func _on_relic_row_pressed(id: String) -> void:
 	selected_relic_id = id
@@ -1338,29 +1388,47 @@ func _build_records() -> void:
 	var s: Dictionary = hud.codex_stats if hud != null else {}
 	var hand_counts: Dictionary = s.get("hand_counts", {})
 	_heading(_left_page, "FUSED HANDS")
-	var y := 62.0
+	var rec_sc := ScrollContainer.new()
+	rec_sc.position = Vector2(2.0, 60.0)
+	rec_sc.size = Vector2(_left_page.size.x - 4.0, _left_page.size.y - 114.0)
+	rec_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rec_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_left_page.add_child(rec_sc)
+	_style_scrollbar(rec_sc)
+
+	var rec_vb := VBoxContainer.new()
+	rec_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rec_vb.add_theme_constant_override("separation", 1)
+	rec_sc.add_child(rec_vb)
+
 	var total := 0
+	var row_w := _left_page.size.x - 18.0
 	for i in range(RECORD_HANDS.size()):
 		var hand_name: String = RECORD_HANDS[i]
 		var n := int(hand_counts.get(hand_name, 0))
 		total += n
+		var r_ctrl := Control.new()
+		r_ctrl.custom_minimum_size = Vector2(row_w, 17.5)
+		rec_vb.add_child(r_ctrl)
 		if i % 2 == 1:
 			var band := ColorRect.new()
 			band.color = Color(0.45, 0.30, 0.14, 0.06)
-			band.position = Vector2(2, y - 0.5)
-			band.size = Vector2(_left_page.size.x - 4, 17.5)
+			band.position = Vector2(0.0, 0.0)
+			band.size = Vector2(row_w, 17.5)
 			band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_left_page.add_child(band)
-		_make_label(_left_page, hand_name, Vector2(6, y), Vector2(_left_page.size.x - 62, 17), 10, COLOR_BODY if n == 0 else COLOR_VALUE)
-		_make_label(_left_page, "x%d" % n, Vector2(_left_page.size.x - 52, y), Vector2(46, 17), 10, COLOR_DIM if n == 0 else COLOR_HEADING, false, HORIZONTAL_ALIGNMENT_RIGHT)
-		y += 17.5
-	_divider(_left_page, y + 3.0)
-	_make_label(_left_page, "TOTAL FUSIONS", Vector2(6, y + 8.0), Vector2(170, 17), 10, COLOR_BODY)
-	_make_label(_left_page, "x%d" % total, Vector2(_left_page.size.x - 52, y + 8.0), Vector2(46, 17), 10, COLOR_HEADING, false, HORIZONTAL_ALIGNMENT_RIGHT)
+			r_ctrl.add_child(band)
+		var hl := _make_label(r_ctrl, hand_name, Vector2(4, 0), Vector2(row_w - 50.0, 17), 9, COLOR_BODY if n == 0 else COLOR_VALUE)
+		hl.clip_text = true
+		_make_label(r_ctrl, "x%d" % n, Vector2(row_w - 46.0, 0), Vector2(42, 17), 9, COLOR_DIM if n == 0 else COLOR_HEADING, false, HORIZONTAL_ALIGNMENT_RIGHT)
+	var foot_y := _left_page.size.y - 46.0
+	_divider(_left_page, foot_y)
+	_make_label(_left_page, "TOTAL FUSIONS", Vector2(6, foot_y + 5.0), Vector2(170, 17), 10, COLOR_BODY)
+	_make_label(_left_page, "x%d" % total, Vector2(_left_page.size.x - 52, foot_y + 5.0), Vector2(46, 17), 10, COLOR_HEADING, false, HORIZONTAL_ALIGNMENT_RIGHT)
 
 	_heading(_right_page, "BEST HAND", true)
 	var best := str(s.get("best_hand", "No Hand"))
 	_make_icon(_right_page, preload("res://assets/sprites/ui/codex_sheet/shield.png"), Vector2(_right_page.size.x * 0.5 - 18.0, 64.0), 36.0)
-	_make_label(_right_page, best, Vector2(0, 104), Vector2(_right_page.size.x, 28), 15, COLOR_HEADING, true, HORIZONTAL_ALIGNMENT_CENTER)
+	var best_lbl := _make_label(_right_page, best, Vector2(6, 102), Vector2(_right_page.size.x - 12.0, 32), 12, COLOR_HEADING, true, HORIZONTAL_ALIGNMENT_CENTER, true)
+	best_lbl.clip_text = true
 	_make_label(_right_page, "Best hand seen on\nyour board.", Vector2(10, 136), Vector2(_right_page.size.x - 20, 36), 9, COLOR_DIM, false, HORIZONTAL_ALIGNMENT_CENTER, true)
 	_hint(_right_page, "Fuse a poker hand\nbetween waves to raise\nits tier and record it\nhere.", 178.0)

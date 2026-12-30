@@ -218,6 +218,7 @@ func _build_header() -> void:
 	res_box.add_child(g_ico)
 
 	_gold_lbl = Label.new()
+	_gold_lbl.clip_text = true
 	_gold_lbl.position = Vector2(28.0, 5.0 if is_mob else 3.0)
 	_gold_lbl.size = Vector2(84.0 if is_mob else 68.0, 20.0)
 	_gold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -236,6 +237,7 @@ func _build_header() -> void:
 	res_box.add_child(e_ico)
 
 	_ember_lbl = Label.new()
+	_ember_lbl.clip_text = true
 	_ember_lbl.position = Vector2(142.0 if is_mob else 126.0, 5.0 if is_mob else 3.0)
 	_ember_lbl.size = Vector2(58.0 if is_mob else 46.0, 20.0)
 	_ember_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -289,10 +291,10 @@ func _build_forge_view() -> void:
 	_forge_view.add_child(rack)
 
 	var rack_lbl := Label.new()
+	rack_lbl.clip_text = true
 	rack_lbl.text = "SELECT CARD"
 	rack_lbl.position = Vector2(4.0, 5.0)
 	rack_lbl.size = Vector2(rack_w - 8.0, 18.0)
-	rack_lbl.clip_text = true
 	rack_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rack_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	rack_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 11))
@@ -400,10 +402,10 @@ func _build_forge_view() -> void:
 	stage.add_child(action_col)
 
 	var smith_hdr := Label.new()
+	smith_hdr.clip_text = true
 	smith_hdr.text = "BLACKSMITH"
 	smith_hdr.position = Vector2(6.0, 5.0)
 	smith_hdr.size = Vector2(action_col.size.x - 12.0, 15.0 if is_mob else 13.0)
-	smith_hdr.clip_text = true
 	smith_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	smith_hdr.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	smith_hdr.add_theme_font_size_override("font_size", UITheme.mob_font(7, 10))
@@ -431,10 +433,10 @@ func _build_forge_view() -> void:
 	quote_box.add_child(_smith_quote_lbl)
 
 	var cost_hdr := Label.new()
+	cost_hdr.clip_text = true
 	cost_hdr.text = "FORGE COST"
 	cost_hdr.position = Vector2(6.0, 79.0)
 	cost_hdr.size = Vector2(action_col.size.x - 12.0, 14.0 if is_mob else 12.0)
-	cost_hdr.clip_text = true
 	cost_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cost_hdr.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	cost_hdr.add_theme_font_size_override("font_size", UITheme.mob_font(7, 9))
@@ -457,6 +459,7 @@ func _build_forge_view() -> void:
 	cost_pill.add_child(cg_ico)
 
 	_cost_gold_lbl = Label.new()
+	_cost_gold_lbl.clip_text = true
 	_cost_gold_lbl.position = Vector2(28.0 if is_mob else 26.0, 3.0 if is_mob else 2.0)
 	_cost_gold_lbl.size = Vector2(64.0 if is_mob else 46.0, 20.0)
 	_cost_gold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -474,6 +477,7 @@ func _build_forge_view() -> void:
 	cost_pill.add_child(ce_ico)
 
 	_cost_ember_lbl = Label.new()
+	_cost_ember_lbl.clip_text = true
 	_cost_ember_lbl.position = Vector2(ce_ico.position.x + 21.0, 3.0 if is_mob else 2.0)
 	_cost_ember_lbl.size = Vector2(46.0 if is_mob else 34.0, 20.0)
 	_cost_ember_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -527,34 +531,35 @@ func _build_forge_view() -> void:
 	orig_box.add_child(_orig_tex)
 
 	var orig_tag := Label.new()
+	orig_tag.clip_text = true
 	orig_tag.text = "CURRENT"
 	orig_tag.position = Vector2(76.0, 8.0)
 	orig_tag.size = Vector2(plaque_w - 82.0, 16.0)
-	orig_tag.clip_text = true
 	orig_tag.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	orig_tag.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 	orig_tag.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	orig_box.add_child(orig_tag)
 
 	_orig_name_lbl = Label.new()
+	_orig_name_lbl.clip_text = true
 	_orig_name_lbl.position = Vector2(76.0, 26.0)
 	_orig_name_lbl.size = Vector2(plaque_w - 82.0, 20.0)
-	_orig_name_lbl.clip_text = true
 	_orig_name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	_orig_name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 	_orig_name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	orig_box.add_child(_orig_name_lbl)
 
 	_orig_lvl_lbl = Label.new()
+	_orig_lvl_lbl.clip_text = true
 	_orig_lvl_lbl.position = Vector2(76.0, 48.0)
 	_orig_lvl_lbl.size = Vector2(plaque_w - 82.0, 18.0)
-	_orig_lvl_lbl.clip_text = true
 	_orig_lvl_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	_orig_lvl_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	_orig_lvl_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
 	orig_box.add_child(_orig_lvl_lbl)
 
 	_orig_stats_lbl = Label.new()
+	_orig_stats_lbl.clip_text = true
 	_orig_stats_lbl.position = Vector2(76.0, 72.0)
 	_orig_stats_lbl.size = Vector2(plaque_w - 82.0, 28.0)
 	_orig_stats_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -601,34 +606,35 @@ func _build_forge_view() -> void:
 	_up_frame.add_child(_up_tex)
 
 	var up_tag := Label.new()
+	up_tag.clip_text = true
 	up_tag.text = "NEXT LEVEL"
 	up_tag.position = Vector2(76.0, 8.0)
 	up_tag.size = Vector2(plaque_w - 82.0, 16.0)
-	up_tag.clip_text = true
 	up_tag.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	up_tag.add_theme_font_size_override("font_size", UITheme.mob_font(8, 10))
 	up_tag.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_up_frame.add_child(up_tag)
 
 	_up_name_lbl = Label.new()
+	_up_name_lbl.clip_text = true
 	_up_name_lbl.position = Vector2(76.0, 26.0)
 	_up_name_lbl.size = Vector2(plaque_w - 82.0, 20.0)
-	_up_name_lbl.clip_text = true
 	_up_name_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	_up_name_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(9, 12))
 	_up_name_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 	_up_frame.add_child(_up_name_lbl)
 
 	_up_lvl_lbl = Label.new()
+	_up_lvl_lbl.clip_text = true
 	_up_lvl_lbl.position = Vector2(76.0, 48.0)
 	_up_lvl_lbl.size = Vector2(plaque_w - 82.0, 18.0)
-	_up_lvl_lbl.clip_text = true
 	_up_lvl_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	_up_lvl_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(8, 11))
 	_up_lvl_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
 	_up_frame.add_child(_up_lvl_lbl)
 
 	_up_stats_lbl = Label.new()
+	_up_stats_lbl.clip_text = true
 	_up_stats_lbl.position = Vector2(76.0, 68.0)
 	_up_stats_lbl.size = Vector2(plaque_w - 82.0, 20.0)
 	_up_stats_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
@@ -637,9 +643,9 @@ func _build_forge_view() -> void:
 	_up_frame.add_child(_up_stats_lbl)
 
 	_up_delta_lbl = Label.new()
+	_up_delta_lbl.clip_text = true
 	_up_delta_lbl.position = Vector2(76.0, 90.0 if is_mob else 88.0)
 	_up_delta_lbl.size = Vector2(plaque_w - 82.0, 18.0)
-	_up_delta_lbl.clip_text = true
 	_up_delta_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
 	_up_delta_lbl.add_theme_font_size_override("font_size", UITheme.mob_font(7, 10))
 	_up_delta_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
@@ -968,10 +974,10 @@ func _refresh_anvil_stage() -> void:
 			if _smith_quote_lbl != null:
 				_smith_quote_lbl.text = "\"Even iron answers to coin—bring %d more Gold!\"" % (g_cost - GameConfig.treasury_gold)
 		else:
-			_status_lbl.text = "Need %d more Forge Ember (earned each wave)." % (e_cost - GameConfig.forge_embers)
+			_status_lbl.text = "Need %d more Forge Shard (earned each wave)." % (e_cost - GameConfig.forge_embers)
 			_status_lbl.add_theme_color_override("font_color", UITheme.BURGUNDY_TEXT)
 			if _smith_quote_lbl != null:
-				_smith_quote_lbl.text = "\"Stoke the coals—we need %d more Forge Ember!\"" % (e_cost - GameConfig.forge_embers)
+				_smith_quote_lbl.text = "\"Stoke the coals—we need %d more Forge Shard!\"" % (e_cost - GameConfig.forge_embers)
 
 
 func _refresh_tiers_preview() -> void:

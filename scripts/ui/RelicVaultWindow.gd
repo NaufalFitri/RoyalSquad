@@ -157,12 +157,12 @@ func _make_glow_tex() -> GradientTexture2D:
 
 func _build_header(is_mob: bool) -> void:
 	var ribbon := TextureRect.new()
-	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.texture = UITheme.make_hd_ribbon_texture(238, 38, false)
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((_win_w - 238.0) * 0.5, 6.0)
 	ribbon.size = Vector2(238.0, 38.0)
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_win.add_child(ribbon)
 
@@ -181,7 +181,8 @@ func _build_header(is_mob: bool) -> void:
 	ribbon.add_child(title)
 
 	_hdr_count_lbl = Label.new()
-	_hdr_count_lbl.text = "0 / 12 COLLECTED"
+	_hdr_count_lbl.clip_text = true
+	_hdr_count_lbl.text = "0 / %d COLLECTED" % RelicCatalog.get_all_relics().size()
 	_hdr_count_lbl.position = Vector2(18.0, 18.0)
 	_hdr_count_lbl.size = Vector2(210.0, 20.0)
 	_hdr_count_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
@@ -192,9 +193,10 @@ func _build_header(is_mob: bool) -> void:
 	_win.add_child(_hdr_count_lbl)
 
 	var rule_hint := Label.new()
-	rule_hint.text = "SINGLE-USE · CONSUMED WHEN RUN ENDS"
-	rule_hint.position = Vector2(_win_w - 306.0, 18.0)
-	rule_hint.size = Vector2(256.0, 20.0)
+	rule_hint.clip_text = true
+	rule_hint.text = "1 COM/UNC · 1 RARE/EPIC · 1 LEGEND · SINGLE-USE"
+	rule_hint.position = Vector2(_win_w - 328.0, 18.0)
+	rule_hint.size = Vector2(278.0, 20.0)
 	rule_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	rule_hint.add_theme_font_override("font", UITheme.FONT_BODY)
 	rule_hint.add_theme_font_size_override("font_size", 9 if is_mob else 8)
@@ -386,6 +388,7 @@ func _build_curator_desk(is_mob: bool) -> void:
 	altar.add_child(_show_name)
 
 	_show_faction = Label.new()
+	_show_faction.clip_text = true
 	_show_faction.position = Vector2(meta_x, 52.0)
 	_show_faction.size = Vector2(meta_w, 16.0)
 	_show_faction.clip_text = true
@@ -456,7 +459,7 @@ func _build_curator_desk(is_mob: bool) -> void:
 	satchel.add_child(seal_ico)
 
 	_loadout_hdr = Label.new()
-	_loadout_hdr.text = "EXPEDITION SATCHEL (0 / %d)" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+	_loadout_hdr.text = "SATCHEL (0/%d) · 1 C/U · 1 R/E · 1 LEG" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
 	_loadout_hdr.position = Vector2(34.0, 7.0)
 	_loadout_hdr.size = Vector2(right_w - 44.0, 16.0)
 	_loadout_hdr.add_theme_font_override("font", UITheme.FONT_DISPLAY)
@@ -607,10 +610,17 @@ func _build_confirm_modal(is_mob: bool) -> void:
 func _refresh_all() -> void:
 	var valid_staged: Array[String] = []
 	var rem := GameConfig.get_remaining_prep_slots()
+	var used_slots: Array[int] = []
+	for pid in GameConfig.get_prepared_relics():
+		var pslot := RelicCatalog.get_loadout_slot_index(pid)
+		if pslot >= 0 and not used_slots.has(pslot):
+			used_slots.append(pslot)
 	for sid in _staged_ids:
-		if GameConfig.owns_relic_in_vault(sid) and not GameConfig.is_relic_prepared_for_run(sid) and not valid_staged.has(sid):
+		var sslot := RelicCatalog.get_loadout_slot_index(sid)
+		if GameConfig.owns_relic_in_vault(sid) and not GameConfig.is_relic_prepared_for_run(sid) and not valid_staged.has(sid) and sslot >= 0 and not used_slots.has(sslot):
 			if valid_staged.size() < rem:
 				valid_staged.append(sid)
+				used_slots.append(sslot)
 	_staged_ids = valid_staged
 
 	var owned_count := GameConfig.get_vault_relics().size()
@@ -651,16 +661,16 @@ func _rebuild_gallery_shelves() -> void:
 
 	var sw := _shelf_slots_layer.size.x
 	var sh := _shelf_slots_layer.size.y
-	# Distribute all 14 relics cleanly across the 3 mahogany cabinet bays & 3 oak shelves (5 + 5 + 4):
+	# Distribute all 15 relics cleanly across the 3 mahogany cabinet bays & 3 oak shelves (5 + 5 + 5):
 	var row_cols: Array = [
 		[0.152, 0.376, 0.500, 0.624, 0.848],
 		[0.152, 0.376, 0.500, 0.624, 0.848],
-		[0.152, 0.415, 0.585, 0.848],
+		[0.152, 0.376, 0.500, 0.624, 0.848],
 	]
 	var row_ys: Array[float] = [0.270, 0.518, 0.708]
 	var all_relics := RelicCatalog.get_all_relics()
 
-	for idx in range(mini(all_relics.size(), 14)):
+	for idx in range(mini(all_relics.size(), 15)):
 		var r: Dictionary = all_relics[idx]
 		var rid := str(r.get("id", ""))
 		var row_i := 0 if idx < 5 else (1 if idx < 10 else 2)
@@ -850,12 +860,14 @@ func _refresh_loadout() -> void:
 	var total_selected := total_committed + _staged_ids.size()
 
 	if _loadout_hdr != null:
-		_loadout_hdr.text = "EXPEDITION SATCHEL (%d / %d) · %d ARMED" % [total_selected, GameConfig.MAX_ACTIVE_RELICS_PER_RUN, total_committed]
+		_loadout_hdr.text = "SATCHEL (%d/%d) · 1 C/U · 1 R/E · 1 LEG" % [total_selected, GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
 
 	var is_owned := GameConfig.owns_relic_in_vault(_selected_id)
 	var is_armed := GameConfig.is_relic_prepared_for_run(_selected_id)
 	var is_staged := _staged_ids.has(_selected_id)
-	var rem := GameConfig.get_remaining_prep_slots()
+	var prep_check := GameConfig.can_prepare_relic_with_batch(_selected_id, _staged_ids)
+	var sel_slot_idx := RelicCatalog.get_loadout_slot_index(_selected_id)
+	var sel_slot_short := RelicCatalog.get_loadout_slot_short_label(sel_slot_idx)
 
 	if _stage_btn != null:
 		if is_armed:
@@ -867,46 +879,75 @@ func _refresh_loadout() -> void:
 		elif not is_owned:
 			_stage_btn.text = "NOT OWNED"
 			_stage_btn.disabled = true
-		elif _staged_ids.size() >= rem:
-			_stage_btn.text = "SATCHEL FULL (%d)" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+		elif not bool(prep_check.get("ok", false)):
+			var reason := str(prep_check.get("reason", ""))
+			if reason == "tier_taken":
+				_stage_btn.text = "%s SLOT FULL" % str(prep_check.get("slot_label", "TIER"))
+			else:
+				_stage_btn.text = "SATCHEL FULL (%d)" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
 			_stage_btn.disabled = true
 		else:
-			_stage_btn.text = "STAGE RELIC"
+			_stage_btn.text = "STAGE (%s)" % sel_slot_short
 			_stage_btn.disabled = false
 
 	if _confirm_btn != null:
 		_confirm_btn.disabled = _staged_ids.is_empty()
 		_confirm_btn.text = "SEAL %d FOR RUN" % _staged_ids.size() if not _staged_ids.is_empty() else "SEAL FOR RUN"
 
-	var display_items: Array[Dictionary] = []
+	var slot_items: Array[Dictionary] = [{}, {}, {}]
 	for rid in prepared:
-		display_items.append({"id": rid, "state": "armed"})
+		var s_idx := RelicCatalog.get_loadout_slot_index(rid)
+		if s_idx >= 0 and s_idx < slot_items.size() and slot_items[s_idx].is_empty():
+			slot_items[s_idx] = {"id": rid, "state": "armed"}
 	for rid in _staged_ids:
-		display_items.append({"id": rid, "state": "staged"})
+		var s_idx := RelicCatalog.get_loadout_slot_index(rid)
+		if s_idx >= 0 and s_idx < slot_items.size() and slot_items[s_idx].is_empty():
+			slot_items[s_idx] = {"id": rid, "state": "staged"}
 
 	for i in range(_loadout_slots.size()):
 		var slot := _loadout_slots[i]
 		for ch in slot.get_children():
 			slot.remove_child(ch)
 			ch.queue_free()
-		if i >= display_items.size():
+		var item: Dictionary = slot_items[i] if i < slot_items.size() else {}
+		var tier_col := RelicCatalog.get_loadout_slot_color(i)
+		var tier_short := RelicCatalog.get_loadout_slot_short_label(i)
+		var tier_full := RelicCatalog.get_loadout_slot_label(i)
+		if item.is_empty():
+			slot.tooltip_text = "%s Slot — Stage 1 %s relic for this run." % [tier_full, tier_full.to_lower()]
 			slot.add_theme_stylebox_override("panel", UITheme.make_box_sb(
-				Color(0.085, 0.030, 0.032, 0.94), UITheme.GOLD_BORDER_SUBTLE, 2, 16
+				Color(0.085, 0.030, 0.032, 0.94), Color(tier_col.r, tier_col.g, tier_col.b, 0.55), 2, 16
 			))
 			var empty_lbl := Label.new()
 			empty_lbl.text = "+"
-			empty_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			empty_lbl.position = Vector2(0.0, 2.0)
+			empty_lbl.size = Vector2(slot.custom_minimum_size.x, 28.0)
 			empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			empty_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
-			empty_lbl.add_theme_font_size_override("font_size", 12)
-			empty_lbl.add_theme_color_override("font_color", Color(0.70, 0.56, 0.34, 0.45))
+			empty_lbl.add_theme_font_size_override("font_size", 11)
+			empty_lbl.add_theme_color_override("font_color", Color(tier_col.r, tier_col.g, tier_col.b, 0.65))
 			slot.add_child(empty_lbl)
+
+			var tier_lbl := Label.new()
+			tier_lbl.text = tier_short
+			tier_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			tier_lbl.offset_left = 2.0
+			tier_lbl.offset_right = -2.0
+			tier_lbl.offset_top = -13.0
+			tier_lbl.offset_bottom = -2.0
+			tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tier_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			tier_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+			tier_lbl.add_theme_font_size_override("font_size", 5)
+			tier_lbl.add_theme_color_override("font_color", Color(tier_col.r, tier_col.g, tier_col.b, 0.85))
+			slot.add_child(tier_lbl)
 			continue
 
-		var item: Dictionary = display_items[i]
 		var rid := str(item["id"])
 		var is_item_armed := str(item["state"]) == "armed"
+		var rel_info := RelicCatalog.get_relic(rid)
+		slot.tooltip_text = "%s (%s)\n%s" % [str(rel_info.get("name", rid)), tier_full, str(rel_info.get("desc", ""))]
 		slot.add_theme_stylebox_override("panel", UITheme.make_box_sb(
 			Color(0.10, 0.16, 0.10, 0.96) if is_item_armed else Color(0.18, 0.12, 0.05, 0.96),
 			UITheme.GREEN_BORDER if is_item_armed else UITheme.GOLD_BORDER_BRIGHT,
@@ -965,7 +1006,8 @@ func _on_stage_pressed() -> void:
 		_staged_ids.erase(_selected_id)
 		AudioManager.play("ui_click", 0.05, -6.0)
 	else:
-		if _staged_ids.size() >= GameConfig.get_remaining_prep_slots():
+		var prep_check := GameConfig.can_prepare_relic_with_batch(_selected_id, _staged_ids)
+		if not bool(prep_check.get("ok", false)):
 			return
 		_staged_ids.append(_selected_id)
 		AudioManager.play("card_flip", 0.04, -4.0)

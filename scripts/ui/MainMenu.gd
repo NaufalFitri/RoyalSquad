@@ -35,6 +35,7 @@ const ProfileDossierWindowScript := preload("res://scripts/ui/ProfileDossierWind
 const RelicVaultWindowScript := preload("res://scripts/ui/RelicVaultWindow.gd")
 const RelicCatalogScript := preload("res://scripts/data/RelicCatalog.gd")
 const GuildFutureStationWindowScript := preload("res://scripts/ui/GuildFutureStationWindow.gd")
+const MailboxWindowScript := preload("res://scripts/ui/MailboxWindow.gd")
 
 const COLOR_GOLD := UITheme.GOLD_TEXT
 const COLOR_TEXT := UITheme.CREAM_TEXT
@@ -53,7 +54,7 @@ const DIFFICULTIES := [
 const BOOK_FRAME_PATH_FMT := "res://assets/sprites/HUD/book/open/frames/open_%02d.png"
 const BOOK_FRAME_COUNT := 16
 const GUIDE_BOOK_SCALE := 1.25
-const GUIDE_BOOK_REST_SCALE := 1.09
+const GUIDE_BOOK_REST_SCALE := 1.0
 const GUIDE_BOOK_POS := Vector2(172.5, 80.0)
 const GUIDE_BOOK_SIZE := Vector2(492.0, 336.0) * GUIDE_BOOK_SCALE
 const GUIDE_SLIDE_DISTANCE := 0.0
@@ -70,7 +71,7 @@ const LOADING_TIPS := [
 	"Matching suits and ranks trigger Royal Fusion.",
 	"Drag cards onto the 5 arena pedestals to summon units.",
 	"Press the START WAVE orb when your squad is ready.",
-	"Spend gold on cards (10 G) and Merchant Relics (160 G) between waves.",
+	"Spend gold on cards (10 G) and Merchant Relics (from 160 G) between waves.",
 	"Only one troop can stand on a pedestal at a time.",
 	"In Protect Tower, guard the Royal Tower for 10 waves.",
 ]
@@ -109,7 +110,7 @@ const EMPORIUM_CHAMPIONS := [
 		"tag": "WILDCARD · ROYAL",
 		"price": "WILD",
 		"icon": "card:joker_sun",
-		"desc": "Counts as any suit or rank in Poker Fusion and adopts the hand's champion suit.",
+		"desc": "Counts as any suit or rank in Poker Fusion, adopting the winning suit.",
 	},
 	{
 		"name": "Apprentice Seer (Moon)",
@@ -147,14 +148,14 @@ const EMPORIUM_ASCENDED := [
 		"tag": "STR. FLUSH · ★6",
 		"price": "+28%",
 		"icon": "res://assets/sprites/units/BaseElf.png",
-		"desc": "Form a Straight Flush to crown a fusion-locked Sovereign (+28% inherited stats from 4 allies).",
+		"desc": "Form a Straight Flush to crown a Sovereign (+28% inherited stats from 4 allies).",
 	},
 	{
 		"name": "Royal Monarch",
 		"tag": "ROYAL FLUSH · ★7",
 		"price": "+35%",
 		"icon": "res://assets/sprites/units/MonarchWyvern.png",
-		"desc": "Form 10-J-Q-K-A of one suit for the ultimate fusion-locked Monarch (+35% inherited stats!).",
+		"desc": "Form 10-J-Q-K-A of one suit for the ultimate Monarch (+35% inherited stats!).",
 	},
 ]
 
@@ -162,7 +163,7 @@ const EMPORIUM_CATEGORIES := [
 	{
 		"id": "relics",
 		"label": "RELICS (15)",
-		"greeting": "Buy permanent Relic Vault treasures with Treasury Gold! (Battle-Shop Sun Joker appears between waves for 160G.)",
+		"greeting": "Unlock permanent Relic Vault treasures with Forge Shards! (Sun Joker offers run relics between waves.)",
 	},
 	{
 		"id": "champions",
@@ -213,6 +214,7 @@ enum TowerView {
 	PROFILE,
 	RELIC_VAULT,
 	FUTURE_STATION,
+	MAILBOX,
 }
 
 var _view: TowerView = TowerView.HUB
@@ -227,6 +229,7 @@ var _notice_board_panel: Control
 var _hearth_panel: Control
 var _relic_vault_panel: RelicVaultWindow
 var _future_station_panel: GuildFutureStationWindow
+var _mailbox_panel: MailboxWindow
 var _relic_prep_slots: Array[Dictionary] = []
 var _relic_prep_btn: Button
 var _relic_prep_summary_lbl: Label
@@ -327,9 +330,11 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	AudioManager.set_music_mode("prep")
 	AudioManager.set_ambient_mode("menu")
+	if GameConfig != null:
+		GameConfig.apply_pending_local_grant()
 
 	_settings_panel = SettingsPanelScript.new()
 	_settings_panel.visible = false
@@ -374,6 +379,12 @@ func _ready() -> void:
 	_future_station_panel.closed.connect(_on_future_station_closed)
 	add_child(_future_station_panel)
 	_future_station_panel.z_index = 120
+
+	_mailbox_panel = MailboxWindowScript.new()
+	_mailbox_panel.closed.connect(_on_mailbox_closed)
+	_mailbox_panel.box_claimed.connect(_on_mail_box_claimed)
+	add_child(_mailbox_panel)
+	_mailbox_panel.z_index = 122
 
 	_view = TowerView.HUB
 	_tower_hub_root.visible = true
@@ -450,12 +461,12 @@ func _build_title_overlay() -> void:
 	var door_rect := Rect2(TITLE_DOOR_SRC_RECT.position * TITLE_DOOR_SCALE, TITLE_DOOR_SRC_RECT.size * TITLE_DOOR_SCALE)
 	var door_arc_r: float = door_rect.size.x * 0.5
 	var door_light_grad := Gradient.new()
-	door_light_grad.offsets = PackedFloat32Array([0.0, 0.34, 0.70, 1.0])
+	door_light_grad.offsets = PackedFloat32Array([0.0, 0.42, 0.78, 1.0])
 	door_light_grad.colors = PackedColorArray([
-		Color(1.0, 0.97, 0.86, 1.0),
-		Color(1.0, 0.84, 0.52, 1.0),
-		Color(0.82, 0.47, 0.18, 1.0),
-		Color(0.30, 0.13, 0.05, 1.0),
+		Color(0.32, 0.18, 0.09, 1.0),
+		Color(0.18, 0.095, 0.048, 1.0),
+		Color(0.08, 0.042, 0.024, 1.0),
+		Color(0.035, 0.020, 0.014, 1.0),
 	])
 	var door_light_tex := GradientTexture2D.new()
 	door_light_tex.gradient = door_light_grad
@@ -686,7 +697,7 @@ func _build_title_overlay() -> void:
 	_title_prompt_pulse.parallel().tween_property(_title_prompt_panel, "modulate:a", 0.84, 1.05)
 
 	_title_veil = ColorRect.new()
-	_title_veil.color = Color(0.10, 0.055, 0.025, 0.0)
+	_title_veil.color = Color(0.035, 0.020, 0.014, 0.0)
 	_title_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_overlay.add_child(_title_veil)
@@ -707,38 +718,49 @@ func _enter_tavern_from_title() -> void:
 		_title_logo_float.kill()
 	if _title_prompt_pulse != null and _title_prompt_pulse.is_valid():
 		_title_prompt_pulse.kill()
-	# Single continuous doorway glide: logo fades, door swings wide open, camera glides forward through threshold, warm light cross-dissolves seamlessly.
+	# Step through the doorway into the tavern room: door swings open, camera glides forward into the shadowed threshold, then opens onto the tavern hall.
 	var tw := create_tween().set_parallel(true)
 	if _title_logo != null:
-		tw.tween_property(_title_logo, "modulate:a", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_title_logo, "position:y", _title_logo.position.y - 18.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_title_logo, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_title_logo, "position:y", _title_logo.position.y - 18.0, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _title_prompt_panel != null:
 		tw.tween_property(_title_prompt_panel, "modulate:a", 0.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_title_prompt_panel, "scale", Vector2(1.06, 1.06), 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# 1) Smooth door swing around left hinge.
+	# 1) Smooth door swing around left hinge revealing the cozy shadowed doorway.
 	if _title_door_leaf != null:
-		tw.tween_property(_title_door_leaf, "scale:x", 0.04, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(_title_door_leaf, "scale:x", 0.04, 0.44).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	if _title_door_leaf_mat != null:
 		tw.tween_method(func(v: float) -> void:
 			if _title_door_leaf_mat != null:
 				_title_door_leaf_mat.set_shader_parameter("open_amount", v),
-			0.0, 1.0, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	# 2) Subtle continuous push-in toward the glowing doorway.
+			0.0, 1.0, 0.44).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	# 2) Glide forward through the doorway into the room.
 	if _title_scene_wrap != null:
 		var rest_sc := float(_title_scene_wrap.get_meta("_rest_scale", 1.0))
-		tw.tween_property(_title_scene_wrap, "scale", Vector2(rest_sc * 1.18, rest_sc * 1.18), 0.90).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	# 3) Warm doorway light swells smoothly after the door swings clear.
+		var target_sc: float = rest_sc * 2.20
+		var pivot: Vector2 = _title_scene_wrap.pivot_offset
+		var target_pos: Vector2 = _vp_size() * 0.5 - pivot - (TITLE_DOOR_GLOW_CENTER - pivot) * target_sc
+		tw.tween_property(_title_scene_wrap, "scale", Vector2(target_sc, target_sc), 0.58).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(_title_scene_wrap, "position", target_pos, 0.58).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	# 3) Gentle hearth warmth inside the doorway (no blinding flash) + dark threshold transition.
 	if _title_door_bloom != null:
-		tw.tween_property(_title_door_bloom, "modulate", Color(1.0, 0.86, 0.52, 0.92), 0.50).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(_title_door_bloom, "modulate", Color(1.0, 0.76, 0.40, 0.24), 0.40).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if _title_door_glow != null:
-		tw.tween_property(_title_door_glow, "modulate", Color(1.0, 0.86, 0.50, 0.96), 0.50).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(_title_veil, "color", Color(1.0, 0.88, 0.64, 0.48), 0.34).set_delay(0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	# 4) Once door is wide open, step smoothly into tavern and dissolve exterior away cleanly.
-	tw.tween_callback(func():
+		tw.tween_property(_title_door_glow, "modulate", Color(1.0, 0.78, 0.42, 0.28), 0.40).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _title_veil != null:
+		tw.tween_property(_title_veil, "color", Color(0.035, 0.020, 0.014, 1.0), 0.30).set_delay(0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	# 4) Hide exterior & open door completely, then glide-settle into the tavern interior room.
+	tw.chain().tween_callback(func():
+		if is_instance_valid(_title_scene_wrap):
+			_title_scene_wrap.visible = false
+		if is_instance_valid(_title_door_leaf):
+			_title_door_leaf.visible = false
+		if is_instance_valid(_title_door_light):
+			_title_door_light.visible = false
 		if _tavern_hub != null:
 			_tavern_hub.play_enter_from_outside()
-	).set_delay(0.46)
-	tw.tween_property(_title_overlay, "modulate:a", 0.0, 0.46).set_delay(0.46).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	)
+	tw.chain().tween_property(_title_overlay, "modulate:a", 0.0, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(func():
 		_title_entering = false
 		if is_instance_valid(_title_overlay):
@@ -861,7 +883,7 @@ func _force_close_active_overlay() -> void:
 		_cards_overlay.visible = false
 	if _shop_overlay != null and _shop_overlay.visible:
 		_shop_overlay.visible = false
-	for p in [_blacksmith_panel, _card_table_panel, _profile_panel, _notice_board_panel, _hearth_panel, _relic_vault_panel, _future_station_panel]:
+	for p in [_blacksmith_panel, _card_table_panel, _profile_panel, _notice_board_panel, _hearth_panel, _relic_vault_panel, _future_station_panel, _mailbox_panel]:
 		if p != null and p.visible:
 			p.visible = false
 	_view = TowerView.HUB
@@ -913,6 +935,10 @@ func _on_tavern_station_activated(station_id: String) -> void:
 				_tavern_hub.switch_room(TavernHub.ROOM_MAIN)
 		"ranking_board", "skin_shop", "multiplayer_door":
 			_open_future_station(station_id)
+		"mailman":
+			_open_mailman_delivery()
+		"mailbox":
+			_open_mailbox()
 
 func _enter_station(station_id: String, on_arrived: Callable = Callable()) -> void:
 	if _view != TowerView.HUB or _is_transitioning or _tavern_hub == null:
@@ -984,6 +1010,45 @@ func _on_future_station_closed() -> void:
 			_reset_buttons_recursive(_tower_hub_root)
 		if _tavern_hub != null:
 			_tavern_hub.reset_interactions()
+
+
+func _open_mailman_delivery() -> void:
+	if _view != TowerView.HUB or _is_transitioning or _mailbox_panel == null:
+		return
+	_view = TowerView.MAILBOX
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_visible(false)
+	_mailbox_panel.open_delivery()
+
+
+func _open_mailbox() -> void:
+	if _view != TowerView.HUB or _is_transitioning or _mailbox_panel == null:
+		return
+	_view = TowerView.MAILBOX
+	if _tavern_hub != null:
+		_tavern_hub.set_back_button_visible(false)
+	_mailbox_panel.open_mailbox()
+
+
+func _on_mailbox_closed() -> void:
+	if _view == TowerView.MAILBOX:
+		_view = TowerView.HUB
+		if _tower_hub_root != null:
+			_tower_hub_root.visible = true
+			_reset_buttons_recursive(_tower_hub_root)
+		if _tavern_hub != null:
+			_tavern_hub.reset_interactions()
+
+
+func _on_mail_box_claimed(gold: int, embers: int) -> void:
+	if _tavern_hub != null and is_instance_valid(_tavern_hub):
+		var parts: Array[String] = []
+		if gold > 0:
+			parts.append("+%d Treasury Gold" % gold)
+		if embers > 0:
+			parts.append("+%d Forge Shards" % embers)
+		var msg := "Royal Supply Box opened! " + (" & ".join(parts) if not parts.is_empty() else "Claimed!")
+		_tavern_hub.show_toast(msg)
 
 func _open_relic_vault_floating() -> void:
 	if _view != TowerView.HUB or _is_transitioning or _relic_vault_panel == null:
@@ -1534,7 +1599,7 @@ func _add_book_heading(parent: Control, text: String, x: float, y: float, w: flo
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(14, 16))
+	lbl.add_theme_font_size_override("font_size", 14)
 	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(lbl)
@@ -1554,7 +1619,7 @@ func _add_book_body(parent: Control, text: String, x: float, y: float, w: float,
 	body.text = text
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_override("font", FONT_CODEX)
-	body.add_theme_font_size_override("font_size", UITheme.mob_font(maxi(font_size, 10), maxi(font_size + 2, 12)))
+	body.add_theme_font_size_override("font_size", maxi(font_size, 10))
 	body.add_theme_color_override("font_color", COLOR_BOOK_INK)
 	body.add_theme_constant_override("line_spacing", 3)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1592,7 +1657,7 @@ func _add_book_note_box(parent: Control, text: String, x: float, y: float, w: fl
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.add_theme_font_override("font", FONT_CODEX)
-	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(font_size, font_size + 2))
+	lbl.add_theme_font_size_override("font_size", font_size)
 	lbl.add_theme_color_override("font_color", text_color)
 	lbl.add_theme_constant_override("line_spacing", 3)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1607,7 +1672,7 @@ func _add_book_subheading(parent: Control, text: String, x: float, y: float, w: 
 	lbl.position = Vector2(x, y)
 	lbl.size = Vector2(w, 18.0)
 	lbl.add_theme_font_override("font", FONT_PIXEL)
-	lbl.add_theme_font_size_override("font_size", UITheme.mob_font(10, 12))
+	lbl.add_theme_font_size_override("font_size", 10)
 	lbl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(lbl)
@@ -1625,11 +1690,11 @@ func _build_book_spread_howto() -> void:
 	_add_book_panel(page, 74.0, 150.0, 218.0, 198.0)
 	_add_book_subheading(page, "BATTLE LOOP", 82.0, 156.0, 202.0)
 	_add_book_body(page,
-		"1. Start with 360 G; draw cards (10 G, max 3).\n"
-		+ "2. Drag cards onto pedestals to summon.\n"
+		"1. Draw cards (10 G, max 3) & summon heroes.\n"
+		+ "2. Drag cards onto pedestals to deploy.\n"
 		+ "3. Match Poker hands to fuse units.\n"
 		+ "4. Hit START WAVE orb to begin combat.\n"
-		+ "5. Buy Relics (160 G) between waves.",
+		+ "5. Buy Relics in Shop between waves.",
 		82.0, 176.0, 202.0, 128.0, 9
 	)
 	_add_book_body(page, "TIP: Matching suits & ranks trigger Royal Fusion.", 82.0, 310.0, 202.0, 34.0, 9)
@@ -1651,7 +1716,7 @@ func _build_book_spread_howto() -> void:
 		+ "- Click a glowing unit to trigger Fusion.\n"
 		+ "- WASD / Arrows pan camera.\n"
 		+ "- Mouse wheel zooms. Esc closes panels.\n"
-		+ "- Open the GAME SCREEN page for HUD help.",
+		+ "- Open the ARENA HUD page for HUD help.",
 		342.0, 248.0, 194.0, 92.0, 9
 	)
 
@@ -1709,24 +1774,25 @@ func _build_book_spread_cards() -> void:
 		[CardArt.get_representative_card_texture(CardData.Suit.SPADE, 14, true, false), "COURT JESTER (SUN)", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
 		[CardArt.get_representative_card_texture(CardData.Suit.SPADE, 14, true, true), "APPRENTICE SEER (MOON)", "Wildcard · Any Suit or Rank", COLOR_BOOK_ARCANE],
 	]
-	var ky := 112.0
+	var ky := 104.0
 	for kr in kind_rows:
-		var card_box := _add_book_panel(page, 72.0, ky, 216.0, 38.0)
+		var card_box := _add_book_panel(page, 72.0, ky, 216.0, 36.0)
 		var ctex: Texture2D = kr[0] as Texture2D
 		if ctex != null:
 			var thumb := TextureRect.new()
 			thumb.texture = ctex
 			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			thumb.position = Vector2(6.0, 3.0)
+			thumb.position = Vector2(6.0, 2.0)
 			thumb.size = Vector2(22.0, 32.0)
 			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			card_box.add_child(thumb)
 		var t_lbl := Label.new()
 		t_lbl.text = str(kr[1])
-		t_lbl.position = Vector2(34.0, 4.0)
+		t_lbl.position = Vector2(34.0, 3.0)
 		t_lbl.size = Vector2(176.0, 15.0)
+		t_lbl.clip_text = true
 		t_lbl.add_theme_font_override("font", FONT_PIXEL)
 		t_lbl.add_theme_font_size_override("font_size", 9)
 		t_lbl.add_theme_color_override("font_color", kr[3])
@@ -1734,14 +1800,15 @@ func _build_book_spread_cards() -> void:
 		card_box.add_child(t_lbl)
 		var d_lbl := Label.new()
 		d_lbl.text = str(kr[2])
-		d_lbl.position = Vector2(34.0, 20.0)
+		d_lbl.position = Vector2(34.0, 19.0)
 		d_lbl.size = Vector2(176.0, 14.0)
+		d_lbl.clip_text = true
 		d_lbl.add_theme_font_override("font", FONT_CODEX)
 		d_lbl.add_theme_font_size_override("font_size", 8)
 		d_lbl.add_theme_color_override("font_color", COLOR_BOOK_INK)
 		d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card_box.add_child(d_lbl)
-		ky += 40.0
+		ky += 38.0
 
 	# Right Page: Full 54-card showcase sorted cleanly so all 6 kinds appear at the top.
 	_add_book_heading(page, "FULL 54 CARDS", 322.0, 64.0, 224.0)
@@ -1811,19 +1878,41 @@ func _build_book_spread_bestiary() -> void:
 	_book_content_root.add_child(page)
 	_book_pages.append(page)
 
-	# Left Page: Enemies & Bosses Bestiary
+	# Left Page: Enemies & Bosses Bestiary (scrollable so all entries stay inside page bounds)
 	_add_book_heading(page, "ENEMY BESTIARY", 68.0, 64.0, 224.0)
-	var ey := 100.0
+	var enemy_sc := ScrollContainer.new()
+	enemy_sc.position = Vector2(72.0, 96.0)
+	enemy_sc.size = Vector2(222.0, 198.0)
+	enemy_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	enemy_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page.add_child(enemy_sc)
+	UITheme.style_scrollbar(enemy_sc)
+
+	var enemy_vb := VBoxContainer.new()
+	enemy_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_vb.add_theme_constant_override("separation", 5)
+	enemy_sc.add_child(enemy_vb)
+
 	for e in TavernOverlaysScript.ENEMY_BESTIARY:
-		var box := _add_book_panel(page, 72.0, ey, 216.0, 62.0)
+		var box := Panel.new()
+		box.custom_minimum_size = Vector2(208.0, 64.0)
 		box.clip_contents = true
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = Color(0.34, 0.20, 0.08, 0.07)
+		bsb.border_color = Color(0.44, 0.29, 0.14, 0.34)
+		bsb.set_border_width_all(1)
+		bsb.set_corner_radius_all(4)
+		box.add_theme_stylebox_override("panel", bsb)
+		enemy_vb.add_child(box)
+
 		var etex := load(str(e["tex"])) as Texture2D
 		if etex != null:
 			var ico := TextureRect.new()
 			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			ico.texture = etex
-			ico.position = Vector2(6.0, 9.0)
+			ico.position = Vector2(6.0, 10.0)
 			ico.size = Vector2(44.0, 44.0)
 			ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1831,7 +1920,8 @@ func _build_book_spread_bestiary() -> void:
 		var nl := Label.new()
 		nl.text = str(e["name"]).to_upper()
 		nl.position = Vector2(54.0, 4.0)
-		nl.size = Vector2(156.0, 15.0)
+		nl.size = Vector2(148.0, 15.0)
+		nl.clip_text = true
 		nl.add_theme_font_override("font", FONT_PIXEL)
 		nl.add_theme_font_size_override("font_size", 9)
 		nl.add_theme_color_override("font_color", COLOR_BOOK_HEAD)
@@ -1841,7 +1931,8 @@ func _build_book_spread_bestiary() -> void:
 		var sl := Label.new()
 		sl.text = "%d HP · %d DMG · %dG" % [int(e["hp"]), int(e["dmg"]), int(e["bounty"])]
 		sl.position = Vector2(54.0, 18.0)
-		sl.size = Vector2(156.0, 14.0)
+		sl.size = Vector2(148.0, 14.0)
+		sl.clip_text = true
 		sl.add_theme_font_override("font", FONT_CODEX)
 		sl.add_theme_font_size_override("font_size", 9)
 		sl.add_theme_color_override("font_color", UITheme.GREEN_INK)
@@ -1850,28 +1941,51 @@ func _build_book_spread_bestiary() -> void:
 
 		var dl := Label.new()
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size = Vector2(154.0, 26.0)
+		dl.clip_text = true
+		dl.custom_minimum_size = Vector2(148.0, 28.0)
 		dl.position = Vector2(54.0, 32.0)
-		dl.size = Vector2(154.0, 26.0)
+		dl.size = Vector2(148.0, 28.0)
 		dl.text = str(e["desc"])
 		dl.add_theme_font_override("font", FONT_CODEX)
 		dl.add_theme_font_size_override("font_size", 8)
 		dl.add_theme_color_override("font_color", COLOR_BOOK_INK)
 		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(dl)
-		ey += 66.0
 
-	_add_book_note_box(page, "BOSS WAVES (10, 20...)\nEvery 10th wave unleashes the Abyssal Overlord!", 72.0, 300.0, 216.0, 44.0, Color(0.55, 0.20, 0.14, 0.12), Color(0.58, 0.24, 0.18, 0.45), 9, COLOR_BOOK_HEAD)
+	_add_book_note_box(page, "BOSS WAVES (5, 10...)\nRotating bosses every 5 waves — Abyssal Overlord rules Wave 10!", 72.0, 300.0, 216.0, 44.0, Color(0.55, 0.20, 0.14, 0.12), Color(0.58, 0.24, 0.18, 0.45), 9, COLOR_BOOK_HEAD)
 
-	# Right Page: Poker Fusion Hands Reference
+	# Right Page: Poker Fusion Hands Reference (scrollable)
 	_add_book_heading(page, "POKER FUSIONS", 322.0, 64.0, 224.0)
-	var hy := 100.0
+	var hand_sc := ScrollContainer.new()
+	hand_sc.position = Vector2(324.0, 98.0)
+	hand_sc.size = Vector2(224.0, 248.0)
+	hand_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hand_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	page.add_child(hand_sc)
+	UITheme.style_scrollbar(hand_sc)
+
+	var hand_vb := VBoxContainer.new()
+	hand_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hand_vb.add_theme_constant_override("separation", 3)
+	hand_sc.add_child(hand_vb)
+
 	for h in TavernOverlaysScript.POKER_HAND_ENTRIES:
-		var hbox := _add_book_panel(page, 326.0, hy, 216.0, 26.0)
+		var hbox := Panel.new()
+		hbox.custom_minimum_size = Vector2(208.0, 26.0)
+		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var hsb := StyleBoxFlat.new()
+		hsb.bg_color = Color(0.34, 0.20, 0.08, 0.07)
+		hsb.border_color = Color(0.44, 0.29, 0.14, 0.34)
+		hsb.set_border_width_all(1)
+		hsb.set_corner_radius_all(4)
+		hbox.add_theme_stylebox_override("panel", hsb)
+		hand_vb.add_child(hbox)
+
 		var hl := Label.new()
 		hl.text = str(h["name"]).to_upper()
 		hl.position = Vector2(6.0, 3.0)
 		hl.size = Vector2(96.0, 20.0)
+		hl.clip_text = true
 		hl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		hl.add_theme_font_override("font", FONT_PIXEL)
 		hl.add_theme_font_size_override("font_size", 8)
@@ -1880,8 +1994,9 @@ func _build_book_spread_bestiary() -> void:
 		hbox.add_child(hl)
 
 		var rl := Label.new()
-		rl.position = Vector2(100.0, 3.0)
-		rl.size = Vector2(110.0, 20.0)
+		rl.position = Vector2(102.0, 3.0)
+		rl.size = Vector2(100.0, 20.0)
+		rl.clip_text = true
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		rl.text = str(h["reward"]).replace("★", "T")
@@ -1890,7 +2005,6 @@ func _build_book_spread_bestiary() -> void:
 		rl.add_theme_color_override("font_color", COLOR_BOOK_INK)
 		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hbox.add_child(rl)
-		hy += 28.0
 
 
 func _build_book_spread_relics() -> void:
@@ -1903,19 +2017,19 @@ func _build_book_spread_relics() -> void:
 
 	# Left Page: Relic Lore & Merchant Guide
 	_add_book_heading(page, "RELIC VAULT", 68.0, 64.0, 224.0)
-	_add_book_note_box(page, "MERCHANT RELICS\nVisit the Shop between waves to buy Relics for 160 Gold each.", 72.0, 102.0, 216.0, 56.0, Color(0.58, 0.38, 0.12, 0.12), Color(0.58, 0.38, 0.14, 0.48), 9)
+	_add_book_note_box(page, "MERCHANT RELICS\nVisit the Shop between waves to buy Relics with Gold or Arcane Orbs.", 72.0, 102.0, 216.0, 56.0, Color(0.58, 0.38, 0.12, 0.12), Color(0.58, 0.38, 0.14, 0.48), 9)
 	_add_book_panel(page, 72.0, 166.0, 216.0, 174.0)
 	_add_book_subheading(page, "TAVERN & RUN SYNERGY", 80.0, 174.0, 200.0)
 	_add_book_body(page,
 		"- Relics grant passive powers for an entire run.\n"
-		+ "- Reroll the 3 shop shelves for 50 Gold.\n"
-		+ "- Any relic you purchase is permanently logged in the Relic Collection cabinet.\n"
-		+ "- Combine faction relics with Royal Fusions to overpower late waves!",
+		+ "- Reroll the 3 shop shelves (starts at 230 G).\n"
+		+ "- Carry up to 5 relics (7 with Vault Relic; max 2 passive).\n"
+		+ "- Any relic unlocked in the Relic Vault can join your run!",
 		80.0, 198.0, 200.0, 134.0, 9
 	)
 
 	# Right Page: Scrollable Relic Encyclopedia
-	_add_book_heading(page, "RELIC INDEX (13)", 322.0, 64.0, 224.0)
+	_add_book_heading(page, "RELIC INDEX (%d)" % ShopPanelScript.RELICS.size(), 322.0, 64.0, 224.0)
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(322.0, 100.0)
 	sc.size = Vector2(226.0, 246.0)
@@ -1932,7 +2046,7 @@ func _build_book_spread_relics() -> void:
 
 	for rel in ShopPanelScript.RELICS:
 		var row := Panel.new()
-		row.custom_minimum_size = Vector2(210.0, 52.0)
+		row.custom_minimum_size = Vector2(210.0, 64.0)
 		row.clip_contents = true
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb := StyleBoxFlat.new()
@@ -1947,7 +2061,7 @@ func _build_book_spread_relics() -> void:
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ico.texture = ShopPanelScript.load_relic_icon_texture(str(rel["file"]))
-		ico.position = Vector2(5.0, 8.0)
+		ico.position = Vector2(5.0, 12.0)
 		ico.size = Vector2(34.0, 34.0)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1966,9 +2080,10 @@ func _build_book_spread_relics() -> void:
 
 		var dl := Label.new()
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size = Vector2(160.0, 32.0)
+		dl.clip_text = true
+		dl.custom_minimum_size = Vector2(160.0, 42.0)
 		dl.position = Vector2(44.0, 17.0)
-		dl.size = Vector2(160.0, 32.0)
+		dl.size = Vector2(160.0, 42.0)
 		dl.text = str(rel["desc"])
 		dl.add_theme_font_override("font", FONT_CODEX)
 		dl.add_theme_font_size_override("font_size", 8)
@@ -1985,7 +2100,7 @@ func _build_book_spread_screen() -> void:
 	_book_content_root.add_child(page)
 	_book_pages.append(page)
 
-	_add_book_heading(page, "GAME SCREEN", 70.0, 64.0, 470.0)
+	_add_book_heading(page, "ARENA HUD", 70.0, 64.0, 470.0)
 
 	var shot_x := 72.0
 	var shot_y := 108.0
@@ -2048,10 +2163,10 @@ func _build_book_spread_screen() -> void:
 	var legend := [
 		["1", "CODEX", "profile, cards & relics"],
 		["2", "COMBO", "poker hands & rewards"],
-		["3", "SHOP", "buy merchant relics"],
+		["3", "SHOP", "merchant relics & buffs"],
 		["4", "SETTINGS", "sound and display"],
 		["5", "START WAVE", "begin the battle"],
-		["6", "GOLD", "coins for cards & relics"],
+		["6", "GOLD & ORBS", "coins & orb currency"],
 		["7", "STAMINA", "squad energy meter"],
 		["8", "CARDS", "drag to the pedestals"],
 		["9", "MERGE / SELL", "fuse or burn cards"],
@@ -2107,8 +2222,8 @@ func _build_cards_overlay() -> void:
 
 	var is_mob := UITheme._is_mobile_layout()
 	var win_w := 816.0 if is_mob else 640.0
-	var win_h := 368.0 if is_mob else 338.0
-	var cards_y_bias := 24.0 if is_mob else 48.0
+	var win_h := 424.0 if is_mob else 392.0
+	var cards_y_bias := 6.0 if is_mob else 26.0
 	_cards_window = Panel.new()
 	_cards_window.anchor_left = 0.5
 	_cards_window.anchor_right = 0.5
@@ -2126,12 +2241,14 @@ func _build_cards_overlay() -> void:
 
 	# Ornate Top Header Banner inside carved oak War Table
 	var rib_w := 304.0 if is_mob else 264.0
+	var rib_h := 40.0 if is_mob else 36.0
 	var ribbon := TextureRect.new()
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
-	ribbon.texture = TEX_RIBBON_GOLD
+	ribbon.texture = UITheme.make_hd_ribbon_texture(int(rib_w), int(rib_h), false)
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.position = Vector2((win_w - rib_w) * 0.5, 2.0)
-	ribbon.size = Vector2(rib_w, 40.0 if is_mob else 36.0)
+	ribbon.size = Vector2(rib_w, rib_h)
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cards_window.add_child(ribbon)
 
@@ -2205,7 +2322,7 @@ func _build_cards_overlay() -> void:
 	var card_h := 296.0 if is_mob else 272.0
 	var gap := 14.0 if is_mob else 11.0
 	var start_x := (win_w - (card_w * 3.0 + gap * 2.0)) * 0.5
-	var base_y := 64.0 if is_mob else 58.0
+	var base_y := 60.0 if is_mob else 56.0
 
 	for i in range(card_specs.size()):
 		var spec: Dictionary = card_specs[i]
@@ -2342,7 +2459,7 @@ func _build_cards_overlay() -> void:
 		# Mode-Specific Chamber (Difficulty buttons or Rule Summary)
 		var chamber := Panel.new()
 		chamber.position = Vector2(8.0, 162.0 if is_mob else 150.0)
-		chamber.size = Vector2(card_w - 16.0, 54.0 if is_mob else 48.0)
+		chamber.size = Vector2(card_w - 16.0, 56.0 if is_mob else 52.0)
 		chamber.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chamber.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE, 1, 6))
 		card.add_child(chamber)
@@ -2361,6 +2478,7 @@ func _build_cards_overlay() -> void:
 				var did: String = d["id"]
 				var dbtn := _make_word_button(d["label"], Vector2.ZERO, Vector2(dw, dh), UITheme.mob_font(8, 10))
 				dbtn.custom_minimum_size = Vector2(dw, dh)
+				dbtn.clip_text = true
 				dbtn.pressed.connect(_on_difficulty_pressed.bind(did))
 				dbtn.mouse_exited.connect(on_card_leave)
 				diff_row.add_child(dbtn)
@@ -2518,24 +2636,26 @@ func _build_loading_screen() -> void:
 	load_stage.add_child(logo)
 
 	var ribbon := TextureRect.new()
-	ribbon.texture = TEX_BANNER_SMALL
+	ribbon.texture = UITheme.make_hd_ribbon_texture(250, 44, false)
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ribbon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2(355.0, 166.0)
-	ribbon.size = Vector2(250.0, 46.0)
+	ribbon.size = Vector2(250.0, 44.0)
 	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	load_stage.add_child(ribbon)
 
 	_loading_mode_lbl = Label.new()
 	_loading_mode_lbl.text = "NORMAL"
-	_loading_mode_lbl.position = Vector2(355.0, 166.0)
-	_loading_mode_lbl.size = Vector2(250.0, 44.0)
+	_loading_mode_lbl.position = Vector2(355.0, 164.0)
+	_loading_mode_lbl.size = Vector2(250.0, 40.0)
 	_loading_mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading_mode_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_loading_mode_lbl.add_theme_font_override("font", FONT_PIXEL)
-	_loading_mode_lbl.add_theme_font_size_override("font_size", 13)
-	_loading_mode_lbl.add_theme_color_override("font_color", Color(0.26, 0.15, 0.08))
+	_loading_mode_lbl.add_theme_font_size_override("font_size", 14)
+	_loading_mode_lbl.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	_loading_mode_lbl.add_theme_color_override("font_outline_color", Color(0.16, 0.07, 0.02))
+	_loading_mode_lbl.add_theme_constant_override("outline_size", 4)
 	_loading_mode_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	load_stage.add_child(_loading_mode_lbl)
 
@@ -2625,24 +2745,24 @@ func _build_loading_screen() -> void:
 	UITheme.add_panel_divider(load_stage, Vector2(375.0, 298.0), 210.0)
 
 	var tip_panel := TextureRect.new()
-	tip_panel.texture = TEX_PARCHMENT_MED
+	tip_panel.texture = UITheme.make_hd_parchment_texture(660, 82, false)
 	tip_panel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tip_panel.stretch_mode = TextureRect.STRETCH_SCALE
 	tip_panel.position = Vector2(150.0, 418.0)
 	tip_panel.size = Vector2(660.0, 82.0)
-	tip_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tip_panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	load_stage.add_child(tip_panel)
 
 	_loading_tip_lbl = Label.new()
 	_loading_tip_lbl.text = "TIP: " + str(LOADING_TIPS[0])
 	_loading_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_loading_tip_lbl.position = Vector2(44.0, 12.0)
-	_loading_tip_lbl.size = Vector2(572.0, 58.0)
+	_loading_tip_lbl.position = Vector2(28.0, 12.0)
+	_loading_tip_lbl.size = Vector2(604.0, 58.0)
 	_loading_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_loading_tip_lbl.add_theme_font_override("font", FONT_CODEX)
-	_loading_tip_lbl.add_theme_font_size_override("font_size", 15)
+	_loading_tip_lbl.add_theme_font_size_override("font_size", 16)
 	_loading_tip_lbl.add_theme_color_override("font_color", COLOR_BOOK_INK)
 	_loading_tip_lbl.add_theme_constant_override("line_spacing", 3)
 	_loading_tip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2702,14 +2822,19 @@ func _refresh_mode_save_states() -> void:
 				save_lbl.text = "SAVED - WAVE %d - %d G" % [wave_num, gold_num]
 			play_btn.text = "LOAD (WAVE %d)" % wave_num
 			play_btn.position = Vector2(12.0, 222.0 if is_mob else 204.0)
-			play_btn.size = Vector2(card_w - 24.0, 34.0 if is_mob else 30.0)
+			play_btn.custom_minimum_size = Vector2(card_w - 24.0, 34.0 if is_mob else 30.0)
+			play_btn.size = play_btn.custom_minimum_size
 			play_btn.pivot_offset = play_btn.size * 0.5
-			UITheme.style_medieval_button(play_btn, UITheme.mob_font(10, 12))
+			if is_mob:
+				UITheme.style_medieval_button(play_btn, 12)
+			else:
+				UITheme.style_compact_button(play_btn, 10)
 			new_btn.text = "NEW GAME"
 			new_btn.position = Vector2(12.0, 259.0 if is_mob else 236.0)
-			new_btn.size = Vector2(card_w - 24.0, 30.0 if is_mob else 28.0)
+			new_btn.custom_minimum_size = Vector2(card_w - 24.0, 30.0 if is_mob else 28.0)
+			new_btn.size = new_btn.custom_minimum_size
 			new_btn.pivot_offset = new_btn.size * 0.5
-			UITheme.style_medieval_button(new_btn, UITheme.mob_font(9, 11), Color(1.0, 0.72, 0.68))
+			UITheme.style_compact_button(new_btn, UITheme.mob_font(9, 11), true, Color(1.0, 0.56, 0.52))
 		else:
 			play_btn.text = "ENTER BATTLE"
 			play_btn.position = Vector2(12.0, 236.0 if is_mob else 218.0)
@@ -2750,7 +2875,7 @@ func _build_overwrite_confirm() -> void:
 	_overwrite_overlay.add_child(box)
 
 	var ribbon := TextureRect.new()
-	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.texture = UITheme.make_hd_ribbon_texture(268, 44, false)
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((box_w - 268.0) * 0.5, 16.0)
@@ -2811,7 +2936,7 @@ func _build_overwrite_confirm() -> void:
 	ok_btn.custom_minimum_size = ow_btn_sz
 	ok_btn.size = ok_btn.custom_minimum_size
 	ok_btn.pivot_offset = ok_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(ok_btn, ow_btn_fs, Color(1.0, 0.72, 0.68))
+	UITheme.style_medieval_button(ok_btn, ow_btn_fs, Color(1.0, 0.45, 0.40))
 	_bind_button_anim(ok_btn, 1.04, 0.96)
 	ok_btn.pressed.connect(_confirm_overwrite_start)
 	btn_row.add_child(ok_btn)
@@ -2882,8 +3007,9 @@ func _load_saved_mode(mode_id: String, card: Control) -> void:
 
 
 func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
+	var is_mob_strip := UITheme._is_mobile_layout()
 	var strip := Panel.new()
-	strip.position = Vector2(18.0, win_h - 52.0)
+	strip.position = Vector2(18.0, win_h - (54.0 if is_mob_strip else 52.0))
 	strip.size = Vector2(win_w - 36.0, 38.0)
 	strip.mouse_filter = Control.MOUSE_FILTER_STOP
 	strip.add_theme_stylebox_override("panel", UITheme.make_box_sb(
@@ -2943,12 +3069,14 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 		_relic_prep_slots.append({"panel": slot, "tex": tex, "empty": empty_lbl})
 
 	_relic_prep_btn = Button.new()
-	_relic_prep_btn.text = "RELIC VAULT"
-	_relic_prep_btn.position = Vector2(strip.size.x - 166.0, 5.0)
-	_relic_prep_btn.size = Vector2(156.0, 28.0)
-	_relic_prep_btn.focus_mode = Control.FOCUS_NONE
-	_relic_prep_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	UITheme.style_medieval_button(_relic_prep_btn, 8, UITheme.GOLD_TEXT)
+	_relic_prep_btn.text = "VAULT"
+	var prep_btn_w := 134.0 if is_mob_strip else 124.0
+	var prep_btn_h := 26.0 if is_mob_strip else 24.0
+	_relic_prep_btn.position = Vector2(strip.size.x - prep_btn_w - 10.0, (strip.size.y - prep_btn_h) * 0.5)
+	_relic_prep_btn.custom_minimum_size = Vector2(prep_btn_w, prep_btn_h)
+	_relic_prep_btn.size = Vector2(prep_btn_w, prep_btn_h)
+	_relic_prep_btn.pivot_offset = Vector2(prep_btn_w * 0.5, prep_btn_h * 0.5)
+	UITheme.style_compact_button(_relic_prep_btn, 8 if is_mob_strip else 7, true)
 	_relic_prep_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -3.0)
 		if _relic_vault_panel != null:
@@ -2966,19 +3094,27 @@ func _refresh_battle_relic_prep_strip() -> void:
 		else:
 			_relic_prep_summary_lbl.text = "%d/%d ARMED (CONSUMED AT RUN END)" % [prepared.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
 			_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+	var slot_items: Array[String] = ["", "", ""]
+	for rid in prepared:
+		var s_idx := RelicCatalogScript.get_loadout_slot_index(rid)
+		if s_idx >= 0 and s_idx < slot_items.size() and slot_items[s_idx] == "":
+			slot_items[s_idx] = rid
 	for i in range(_relic_prep_slots.size()):
 		var slot: Dictionary = _relic_prep_slots[i]
 		var panel: Panel = slot["panel"]
 		var tex: TextureRect = slot["tex"]
 		var empty_lbl: Label = slot["empty"]
-		if i < prepared.size():
-			var rid: String = prepared[i]
+		var rid := slot_items[i] if i < slot_items.size() else ""
+		var tier_short := RelicCatalogScript.get_loadout_slot_short_label(i)
+		var tier_full := RelicCatalogScript.get_loadout_slot_label(i)
+		var tier_col := RelicCatalogScript.get_loadout_slot_color(i)
+		if rid != "":
 			var info: Dictionary = RelicCatalogScript.get_relic(rid)
 			var col: Color = RelicCatalogScript.get_rarity_color(str(info.get("rarity", "Common")))
 			tex.texture = RelicCatalogScript.load_icon(rid)
 			tex.visible = true
 			empty_lbl.visible = false
-			panel.tooltip_text = "%s (%s)\n%s" % [str(info.get("name", rid)), str(info.get("rarity", "")), str(info.get("effect", ""))]
+			panel.tooltip_text = "%s (%s)\n%s" % [str(info.get("name", rid)), str(info.get("rarity", "")), str(info.get("desc", ""))]
 			panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(
 				Color(0.11, 0.08, 0.04, 0.96), col, 1, 5
 			))
@@ -2986,12 +3122,15 @@ func _refresh_battle_relic_prep_strip() -> void:
 			tex.texture = null
 			tex.visible = false
 			empty_lbl.visible = true
-			panel.tooltip_text = "Empty Relic Slot — Open Relic Vault to take a relic into this run."
+			empty_lbl.text = "+" if tier_short == "" else ("C/U" if i == 0 else ("R/E" if i == 1 else "LEG"))
+			empty_lbl.add_theme_font_size_override("font_size", 7)
+			empty_lbl.add_theme_color_override("font_color", Color(tier_col.r, tier_col.g, tier_col.b, 0.65))
+			panel.tooltip_text = "Empty %s Slot — Open Relic Vault to bring 1 %s relic." % [tier_full, tier_full.to_lower()]
 			panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(
-				Color(0.05, 0.035, 0.025, 0.92), Color(0.38, 0.28, 0.16, 0.75), 1, 5
+				Color(0.05, 0.035, 0.025, 0.92), Color(tier_col.r, tier_col.g, tier_col.b, 0.45), 1, 5
 			))
 	if _relic_prep_btn != null:
-		_relic_prep_btn.text = "PREPARE RELICS (%d)" % vault_count if prepared.size() < GameConfig.MAX_ACTIVE_RELICS_PER_RUN else "VIEW CABINET"
+		_relic_prep_btn.text = "PREPARE (%d)" % vault_count if prepared.size() < GameConfig.MAX_ACTIVE_RELICS_PER_RUN else "CABINET (%d)" % vault_count
 
 func _open_mode_cards() -> void:
 	if _view != TowerView.CARDS:
@@ -3089,13 +3228,15 @@ func _set_shop_dialogue(text: String) -> void:
 		return
 	if _shop_dialogue_tw != null and _shop_dialogue_tw.is_valid():
 		_shop_dialogue_tw.kill()
+	var is_mob_dlg := GameConfig != null and GameConfig.is_mobile_layout()
+	var dlg_w: float = 336.0 if is_mob_dlg else 376.0
 	var dlg_font: Font = _shop_dialogue_lbl.get_theme_font("font")
 	var dlg_fs: int = _shop_dialogue_lbl.get_theme_font_size("font_size")
 	var dlg_h: float = dlg_font.get_height(dlg_fs)
-	var wrapped: Vector2 = dlg_font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, 376.0, dlg_fs, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+	var wrapped: Vector2 = dlg_font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, dlg_w, dlg_fs, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
 	var lines_n: int = maxi(int(ceil(wrapped.y / maxf(dlg_h, 1.0))), 1)
 	_shop_dialogue_lbl.text = ""
-	_shop_dialogue_lbl.custom_minimum_size = Vector2(376.0, float(lines_n) * (dlg_h + 3.0) + 4.0)
+	_shop_dialogue_lbl.custom_minimum_size = Vector2(dlg_w, float(lines_n) * (dlg_h + 3.0) + 4.0)
 	if _shop_dialogue_panel != null and is_instance_valid(_shop_dialogue_panel):
 		_shop_dialogue_panel.reset_size()
 	_shop_dialogue_tw = create_tween()
@@ -3141,7 +3282,7 @@ func _build_shop_overlay() -> void:
 
 	# Merchant dialogue box anchored neatly below the counter close-up.
 	_shop_dialogue_panel = PanelContainer.new()
-	_shop_dialogue_panel.position = Vector2(maxf(14.0, shop_x - 404.0), vp_sh.y - 136.0) if is_mob_shop else Vector2(maxf(18.0, shop_x - 410.0), vp_sh.y - 128.0)
+	_shop_dialogue_panel.position = Vector2(maxf(12.0, shop_x - 368.0), vp_sh.y - 138.0) if is_mob_shop else Vector2(maxf(18.0, shop_x - 410.0), vp_sh.y - 128.0)
 	_shop_dialogue_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bubble_sb := UITheme.make_box_sb(Color(0.055, 0.035, 0.026, 0.94), UITheme.GOLD_BORDER, 2, 8, 10)
 	bubble_sb.content_margin_left = 12.0
@@ -3166,7 +3307,7 @@ func _build_shop_overlay() -> void:
 
 	_shop_dialogue_lbl = Label.new()
 	_shop_dialogue_lbl.text = ""
-	_shop_dialogue_lbl.custom_minimum_size = Vector2(360.0 if is_mob_shop else 376.0, 52.0 if is_mob_shop else 40.0)
+	_shop_dialogue_lbl.custom_minimum_size = Vector2(336.0 if is_mob_shop else 376.0, 52.0 if is_mob_shop else 40.0)
 	_shop_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_dialogue_lbl.add_theme_font_override("font", FONT_CODEX)
 	_shop_dialogue_lbl.add_theme_font_size_override("font_size", 14 if is_mob_shop else 11)
@@ -3311,6 +3452,7 @@ func _current_shop_items() -> Array:
 					"icon": RelicCatalogScript.get_icon_path(rid),
 					"desc": str(rel["desc"]),
 				})
+			var sun_orbs := int(RelicCatalogScript.RARITY_STYLES["LEGENDARY"]["shard_price"])
 			out.append({
 				"id": ShopPanelScript.SUN_JOKER_RELIC_ID,
 				"is_vault_relic": false,
@@ -3318,10 +3460,10 @@ func _current_shop_items() -> Array:
 				"owned_vault": false,
 				"armed_run": false,
 				"name": "Sun Joker",
-				"tag": "BATTLE ONLY",
-				"price": "%d ORBS" % ShopPanelScript.RELIC_ORB_PRICE,
+				"tag": "LEGENDARY · BATTLE",
+				"price": "%d ORBS" % sun_orbs,
 				"icon": "card:joker_sun",
-				"desc": "In-run Battle Shop exclusive (%d Energy Orbs): adds a radiant Sun Joker card and Draw discount for that run." % ShopPanelScript.RELIC_ORB_PRICE,
+				"desc": "In-run Battle Shop exclusive (%d+ Energy Orbs): adds a radiant Sun Joker card and Draw discount for that run." % sun_orbs,
 			})
 			return out
 		1:
@@ -3406,6 +3548,7 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		title.position = Vector2(6.0, 92.0)
 		title.set_meta("_wsize", Vector2(card_w - 12.0, 32.0 if is_mob_items else 28.0))
 		title.size = Vector2(card_w - 12.0, 32.0 if is_mob_items else 28.0)
+		title.clip_text = true
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3579,7 +3722,7 @@ func _open_shop() -> void:
 		_tavern_hub.set_back_button_visible(false)
 	var home_x := float(_shop_panel.get_meta("_shop_home_x", 428.0))
 	_shop_overlay.visible = true
-	_shop_panel.position.x = home_x + 70.0
+	_shop_panel.position.x = home_x + 12.0
 	_shop_panel.modulate.a = 0.0
 	_shop_dialogue_panel.modulate.a = 0.0
 	var tw := create_tween().set_parallel(true)
@@ -3648,6 +3791,9 @@ func _on_down_back_pressed() -> void:
 		TowerView.FUTURE_STATION:
 			if _future_station_panel != null:
 				_future_station_panel.close()
+		TowerView.MAILBOX:
+			if _mailbox_panel != null:
+				_mailbox_panel.close()
 		TowerView.HUB:
 			if _tavern_hub != null and _tavern_hub.get_current_room() == TavernHub.ROOM_GUILD:
 				AudioManager.play("ui_click", 0.04, -4.0)
@@ -3690,7 +3836,7 @@ func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = 
 		_loading_status_lbl.text = "SUMMONING THE ARENA"
 		_loading_tip_lbl.text = "TIP: " + str(LOADING_TIPS[randi() % LOADING_TIPS.size()])
 		_loading_root.modulate.a = 0.0
-		_loading_root.scale = Vector2(0.96, 0.96)
+		_loading_root.scale = Vector2.ONE
 		_loading_root.visible = true
 		if _loading_bg != null:
 			_loading_bg.texture = _mode_bg_texture(mode)
@@ -3701,7 +3847,6 @@ func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = 
 		_loading_bg_tween.tween_property(_loading_bg, "scale", Vector2.ONE, 1.30).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		var lt := create_tween().set_parallel(true)
 		lt.tween_property(_loading_root, "modulate:a", 1.0, 0.22).set_delay(0.50).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		lt.tween_property(_loading_root, "scale", Vector2.ONE, 0.24).set_delay(0.50).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	if card != null:
 		card.z_index = 10
@@ -3711,7 +3856,8 @@ func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = 
 				var ot := create_tween()
 				ot.tween_property(other, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		var tw := create_tween().set_parallel(true)
-		var center_pos := Vector2((960.0 - card.size.x) * 0.5, (540.0 - card.size.y) * 0.5 - 6.0)
+		var win_sz: Vector2 = _cards_window.size if _cards_window != null else Vector2(960.0, 540.0)
+		var center_pos := Vector2((win_sz.x - card.size.x) * 0.5, (win_sz.y - card.size.y) * 0.5 - 6.0)
 		tw.tween_property(card, "position", center_pos, 0.62).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_property(card, "scale", Vector2(4.2, 4.2), 0.62).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_property(card, "modulate", Color(1.10, 1.06, 1.0, 1.0), 0.62)
@@ -3755,9 +3901,6 @@ func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = 
 		_set_loading_progress(1.0)
 		_loading_status_lbl.text = "ENTER THE ARENA"
 	await get_tree().create_timer(0.16).timeout
-	if _loading_root != null and is_instance_valid(_loading_root):
-		var out_lt := create_tween()
-		out_lt.tween_property(_loading_root, "scale", Vector2(1.03, 1.03), 0.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var packed := ResourceLoader.load_threaded_get(arena_path) as PackedScene
 	GameConfig.transition_to_scene(packed if packed != null else arena_path, 0.34, 0.52)
 

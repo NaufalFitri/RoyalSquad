@@ -40,7 +40,7 @@ const IMPOSSIBLE_COMBINATIONS := [
 		"name": "Octet Imperial (8)",
 		"prob": "~0.0004% (Needs +3 Hand)",
 		"stats": "+76% Stats (7 Units)",
-		"reward": "→ Impossible Apex ★13",
+		"reward": "→ Impossible Divine ★13",
 		"cards": ["2:S", "3:S", "4:S", "5:S", "6:S", "J:S", "K:S", "A:S"],
 		"myth": true,
 		"impossible": true,
@@ -49,7 +49,7 @@ const IMPOSSIBLE_COMBINATIONS := [
 		"name": "7 of a Kind (7)",
 		"prob": "~0.0008% (Needs +3 Hand)",
 		"stats": "+70% Stats (6 Units)",
-		"reward": "→ Impossible Immortal ★12",
+		"reward": "→ Impossible Divine ★12",
 		"cards": ["A:S", "A:H", "A:C", "A:D", "A:S", "JK:S", "JK:D"],
 		"myth": true,
 		"impossible": true,
@@ -58,7 +58,7 @@ const IMPOSSIBLE_COMBINATIONS := [
 		"name": "Full Mansion (4+3)",
 		"prob": "~0.003% (Needs +3 Hand)",
 		"stats": "+66% Stats (6 Units)",
-		"reward": "→ Impossible Paragon ★12",
+		"reward": "→ Impossible Divine ★12",
 		"cards": ["A:S", "A:H", "A:C", "A:D", "K:S", "K:H", "K:C"],
 		"myth": true,
 		"impossible": true,
@@ -67,7 +67,7 @@ const IMPOSSIBLE_COMBINATIONS := [
 		"name": "6 of a Kind (6)",
 		"prob": "~0.006% (Needs +3 Hand)",
 		"stats": "+62% Stats (5 Units)",
-		"reward": "→ Impossible Six ★11",
+		"reward": "→ Impossible Celestial ★11",
 		"cards": ["K:S", "K:H", "K:C", "K:D", "JK:S", "JK:H"],
 		"myth": true,
 		"impossible": true,
@@ -76,7 +76,7 @@ const IMPOSSIBLE_COMBINATIONS := [
 		"name": "Twin Trips (3+3)",
 		"prob": "~0.012% (Needs +3 Hand)",
 		"stats": "+58% Stats (5 Units)",
-		"reward": "→ Impossible Twin ★11",
+		"reward": "→ Impossible Celestial ★11",
 		"cards": ["Q:S", "Q:H", "Q:C", "9:S", "9:H", "9:D"],
 		"myth": true,
 		"impossible": true,
@@ -172,14 +172,14 @@ const COMBINATIONS := [
 		"name": "Two Pair",
 		"prob": "3.90%",
 		"stats": "+12% Stats (3 Units)",
-		"reward": "→ Anchor ★3 (Cap)",
+		"reward": "→ Anchor ★3",
 		"cards": ["9:S", "9:C", "4:H", "4:D"],
 	},
 	{
 		"name": "Pair",
 		"prob": "45.4%",
 		"stats": "+15% Stats (1 Unit)",
-		"reward": "→ Anchor ★2 (Cap)",
+		"reward": "→ Anchor ★2",
 		"cards": ["J:H", "J:S"],
 	},
 ]
@@ -485,9 +485,11 @@ func _create_combo_row(combo: Dictionary) -> Control:
 
 	var name_lbl := Label.new()
 	name_lbl.text = str(combo["name"]).to_upper()
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.clip_text = true
 	name_lbl.add_theme_font_override("font", FONT_PIXEL)
 	name_lbl.add_theme_color_override("font_color", COLOR_IMPOSSIBLE_NAME if is_impossible else (COLOR_MYTH_NAME if is_myth else COLOR_NAME))
-	name_lbl.add_theme_font_size_override("font_size", 16 if is_mob else 14)
+	name_lbl.add_theme_font_size_override("font_size", 15 if is_mob else 13)
 	info_vbox.add_child(name_lbl)
 
 	var prob_txt := str(combo.get("prob", ""))
@@ -502,6 +504,7 @@ func _create_combo_row(combo: Dictionary) -> Control:
 
 	var chance_lbl := Label.new()
 	chance_lbl.text = str(combo.get("stats", combo.get("chance", "")))
+	chance_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chance_lbl.add_theme_font_override("font", FONT_BODY)
 	chance_lbl.add_theme_color_override("font_color", COLOR_CHANCE)
 	chance_lbl.add_theme_font_size_override("font_size", 11 if is_mob else 9)

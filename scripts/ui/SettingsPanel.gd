@@ -81,7 +81,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	z_index = 112
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	_dim = ColorRect.new()
 	_dim.color = Color(DIM_COLOR.r, DIM_COLOR.g, DIM_COLOR.b, 0.0)
@@ -100,8 +100,8 @@ func _ready() -> void:
 	var btn_fs := 11 if is_mob else 9
 	var small_btn_fs := 10 if is_mob else 8
 
-	var rest_scale := Vector2.ONE if is_mob else Vector2(0.88, 0.88)
-	var y_shift := 4.0 if is_mob else 14.0
+	var rest_scale := Vector2.ONE
+	var y_shift := 4.0 if is_mob else 2.0
 	_panel = Panel.new()
 	_panel.anchor_left = 0.5
 	_panel.anchor_right = 0.5
@@ -121,12 +121,12 @@ func _ready() -> void:
 	# Antique gold ribbon header banner (avoids making purple dominant on utility screens)
 	var rb_sz := Vector2(276.0, 46.0) if is_mob else Vector2(246.0, 44.0)
 	var ribbon := TextureRect.new()
-	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.texture = UITheme.make_hd_ribbon_texture(int(rb_sz.x), int(rb_sz.y), false)
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((ps.x - rb_sz.x) * 0.5, 16.0)
 	ribbon.size = rb_sz
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(ribbon)
 
@@ -165,16 +165,16 @@ func _ready() -> void:
 	var a_title := _make_section_label("AUDIO", Vector2(16.0, 8.0), Vector2(140.0, 22.0))
 	audio_box.add_child(a_title)
 
-	var mute_all_sz := Vector2(118.0, 24.0) if is_mob else Vector2(104.0, 22.0)
+	var mute_all_sz := Vector2(136.0, 24.0) if is_mob else Vector2(122.0, 22.0)
 	_mute_all_button = _make_seal_button("MUTE ALL", Vector2(audio_box.size.x - mute_all_sz.x - 16.0, 7.0), mute_all_sz, btn_fs, FONT_PIXEL)
 	_mute_all_button.pressed.connect(_on_mute_all_pressed)
 	audio_box.add_child(_mute_all_button)
 	_mute_all_button.set_deferred("size", mute_all_sz)
 
 	var row_y := 35.0 if is_mob else 34.0
-	var lbl_w := 116.0 if is_mob else 100.0
+	var lbl_w := 114.0 if is_mob else 100.0
 	var sl_x := 136.0 if is_mob else 124.0
-	var sl_w := (audio_box.size.x - sl_x - 156.0) if is_mob else 216.0
+	var sl_w := (audio_box.size.x - sl_x - 166.0) if is_mob else 216.0
 	for ch in CHANNELS:
 		var id: String = ch["id"]
 		var lbl := Label.new()
@@ -226,9 +226,10 @@ func _ready() -> void:
 		row_y += 26.0 if is_mob else 25.0
 
 	var song_lbl := Label.new()
+	song_lbl.clip_text = true
 	song_lbl.text = "MUSIC TRACK"
 	song_lbl.position = Vector2(16.0, row_y + 2.0)
-	song_lbl.size = Vector2(lbl_w + 4.0, 22.0)
+	song_lbl.size = Vector2(lbl_w + 2.0, 22.0)
 	song_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	song_lbl.add_theme_font_override("font", FONT_PIXEL)
 	song_lbl.add_theme_font_size_override("font_size", lbl_fs)
@@ -239,8 +240,8 @@ func _ready() -> void:
 	var ch_song_w := 136.0 if is_mob else 118.0
 	_song_name_label = Label.new()
 	_song_name_label.text = AudioManager.get_current_song_name()
-	_song_name_label.position = Vector2(sl_x, row_y + 2.0)
-	_song_name_label.size = Vector2(audio_box.size.x - sl_x - ch_song_w - 22.0, 22.0)
+	_song_name_label.position = Vector2(sl_x + 4.0, row_y + 2.0)
+	_song_name_label.size = Vector2(audio_box.size.x - (sl_x + 4.0) - ch_song_w - 22.0, 22.0)
 	_song_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_song_name_label.clip_text = true
 	_song_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -260,13 +261,13 @@ func _ready() -> void:
 	audio_box.add_child(_change_song_button)
 
 	# --- Gameplay recessed chamber ---
-	var game_box := _make_chamber_panel(Vector2(34.0, 224.0 if is_mob else 222.0), Vector2(ps.x - 68.0, 200.0 if is_mob else 198.0))
+	var game_box := _make_chamber_panel(Vector2(34.0, 224.0 if is_mob else 222.0), Vector2(ps.x - 68.0, 208.0 if is_mob else 198.0))
 	_panel.add_child(game_box)
 
 	var g_title := _make_section_label("GAMEPLAY", Vector2(16.0, 8.0), Vector2(160.0, 22.0))
 	game_box.add_child(g_title)
 
-	var rst_sz := Vector2(158.0, 24.0) if is_mob else Vector2(136.0, 22.0)
+	var rst_sz := Vector2(172.0, 24.0) if is_mob else Vector2(154.0, 22.0)
 	var reset_btn := _make_seal_button("RESET DEFAULTS", Vector2(game_box.size.x - rst_sz.x - 16.0, 7.0), rst_sz, small_btn_fs, FONT_PIXEL)
 	_apply_seal_style(reset_btn, UITheme.OAK_MID, UITheme.GOLD_BORDER_SUBTLE)
 	reset_btn.pressed.connect(_reset_gameplay_defaults)
@@ -347,16 +348,17 @@ func _ready() -> void:
 	note.add_theme_color_override("font_color", COLOR_SUBTLE)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(note)
-	note.position = Vector2(34.0, 428.0 if is_mob else 424.0)
+	note.position = Vector2(34.0, 434.0 if is_mob else 424.0)
 	note.size = Vector2(ps.x - 68.0, 18.0 if is_mob else 16.0)
 
 	var q_sz := Vector2(360.0, 38.0) if is_mob else Vector2(320.0, 34.0)
 	_quit_btn = Button.new()
 	_quit_btn.name = "QuitGameButton"
 	_quit_btn.text = "EXIT GAME"
-	_quit_btn.position = Vector2((ps.x - q_sz.x) * 0.5, 449.0 if is_mob else 444.0)
+	_quit_btn.position = Vector2((ps.x - q_sz.x) * 0.5, 453.0 if is_mob else 444.0)
+	_quit_btn.custom_minimum_size = q_sz
 	_quit_btn.size = q_sz
-	UITheme.style_medieval_button(_quit_btn, 13 if is_mob else 11)
+	UITheme.style_medieval_button(_quit_btn, 13 if is_mob else 11, Color(1.0, 0.45, 0.40))
 	_quit_btn.pivot_offset = _quit_btn.size * 0.5
 	_bind_button_anim(_quit_btn, 1.03, 0.96)
 	_quit_btn.pressed.connect(_on_quit_game_pressed)
@@ -704,12 +706,12 @@ func _ensure_in_game_confirm_overlay() -> void:
 	_in_game_confirm_overlay.add_child(_in_game_confirm_panel)
 
 	var ribbon := TextureRect.new()
-	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.texture = UITheme.make_hd_ribbon_texture(270, 44, false)
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((pw - 270.0) * 0.5, 16.0)
 	ribbon.size = Vector2(270.0, 44.0)
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_in_game_confirm_panel.add_child(ribbon)
 
@@ -778,7 +780,7 @@ func _ensure_in_game_confirm_overlay() -> void:
 	nosave_btn.custom_minimum_size = Vector2(226.0, 46.0) if is_mob else Vector2(204.0, 42.0)
 	nosave_btn.size = nosave_btn.custom_minimum_size
 	nosave_btn.pivot_offset = nosave_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(nosave_btn, 13 if is_mob else 11, Color(1.0, 0.72, 0.68))
+	UITheme.style_medieval_button(nosave_btn, 13 if is_mob else 11, Color(1.0, 0.45, 0.40))
 	_bind_button_anim(nosave_btn, 1.04, 0.96)
 	nosave_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -4.0)
@@ -841,12 +843,12 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	_menu_exit_confirm_overlay.add_child(_menu_exit_confirm_panel)
 
 	var ribbon := TextureRect.new()
-	ribbon.texture = UITheme.TEX_RIBBON_GOLD
+	ribbon.texture = UITheme.make_hd_ribbon_texture(240, 44, false)
 	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ribbon.stretch_mode = TextureRect.STRETCH_SCALE
 	ribbon.position = Vector2((pw - 240.0) * 0.5, 16.0)
 	ribbon.size = Vector2(240.0, 44.0)
-	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ribbon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_menu_exit_confirm_panel.add_child(ribbon)
 
@@ -881,7 +883,7 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	inner.add_child(chamber)
 
 	var body := Label.new()
-	body.text = "Close Royal Squad and return to desktop?"
+	body.text = "Close RoyalSquad and return to desktop?"
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -901,7 +903,7 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 	exit_btn.custom_minimum_size = Vector2(190.0, 46.0) if is_mob else Vector2(170.0, 42.0)
 	exit_btn.size = exit_btn.custom_minimum_size
 	exit_btn.pivot_offset = exit_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(exit_btn, 13 if is_mob else 11, Color(1.0, 0.72, 0.68))
+	UITheme.style_medieval_button(exit_btn, 13 if is_mob else 11, Color(1.0, 0.45, 0.40))
 	_bind_button_anim(exit_btn, 1.04, 0.96)
 	exit_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -3.0)
@@ -912,10 +914,10 @@ func _ensure_menu_exit_confirm_overlay() -> void:
 
 	var cancel_btn := Button.new()
 	cancel_btn.text = "CANCEL"
-	cancel_btn.custom_minimum_size = Vector2(170.0, 42.0)
+	cancel_btn.custom_minimum_size = Vector2(190.0, 46.0) if is_mob else Vector2(170.0, 42.0)
 	cancel_btn.size = cancel_btn.custom_minimum_size
 	cancel_btn.pivot_offset = cancel_btn.custom_minimum_size * 0.5
-	UITheme.style_medieval_button(cancel_btn, 11, Color(0.84, 0.82, 0.86))
+	UITheme.style_medieval_button(cancel_btn, 13 if is_mob else 11, Color(0.84, 0.82, 0.86))
 	_bind_button_anim(cancel_btn, 1.04, 0.96)
 	cancel_btn.pressed.connect(func():
 		AudioManager.play("ui_click", 0.04, -5.0)
@@ -934,7 +936,7 @@ func _open_exit_confirm() -> void:
 			if _wave_active_hint
 			else "Wave %d progress will overwrite the %s save slot." % [_current_wave_hint, GameConfig.mode_label()]
 		)
-		_in_game_confirm_body.text = "Save your %s run before returning to the main menu?\n%s" % [GameConfig.mode_label(), wave_note]
+		_in_game_confirm_body.text = "Save your %s run before returning to the main menu?\n%s\n(DON'T SAVE discards the saved run.)" % [GameConfig.mode_label(), wave_note]
 		target_overlay = _in_game_confirm_overlay
 		target_panel = _in_game_confirm_panel
 	else:

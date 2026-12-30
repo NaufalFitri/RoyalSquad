@@ -14,13 +14,19 @@ var difficulty: String = DIFF_NORMAL
 
 signal profile_changed
 signal discovery_changed
+signal mail_changed
 
 const TOOLTIP_FONT := preload("res://assets/fonts/LinLibertine_RB_G.ttf")
 const DISCOVERY_SAVE_PATH := "user://discovered_cards.cfg"
 const PROFILE_SAVE_PATH := "user://player_profile.cfg"
+const LOCAL_GRANT_PATH := "user://local_grant.cfg"
 const RUN_SAVE_FMT := "user://save_run_%s.cfg"
 const MAX_CARD_UPGRADE_LEVEL := 5
-const MAX_ACTIVE_RELICS_PER_RUN := 6
+const MAX_ACTIVE_RELICS_PER_RUN := 3
+const BASE_MAX_HELD_RELICS_PER_RUN := 5
+const RELIC_CAPACITY_RELIC_ID := "grand_reliquary_belt"
+const RELIC_CAPACITY_BONUS := 2
+const MAX_ACTIVE_PASSIVE_RELICS := 2
 const BASE_CARD_STATS := {
 	CardData.Suit.SPADE: {"hp": 85.0, "atk": 24.0},
 	CardData.Suit.HEART: {"hp": 90.0, "atk": 14.0},
@@ -41,6 +47,59 @@ var arena_tutorial_done: bool = false
 var vault_relics: Array[String] = []
 var prepared_relics: Array[String] = []
 var pending_new_run_relics: Array[String] = []
+var mails: Array[Dictionary] = []
+var deleted_mail_ids: Array[String] = []
+var discovered_enemies: Dictionary = {}
+
+const DEFAULT_PROFILE_NAME := "ROYAL COMMANDER"
+const DEFAULT_PROFILE_MOTTO := "Forge your hand, command the squad."
+const PROFILE_AVATARS := [
+	{"id": "adventurer", "label": "Guild Captain", "tex": "res://assets/sprites/ui/tavern/workstations/adventurer_portrait.png"},
+	{"id": "wyvern", "label": "Wyvern Assassin", "tex": "res://assets/sprites/units/Wyvern.png"},
+	{"id": "phoenix", "label": "Phoenix Medic", "tex": "res://assets/sprites/units/Phoenix.png"},
+	{"id": "golem", "label": "Iron Golem", "tex": "res://assets/sprites/units/BaseGolem.png"},
+	{"id": "archer", "label": "Elven Marksman", "tex": "res://assets/sprites/units/BaseElf.png"},
+	{"id": "sun_joker", "label": "Sun Jester", "tex": "res://assets/sprites/units/sunJoker.png"},
+	{"id": "moon_joker", "label": "Moon Oracle", "tex": "res://assets/sprites/units/moonJoker.png"},
+	{"id": "royal_seal", "label": "Royal Crest", "tex": "res://assets/sprites/ui/tavern/workstations/wax_seal_gold.png"},
+]
+const PROFILE_TITLES := [
+	"",
+	"Royal Strategist",
+	"Poker Sovereign",
+	"Tavern Legend",
+	"Relic Seeker",
+	"Shadow Tactician",
+	"Guild Founder",
+]
+const PROFILE_BANNERS := [
+	{"id": "royal_gold", "label": "Royal Gold", "border": Color(0.95, 0.78, 0.28, 1.0), "bg": Color(0.11, 0.055, 0.044, 0.96), "accent": Color(1.0, 0.86, 0.36, 1.0)},
+	{"id": "crimson_guard", "label": "Crimson Guard", "border": Color(0.88, 0.28, 0.28, 1.0), "bg": Color(0.14, 0.04, 0.045, 0.96), "accent": Color(1.0, 0.56, 0.48, 1.0)},
+	{"id": "emerald_warden", "label": "Emerald Warden", "border": Color(0.30, 0.84, 0.52, 1.0), "bg": Color(0.04, 0.11, 0.07, 0.96), "accent": Color(0.54, 0.96, 0.68, 1.0)},
+	{"id": "sapphire_arcane", "label": "Arcane Sapphire", "border": Color(0.36, 0.68, 1.0, 1.0), "bg": Color(0.04, 0.07, 0.14, 0.96), "accent": Color(0.58, 0.84, 1.0, 1.0)},
+	{"id": "obsidian_crown", "label": "Abyssal Violet", "border": Color(0.76, 0.44, 1.0, 1.0), "bg": Color(0.09, 0.045, 0.13, 0.96), "accent": Color(0.88, 0.68, 1.0, 1.0)},
+]
+const ENEMY_KEYS := {
+	0: "GOBLIN",
+	1: "SKELETON_KNIGHT",
+	2: "GOBLIN_GOLEM",
+	3: "ELITE_DREAD_KNIGHT",
+	4: "BOSS_OVERLORD",
+	5: "ELITE_GOBLIN_WARBOSS",
+	6: "ELITE_SIEGE_OGRE",
+	7: "BOSS_NECROMANCER",
+	8: "BOSS_ARCHMAGE",
+	9: "BOSS_BLOOD_LORD",
+	10: "BOSS_FROST_COLOSSUS",
+	11: "SKELETON_CROSSBOW",
+	12: "BOSS_VOID_ARBALEST",
+}
+
+var profile_name: String = DEFAULT_PROFILE_NAME
+var profile_avatar_id: String = "adventurer"
+var profile_title: String = ""
+var profile_banner_id: String = "royal_gold"
+var profile_motto: String = DEFAULT_PROFILE_MOTTO
 var career_stats: Dictionary = {
 	"runs_played": 0,
 	"victories": 0,
@@ -182,6 +241,7 @@ func _ready() -> void:
 	ensure_tooltip_theme()
 	load_discovered_cards()
 	load_player_profile()
+	_ensure_default_mails()
 
 
 static func get_card_base_id(card: CardData) -> String:
@@ -290,6 +350,37 @@ func get_remaining_prep_slots() -> int:
 	return maxi(0, MAX_ACTIVE_RELICS_PER_RUN - prepared_relics.size())
 
 
+static func get_max_held_relics_for_active(active_ids: Array[String]) -> int:
+	return BASE_MAX_HELD_RELICS_PER_RUN + (RELIC_CAPACITY_BONUS if active_ids.has(RELIC_CAPACITY_RELIC_ID) else 0)
+
+
+func get_prepared_slot_occupant(slot_idx: int, extra_ids: Array[String] = []) -> String:
+	for rid in prepared_relics:
+		if RelicCatalog.get_loadout_slot_index(rid) == slot_idx:
+			return rid
+	for rid in extra_ids:
+		if RelicCatalog.get_loadout_slot_index(rid) == slot_idx:
+			return rid
+	return ""
+
+
+func can_prepare_relic_with_batch(relic_id: String, extra_ids: Array[String] = []) -> Dictionary:
+	if relic_id == "" or not RelicCatalog.is_valid_vault_relic(relic_id):
+		return {"ok": false, "reason": "invalid", "slot_idx": -1, "slot_label": ""}
+	var slot_idx := RelicCatalog.get_loadout_slot_index(relic_id)
+	var slot_label := RelicCatalog.get_loadout_slot_short_label(slot_idx)
+	if prepared_relics.has(relic_id) or extra_ids.has(relic_id):
+		return {"ok": false, "reason": "already_selected", "slot_idx": slot_idx, "slot_label": slot_label}
+	if not vault_relics.has(relic_id):
+		return {"ok": false, "reason": "not_owned", "slot_idx": slot_idx, "slot_label": slot_label}
+	if prepared_relics.size() + extra_ids.size() >= MAX_ACTIVE_RELICS_PER_RUN:
+		return {"ok": false, "reason": "satchel_full", "slot_idx": slot_idx, "slot_label": slot_label}
+	var occupant := get_prepared_slot_occupant(slot_idx, extra_ids)
+	if occupant != "":
+		return {"ok": false, "reason": "tier_taken", "slot_idx": slot_idx, "slot_label": slot_label, "occupant": occupant}
+	return {"ok": true, "reason": "", "slot_idx": slot_idx, "slot_label": slot_label}
+
+
 func add_relic_to_vault(relic_id: String) -> bool:
 	if relic_id == "" or not RelicCatalog.is_valid_vault_relic(relic_id):
 		return false
@@ -322,6 +413,11 @@ func purchase_relic_with_treasury(relic_id: String) -> Dictionary:
 
 func commit_relics_for_run(relic_ids: Array[String]) -> bool:
 	var unique_batch: Array[String] = []
+	var used_slots: Array[int] = []
+	for pid in prepared_relics:
+		var pslot := RelicCatalog.get_loadout_slot_index(pid)
+		if pslot >= 0 and not used_slots.has(pslot):
+			used_slots.append(pslot)
 	for raw_id in relic_ids:
 		var rid := str(raw_id)
 		if rid == "" or not RelicCatalog.is_valid_vault_relic(rid):
@@ -330,6 +426,10 @@ func commit_relics_for_run(relic_ids: Array[String]) -> bool:
 			return false
 		if not vault_relics.has(rid):
 			return false
+		var slot_idx := RelicCatalog.get_loadout_slot_index(rid)
+		if slot_idx < 0 or used_slots.has(slot_idx):
+			return false
+		used_slots.append(slot_idx)
 		unique_batch.append(rid)
 	if unique_batch.is_empty():
 		return false
@@ -345,9 +445,12 @@ func commit_relics_for_run(relic_ids: Array[String]) -> bool:
 
 func consume_prepared_relics_for_new_run() -> Array[String]:
 	var out: Array[String] = []
+	var used_slots: Array[int] = []
 	for rid in prepared_relics:
-		if RelicCatalog.is_valid_vault_relic(rid) and not out.has(rid):
+		var slot_idx := RelicCatalog.get_loadout_slot_index(rid)
+		if RelicCatalog.is_valid_vault_relic(rid) and not out.has(rid) and slot_idx >= 0 and not used_slots.has(slot_idx):
 			out.append(rid)
+			used_slots.append(slot_idx)
 		if out.size() >= MAX_ACTIVE_RELICS_PER_RUN:
 			break
 	pending_new_run_relics = out.duplicate()
@@ -442,9 +545,154 @@ func get_adventurer_rank_title() -> String:
 	return "Initiate Squire"
 
 
+func get_profile_display_name() -> String:
+	var clean := profile_name.strip_edges()
+	return clean if clean != "" else DEFAULT_PROFILE_NAME
+
+
+func get_profile_display_title() -> String:
+	var clean := profile_title.strip_edges()
+	return clean if clean != "" else get_adventurer_rank_title()
+
+
+func get_profile_display_motto() -> String:
+	var clean := profile_motto.strip_edges()
+	return clean if clean != "" else DEFAULT_PROFILE_MOTTO
+
+
+func get_profile_avatar_path(avatar_id: String = profile_avatar_id) -> String:
+	for a in PROFILE_AVATARS:
+		if str(a.get("id", "")) == avatar_id:
+			return str(a.get("tex", ""))
+	return str(PROFILE_AVATARS[0]["tex"])
+
+
+func get_profile_avatar_texture(avatar_id: String = profile_avatar_id) -> Texture2D:
+	var p := get_profile_avatar_path(avatar_id)
+	return load(p) as Texture2D
+
+
+func get_profile_banner_spec(banner_id: String = profile_banner_id) -> Dictionary:
+	for b in PROFILE_BANNERS:
+		if str(b.get("id", "")) == banner_id:
+			return b
+	return PROFILE_BANNERS[0]
+
+
+func set_profile_customization(new_name: String, new_avatar_id: String, new_title: String, new_banner_id: String, new_motto: String) -> void:
+	var clean_name := new_name.strip_edges().substr(0, 20)
+	profile_name = clean_name if clean_name != "" else DEFAULT_PROFILE_NAME
+
+	var valid_avatar := "adventurer"
+	for a in PROFILE_AVATARS:
+		if str(a.get("id", "")) == new_avatar_id:
+			valid_avatar = new_avatar_id
+			break
+	profile_avatar_id = valid_avatar
+
+	var clean_title := new_title.strip_edges().substr(0, 24)
+	profile_title = clean_title if PROFILE_TITLES.has(clean_title) else ""
+
+	var valid_banner := "royal_gold"
+	for b in PROFILE_BANNERS:
+		if str(b.get("id", "")) == new_banner_id:
+			valid_banner = new_banner_id
+			break
+	profile_banner_id = valid_banner
+
+	var clean_motto := new_motto.strip_edges().substr(0, 48)
+	profile_motto = clean_motto if clean_motto != "" else DEFAULT_PROFILE_MOTTO
+
+	save_player_profile()
+	profile_changed.emit()
+
+
+static func get_enemy_key(enemy_type: int) -> String:
+	return str(ENEMY_KEYS.get(enemy_type, ""))
+
+
+func record_enemy_encountered(enemy_type: int) -> void:
+	var key := get_enemy_key(enemy_type)
+	if key == "":
+		return
+	var entry: Dictionary = discovered_enemies.get(key, {})
+	if not bool(entry.get("seen", false)):
+		discovered_enemies[key] = {
+			"seen": true,
+			"kills": int(entry.get("kills", 0)),
+		}
+		save_player_profile()
+		discovery_changed.emit()
+
+
+func record_enemy_killed(enemy_type: int) -> void:
+	var key := get_enemy_key(enemy_type)
+	if key == "":
+		return
+	var entry: Dictionary = discovered_enemies.get(key, {})
+	var was_seen := bool(entry.get("seen", false))
+	var kills := int(entry.get("kills", 0)) + 1
+	discovered_enemies[key] = {
+		"seen": true,
+		"kills": kills,
+	}
+	if not was_seen or enemy_type >= 3:
+		save_player_profile()
+		if not was_seen:
+			discovery_changed.emit()
+
+
+func is_enemy_discovered(enemy_type: int) -> bool:
+	var key := get_enemy_key(enemy_type)
+	if key == "":
+		return false
+	var entry: Variant = discovered_enemies.get(key, {})
+	return entry is Dictionary and bool((entry as Dictionary).get("seen", false))
+
+
+func get_enemy_kill_count(enemy_type: int) -> int:
+	var key := get_enemy_key(enemy_type)
+	if key == "":
+		return 0
+	var entry: Variant = discovered_enemies.get(key, {})
+	if entry is Dictionary:
+		return maxi(0, int((entry as Dictionary).get("kills", 0)))
+	return 0
+
+
+func get_discovered_enemy_count() -> int:
+	var cnt := 0
+	for k in ENEMY_KEYS.values():
+		var entry: Variant = discovered_enemies.get(str(k), {})
+		if entry is Dictionary and bool((entry as Dictionary).get("seen", false)):
+			cnt += 1
+	return cnt
+
+
+func apply_pending_local_grant() -> bool:
+	if not FileAccess.file_exists(LOCAL_GRANT_PATH):
+		return false
+	var gcfg := ConfigFile.new()
+	if gcfg.load(LOCAL_GRANT_PATH) != OK:
+		return false
+	var applied := false
+	if gcfg.has_section_key("grant", "treasury_gold"):
+		treasury_gold = maxi(0, int(gcfg.get_value("grant", "treasury_gold", treasury_gold)))
+		applied = true
+	if gcfg.has_section_key("grant", "forge_embers"):
+		forge_embers = maxi(0, int(gcfg.get_value("grant", "forge_embers", forge_embers)))
+		applied = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(LOCAL_GRANT_PATH))
+	if applied:
+		save_player_profile()
+		profile_changed.emit()
+	return applied
+
+
 func load_player_profile() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PROFILE_SAVE_PATH) != OK:
+		apply_pending_local_grant()
 		return
 	treasury_gold = maxi(0, int(cfg.get_value("resources", "treasury_gold", 120)))
 	forge_embers = maxi(0, int(cfg.get_value("resources", "forge_embers", 3)))
@@ -462,13 +710,18 @@ func load_player_profile() -> void:
 			if RelicCatalog.is_valid_vault_relic(rid) and not vault_relics.has(rid):
 				vault_relics.append(rid)
 	prepared_relics.clear()
+	var used_prep_slots: Array[int] = []
 	var raw_prep: Variant = cfg.get_value("relics", "prepared_relics", [])
 	if raw_prep is Array:
 		for raw_id in raw_prep:
 			var rid := str(raw_id)
 			if RelicCatalog.is_valid_vault_relic(rid) and not prepared_relics.has(rid) and not vault_relics.has(rid):
-				if prepared_relics.size() < MAX_ACTIVE_RELICS_PER_RUN:
+				var pslot := RelicCatalog.get_loadout_slot_index(rid)
+				if prepared_relics.size() < MAX_ACTIVE_RELICS_PER_RUN and pslot >= 0 and not used_prep_slots.has(pslot):
 					prepared_relics.append(rid)
+					used_prep_slots.append(pslot)
+				elif not vault_relics.has(rid):
+					vault_relics.append(rid)
 	var cstats: Variant = cfg.get_value("career", "stats", {})
 	if cstats is Dictionary:
 		for k in (cstats as Dictionary).keys():
@@ -480,6 +733,37 @@ func load_player_profile() -> void:
 			if item is Dictionary:
 				run_history.append((item as Dictionary).duplicate(true))
 	arena_tutorial_done = bool(cfg.get_value("tutorial", "arena_tutorial_done", false))
+	mails.clear()
+	var raw_mails: Variant = cfg.get_value("mail", "items", [])
+	if raw_mails is Array:
+		for item in raw_mails:
+			if item is Dictionary:
+				mails.append((item as Dictionary).duplicate(true))
+	deleted_mail_ids.clear()
+	var raw_del: Variant = cfg.get_value("mail", "deleted_ids", [])
+	if raw_del is Array:
+		for raw_did in raw_del:
+			var did := str(raw_did)
+			if did != "" and not deleted_mail_ids.has(did):
+				deleted_mail_ids.append(did)
+	profile_name = str(cfg.get_value("profile", "name", DEFAULT_PROFILE_NAME)).strip_edges().substr(0, 20)
+	if profile_name == "":
+		profile_name = DEFAULT_PROFILE_NAME
+	profile_avatar_id = str(cfg.get_value("profile", "avatar_id", "adventurer"))
+	if get_profile_avatar_path(profile_avatar_id) == "":
+		profile_avatar_id = "adventurer"
+	profile_title = str(cfg.get_value("profile", "title", "")).strip_edges().substr(0, 24)
+	if not PROFILE_TITLES.has(profile_title):
+		profile_title = ""
+	profile_banner_id = str(cfg.get_value("profile", "banner_id", "royal_gold"))
+	profile_motto = str(cfg.get_value("profile", "motto", DEFAULT_PROFILE_MOTTO)).strip_edges().substr(0, 48)
+	if profile_motto == "":
+		profile_motto = DEFAULT_PROFILE_MOTTO
+	discovered_enemies.clear()
+	var raw_en: Variant = cfg.get_value("bestiary", "discovered_enemies", {})
+	if raw_en is Dictionary:
+		discovered_enemies = (raw_en as Dictionary).duplicate(true)
+	apply_pending_local_grant()
 
 
 func save_player_profile() -> void:
@@ -493,7 +777,162 @@ func save_player_profile() -> void:
 	cfg.set_value("career", "stats", career_stats)
 	cfg.set_value("career", "run_history", run_history)
 	cfg.set_value("tutorial", "arena_tutorial_done", arena_tutorial_done)
+	cfg.set_value("mail", "items", mails)
+	cfg.set_value("mail", "deleted_ids", deleted_mail_ids)
+	cfg.set_value("profile", "name", profile_name)
+	cfg.set_value("profile", "avatar_id", profile_avatar_id)
+	cfg.set_value("profile", "title", profile_title)
+	cfg.set_value("profile", "banner_id", profile_banner_id)
+	cfg.set_value("profile", "motto", profile_motto)
+	cfg.set_value("bestiary", "discovered_enemies", discovered_enemies)
 	cfg.save(PROFILE_SAVE_PATH)
+
+
+func _has_mail_id(mail_id: String) -> bool:
+	for m in mails:
+		if str(m.get("id", "")) == mail_id:
+			return true
+	return false
+
+
+func _ensure_default_mails() -> void:
+	var welcome_id := "royal_welcome_v1"
+	if not _has_mail_id(welcome_id) and not deleted_mail_ids.has(welcome_id):
+		mails.insert(0, {
+			"id": welcome_id,
+			"title": "Royal Guild Dispatch",
+			"sender": "Royal Courier Guild",
+			"body": "Hail, Commander!\n\nWelcome to the Royal Squad Tavern. Prepare your 54-card deck at the War Table, temper champions at the Blacksmith Forge, and inspect Relic Vault treasures in the Arcane Emporium.\n\nOur medieval courier has delivered a sealed Royal Supply Box to aid your first campaign. Open it below!",
+			"date": "Royal Decree",
+			"read": false,
+			"has_box": true,
+			"box_claimed": false,
+			"reward_gold": 50,
+			"reward_embers": 2,
+			"reward_label": "50 Treasury Gold & 2 Forge Shards",
+		})
+		save_player_profile()
+		mail_changed.emit()
+
+
+func get_mails() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for m in mails:
+		out.append(m.duplicate(true))
+	return out
+
+
+func get_mail(mail_id: String) -> Dictionary:
+	for m in mails:
+		if str(m.get("id", "")) == mail_id:
+			return m.duplicate(true)
+	return {}
+
+
+func is_mail_pending(m: Dictionary) -> bool:
+	if not bool(m.get("read", false)):
+		return true
+	if bool(m.get("has_box", false)) and not bool(m.get("box_claimed", false)):
+		return true
+	return false
+
+
+func get_unread_mail_count() -> int:
+	var cnt := 0
+	for m in mails:
+		if is_mail_pending(m):
+			cnt += 1
+	return cnt
+
+
+func has_pending_mailman_delivery() -> bool:
+	return get_unread_mail_count() > 0
+
+
+func get_next_pending_mail() -> Dictionary:
+	for m in mails:
+		if is_mail_pending(m):
+			return m.duplicate(true)
+	return {}
+
+
+func add_mail(mail: Dictionary) -> bool:
+	var mid := str(mail.get("id", ""))
+	if mid == "":
+		mid = "mail_%d_%d" % [Time.get_unix_time_from_system(), mails.size()]
+	if _has_mail_id(mid) or deleted_mail_ids.has(mid):
+		return false
+	var entry := mail.duplicate(true)
+	entry["id"] = mid
+	if not entry.has("read"):
+		entry["read"] = false
+	if not entry.has("has_box"):
+		entry["has_box"] = false
+	if not entry.has("box_claimed"):
+		entry["box_claimed"] = false
+	mails.insert(0, entry)
+	save_player_profile()
+	mail_changed.emit()
+	return true
+
+
+func mark_mail_read(mail_id: String) -> void:
+	for i in range(mails.size()):
+		if str(mails[i].get("id", "")) == mail_id:
+			if not bool(mails[i].get("read", false)):
+				mails[i]["read"] = true
+				save_player_profile()
+				mail_changed.emit()
+			return
+
+
+func claim_mail_box(mail_id: String) -> Dictionary:
+	for i in range(mails.size()):
+		if str(mails[i].get("id", "")) == mail_id:
+			var m: Dictionary = mails[i]
+			if not bool(m.get("has_box", false)) or bool(m.get("box_claimed", false)):
+				return {"ok": false, "reason": "already_claimed"}
+			var g := maxi(0, int(m.get("reward_gold", 0)))
+			var e := maxi(0, int(m.get("reward_embers", 0)))
+			treasury_gold += g
+			forge_embers += e
+			m["box_claimed"] = true
+			m["read"] = true
+			mails[i] = m
+			save_player_profile()
+			profile_changed.emit()
+			mail_changed.emit()
+			return {"ok": true, "gold": g, "embers": e}
+	return {"ok": false, "reason": "not_found"}
+
+
+func delete_mail(mail_id: String) -> void:
+	for i in range(mails.size()):
+		if str(mails[i].get("id", "")) == mail_id:
+			mails.remove_at(i)
+			if mail_id != "" and not deleted_mail_ids.has(mail_id):
+				deleted_mail_ids.append(mail_id)
+			save_player_profile()
+			mail_changed.emit()
+			return
+
+
+func delete_read_mails() -> int:
+	var kept: Array[Dictionary] = []
+	var removed := 0
+	for m in mails:
+		if not is_mail_pending(m):
+			var mid := str(m.get("id", ""))
+			if mid != "" and not deleted_mail_ids.has(mid):
+				deleted_mail_ids.append(mid)
+			removed += 1
+		else:
+			kept.append(m)
+	if removed > 0:
+		mails = kept
+		save_player_profile()
+		mail_changed.emit()
+	return removed
 
 
 static func get_card_discovery_id(card: CardData) -> String:

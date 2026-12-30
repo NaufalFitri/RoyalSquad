@@ -449,6 +449,8 @@ func _finish_current_wave() -> void:
 		royal_castle.heal(heal_amt)
 	if board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch"):
 		board_manager.relic_triggered.emit("sovereigns_gold_pouch", "GOLD POUCH +35%", Color(1.0, 0.86, 0.30))
+	if GameConfig != null:
+		GameConfig.save_player_profile()
 	wave_cleared.emit(current_wave)
 	AudioManager.play("wave_clear", 0.0, -1.0)
 	AudioManager.play("coin_bag", 0.06, -4.0)
@@ -619,12 +621,16 @@ func _spawn_one_enemy() -> void:
 					type = BaseEnemy.EnemyType.GOBLIN
 	enemy.setup(type, wave_scale, boss_cycle)
 	enemy.has_entered_frame = in_training
+	if not in_training and GameConfig != null:
+		GameConfig.record_enemy_encountered(int(type))
 	alive_enemy_count += 1
 	wave_spawned_count += 1
 	var death_tracked := [false]
 	var is_boss_enemy := BaseEnemy._is_boss_type(type)
 	var is_elite_enemy := BaseEnemy._is_elite_type(type)
 	enemy.enemy_died.connect(func(pos, reward):
+		if not in_training and GameConfig != null:
+			GameConfig.record_enemy_killed(int(type))
 		if is_boss_enemy:
 			GameConfig.haptic(42)
 		var kill_mult := 1.35 if (board_manager != null and board_manager.has_active_relic("sovereigns_gold_pouch")) else 1.0

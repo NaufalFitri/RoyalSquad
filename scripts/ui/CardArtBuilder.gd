@@ -59,6 +59,7 @@ const SHORT_NAME_OVERRIDES := {
 	"Ironclad Champion": "IRON CHAMP",
 	"Crown Marksman": "CROWN MARK",
 	# Myth Tier 8 (Five of a Kind)
+	"Grand Marshal": "MARSHAL",
 	"Imperial Elector": "ELECTOR",
 	"Dread Inquisitor": "INQUISITOR",
 	"Seraphic Canon": "SERAPH CANON",
@@ -81,6 +82,20 @@ const SHORT_NAME_OVERRIDES := {
 	"Radiant Archangel": "ARCHANGEL",
 	"Immortal Paladin": "IMMORTAL",
 	"Celestial Ranger": "CELESTIAL",
+	# Impossible Celestial (Tier 11)
+	"Astral Seraph-Blade": "SERAPH BLADE",
+	"Seraphic Archbishop": "ARCHBISHOP",
+	"Astral Titan Paladin": "TITAN PALADIN",
+	"Star-Bow Sovereign": "STARBOW SOV",
+	"Void Astral Oracle": "VOID ORACLE",
+	"Cosmic Emperor Sol": "COSMIC SOL",
+	# Impossible Divine (Tier 12-13)
+	"Cosmic God-Slayer": "GOD-SLAYER",
+	"Immortal Arch-Seraph": "ARCH-SERAPH",
+	"Eternal Citadel": "CITADEL",
+	"Orion Transcendent": "ORION",
+	"Eternity Weaver": "ETERNITY",
+	"Sol Invictus Deity": "SOL INVICTUS",
 }
 
 # 3x5 micro pixel font (each string is 5 rows of 3-4 bits using '#' and '.')
@@ -895,7 +910,7 @@ static func _draw_corner_badges(img: Image, card: CardData, theme: Dictionary) -
 			for px in range(pill_x, pill_x + pill_w):
 				var is_edge := (px == pill_x or px == pill_x + pill_w - 1 or py == pill_y or py == pill_y + pill_h - 1)
 				img.set_pixel(px, py, trim if is_edge else Color("160e18"))
-		var tier_str := "*%d" % clampi(tier, 2, 10)
+		var tier_str := "*%d" % clampi(tier, 2, 13)
 		var tw := _measure_pixel_text(tier_str)
 		_draw_pixel_text(img, tier_str, pill_x + (pill_w - tw) / 2, pill_y + 3, Color("ffe364"))
 

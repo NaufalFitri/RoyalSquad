@@ -9,7 +9,7 @@ static var _active_count: int = 0
 const MAX_ACTIVE_LABELS: int = 24
 
 static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: Color = Color.WHITE, is_skill: bool = false) -> void:
-	if parent == null or not is_instance_valid(parent):
+	if parent == null or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
 	var board := parent.get_tree().get_first_node_in_group("board_manager")
 	if board and board.get("training_mode") == true:
@@ -43,8 +43,9 @@ static func spawn(parent: Node, world_pos: Vector2, text_value: String, color: C
 	lbl.add_theme_font_size_override("font_size", (15 if is_skill else 13) if is_mob else (12 if is_skill else 11))
 	
 	var jitter_x := randf_range(-8.0, 8.0)
-	lbl.global_position = world_pos + Vector2(jitter_x - 24.0, -36.0 if is_skill else -28.0)
 	parent.add_child(lbl)
+	lbl.reset_size()
+	lbl.global_position = world_pos + Vector2(jitter_x - maxf(lbl.size.x, 24.0) * 0.5, -36.0 if is_skill else -28.0)
 	
 	var rise_dist := -28.0 if is_skill else -22.0
 	var duration := 0.85 if is_skill else 0.52

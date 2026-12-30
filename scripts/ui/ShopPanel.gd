@@ -19,6 +19,7 @@ const FONT_PIXEL_BODY := preload("res://assets/fonts/Silkscreen.ttf")
 
 const RELIC_PRICE := 160
 const RELIC_ORB_PRICE := 3
+const PURCHASE_ORB_STEP := 1
 const BASE_REROLL_COST := 230
 const REROLL_WAVE_STEP := 10
 const REROLL_ESCALATION_MULT := 2.0
@@ -82,13 +83,13 @@ const RELICS := [
 		"id": "twinsoul_mirror_prism",
 		"name": "Twinsoul Mirror Prism",
 		"file": "twinsoul_mirror_prism.png",
-		"desc": "USE in Prep (1x/wave): Copy any card in your hand cleanly into your hand.",
+		"desc": "USE in Prep (1x/run): Copy any normal card in your hand cleanly into your hand.",
 	},
 	{
 		"id": "phoenix_ash_urn",
 		"name": "Phoenix Ash Urn",
 		"file": "phoenix_ash_urn.png",
-		"desc": "Once per wave, the first allied unit slain revives onto the battlefield at 100% HP.",
+		"desc": "Once per wave, the first allied unit slain revives onto the battlefield at 100% HP with flame armor.",
 	},
 	{
 		"id": "sacred_bastion_chalice",
@@ -100,7 +101,7 @@ const RELICS := [
 		"id": "runic_aspect_tablet",
 		"name": "Runic Aspect Tablet",
 		"file": "stone_oath_tablet.png",
-		"desc": "Boosts each class role: Hearts +35% Heal, Spades +25% ASPD & Pierce, Clubs +30% HP & +15% DR, Diamonds +25% Range & ATK, Jokers +25% Skill DMG.",
+		"desc": "Boosts each class role: Hearts +35% Heal, Spades +25% ASPD & Pierce, Clubs +30% HP & +15% DR, Diamonds +25% Range & ATK, Jokers +25% Skill DMG & -20% Stamina.",
 	},
 	{
 		"id": "judgement_cataclysm_seal",
@@ -145,6 +146,12 @@ const RELICS := [
 		"desc": "Jokers gain all 4 class buffs from Runic Aspect Tablet & Royal Fusions refund +30 Gold.",
 	},
 	{
+		"id": "grand_reliquary_belt",
+		"name": "Grand Reliquary Belt",
+		"file": "grand_reliquary_belt.png",
+		"desc": "Increases maximum held relics in a run by +2 (from 5 up to 7). Must stay active while holding 6-7 relics.",
+	},
+	{
 		"id": SUN_JOKER_RELIC_ID,
 		"name": "Sun Joker",
 		"file": "card:joker_sun",
@@ -160,11 +167,11 @@ const RELICS := [
 
 var drl_relic_level: int = 0
 
-const GREETING := "Welcome! Click a shelf to inspect (%d Orbs each). Reroll costs Gold!" % RELIC_ORB_PRICE
+const GREETING := "Welcome! Click a shelf to inspect (Orb price scales by rarity + buys this round)."
 const BOUGHT_LINE := "Fine taste, commander! That relic is yours."
 const BOUGHT_SUN_JOKER_LINE := "Sold! Do not tell anyone where you got it—I mean, enjoy your unrelated card!"
 const NO_GOLD_LINE := "Not enough gold in your pouch to reroll!"
-const NO_ORBS_LINE := "Need %d Energy Orbs! Start waves (+1), slay Elites (+1), or defeat Bosses (+10)!" % RELIC_ORB_PRICE
+const NO_ORBS_LINE := "Not enough Energy Orbs! Start waves (+1), slay Elites (+1), or defeat Bosses (+10)!"
 const REROLL_LINE := "Fresh wares hauled from the vault! Behold!"
 const REROLL_HINT := "Reroll all 3 shop shelves (scales per wave and doubles each reroll!)."
 const GONE_LINE := "Already claimed! Look at a fresh shelf."
@@ -205,10 +212,12 @@ var _merchant_scale: float = 1.94
 
 var offers: Array[Dictionary] = []
 var owned_relic_ids: Array[String] = []
+var max_held_relics: int = GameConfig.BASE_MAX_HELD_RELICS_PER_RUN
 var selected_offer: int = -1
 var hovered_offer: int = -1
 var current_wave_num: int = 1
 var rerolls_this_wave: int = 0
+var purchases_this_wave: int = 0
 
 var _dim: ColorRect
 var _content: Control
@@ -679,6 +688,7 @@ func _build_relic_cards() -> void:
 
 		var name_label := Label.new()
 		name_label.name = "Name"
+		name_label.clip_text = true
 		name_label.position = Vector2(4.0, 2.0)
 		name_label.size = Vector2(card_w - 4.0, 28.0 if is_mob else 24.0)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -729,6 +739,7 @@ func _build_relic_cards() -> void:
 		p_row.add_child(p_coin)
 
 		var p_lbl := Label.new()
+		p_lbl.name = "PriceLabel"
 		p_lbl.text = "%d ORBS" % RELIC_ORB_PRICE
 		p_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		p_lbl.add_theme_font_override("font", FONT_PIXEL_BODY)
@@ -748,9 +759,11 @@ func _build_detail_plaque() -> void:
 	_content.add_child(plaque)
 
 	detail_title_label = Label.new()
+	detail_title_label.clip_text = true
+	detail_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	detail_title_label.text = "SELECT A RELIC SHELF"
 	detail_title_label.position = Vector2(12.0, 4.0 if is_mob else 5.0)
-	detail_title_label.size = Vector2(drect.size.x - 130.0, 18.0 if is_mob else 16.0)
+	detail_title_label.size = Vector2(drect.size.x - 252.0, 18.0 if is_mob else 16.0)
 	detail_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	detail_title_label.add_theme_font_override("font", FONT_TITLE)
 	detail_title_label.add_theme_font_size_override("font_size", 13 if is_mob else 11)
@@ -759,9 +772,11 @@ func _build_detail_plaque() -> void:
 	plaque.add_child(detail_title_label)
 
 	detail_tag_label = Label.new()
+	detail_tag_label.clip_text = true
+	detail_tag_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	detail_tag_label.text = "RELIC"
-	detail_tag_label.position = Vector2(12.0, 24.0)
-	detail_tag_label.size = Vector2(96.0, 16.0 if is_mob else 14.0)
+	detail_tag_label.position = Vector2(drect.size.x - 238.0, 5.0)
+	detail_tag_label.size = Vector2(116.0, 16.0 if is_mob else 14.0)
 	detail_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail_tag_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	detail_tag_label.add_theme_font_override("font", FONT_TITLE)
@@ -772,26 +787,33 @@ func _build_detail_plaque() -> void:
 	detail_tag_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plaque.add_child(detail_tag_label)
 
+	var desc_sc := ScrollContainer.new()
+	desc_sc.position = Vector2(12.0, 23.0)
+	desc_sc.size = Vector2(drect.size.x - 134.0, drect.size.y - 27.0)
+	desc_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	desc_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	plaque.add_child(desc_sc)
+	UITheme.style_scrollbar(desc_sc)
+
 	detail_desc_label = Label.new()
 	detail_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail_desc_label.position = Vector2(12.0, 23.0)
-	detail_desc_label.size = Vector2(drect.size.x - 134.0, drect.size.y - 27.0)
+	detail_desc_label.custom_minimum_size = Vector2(drect.size.x - 150.0, drect.size.y - 29.0)
+	detail_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	detail_desc_label.clip_text = true
-	detail_desc_label.text = "Click a shelf above to inspect a relic (%d Orbs each), or Reroll with Gold." % RELIC_ORB_PRICE
+	detail_desc_label.text = "Click a shelf above to inspect a relic (price scales by rarity + buys this round), or Reroll with Gold."
 	detail_desc_label.add_theme_font_override("font", FONT_PIXEL_BODY)
 	detail_desc_label.add_theme_font_size_override("font_size", 9 if is_mob else 8)
 	detail_desc_label.add_theme_color_override("font_color", COLOR_TEXT)
 	detail_desc_label.add_theme_constant_override("line_spacing", 1)
 	detail_desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plaque.add_child(detail_desc_label)
+	desc_sc.add_child(detail_desc_label)
 
 	buy_button = Button.new()
 	buy_button.position = Vector2(drect.size.x - 118.0, (drect.size.y - 44.0) * 0.5) if is_mob else Vector2(drect.size.x - 114.0, (drect.size.y - 40.0) * 0.5)
 	buy_button.size = Vector2(108.0, 44.0) if is_mob else Vector2(102.0, 40.0)
 	buy_button.text = "BUY RELIC"
 	buy_button.clip_text = true
-	UITheme.style_confirm_button(buy_button, 11 if is_mob else 10)
+	UITheme.style_confirm_button(buy_button, 10 if is_mob else 9)
 	buy_button.pressed.connect(_on_buy_button_pressed)
 	_bind_btn_anim(buy_button)
 	plaque.add_child(buy_button)
@@ -954,7 +976,39 @@ func refresh_for_round(wave_num: int = -1) -> void:
 	if wave_num >= 1:
 		current_wave_num = wave_num
 	rerolls_this_wave = 0
+	purchases_this_wave = 0
 	_refresh_offers()
+	_update_buttons()
+
+
+func get_relic_rarity(id_str: String) -> String:
+	if id_str == SUN_JOKER_RELIC_ID:
+		return "LEGENDARY"
+	if id_str == DRL_CODEX_RELIC_ID:
+		return "EPIC"
+	var entry := RelicCatalog.get_relic(id_str)
+	if entry.is_empty():
+		return "RARE"
+	return str(entry.get("rarity", "RARE")).to_upper()
+
+
+func get_base_orb_price(id_str: String) -> int:
+	if id_str == "":
+		return 0
+	var rarity := get_relic_rarity(id_str)
+	var style: Dictionary = RelicCatalog.RARITY_STYLES.get(rarity, RelicCatalog.RARITY_STYLES["RARE"])
+	return int(style.get("shard_price", RELIC_ORB_PRICE))
+
+
+func get_offer_orb_price(id_str: String) -> int:
+	if id_str == "":
+		return 0
+	return get_base_orb_price(id_str) + purchases_this_wave * PURCHASE_ORB_STEP
+
+
+func set_max_held_relics(cap: int) -> void:
+	max_held_relics = maxi(GameConfig.BASE_MAX_HELD_RELICS_PER_RUN, cap)
+	_update_owned_label()
 	_update_buttons()
 
 
@@ -974,11 +1028,11 @@ func remove_owned_relic(relic_id: String) -> void:
 func _has_max_relics_reached(id_str: String) -> bool:
 	if id_str == DRL_CODEX_RELIC_ID and owned_relic_ids.has(DRL_CODEX_RELIC_ID):
 		return false
-	return owned_relic_ids.size() >= GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+	return owned_relic_ids.size() >= max_held_relics
 
 func _update_owned_label() -> void:
 	if owned_label != null and is_instance_valid(owned_label):
-		owned_label.text = "RELICS %d/%d" % [owned_relic_ids.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
+		owned_label.text = "RELICS %d/%d" % [owned_relic_ids.size(), max_held_relics]
 
 func _is_relic_maxed_or_owned(id_str: String) -> bool:
 	if id_str == DRL_CODEX_RELIC_ID:
@@ -1003,6 +1057,8 @@ func _update_detail_plaque() -> void:
 		var id_str := str(offer.get("id", ""))
 		var is_joker := id_str == SUN_JOKER_RELIC_ID
 		var is_drl := id_str == DRL_CODEX_RELIC_ID
+		var rarity := get_relic_rarity(id_str)
+		var r_col := RelicCatalog.get_rarity_color(rarity)
 		var title_txt := str(offer.get("name", "")).to_upper()
 		if is_drl:
 			var cur_v := get_drl_policy_variant().to_upper()
@@ -1013,12 +1069,20 @@ func _update_detail_plaque() -> void:
 				title_txt += "  [MAX LV.%d (%s)]" % [drl_relic_level, cur_v]
 		detail_title_label.text = title_txt
 		detail_title_label.add_theme_color_override("font_color", COLOR_SUN if is_joker else (Color(1.0, 0.72, 0.34) if is_drl else COLOR_GOLD))
+		if detail_tag_label != null:
+			detail_tag_label.visible = id_str != ""
+			var kind_tag := "PASSIVE" if RelicCatalog.is_passive_relic(id_str) else "ACTIVE"
+			detail_tag_label.text = "%s · %s" % [rarity, kind_tag]
+			detail_tag_label.add_theme_color_override("font_color", r_col)
+			detail_tag_label.add_theme_stylebox_override("normal", _make_pill_sb(UITheme.OAK_MID, r_col, 1, 3))
 		detail_desc_label.text = str(offer.get("desc", ""))
 		detail_desc_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.64) if is_drl else COLOR_TEXT)
 	else:
 		detail_title_label.text = "SELECT A RELIC SHELF"
 		detail_title_label.add_theme_color_override("font_color", COLOR_GOLD)
-		detail_desc_label.text = "Click a shelf above to inspect a relic (%d Orbs each), or Reroll with Gold." % RELIC_ORB_PRICE
+		if detail_tag_label != null:
+			detail_tag_label.visible = false
+		detail_desc_label.text = "Click a shelf above to inspect a relic (price scales by rarity + buys this round), or Reroll with Gold."
 		detail_desc_label.add_theme_color_override("font_color", COLOR_TEXT)
 
 func _update_cards() -> void:
@@ -1068,6 +1132,11 @@ func _update_cards() -> void:
 				name_label.add_theme_color_override("font_color", COLOR_TEXT)
 		if price_pill != null:
 			price_pill.visible = not gone
+			var offer_price := get_offer_orb_price(id_str)
+			price_pill.tooltip_text = "Click to buy for %d Energy Orbs (%s)" % [offer_price, get_relic_rarity(id_str)]
+			var p_lbl := price_pill.find_child("PriceLabel", true, false) as Label
+			if p_lbl != null:
+				p_lbl.text = "%d ORBS" % offer_price
 		if state_label != null:
 			state_label.visible = gone
 			if id_str == DRL_CODEX_RELIC_ID and drl_relic_level >= MAX_DRL_RELIC_LEVEL:
@@ -1102,9 +1171,10 @@ func _inspect_offer(slot_index: int, play_sound: bool = false) -> void:
 			var next_v := str(DRL_POLICY_VARIANTS[next_lv]).to_upper()
 			_set_bubble_text("Caution, commander! %s (%s, Lv.%d) shifts hero AI tactics — higher AI policies aren't always better!" % [relic_name, next_v, next_lv])
 		else:
+			var offer_price := get_offer_orb_price(id_str)
 			var tmpl: String = INSPECT_LINES[slot_index % INSPECT_LINES.size()]
 			if tmpl.count("%") == 2:
-				_set_bubble_text(tmpl % [relic_name, RELIC_ORB_PRICE])
+				_set_bubble_text(tmpl % [relic_name, offer_price])
 			else:
 				_set_bubble_text(tmpl % relic_name)
 	if play_sound:
@@ -1142,12 +1212,14 @@ func _buy(slot_index: int) -> void:
 		_set_bubble_text(GONE_LINE)
 		return
 	if _has_max_relics_reached(id_str):
-		_set_bubble_text("Relic cap reached (%d/%d)! Disband a relic on the left strip to make room!" % [owned_relic_ids.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN])
+		_set_bubble_text("Relic cap reached (%d/%d)! Disband a relic on the left strip to make room!" % [owned_relic_ids.size(), max_held_relics])
 		AudioManager.play("ui_click", 0.04, -5.0)
 		return
-	if wave_spawner == null or not wave_spawner.spend_energy_orbs(RELIC_ORB_PRICE):
-		_set_bubble_text(NO_ORBS_LINE)
+	var offer_price := get_offer_orb_price(id_str)
+	if wave_spawner == null or not wave_spawner.spend_energy_orbs(offer_price):
+		_set_bubble_text("Need %d Energy Orbs for %s! %s" % [offer_price, str(offer.get("name", "this relic")), NO_ORBS_LINE])
 		return
+	purchases_this_wave += 1
 	offers[slot_index]["sold"] = true
 	if not owned_relic_ids.has(id_str):
 		owned_relic_ids.append(id_str)
@@ -1183,11 +1255,13 @@ func _update_buttons() -> void:
 			cost_pill.modulate = Color(0.55, 0.55, 0.58, 0.85) if reroll_button.disabled else Color.WHITE
 	if buy_button != null:
 		var is_gone := false
-		var lack_orbs := wave_spawner == null or wave_spawner.energy_orbs < RELIC_ORB_PRICE
+		var lack_orbs := false
 		var full_slots := false
 		if selected_offer >= 0 and selected_offer < offers.size():
 			var offer := offers[selected_offer]
 			var id_str := str(offer.get("id", ""))
+			var offer_price := get_offer_orb_price(id_str)
+			lack_orbs = wave_spawner == null or wave_spawner.energy_orbs < offer_price
 			is_gone = bool(offer.get("sold", false)) or _is_relic_maxed_or_owned(id_str) or id_str == ""
 			full_slots = not is_gone and _has_max_relics_reached(id_str)
 			if bool(offer.get("sold", false)):
@@ -1197,13 +1271,13 @@ func _update_buttons() -> void:
 			elif id_str == "":
 				buy_button.text = "EMPTY"
 			elif full_slots:
-				buy_button.text = "FULL (%d/%d)" % [owned_relic_ids.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
+				buy_button.text = "FULL (%d/%d)" % [owned_relic_ids.size(), max_held_relics]
 			elif id_str == DRL_CODEX_RELIC_ID and drl_relic_level >= 1:
-				buy_button.text = "UPGRADE %d ORBS" % RELIC_ORB_PRICE
+				buy_button.text = "UPGRADE %d ORBS" % offer_price
 			else:
-				buy_button.text = "BUY %d ORBS" % RELIC_ORB_PRICE
+				buy_button.text = "BUY %d ORBS" % offer_price
 		else:
-			buy_button.text = "BUY %d ORBS" % RELIC_ORB_PRICE
+			buy_button.text = "SELECT A RELIC"
 		buy_button.disabled = is_gone or full_slots or (selected_offer >= 0 and lack_orbs)
 
 func _on_card_mouse_entered(slot_index: int) -> void:
