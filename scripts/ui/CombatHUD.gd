@@ -10178,7 +10178,7 @@ func _build_card_from_merged_entry(entry: Dictionary) -> CardData:
 
 func can_purchase_wave_special(special_id: String) -> String:
 	if special_id == "suit_recruit":
-		if hand.size() >= _get_max_hand_size():
+		if hand.size() + _pending_draws >= _get_max_hand_size():
 			return "Your hand is full! Make room before hiring a Mercenary."
 	elif special_id == "castle_mason":
 		var needs_heal := false
@@ -10238,11 +10238,13 @@ func _on_shop_wave_special_purchased(special_id: String, _payload: Dictionary) -
 							boosted.append(u.card_data)
 						if board_manager.active_run_buffs.is_empty():
 							u.max_hp += 40.0
-							u.current_hp = minf(u.max_hp, u.current_hp + 40.0)
+							u.hp = minf(u.max_hp, u.hp + 40.0)
 							u.attack_damage += 5.0
 						else:
 							u.apply_run_buffs(board_manager.active_run_buffs)
-							u.current_hp = minf(u.max_hp, u.current_hp + 40.0)
+							u.hp = minf(u.max_hp, u.hp + 40.0)
+						if u._hp_bar != null:
+							u._hp_bar.set_hp(u.hp, u.max_hp, true)
 			_rebuild_hand_ui()
 			AudioManager.play("magic_ui_2", 0.04, -3.0)
 			FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "ROYAL WHETSTONE: +5 ATK / +40 HP!", UITheme.GOLD_TEXT, true)

@@ -595,20 +595,7 @@ func get_discovered_merged_candidates_for_tier(tier_spec: Dictionary) -> Array[D
 				"name": cname,
 				"rarity": str(tier_spec.get("rarity", "RARE")),
 			})
-	for moon_f in [false, true]:
-		if is_merged_form_unlocked(0, form_val, true, moon_f):
-			var jname := CardData.get_creature_name_for(0, form_val, true, moon_f)
-			out.append({
-				"id": "evo_%s_%d" % ["moon" if moon_f else "sun", int(form_val)],
-				"suit": 0,
-				"is_joker": true,
-				"is_moon": moon_f,
-				"form": int(form_val),
-				"tier": evo_tier,
-				"hand_type": hand_type,
-				"name": jname,
-				"rarity": str(tier_spec.get("rarity", "RARE")),
-			})
+	# Merged Jokers are intentionally excluded from Arcane Emporium stock.
 	return out
 
 
@@ -657,6 +644,9 @@ func get_merged_shop_stock() -> Array[Dictionary]:
 		return []
 	if merged_shop_stock.is_empty():
 		return roll_merged_shop_stock()
+	for item in merged_shop_stock:
+		if bool(item.get("is_joker", false)):
+			return roll_merged_shop_stock()
 	var out: Array[Dictionary] = []
 	for item in merged_shop_stock:
 		out.append(item.duplicate(true))

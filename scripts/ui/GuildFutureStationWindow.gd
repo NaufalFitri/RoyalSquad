@@ -247,32 +247,29 @@ func open_station(station_key: String) -> void:
 	var y_bias := 36.0
 	match station_key:
 		"skin_shop":
-			_sub_tab = "HEROES"
 			y_bias = 26.0 if _is_mob else 30.0
 			_apply_station_frame(UITheme.TEX_FRAME_SKIN_ATELIER, Rect2(33.0, 48.0, 414.0, 250.0))
 			_ribbon_rect.texture = UITheme.make_hd_ribbon_texture(270, 34, true)
 			_title_lbl.text = "ROYAL ATELIER"
 			_badge_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.86))
-			_badge_lbl.text = "SKINS SHOP · ROYAL TAILOR WARDROBE"
-			_sub_lbl.text = "Preview bespoke Hero Attire, Card Backs, and Battlefield Trim."
+			_badge_lbl.text = "COMING SOON"
+			_sub_lbl.text = "Tailor cosmetics & skins are in development."
 		"ranking_board":
-			_sub_tab = "MILESTONES"
 			y_bias = 30.0 if _is_mob else 34.0
 			_apply_station_frame(UITheme.TEX_FRAME_HALL_LEGENDS, Rect2(31.0, 59.0, 418.0, 230.0))
 			_ribbon_rect.texture = UITheme.make_hd_ribbon_texture(270, 34, false)
-			_title_lbl.text = "HALL OF LEGENDS"
+			_title_lbl.text = "RANKINGS"
 			_badge_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-			_badge_lbl.text = "RANKINGS · LIVE RECORDS & CHAMPION LEDGER"
-			_sub_lbl.text = "Your live Royal Squad career milestones alongside upcoming seasonal divisions."
+			_badge_lbl.text = "COMING SOON"
+			_sub_lbl.text = "Online leaderboards will unlock alongside multiplayer."
 		"multiplayer_door":
-			_sub_tab = "modes"
 			y_bias = 42.0
 			_apply_station_frame(UITheme.TEX_FRAME_WAR_GATE, Rect2(26.0, 72.0, 427.0, 219.0))
 			_ribbon_rect.texture = UITheme.make_hd_ribbon_texture(270, 34, false)
 			_title_lbl.text = "WAR GATE"
 			_badge_lbl.add_theme_color_override("font_color", Color(0.74, 0.88, 1.0))
-			_badge_lbl.text = "MULTIPLAYER & TRIALS · ARENA PORTAL"
-			_sub_lbl.text = "Co-Op Citadel, 1v1 Royal Arena Draft, and Weekly Seeded Gauntlets."
+			_badge_lbl.text = "COMING SOON"
+			_sub_lbl.text = "Online multiplayer modes are not yet confirmed."
 
 	_win.offset_left = -_win_w * 0.5
 	_win.offset_right = _win_w * 0.5
@@ -319,13 +316,76 @@ func _rebuild_active_view() -> void:
 	_clear_container(_tabs_bar)
 	_clear_container(_content_root)
 	_mannequin_anim = null
+	_tabs_bar.visible = false
+	_build_coming_soon_view()
+
+
+func _build_coming_soon_view() -> void:
+	var cw := _content_root.size.x
+	var ch := _content_root.size.y
+	var body_txt := ""
+	var title_txt := ""
+	var accent := UITheme.GOLD_TEXT
+	var bg_col := Color(0.10, 0.075, 0.052, 0.96)
+	var br_col := UITheme.GOLD_BORDER
 	match _active_key:
 		"skin_shop":
-			_build_skin_shop_view()
+			title_txt = "ROYAL ATELIER - COMING SOON"
+			body_txt = "Hero skins, card backs, and custom arena cosmetics are planned for a future update.\nCheck back after core combat and shop features are finalized!"
+			accent = Color(0.98, 0.78, 0.86)
+			bg_col = Color(0.11, 0.04, 0.058, 0.96)
+			br_col = Color(0.84, 0.44, 0.52, 0.92)
 		"ranking_board":
-			_build_ranking_view()
-		"multiplayer_door":
-			_build_multiplayer_view()
+			title_txt = "ONLINE RANKINGS - COMING SOON"
+			body_txt = "Leaderboards and seasonal divisions are built for Online Multiplayer and will open once online play launches."
+			accent = UITheme.GOLD_TEXT
+			bg_col = Color(0.11, 0.08, 0.048, 0.96)
+			br_col = UITheme.GOLD_BORDER
+		_:
+			title_txt = "WAR GATE - COMING SOON"
+			body_txt = "Online Multiplayer modes are not yet finalized and are currently in early design.\nWhen servers and multiplayer rules are ready, the War Gate will open here."
+			accent = Color(0.74, 0.88, 1.0)
+			bg_col = Color(0.08, 0.095, 0.125, 0.96)
+			br_col = Color(0.56, 0.68, 0.86, 0.92)
+
+	var card := Panel.new()
+	card.position = Vector2(24.0, 10.0)
+	card.size = Vector2(cw - 48.0, ch - 24.0)
+	card.add_theme_stylebox_override("panel", UITheme.make_box_sb(bg_col, br_col, 2, 8, 12))
+	_content_root.add_child(card)
+
+	var emblem := TextureRect.new()
+	emblem.texture = TEX_SWORDS
+	emblem.position = Vector2((card.size.x - 42.0) * 0.5, 22.0)
+	emblem.size = Vector2(42.0, 42.0)
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	card.add_child(emblem)
+
+	var h_lbl := Label.new()
+	h_lbl.text = title_txt
+	h_lbl.position = Vector2(20.0, 74.0)
+	h_lbl.size = Vector2(card.size.x - 40.0, 24.0)
+	h_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h_lbl.add_theme_font_override("font", UITheme.FONT_DISPLAY)
+	h_lbl.add_theme_font_size_override("font_size", 13)
+	h_lbl.add_theme_color_override("font_color", accent)
+	card.add_child(h_lbl)
+
+	var b_lbl := Label.new()
+	b_lbl.text = body_txt
+	b_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b_lbl.position = Vector2(28.0, 108.0)
+	b_lbl.size = Vector2(card.size.x - 56.0, card.size.y - 122.0)
+	b_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	b_lbl.add_theme_font_override("font", UITheme.FONT_BODY)
+	b_lbl.add_theme_font_size_override("font_size", 11)
+	b_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	b_lbl.add_theme_constant_override("line_spacing", 4)
+	card.add_child(b_lbl)
 
 
 # ---------------------------------------------------------------------------

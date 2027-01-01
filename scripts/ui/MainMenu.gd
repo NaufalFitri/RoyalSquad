@@ -2936,8 +2936,8 @@ func _load_saved_mode(mode_id: String, card: Control) -> void:
 func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 	var is_mob_strip := UITheme._is_mobile_layout()
 	var strip := Panel.new()
-	strip.position = Vector2(18.0, win_h - (54.0 if is_mob_strip else 52.0))
-	strip.size = Vector2(win_w - 36.0, 38.0)
+	strip.position = Vector2(18.0, win_h - (58.0 if is_mob_strip else 56.0))
+	strip.size = Vector2(win_w - 36.0, 42.0)
 	strip.mouse_filter = Control.MOUSE_FILTER_STOP
 	strip.add_theme_stylebox_override("panel", UITheme.make_box_sb(
 		Color(0.08, 0.055, 0.04, 0.94), UITheme.GOLD_BORDER, 1, 6
@@ -2945,33 +2945,36 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 	_cards_window.add_child(strip)
 
 	var title_lbl := Label.new()
-	title_lbl.text = "RUN RELICS"
-	title_lbl.position = Vector2(10.0, 4.0)
-	title_lbl.size = Vector2(94.0, 14.0)
+	title_lbl.clip_text = true
 	title_lbl.add_theme_font_override("font", FONT_PIXEL)
 	title_lbl.add_theme_font_size_override("font_size", 8)
 	title_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	title_lbl.text = "RUN RELICS"
+	title_lbl.position = Vector2(10.0, 5.0)
+	var title_sz := Vector2(116.0, 14.0)
+	title_lbl.set_meta("_wsize", title_sz)
+	title_lbl.size = title_sz
 	strip.add_child(title_lbl)
 
 	_relic_prep_summary_lbl = Label.new()
-	_relic_prep_summary_lbl.text = "0/%d ARMED / VAULT" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
-	_relic_prep_summary_lbl.position = Vector2(10.0, 19.0)
-	var sum_w := 220.0 if is_mob_strip else 172.0
-	_relic_prep_summary_lbl.set_meta("_wsize", Vector2(sum_w, 14.0))
-	_relic_prep_summary_lbl.size = Vector2(sum_w, 14.0)
 	_relic_prep_summary_lbl.clip_text = true
 	_relic_prep_summary_lbl.add_theme_font_override("font", FONT_PIXEL)
 	_relic_prep_summary_lbl.add_theme_font_size_override("font_size", 7)
 	_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	_relic_prep_summary_lbl.text = "0/%d ARMED" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+	_relic_prep_summary_lbl.position = Vector2(10.0, 22.0)
+	var sum_w := 130.0 if is_mob_strip else 116.0
+	_relic_prep_summary_lbl.set_meta("_wsize", Vector2(sum_w, 14.0))
+	_relic_prep_summary_lbl.size = Vector2(sum_w, 14.0)
 	strip.add_child(_relic_prep_summary_lbl)
 
-	var slot_x0 := 242.0 if is_mob_strip else 188.0
-	var slot_w := 34.0 if is_mob_strip else 32.0
+	var slot_x0 := 146.0 if is_mob_strip else 132.0
+	var slot_w := 32.0 if is_mob_strip else 30.0
 	var slot_step := slot_w + 4.0
 	_relic_prep_slots.clear()
 	for i in range(GameConfig.MAX_ACTIVE_RELICS_PER_RUN):
 		var slot := Panel.new()
-		slot.position = Vector2(slot_x0 + float(i) * slot_step, 4.0)
+		slot.position = Vector2(slot_x0 + float(i) * slot_step, 6.0)
 		slot.size = Vector2(slot_w, 30.0)
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.add_theme_stylebox_override("panel", UITheme.make_box_sb(
@@ -2980,8 +2983,8 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 		strip.add_child(slot)
 
 		var tex := TextureRect.new()
-		tex.position = Vector2((slot_w - 24.0) * 0.5, 3.0)
-		tex.size = Vector2(24.0, 24.0)
+		tex.position = Vector2((slot_w - 22.0) * 0.5, 4.0)
+		tex.size = Vector2(22.0, 22.0)
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -2989,23 +2992,84 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 		slot.add_child(tex)
 
 		var empty_lbl := Label.new()
+		empty_lbl.clip_text = true
+		empty_lbl.add_theme_font_override("font", FONT_PIXEL)
+		empty_lbl.add_theme_font_size_override("font_size", 10)
+		empty_lbl.add_theme_color_override("font_color", Color(0.55, 0.44, 0.28, 0.5))
 		empty_lbl.text = "+"
 		empty_lbl.position = Vector2(0.0, 4.0)
 		empty_lbl.size = Vector2(slot_w, 22.0)
 		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		empty_lbl.add_theme_font_override("font", FONT_PIXEL)
-		empty_lbl.add_theme_font_size_override("font_size", 10)
-		empty_lbl.add_theme_color_override("font_color", Color(0.55, 0.44, 0.28, 0.5))
 		slot.add_child(empty_lbl)
 
 		_relic_prep_slots.append({"panel": slot, "tex": tex, "empty": empty_lbl})
 
-	# 4th Run Slot: 1 Merged Champion Card
+	_relic_prep_btn = Button.new()
+	var prep_btn_w := 98.0 if is_mob_strip else 88.0
+	var prep_btn_h := 24.0
+	var prep_btn_x := slot_x0 + float(GameConfig.MAX_ACTIVE_RELICS_PER_RUN) * slot_step + 6.0
+	_relic_prep_btn.clip_text = true
+	_relic_prep_btn.focus_mode = Control.FOCUS_NONE
+	_relic_prep_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_relic_prep_btn.add_theme_font_override("font", FONT_PIXEL)
+	_relic_prep_btn.add_theme_font_size_override("font_size", 7)
+	_relic_prep_btn.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	_relic_prep_btn.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.80))
+	_relic_prep_btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.32, 0.09, 0.09, 0.96), UITheme.GOLD_BORDER, 1, 5))
+	_relic_prep_btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.44, 0.13, 0.12, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 5))
+	_relic_prep_btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.24, 0.07, 0.07, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 5))
+	_relic_prep_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_relic_prep_btn.text = "VAULT (0)"
+	_relic_prep_btn.position = Vector2(prep_btn_x, (strip.size.y - prep_btn_h) * 0.5)
+	_relic_prep_btn.custom_minimum_size = Vector2(prep_btn_w, prep_btn_h)
+	_relic_prep_btn.set_meta("_bsize", Vector2(prep_btn_w, prep_btn_h))
+	_relic_prep_btn.size = Vector2(prep_btn_w, prep_btn_h)
+	_relic_prep_btn.pivot_offset = Vector2(prep_btn_w * 0.5, prep_btn_h * 0.5)
+	_relic_prep_btn.pressed.connect(func():
+		AudioManager.play("ui_click", 0.04, -3.0)
+		if _relic_vault_panel != null:
+			_relic_vault_panel.open(true)
+	)
+	strip.add_child(_relic_prep_btn)
+
+	var div1 := ColorRect.new()
+	var div1_x := prep_btn_x + prep_btn_w + 8.0
+	div1.position = Vector2(div1_x, 7.0)
+	div1.size = Vector2(1.0, strip.size.y - 14.0)
+	div1.color = Color(0.56, 0.42, 0.22, 0.45)
+	div1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(div1)
+
+	# Middle Compartment: Merged Champion Card (Max 1/run)
+	var champ_x := div1_x + 9.0
+	var champ_lbl := Label.new()
+	champ_lbl.clip_text = true
+	champ_lbl.add_theme_font_override("font", FONT_PIXEL)
+	champ_lbl.add_theme_font_size_override("font_size", 8)
+	champ_lbl.add_theme_color_override("font_color", Color(0.84, 0.68, 1.0))
+	champ_lbl.text = "CHAMPION"
+	champ_lbl.position = Vector2(champ_x, 6.0)
+	champ_lbl.set_meta("_wsize", Vector2(72.0, 14.0))
+	champ_lbl.size = Vector2(72.0, 14.0)
+	strip.add_child(champ_lbl)
+
+	var champ_sub := Label.new()
+	champ_sub.clip_text = true
+	champ_sub.add_theme_font_override("font", FONT_PIXEL)
+	champ_sub.add_theme_font_size_override("font_size", 6)
+	champ_sub.add_theme_color_override("font_color", Color(0.68, 0.56, 0.84))
+	champ_sub.text = "1 MAX / RUN"
+	champ_sub.position = Vector2(champ_x, 22.0)
+	champ_sub.set_meta("_wsize", Vector2(72.0, 14.0))
+	champ_sub.size = Vector2(72.0, 14.0)
+	strip.add_child(champ_sub)
+
 	var m_slot := Button.new()
+	m_slot.clip_text = true
 	m_slot.text = ""
-	m_slot.position = Vector2(slot_x0 + float(GameConfig.MAX_ACTIVE_RELICS_PER_RUN) * slot_step + 6.0, 4.0)
-	m_slot.size = Vector2(36.0 if is_mob_strip else 34.0, 30.0)
+	m_slot.position = Vector2(champ_x + 76.0, 6.0)
+	m_slot.size = Vector2(34.0 if is_mob_strip else 32.0, 30.0)
 	m_slot.focus_mode = Control.FOCUS_NONE
 	m_slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	m_slot.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.06, 0.04, 0.08, 0.94), Color(0.56, 0.36, 0.78, 0.75), 1, 5))
@@ -3016,8 +3080,8 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 	strip.add_child(m_slot)
 
 	var m_tex := TextureRect.new()
-	m_tex.position = Vector2((m_slot.size.x - 24.0) * 0.5, 3.0)
-	m_tex.size = Vector2(24.0, 24.0)
+	m_tex.position = Vector2((m_slot.size.x - 22.0) * 0.5, 4.0)
+	m_tex.size = Vector2(22.0, 22.0)
 	m_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	m_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	m_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -3025,47 +3089,55 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 	m_slot.add_child(m_tex)
 
 	var m_empty := Label.new()
-	m_empty.text = "MERG"
+	m_empty.clip_text = true
+	m_empty.add_theme_font_override("font", FONT_PIXEL)
+	m_empty.add_theme_font_size_override("font_size", 6)
+	m_empty.add_theme_color_override("font_color", Color(0.76, 0.62, 0.96, 0.78))
+	m_empty.text = "PICK"
 	m_empty.position = Vector2(0.0, 4.0)
 	m_empty.size = Vector2(m_slot.size.x, 22.0)
 	m_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	m_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	m_empty.add_theme_font_override("font", FONT_PIXEL)
-	m_empty.add_theme_font_size_override("font_size", 6)
-	m_empty.add_theme_color_override("font_color", Color(0.76, 0.62, 0.96, 0.72))
 	m_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m_slot.add_child(m_empty)
 	_merged_prep_slot = {"btn": m_slot, "tex": m_tex, "empty": m_empty}
 
+	var div2 := ColorRect.new()
+	var div2_x := m_slot.position.x + m_slot.size.x + 10.0
+	div2.position = Vector2(div2_x, 7.0)
+	div2.size = Vector2(1.0, strip.size.y - 14.0)
+	div2.color = Color(0.56, 0.42, 0.22, 0.45)
+	div2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(div2)
+
+	# Right Compartment: Banked Run Gold
+	var bank_x := div2_x + 10.0
+	var bank_w := maxf(80.0, strip.size.x - bank_x - 10.0)
+	var bank_hdr := Label.new()
+	bank_hdr.clip_text = true
+	bank_hdr.add_theme_font_override("font", FONT_PIXEL)
+	bank_hdr.add_theme_font_size_override("font_size", 7)
+	bank_hdr.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	bank_hdr.text = "BANKED GOLD"
+	bank_hdr.position = Vector2(bank_x, 6.0)
+	bank_hdr.set_meta("_wsize", Vector2(bank_w, 13.0))
+	bank_hdr.size = Vector2(bank_w, 13.0)
+	strip.add_child(bank_hdr)
+
 	_banked_gold_badge = Label.new()
-	_banked_gold_badge.text = ""
-	_banked_gold_badge.position = Vector2(m_slot.position.x + m_slot.size.x + 8.0, 8.0)
-	_banked_gold_badge.size = Vector2(114.0 if not is_mob_strip else 150.0, 22.0)
 	_banked_gold_badge.clip_text = true
-	_banked_gold_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_banked_gold_badge.add_theme_font_override("font", FONT_PIXEL)
 	_banked_gold_badge.add_theme_font_size_override("font_size", 8)
 	_banked_gold_badge.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
-	_banked_gold_badge.visible = false
+	_banked_gold_badge.text = "0G BANKED"
+	_banked_gold_badge.position = Vector2(bank_x, 21.0)
+	_banked_gold_badge.set_meta("_wsize", Vector2(bank_w, 15.0))
+	_banked_gold_badge.size = Vector2(bank_w, 15.0)
+	_banked_gold_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_banked_gold_badge.visible = true
 	strip.add_child(_banked_gold_badge)
 
 	_build_merged_picker_modal()
-
-	_relic_prep_btn = Button.new()
-	_relic_prep_btn.text = "PREPARE (0)"
-	var prep_btn_w := 140.0 if is_mob_strip else 132.0
-	var prep_btn_h := 26.0 if is_mob_strip else 24.0
-	_relic_prep_btn.position = Vector2(strip.size.x - prep_btn_w - 8.0, (strip.size.y - prep_btn_h) * 0.5)
-	_relic_prep_btn.custom_minimum_size = Vector2(prep_btn_w, prep_btn_h)
-	_relic_prep_btn.size = Vector2(prep_btn_w, prep_btn_h)
-	_relic_prep_btn.pivot_offset = Vector2(prep_btn_w * 0.5, prep_btn_h * 0.5)
-	UITheme.style_compact_button(_relic_prep_btn, 8 if is_mob_strip else 7, true)
-	_relic_prep_btn.pressed.connect(func():
-		AudioManager.play("ui_click", 0.04, -3.0)
-		if _relic_vault_panel != null:
-			_relic_vault_panel.open(true)
-	)
-	strip.add_child(_relic_prep_btn)
 
 func _refresh_battle_relic_prep_strip() -> void:
 	var prepared: Array[String] = GameConfig.get_prepared_relics()
@@ -3073,12 +3145,12 @@ func _refresh_battle_relic_prep_strip() -> void:
 	if _relic_prep_summary_lbl != null:
 		var sum_sz := _relic_prep_summary_lbl.size
 		if prepared.is_empty():
-			_relic_prep_summary_lbl.text = "0/%d ARMED / %d VAULT" % [GameConfig.MAX_ACTIVE_RELICS_PER_RUN, vault_count]
+			_relic_prep_summary_lbl.text = "0/%d ARMED (1-RUN)" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
 			_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 		else:
-			_relic_prep_summary_lbl.text = "%d/%d ARMED (1-RUN USE)" % [prepared.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
+			_relic_prep_summary_lbl.text = "%d/%d ARMED (1-RUN)" % [prepared.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
 			_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
-		_relic_prep_summary_lbl.size = Vector2(sum_sz.x if sum_sz.x > 10.0 else 172.0, 14.0)
+		_relic_prep_summary_lbl.size = Vector2(sum_sz.x if sum_sz.x > 10.0 else 118.0, 14.0)
 	var slot_items: Array[String] = ["", "", ""]
 	for rid in prepared:
 		var s_idx := RelicCatalogScript.get_loadout_slot_index(rid)
@@ -3115,7 +3187,7 @@ func _refresh_battle_relic_prep_strip() -> void:
 				Color(0.05, 0.035, 0.025, 0.92), Color(tier_col.r, tier_col.g, tier_col.b, 0.45), 1, 5
 			))
 	if _relic_prep_btn != null:
-		_relic_prep_btn.text = "PREPARE (%d)" % vault_count if prepared.size() < GameConfig.MAX_ACTIVE_RELICS_PER_RUN else "CABINET (%d)" % vault_count
+		_relic_prep_btn.text = "VAULT (%d)" % vault_count
 	_refresh_merged_prep_slot()
 
 
@@ -3167,11 +3239,13 @@ func _refresh_merged_prep_slot() -> void:
 		btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.06, 0.04, 0.08, 0.94), Color(0.56, 0.36, 0.78, 0.75), 1, 5))
 		btn.tooltip_text = "Merged Champion Slot (Max 1/run) — Buy discovered Merged Cards in Moon Joker Shop!" if owned_n == 0 else "Click to equip 1 of your %d Merged Cards for this run!" % owned_n
 	if _banked_gold_badge != null and is_instance_valid(_banked_gold_badge):
+		_banked_gold_badge.visible = true
 		if GameConfig.deposited_run_gold > 0:
-			_banked_gold_badge.visible = true
-			_banked_gold_badge.text = "+%dG BANK" % GameConfig.deposited_run_gold
+			_banked_gold_badge.text = "+%dG READY" % GameConfig.deposited_run_gold
+			_banked_gold_badge.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
 		else:
-			_banked_gold_badge.visible = false
+			_banked_gold_badge.text = "0G BANKED"
+			_banked_gold_badge.add_theme_color_override("font_color", Color(0.55, 0.48, 0.36, 0.78))
 
 
 func _build_merged_picker_modal() -> void:

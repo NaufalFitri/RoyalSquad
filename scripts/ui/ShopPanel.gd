@@ -712,6 +712,7 @@ func _build_wave_special_card() -> void:
 	_special_buy_btn = Button.new()
 	_special_buy_btn.position = Vector2(8.0, srect.size.y - btn_h - 6.0)
 	_special_buy_btn.size = Vector2(srect.size.x - 16.0, btn_h)
+	_special_buy_btn.custom_minimum_size = _special_buy_btn.size
 	_special_buy_btn.text = "CLAIM · 65G"
 	_special_buy_btn.focus_mode = Control.FOCUS_NONE
 	_special_buy_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -752,12 +753,14 @@ func _update_wave_special_ui() -> void:
 		var price := int(_wave_special.get("price", 65))
 		var chips_now := wave_spawner.chips if wave_spawner != null else 0
 		if _wave_special_bought:
-			_special_buy_btn.text = "CLAIMED THIS WAVE"
+			_special_buy_btn.text = "CLAIMED"
 			_special_buy_btn.disabled = true
-			UITheme.style_compact_button(_special_buy_btn, 7, false, Color(0.75, 0.72, 0.66))
+			_special_buy_btn.scale = Vector2.ONE
+			UITheme.style_compact_button(_special_buy_btn, 8, false, Color(0.75, 0.72, 0.66))
 		elif chips_now < price:
 			_special_buy_btn.text = "NEED %d GOLD" % price
 			_special_buy_btn.disabled = true
+			_special_buy_btn.scale = Vector2.ONE
 			UITheme.style_confirm_button(_special_buy_btn, 8)
 		else:
 			_special_buy_btn.text = "CLAIM DEAL (%dG)" % price

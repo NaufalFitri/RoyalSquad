@@ -18,6 +18,7 @@ const TEX_GUILD_HALL_BG := preload("res://assets/sprites/ui/tavern/tavern_guild_
 const TEX_GUILD_BANQUET_FG := preload("res://assets/sprites/ui/tavern/guild_banquet_table_fg.png")
 const TEX_GUILD_CHESS_FG := preload("res://assets/sprites/ui/tavern/guild_chess_table_fg.png")
 const SHADER_TAVERN_BG := preload("res://shaders/tavern_bg.gdshader")
+const SHADER_GUILD_HALL_BG := preload("res://shaders/guild_hall_bg.gdshader")
 const TEX_LOGO := preload("res://assets/sprites/HUD/royalsquadlogo_clean.png")
 const TEX_SETTINGS_BTN := preload("res://assets/sprites/HUD/settings_button_hd.png")
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
@@ -114,7 +115,7 @@ const MERGED_HALL_HEROES := [
 		"title": "Straight Avatar",
 		"role": "tavern_loop",
 		"z_index": 4,
-		"pos": Vector2(298.0, 480.0),
+		"pos": Vector2(298.0, 454.0),
 		"draw_size": Vector2(152.0, 152.0),
 		"flip_h": false,
 		"lean_deg": 0.0,
@@ -133,7 +134,7 @@ const MERGED_HALL_HEROES := [
 		"title": "Straight Flush Sovereign",
 		"role": "tavern_loop",
 		"z_index": 4,
-		"pos": Vector2(429.0, 484.0),
+		"pos": Vector2(419.0, 470.0),
 		"draw_size": Vector2(146.0, 146.0),
 		"flip_h": true,
 		"lean_deg": 0.0,
@@ -304,7 +305,7 @@ const STATIONS := {
 		"room": ROOM_GUILD,
 		"label": "← MAIN TAVERN",
 		"nav_label": "MAIN TAVERN",
-		"shader_param": "",
+		"shader_param": "hover_back",
 		"hit": Rect2(42.0, 170.0, 96.0, 224.0),
 		"badge": Vector2(90.0, 160.0),
 		"glow": Vector2(90.0, 275.0),
@@ -318,7 +319,7 @@ const STATIONS := {
 		"room": ROOM_GUILD,
 		"label": "RANKINGS",
 		"nav_label": "RANKINGS",
-		"shader_param": "",
+		"shader_param": "hover_rankings",
 		"hit": Rect2(158.0, 162.0, 108.0, 94.0),
 		"badge": Vector2(212.0, 152.0),
 		"glow": Vector2(212.0, 208.0),
@@ -330,11 +331,11 @@ const STATIONS := {
 	},
 	"skin_shop": {
 		"room": ROOM_GUILD,
-		"label": "SKINS SHOP",
-		"nav_label": "SKINS",
-		"shader_param": "",
-		"hit": Rect2(174.0, 258.0, 176.0, 126.0),
-		"badge": Vector2(306.0, 250.0),
+		"label": "ROYAL ATELIER",
+		"nav_label": "ATELIER",
+		"shader_param": "hover_atelier",
+		"hit": Rect2(176.0, 244.0, 152.0, 92.0),
+		"badge": Vector2(318.0, 222.0),
 		"glow": Vector2(252.0, 316.0),
 		"glow_radius": 62.0,
 		"glow_color": Color(1.0, 0.78, 0.36),
@@ -346,7 +347,7 @@ const STATIONS := {
 		"room": ROOM_GUILD,
 		"label": "RELIC VAULT",
 		"nav_label": "VAULT",
-		"shader_param": "",
+		"shader_param": "hover_vault",
 		"hit": Rect2(408.0, 150.0, 184.0, 206.0),
 		"badge": Vector2(496.0, 140.0),
 		"glow": Vector2(498.0, 252.0),
@@ -358,9 +359,9 @@ const STATIONS := {
 	},
 	"multiplayer_door": {
 		"room": ROOM_GUILD,
-		"label": "MULTIPLAYER",
-		"nav_label": "MULTIPLAYER",
-		"shader_param": "",
+		"label": "WAR GATE",
+		"nav_label": "WAR GATE",
+		"shader_param": "hover_wargate",
 		"hit": Rect2(764.0, 134.0, 152.0, 256.0),
 		"badge": Vector2(842.0, 128.0),
 		"glow": Vector2(842.0, 266.0),
@@ -381,6 +382,7 @@ var _stage: Control
 var _world: Control
 var _guild_world: Control
 var _guild_bg_rect: TextureRect
+var _guild_shader_mat: ShaderMaterial
 var _merged_heroes_layer: Control
 var _left_room_arrow_btn: TextureButton
 var _bg_rect: TextureRect
@@ -1165,6 +1167,11 @@ func _build_guild_hall_world() -> void:
 	_guild_bg_rect.size = WORLD_SIZE
 	_guild_bg_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_guild_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guild_shader_mat = ShaderMaterial.new()
+	_guild_shader_mat.shader = SHADER_GUILD_HALL_BG
+	for gp in ["hover_back", "hover_rankings", "hover_atelier", "hover_vault", "hover_wargate"]:
+		_guild_shader_mat.set_shader_parameter(gp, 0.0)
+	_guild_bg_rect.material = _guild_shader_mat
 	_guild_world.add_child(_guild_bg_rect)
 
 	var gv := _make_vignette_rect(0.32)
@@ -1265,7 +1272,7 @@ func refresh_unlocked_merged_heroes() -> void:
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_merged_heroes_layer.add_child(holder)
 
-		var hit_sz := Vector2(draw_size.x * 0.58, draw_size.y * 0.74).round()
+		var hit_sz := Vector2(draw_size.x * 0.44, draw_size.y * 0.58).round()
 		var hit_area := Control.new()
 		hit_area.name = "HitArea"
 		hit_area.position = ((draw_size - hit_sz) * 0.5).round()
@@ -1345,8 +1352,7 @@ func refresh_unlocked_merged_heroes() -> void:
 		)
 
 	if _guild_world != null and is_instance_valid(_merged_heroes_layer):
-		var target_idx := mini(2, maxi(0, _guild_world.get_child_count() - 1))
-		_guild_world.move_child(_merged_heroes_layer, target_idx)
+		_guild_world.move_child(_merged_heroes_layer, maxi(0, _guild_world.get_child_count() - 1))
 
 
 func _build_idle_sprite_frames(sheet: Texture2D, fps: float = 8.0) -> SpriteFrames:
@@ -1487,13 +1493,15 @@ func _refresh_relic_cabinet_display() -> void:
 	if GameConfig == null:
 		return
 	var vault_ids := GameConfig.get_vault_relics()
-	# 3 arched bays in the Relic Vault Cabinet (4 columns x 4 shelf rows = 16 display slots for all 15 relics)
-	var bay_xs := [48.0, 68.0, 104.0, 140.0]
-	var shelf_bottoms := [
-		[70.0, 70.0, 69.0, 68.0],
-		[99.0, 99.0, 98.0, 97.0],
-		[127.0, 127.0, 125.0, 123.0],
-		[153.0, 153.0, 150.0, 147.0],
+	# 3 arched bays in the Relic Vault Cabinet (4 columns x 4 shelf rows = 16 display slots for all 15 relics):
+	# Bay 1 (left, x=43..83) holds 2 columns; Bay 2 (middle, x=94..128) & Bay 3 (right, x=140..169) hold 1 centered column each.
+	var icon_sz := 16.0
+	var bay_xs: Array[float] = [54.5, 73.0, 111.0, 154.5]
+	var shelf_bottoms: Array = [
+		[73.0, 73.0, 73.0, 74.0],
+		[102.0, 102.0, 101.0, 99.0],
+		[130.0, 130.0, 126.0, 123.0],
+		[156.0, 156.0, 152.0, 147.0],
 	]
 	for idx in range(mini(vault_ids.size(), 16)):
 		var rid := vault_ids[idx]
@@ -1502,22 +1510,22 @@ func _refresh_relic_cabinet_display() -> void:
 			continue
 		var row_i := int(idx / 4)
 		var col_i := idx % 4
-		var px := float(bay_xs[col_i]) - 9.0
-		var py := float(shelf_bottoms[row_i][col_i]) - 18.0
+		var px := bay_xs[col_i] - icon_sz * 0.5
+		var py := float(shelf_bottoms[row_i][col_i]) - icon_sz
 		var ico := TextureRect.new()
 		ico.texture = tex
 		ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ico.position = Vector2(px, py)
-		ico.size = Vector2(18.0, 18.0)
+		ico.size = Vector2(icon_sz, icon_sz)
 		ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_cabinet_relics_layer.add_child(ico)
 
 		var shadow := ColorRect.new()
-		shadow.color = Color(0.04, 0.015, 0.01, 0.55)
-		shadow.position = Vector2(2.0, 15.0)
-		shadow.size = Vector2(14.0, 3.0)
+		shadow.color = Color(0.04, 0.015, 0.01, 0.48)
+		shadow.position = Vector2(2.0, icon_sz - 2.0)
+		shadow.size = Vector2(icon_sz - 4.0, 2.0)
 		shadow.show_behind_parent = true
 		shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ico.add_child(shadow)
@@ -1935,8 +1943,7 @@ func _build_hotspots() -> void:
 		target_world.add_child(btn)
 		_hotspots[id] = btn
 	if _guild_world != null and _merged_heroes_layer != null and is_instance_valid(_merged_heroes_layer):
-		var target_idx := mini(2, maxi(0, _guild_world.get_child_count() - 1))
-		_guild_world.move_child(_merged_heroes_layer, target_idx)
+		_guild_world.move_child(_merged_heroes_layer, maxi(0, _guild_world.get_child_count() - 1))
 
 
 func _build_mailman() -> void:
@@ -2146,27 +2153,46 @@ func _style_badge(id: String, hovered: bool) -> void:
 	tw.tween_property(badge, "scale", Vector2(1.07, 1.07) if hovered else Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _tween_shader_hover(active_id: String) -> void:
-	if _bg_shader_mat == null:
+	if _bg_shader_mat == null and _guild_shader_mat == null:
 		return
 	var active_param: String = ""
+	var active_room: String = ""
 	if active_id != "" and STATIONS.has(active_id):
 		active_param = str(STATIONS[active_id].get("shader_param", ""))
+		active_room = str(STATIONS[active_id].get("room", ROOM_MAIN))
 	if _shader_hover_tw != null and _shader_hover_tw.is_valid():
 		_shader_hover_tw.kill()
-	var changes: Array = []
-	for p in ["hover_entrance", "hover_merchant", "hover_ledger", "hover_fireplace", "hover_notice", "hover_blacksmith", "hover_cards", "hover_guild_door"]:
-		var cur: float = float(_bg_shader_mat.get_shader_parameter(p))
-		var tgt: float = 1.0 if p == active_param else 0.0
-		if absf(cur - tgt) > 0.005:
-			changes.append([p, cur, tgt])
-	if changes.is_empty():
+	var main_changes: Array = []
+	if _bg_shader_mat != null:
+		for p in ["hover_entrance", "hover_merchant", "hover_ledger", "hover_fireplace", "hover_notice", "hover_blacksmith", "hover_cards", "hover_guild_door"]:
+			var raw_v: Variant = _bg_shader_mat.get_shader_parameter(p)
+			var cur: float = float(raw_v) if (raw_v is float or raw_v is int) else 0.0
+			var tgt: float = 1.0 if (active_room == ROOM_MAIN and p == active_param) else 0.0
+			if absf(cur - tgt) > 0.005:
+				main_changes.append([p, cur, tgt])
+	var guild_changes: Array = []
+	if _guild_shader_mat != null:
+		for p in ["hover_back", "hover_rankings", "hover_atelier", "hover_vault", "hover_wargate"]:
+			var raw_gv: Variant = _guild_shader_mat.get_shader_parameter(p)
+			var cur: float = float(raw_gv) if (raw_gv is float or raw_gv is int) else 0.0
+			var tgt: float = 1.0 if (active_room == ROOM_GUILD and p == active_param) else 0.0
+			if absf(cur - tgt) > 0.005:
+				guild_changes.append([p, cur, tgt])
+	if main_changes.is_empty() and guild_changes.is_empty():
 		return
 	_shader_hover_tw = create_tween().set_parallel(true)
-	for entry in changes:
+	for entry in main_changes:
 		var p_name: String = entry[0]
 		_shader_hover_tw.tween_method(func(v: float) -> void:
 			if _bg_shader_mat != null:
 				_bg_shader_mat.set_shader_parameter(p_name, v),
+			float(entry[1]), float(entry[2]), 0.18
+		)
+	for entry in guild_changes:
+		var gp_name: String = entry[0]
+		_shader_hover_tw.tween_method(func(v: float) -> void:
+			if _guild_shader_mat != null:
+				_guild_shader_mat.set_shader_parameter(gp_name, v),
 			float(entry[1]), float(entry[2]), 0.18
 		)
 
@@ -2191,7 +2217,7 @@ func _set_hover_station(id: String, hovered: bool) -> void:
 		if _hover_glow_tw != null and _hover_glow_tw.is_valid():
 			_hover_glow_tw.kill()
 		_hover_glow_tw = _hover_glow.create_tween()
-		_hover_glow_tw.tween_property(_hover_glow, "modulate", Color(gc.r, gc.g, gc.b, 0.18), 0.16).from(Color(gc.r, gc.g, gc.b, _hover_glow.modulate.a))
+		_hover_glow_tw.tween_property(_hover_glow, "modulate", Color(gc.r, gc.g, gc.b, 0.07), 0.16).from(Color(gc.r, gc.g, gc.b, _hover_glow.modulate.a))
 		_tween_cabinet_outline(1.0 if id == "relic_vault" else 0.0)
 	else:
 		if _hover_station != id:
@@ -2834,7 +2860,7 @@ func _build_feedback_popups() -> void:
 	_speech_label = Label.new()
 	_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_speech_label.add_theme_font_override("font", UITheme.FONT_BODY)
-	_speech_label.add_theme_font_size_override("font_size", 14 if is_mob_p else 10)
+	_speech_label.add_theme_font_size_override("font_size", 11 if is_mob_p else 9)
 	_speech_label.add_theme_color_override("font_color", UITheme.PARCHMENT_INK)
 	_speech_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speech_panel.add_child(_speech_label)
@@ -2891,11 +2917,17 @@ func _show_speech_bubble(world_anchor: Vector2, text: String) -> void:
 		return
 	var sf := _speech_label.get_theme_font("font")
 	var sfs := _speech_label.get_theme_font_size("font_size")
-	var sw: float = minf(250.0, sf.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x + 6.0) if sf != null else 220.0
-	_speech_label.custom_minimum_size = Vector2(maxf(sw, 90.0), 0.0)
+	var max_text_w: float = 210.0 if sfs >= 11 else 178.0
+	var single_w: float = sf.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x + 4.0 if sf != null else 150.0
+	var sw: float = clampf(single_w, 68.0, max_text_w)
+	var text_sz: Vector2 = sf.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, sw, sfs) if sf != null else Vector2(sw, 22.0)
+	var text_h: float = maxf(14.0, ceilf(text_sz.y) + 2.0)
+	_speech_label.custom_minimum_size = Vector2(sw, text_h)
+	_speech_label.size = Vector2(sw, text_h)
 	_speech_label.text = text
 	_speech_panel.visible = true
-	_speech_panel.reset_size()
+	_speech_panel.custom_minimum_size = Vector2(sw + 14.0, text_h + 12.0)
+	_speech_panel.size = _speech_panel.custom_minimum_size
 	var vp := _vp_size()
 	var sp := _screen_of(world_anchor)
 	var px: float = clampf(sp.x - _speech_panel.size.x * 0.5, 12.0, maxf(12.0, vp.x - _speech_panel.size.x - 12.0))
