@@ -2225,6 +2225,7 @@ func _try_execute_hand_fusion(anchor_idx: int) -> void:
 		return
 	if anchor_idx < 0 or anchor_idx >= hand.size():
 		return
+	AudioManager.play_combination_chant(hand_type)
 	var participants: Array = []
 	for raw_i in indices:
 		var ii := int(raw_i)
@@ -8182,6 +8183,7 @@ func _execute_hand_fusion(anchor_idx: int) -> void:
 		return
 	if anchor_idx < 0 or anchor_idx >= hand.size():
 		return
+	AudioManager.play_combination_chant(hand_type)
 
 	var hand_name: String = current_hand_result["name"]
 	var result_card: CardData = hand[anchor_idx].duplicate()

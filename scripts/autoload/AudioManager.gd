@@ -57,6 +57,37 @@ const SFX := {
 	"whoosh_2": preload("res://assets/audio/Free Sounds Pack/Whoosh 4-1.wav"),
 	"creature_cry": preload("res://assets/audio/Free Sounds Pack/Creature 1-21.wav"),
 	"zombie_groan": preload("res://assets/audio/Free Sounds Pack/Zombie 1 - Short 1-01.wav"),
+	# Combination chants (v1 only)
+	"chant_pair": preload("res://assets/audio/Combination_chant/PAIR.mp3"),
+	"chant_two_pair": preload("res://assets/audio/Combination_chant/TWO_PAIR.mp3"),
+	"chant_three_kind": preload("res://assets/audio/Combination_chant/3_OF_A_KIND.mp3"),
+	"chant_straight": preload("res://assets/audio/Combination_chant/STRAIGHT.mp3"),
+	"chant_flush": preload("res://assets/audio/Combination_chant/FLUSH.mp3"),
+	"chant_full_house": preload("res://assets/audio/Combination_chant/FULL_HOUSE.mp3"),
+	"chant_four_kind": preload("res://assets/audio/Combination_chant/4_OF_A_KIND.mp3"),
+	"chant_straight_flush": preload("res://assets/audio/Combination_chant/STRAIGHT_FLUSH.mp3"),
+	"chant_royal_fusion": preload("res://assets/audio/Combination_chant/ROYAL_FUSION.mp3"),
+	"chant_impossible": preload("res://assets/audio/Combination_chant/IMPOSSIBLE.mp3"),
+}
+const COMBINATION_CHANT_BY_HAND := {
+	PokerEvaluator.HandType.PAIR: "chant_pair",
+	PokerEvaluator.HandType.TWO_PAIR: "chant_two_pair",
+	PokerEvaluator.HandType.THREE_OF_A_KIND: "chant_three_kind",
+	PokerEvaluator.HandType.STRAIGHT: "chant_straight",
+	PokerEvaluator.HandType.FLUSH: "chant_flush",
+	PokerEvaluator.HandType.FULL_HOUSE: "chant_full_house",
+	PokerEvaluator.HandType.FOUR_OF_A_KIND: "chant_four_kind",
+	PokerEvaluator.HandType.STRAIGHT_FLUSH: "chant_straight_flush",
+	PokerEvaluator.HandType.ROYAL_FLUSH: "chant_royal_fusion",
+	PokerEvaluator.HandType.FIVE_OF_A_KIND: "chant_royal_fusion",
+	PokerEvaluator.HandType.FOUR_OF_A_KIND_FLUSH: "chant_royal_fusion",
+	PokerEvaluator.HandType.FLUSH_HOUSE: "chant_royal_fusion",
+	PokerEvaluator.HandType.FIVE_OF_A_KIND_FLUSH: "chant_royal_fusion",
+	PokerEvaluator.HandType.DOUBLE_TRIPS: "chant_impossible",
+	PokerEvaluator.HandType.SIX_OF_A_KIND: "chant_impossible",
+	PokerEvaluator.HandType.FULL_MANSION: "chant_impossible",
+	PokerEvaluator.HandType.SEVEN_OF_A_KIND: "chant_impossible",
+	PokerEvaluator.HandType.OCTET_FLUSH: "chant_impossible",
 }
 
 # Ambient atmosphere loops from Free Sounds Pack.
@@ -101,6 +132,7 @@ var MUSIC_TRACKS := {}
 const MUSIC_LEVEL_DB := {"prep": -6.0, "battle": -4.0}
 const MUSIC_TRIM_DB := -4.0
 const SILENT_DB := -60.0
+const CHANT_START_OFFSET_SEC := 0.38
 
 const SETTINGS_PATH := "user://audio_settings.cfg"
 const BUS_MUSIC := &"Music"
@@ -154,6 +186,7 @@ var music_muted: bool = false
 var sfx_muted: bool = false
 
 var _players: Array[AudioStreamPlayer] = []
+var _chant_player: AudioStreamPlayer = null
 var _next_idx := 0
 var _last_play_ms := {}
 var _music_players := {}
@@ -172,6 +205,9 @@ func _ready() -> void:
 		p.bus = BUS_SFX
 		add_child(p)
 		_players.append(p)
+	_chant_player = AudioStreamPlayer.new()
+	_chant_player.bus = BUS_SFX
+	add_child(_chant_player)
 	# Pick the prep track for this session.
 	var cfg := ConfigFile.new()
 	var prep_stream: AudioStream = PREP_TRACK_DEFAULT
@@ -248,6 +284,19 @@ func play(sfx_name: String, pitch_jitter: float = 0.08, volume_db: float = -4.0)
 	p.pitch_scale = base_pitch * randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	p.volume_db = volume_db
 	p.play()
+
+func play_combination_chant(hand_type: int, volume_db: float = 0.0) -> void:
+	if sfx_muted or _chant_player == null:
+		return
+	var chant_key := str(COMBINATION_CHANT_BY_HAND.get(hand_type, ""))
+	if chant_key == "" or not SFX.has(chant_key):
+		return
+	# Restart cleanly on a dedicated player and skip the ~380ms MP3 pre-roll silence so voice lands with the banner.
+	_chant_player.stop()
+	_chant_player.stream = SFX[chant_key]
+	_chant_player.pitch_scale = 1.0
+	_chant_player.volume_db = volume_db
+	_chant_player.play(CHANT_START_OFFSET_SEC)
 
 # ---------- Ambient soundscapes ----------
 

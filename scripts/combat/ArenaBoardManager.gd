@@ -1861,6 +1861,8 @@ func execute_royal_fusion(anchor_slot: int = -1) -> void:
 		return
 	if anchor_slot == -1 or not (anchor_slot in indices):
 		anchor_slot = indices[0]
+	if not training_mode:
+		AudioManager.play_combination_chant(hand_type)
 		
 	var prev_unit := slot_units[anchor_slot] as BaseUnit
 	var prev_max_hp := prev_unit.max_hp if (prev_unit != null and is_instance_valid(prev_unit)) else 0.0
