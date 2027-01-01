@@ -11,6 +11,8 @@ const TEX_MODE_TOWER_BG := preload("res://assets/sprites/ui/menu/mode_tower_bg.j
 const TEX_PARCHMENT_MED := preload("res://assets/sprites/ui/codex_sheet/parchment_medium.png")
 const TEX_RIBBON_GOLD := preload("res://assets/sprites/ui/codex_sheet/ribbon_gold.png")
 const TEX_COIN := preload("res://assets/sprites/props/gold_chip.png")
+const TEX_COIN_EATER_CLOSED := preload("res://assets/sprites/shop/coin_eater_closed.png")
+const TEX_COIN_EATER_OPEN := preload("res://assets/sprites/shop/coin_eater_open.png")
 const TEX_BANNER_SMALL := preload("res://assets/sprites/ui/codex_sheet/banner_small.png")
 const TEX_SWORDS := preload("res://assets/sprites/ui/codex_sheet/res_swords.png")
 const TEX_GUIDE_SCREENSHOT := preload("res://assets/sprites/ui/menu/game_screen_guide.jpg")
@@ -76,89 +78,6 @@ const LOADING_TIPS := [
 	"In Protect Tower, guard the Royal Tower for 10 waves.",
 ]
 
-const EMPORIUM_CHAMPIONS := [
-	{
-		"name": "Footpad (Spade)",
-		"tag": "ASSASSIN · 85 HP",
-		"price": "10 G",
-		"icon": "card:spade:14",
-		"desc": "24 ATK · Shadow Blink assassin that dives weakened enemies (25 Stamina, 6s CD).",
-	},
-	{
-		"name": "Herbalist Monk (Heart)",
-		"tag": "MEDIC · 90 HP",
-		"price": "10 G",
-		"icon": "card:heart:14",
-		"desc": "14 ATK · Heals lowest-HP ally and pulses Solar AoE (30 Stamina, 7s CD).",
-	},
-	{
-		"name": "Militia Woodsman (Club)",
-		"tag": "BRUISER · 165 HP",
-		"price": "10 G",
-		"icon": "card:club:14",
-		"desc": "22 ATK · Heavy frontline tank with Seismic Slam AoE (25 Stamina, 6s CD).",
-	},
-	{
-		"name": "Village Hunter (Diamond)",
-		"tag": "MARKSMAN · 80 HP",
-		"price": "10 G",
-		"icon": "card:diamond:14",
-		"desc": "26 ATK · Long-range 140px marksman with Piercing Volley (25 Stamina, 5s CD).",
-	},
-	{
-		"name": "Court Jester (Sun)",
-		"tag": "WILDCARD · ROYAL",
-		"price": "WILD",
-		"icon": "card:joker_sun",
-		"desc": "Counts as any suit or rank in Poker Fusion, adopting the winning suit.",
-	},
-	{
-		"name": "Apprentice Seer (Moon)",
-		"tag": "WILDCARD · ARCANE",
-		"price": "WILD",
-		"icon": "card:joker_moon",
-		"desc": "Arcane wildcard that bends suit synergies on any pedestal.",
-	},
-]
-
-const EMPORIUM_ASCENDED := [
-	{
-		"name": "Ascended Form",
-		"tag": "STRAIGHT · ★3",
-		"price": "+15%",
-		"icon": "res://assets/sprites/units/Wyvern.png",
-		"desc": "Form a 5-card Straight to awaken an Ascended champion (+15% inherited stats from 4 allies).",
-	},
-	{
-		"name": "Greater Form",
-		"tag": "FLUSH · ★4",
-		"price": "+18%",
-		"icon": "res://assets/sprites/units/Phoenix.png",
-		"desc": "Form a 5-card Flush to summon a Greater champion (+18% inherited stats from 4 allies).",
-	},
-	{
-		"name": "Paragon Hybrid",
-		"tag": "FULL HOUSE · ★4",
-		"price": "+20%",
-		"icon": "res://assets/sprites/units/BaseGolem.png",
-		"desc": "Form a Full House to fuse a dual-suit Paragon (+20% inherited stats + inherited suit passive).",
-	},
-	{
-		"name": "Apex Sovereign",
-		"tag": "STR. FLUSH · ★6",
-		"price": "+28%",
-		"icon": "res://assets/sprites/units/BaseElf.png",
-		"desc": "Form a Straight Flush to crown a Sovereign (+28% inherited stats from 4 allies).",
-	},
-	{
-		"name": "Royal Monarch",
-		"tag": "ROYAL FLUSH · ★7",
-		"price": "+35%",
-		"icon": "res://assets/sprites/units/MonarchWyvern.png",
-		"desc": "Form 10-J-Q-K-A of one suit for the ultimate Monarch (+35% inherited stats!).",
-	},
-]
-
 const EMPORIUM_CATEGORIES := [
 	{
 		"id": "relics",
@@ -167,13 +86,13 @@ const EMPORIUM_CATEGORIES := [
 	},
 	{
 		"id": "champions",
-		"label": "CHAMPIONS (6)",
-		"greeting": "Every deck holds 4 Faction Champions plus 2 Wildcard Jokers. Click any hero to inspect!",
+		"label": "MERGED CARDS",
+		"greeting": "Buy a random discovered Merged Champion (up to Epic) directly with Shards! You may bring 1 per run.",
 	},
 	{
-		"id": "ascended",
-		"label": "ASCENDED (5)",
-		"greeting": "Combine 5-card Poker hands on the arena pedestals to forge mighty Ascended forms!",
+		"id": "deposit",
+		"label": "COIN BANK",
+		"greeting": "Feed Treasury Gold into the Coin-Eating Automaton! Max 1000 G for next run (+10% fee per 100 G).",
 	},
 ]
 
@@ -231,6 +150,10 @@ var _relic_vault_panel: RelicVaultWindow
 var _future_station_panel: GuildFutureStationWindow
 var _mailbox_panel: MailboxWindow
 var _relic_prep_slots: Array[Dictionary] = []
+var _merged_prep_slot: Dictionary = {}
+var _merged_picker_overlay: Control
+var _merged_picker_list: VBoxContainer
+var _banked_gold_badge: Label
 var _relic_prep_btn: Button
 var _relic_prep_summary_lbl: Label
 var _tower_hub_root: Control
@@ -244,13 +167,25 @@ var _shop_dialogue_tw: Tween
 var _shop_cat_idx: int = 0
 var _shop_selected_idx: int = -1
 var _shop_tab_buttons: Array[Button] = []
+var _shop_scroll: ScrollContainer
 var _shop_grid: GridContainer
 var _shop_cards: Array[Panel] = []
 var _shop_deny_idx: int = 0
+var _shop_currency_ico: TextureRect
 var _shop_treasury_lbl: Label
 var _shop_buy_btn: Button
 var _shop_vault_btn: Button
 var _shop_foot_lbl: Label
+var _shop_empty_lbl: Label
+var _coin_machine_view: Control
+var _coin_machine_sprite: TextureRect
+var _coin_machine_banked_lbl: Label
+var _coin_machine_bar_fill: ColorRect
+var _coin_machine_cost_lbl: Label
+var _coin_machine_amt_btns: Array[Button] = []
+var _coin_machine_fx_layer: Control
+var _coin_machine_chomp_tw: Tween
+var _deposit_selected_amt: int = 100
 var _cards_window: Panel
 var _guide_relics_scroll: ScrollContainer
 var _book_prev_btn: Button
@@ -2744,29 +2679,21 @@ func _build_loading_screen() -> void:
 
 	UITheme.add_panel_divider(load_stage, Vector2(375.0, 298.0), 210.0)
 
-	var tip_panel := TextureRect.new()
-	tip_panel.texture = UITheme.make_hd_parchment_texture(660, 82, false)
-	tip_panel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tip_panel.stretch_mode = TextureRect.STRETCH_SCALE
-	tip_panel.position = Vector2(150.0, 418.0)
-	tip_panel.size = Vector2(660.0, 82.0)
-	tip_panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	load_stage.add_child(tip_panel)
-
 	_loading_tip_lbl = Label.new()
 	_loading_tip_lbl.text = "TIP: " + str(LOADING_TIPS[0])
 	_loading_tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_loading_tip_lbl.position = Vector2(28.0, 12.0)
-	_loading_tip_lbl.size = Vector2(604.0, 58.0)
+	_loading_tip_lbl.position = Vector2(150.0, 424.0)
+	_loading_tip_lbl.size = Vector2(660.0, 68.0)
 	_loading_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_loading_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_loading_tip_lbl.add_theme_font_override("font", FONT_CODEX)
 	_loading_tip_lbl.add_theme_font_size_override("font_size", 16)
-	_loading_tip_lbl.add_theme_color_override("font_color", COLOR_BOOK_INK)
+	_loading_tip_lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
+	_loading_tip_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.05))
+	_loading_tip_lbl.add_theme_constant_override("outline_size", 3)
 	_loading_tip_lbl.add_theme_constant_override("line_spacing", 3)
 	_loading_tip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tip_panel.add_child(_loading_tip_lbl)
+	load_stage.add_child(_loading_tip_lbl)
 
 func _mode_bg_texture(mode: String) -> Texture2D:
 	match mode:
@@ -3027,19 +2954,25 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 	strip.add_child(title_lbl)
 
 	_relic_prep_summary_lbl = Label.new()
-	_relic_prep_summary_lbl.text = "0/%d ARMED (CONSUMED ON RUN END)" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+	_relic_prep_summary_lbl.text = "0/%d ARMED / VAULT" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
 	_relic_prep_summary_lbl.position = Vector2(10.0, 19.0)
-	_relic_prep_summary_lbl.size = Vector2(260.0, 14.0)
+	var sum_w := 220.0 if is_mob_strip else 172.0
+	_relic_prep_summary_lbl.set_meta("_wsize", Vector2(sum_w, 14.0))
+	_relic_prep_summary_lbl.size = Vector2(sum_w, 14.0)
+	_relic_prep_summary_lbl.clip_text = true
 	_relic_prep_summary_lbl.add_theme_font_override("font", FONT_PIXEL)
 	_relic_prep_summary_lbl.add_theme_font_size_override("font_size", 7)
 	_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 	strip.add_child(_relic_prep_summary_lbl)
 
+	var slot_x0 := 242.0 if is_mob_strip else 188.0
+	var slot_w := 34.0 if is_mob_strip else 32.0
+	var slot_step := slot_w + 4.0
 	_relic_prep_slots.clear()
 	for i in range(GameConfig.MAX_ACTIVE_RELICS_PER_RUN):
 		var slot := Panel.new()
-		slot.position = Vector2(280.0 + float(i) * 44.0, 4.0)
-		slot.size = Vector2(36.0, 30.0)
+		slot.position = Vector2(slot_x0 + float(i) * slot_step, 4.0)
+		slot.size = Vector2(slot_w, 30.0)
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.add_theme_stylebox_override("panel", UITheme.make_box_sb(
 			Color(0.05, 0.035, 0.025, 0.92), Color(0.38, 0.28, 0.16, 0.8), 1, 5
@@ -3047,8 +2980,8 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 		strip.add_child(slot)
 
 		var tex := TextureRect.new()
-		tex.position = Vector2(5.0, 2.0)
-		tex.size = Vector2(26.0, 26.0)
+		tex.position = Vector2((slot_w - 24.0) * 0.5, 3.0)
+		tex.size = Vector2(24.0, 24.0)
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -3058,7 +2991,7 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 		var empty_lbl := Label.new()
 		empty_lbl.text = "+"
 		empty_lbl.position = Vector2(0.0, 4.0)
-		empty_lbl.size = Vector2(36.0, 22.0)
+		empty_lbl.size = Vector2(slot_w, 22.0)
 		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		empty_lbl.add_theme_font_override("font", FONT_PIXEL)
@@ -3068,11 +3001,61 @@ func _build_battle_relic_prep_strip(win_w: float, win_h: float) -> void:
 
 		_relic_prep_slots.append({"panel": slot, "tex": tex, "empty": empty_lbl})
 
+	# 4th Run Slot: 1 Merged Champion Card
+	var m_slot := Button.new()
+	m_slot.text = ""
+	m_slot.position = Vector2(slot_x0 + float(GameConfig.MAX_ACTIVE_RELICS_PER_RUN) * slot_step + 6.0, 4.0)
+	m_slot.size = Vector2(36.0 if is_mob_strip else 34.0, 30.0)
+	m_slot.focus_mode = Control.FOCUS_NONE
+	m_slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	m_slot.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.06, 0.04, 0.08, 0.94), Color(0.56, 0.36, 0.78, 0.75), 1, 5))
+	m_slot.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.12, 0.07, 0.16, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 5))
+	m_slot.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.09, 0.05, 0.12, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 5))
+	m_slot.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	m_slot.pressed.connect(_open_merged_card_picker)
+	strip.add_child(m_slot)
+
+	var m_tex := TextureRect.new()
+	m_tex.position = Vector2((m_slot.size.x - 24.0) * 0.5, 3.0)
+	m_tex.size = Vector2(24.0, 24.0)
+	m_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	m_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	m_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	m_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m_slot.add_child(m_tex)
+
+	var m_empty := Label.new()
+	m_empty.text = "MERG"
+	m_empty.position = Vector2(0.0, 4.0)
+	m_empty.size = Vector2(m_slot.size.x, 22.0)
+	m_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	m_empty.add_theme_font_override("font", FONT_PIXEL)
+	m_empty.add_theme_font_size_override("font_size", 6)
+	m_empty.add_theme_color_override("font_color", Color(0.76, 0.62, 0.96, 0.72))
+	m_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m_slot.add_child(m_empty)
+	_merged_prep_slot = {"btn": m_slot, "tex": m_tex, "empty": m_empty}
+
+	_banked_gold_badge = Label.new()
+	_banked_gold_badge.text = ""
+	_banked_gold_badge.position = Vector2(m_slot.position.x + m_slot.size.x + 8.0, 8.0)
+	_banked_gold_badge.size = Vector2(114.0 if not is_mob_strip else 150.0, 22.0)
+	_banked_gold_badge.clip_text = true
+	_banked_gold_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_banked_gold_badge.add_theme_font_override("font", FONT_PIXEL)
+	_banked_gold_badge.add_theme_font_size_override("font_size", 8)
+	_banked_gold_badge.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	_banked_gold_badge.visible = false
+	strip.add_child(_banked_gold_badge)
+
+	_build_merged_picker_modal()
+
 	_relic_prep_btn = Button.new()
-	_relic_prep_btn.text = "VAULT"
-	var prep_btn_w := 134.0 if is_mob_strip else 124.0
+	_relic_prep_btn.text = "PREPARE (0)"
+	var prep_btn_w := 140.0 if is_mob_strip else 132.0
 	var prep_btn_h := 26.0 if is_mob_strip else 24.0
-	_relic_prep_btn.position = Vector2(strip.size.x - prep_btn_w - 10.0, (strip.size.y - prep_btn_h) * 0.5)
+	_relic_prep_btn.position = Vector2(strip.size.x - prep_btn_w - 8.0, (strip.size.y - prep_btn_h) * 0.5)
 	_relic_prep_btn.custom_minimum_size = Vector2(prep_btn_w, prep_btn_h)
 	_relic_prep_btn.size = Vector2(prep_btn_w, prep_btn_h)
 	_relic_prep_btn.pivot_offset = Vector2(prep_btn_w * 0.5, prep_btn_h * 0.5)
@@ -3088,12 +3071,14 @@ func _refresh_battle_relic_prep_strip() -> void:
 	var prepared: Array[String] = GameConfig.get_prepared_relics()
 	var vault_count: int = GameConfig.get_vault_relics().size()
 	if _relic_prep_summary_lbl != null:
+		var sum_sz := _relic_prep_summary_lbl.size
 		if prepared.is_empty():
-			_relic_prep_summary_lbl.text = "0/%d ARMED · %d IN CABINET" % [GameConfig.MAX_ACTIVE_RELICS_PER_RUN, vault_count]
+			_relic_prep_summary_lbl.text = "0/%d ARMED / %d VAULT" % [GameConfig.MAX_ACTIVE_RELICS_PER_RUN, vault_count]
 			_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
 		else:
-			_relic_prep_summary_lbl.text = "%d/%d ARMED (CONSUMED AT RUN END)" % [prepared.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
+			_relic_prep_summary_lbl.text = "%d/%d ARMED (1-RUN USE)" % [prepared.size(), GameConfig.MAX_ACTIVE_RELICS_PER_RUN]
 			_relic_prep_summary_lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+		_relic_prep_summary_lbl.size = Vector2(sum_sz.x if sum_sz.x > 10.0 else 172.0, 14.0)
 	var slot_items: Array[String] = ["", "", ""]
 	for rid in prepared:
 		var s_idx := RelicCatalogScript.get_loadout_slot_index(rid)
@@ -3116,7 +3101,7 @@ func _refresh_battle_relic_prep_strip() -> void:
 			empty_lbl.visible = false
 			panel.tooltip_text = "%s (%s)\n%s" % [str(info.get("name", rid)), str(info.get("rarity", "")), str(info.get("desc", ""))]
 			panel.add_theme_stylebox_override("panel", UITheme.make_box_sb(
-				Color(0.11, 0.08, 0.04, 0.96), col, 1, 5
+				Color(0.11, 0.08, 0.04, 0.96), col, 2, 5
 			))
 		else:
 			tex.texture = null
@@ -3131,6 +3116,197 @@ func _refresh_battle_relic_prep_strip() -> void:
 			))
 	if _relic_prep_btn != null:
 		_relic_prep_btn.text = "PREPARE (%d)" % vault_count if prepared.size() < GameConfig.MAX_ACTIVE_RELICS_PER_RUN else "CABINET (%d)" % vault_count
+	_refresh_merged_prep_slot()
+
+
+func _get_merged_card_icon_spec(mc: Dictionary) -> String:
+	var form_val: CardData.AscendedForm = int(mc.get("form", CardData.AscendedForm.NONE)) as CardData.AscendedForm
+	var is_j := bool(mc.get("is_joker", false))
+	var is_m := bool(mc.get("is_moon", false))
+	var s := int(mc.get("suit", 0))
+	var prefix := CardData.get_form_portrait_prefix(form_val)
+	if is_j:
+		var j_var := "MoonJoker" if is_m else "SunJoker"
+		var p := "res://assets/sprites/units/%s%s.png" % [prefix, j_var]
+		if ResourceLoader.exists(p):
+			return p
+		return "card:joker_moon" if is_m else "card:joker_sun"
+	var suit_name: String = {
+		CardData.Suit.SPADE: "Wyvern",
+		CardData.Suit.HEART: "Phoenix",
+		CardData.Suit.CLUB: "Golem",
+		CardData.Suit.DIAMOND: "Elf",
+	}.get(s, "Wyvern")
+	var spath := "res://assets/sprites/units/%s%s.png" % [prefix, suit_name]
+	if ResourceLoader.exists(spath):
+		return spath
+	return "card:spade:14"
+
+
+func _refresh_merged_prep_slot() -> void:
+	if _merged_prep_slot.is_empty():
+		return
+	var btn: Button = _merged_prep_slot["btn"]
+	var tex: TextureRect = _merged_prep_slot["tex"]
+	var empty_lbl: Label = _merged_prep_slot["empty"]
+	var armed: Dictionary = GameConfig.prepared_merged_card
+	var owned_n := GameConfig.owned_merged_cards.size()
+	if not armed.is_empty():
+		var rarity := str(armed.get("rarity", "RARE"))
+		var r_col := RelicCatalogScript.get_rarity_color(rarity)
+		tex.texture = CardArt.load_icon_spec(_get_merged_card_icon_spec(armed))
+		tex.visible = true
+		empty_lbl.visible = false
+		btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.10, 0.06, 0.14, 0.96), r_col, 2, 5))
+		btn.tooltip_text = "Merged Champion: %s (%s)\nStarts in your Wave 1 hand! Click to swap or unequip." % [str(armed.get("name", "Champion")), rarity]
+	else:
+		tex.texture = null
+		tex.visible = false
+		empty_lbl.visible = true
+		empty_lbl.text = "M(%d)" % owned_n if owned_n > 0 else "MERG"
+		btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(0.06, 0.04, 0.08, 0.94), Color(0.56, 0.36, 0.78, 0.75), 1, 5))
+		btn.tooltip_text = "Merged Champion Slot (Max 1/run) — Buy discovered Merged Cards in Moon Joker Shop!" if owned_n == 0 else "Click to equip 1 of your %d Merged Cards for this run!" % owned_n
+	if _banked_gold_badge != null and is_instance_valid(_banked_gold_badge):
+		if GameConfig.deposited_run_gold > 0:
+			_banked_gold_badge.visible = true
+			_banked_gold_badge.text = "+%dG BANK" % GameConfig.deposited_run_gold
+		else:
+			_banked_gold_badge.visible = false
+
+
+func _build_merged_picker_modal() -> void:
+	_merged_picker_overlay = Control.new()
+	_merged_picker_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_merged_picker_overlay.visible = false
+	_merged_picker_overlay.z_index = 132
+	_merged_picker_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cards_overlay.add_child(_merged_picker_overlay)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.01, 0.005, 0.02, 0.74)
+	dim.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			_merged_picker_overlay.visible = false
+	)
+	_merged_picker_overlay.add_child(dim)
+
+	var win := Panel.new()
+	win.size = Vector2(360.0, 290.0)
+	win.position = (_vp_size() - win.size) * 0.5
+	win.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_BRIGHT, 2, 8))
+	_merged_picker_overlay.add_child(win)
+
+	var hdr := Label.new()
+	hdr.text = "MERGED CHAMPION SLOT (MAX 1)"
+	hdr.position = Vector2(12.0, 10.0)
+	hdr.size = Vector2(win.size.x - 24.0, 20.0)
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_override("font", FONT_PIXEL)
+	hdr.add_theme_font_size_override("font_size", 10)
+	hdr.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	win.add_child(hdr)
+
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(14.0, 38.0)
+	sc.size = Vector2(win.size.x - 28.0, 200.0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	win.add_child(sc)
+	UITheme.style_scrollbar(sc)
+
+	_merged_picker_list = VBoxContainer.new()
+	_merged_picker_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_merged_picker_list.add_theme_constant_override("separation", 6)
+	sc.add_child(_merged_picker_list)
+
+	var close_btn := Button.new()
+	close_btn.text = "CLOSE"
+	close_btn.position = Vector2(win.size.x * 0.5 - 55.0, 246.0)
+	close_btn.size = Vector2(110.0, 32.0)
+	UITheme.style_primary_button(close_btn, 9)
+	close_btn.pressed.connect(func():
+		AudioManager.play("ui_click", 0.04, -5.0)
+		_merged_picker_overlay.visible = false
+	)
+	win.add_child(close_btn)
+
+
+func _open_merged_card_picker() -> void:
+	if _merged_picker_overlay == null or _merged_picker_list == null:
+		return
+	AudioManager.play("ui_click", 0.04, -4.0)
+	for ch in _merged_picker_list.get_children():
+		_merged_picker_list.remove_child(ch)
+		ch.queue_free()
+
+	var armed := GameConfig.prepared_merged_card
+	if not armed.is_empty():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var lbl := Label.new()
+		lbl.text = "ARMED: %s (★%d)" % [str(armed.get("name", "Champion")), int(armed.get("tier", 3))]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.add_theme_font_override("font", FONT_CODEX)
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", UITheme.GREEN_TEXT)
+		row.add_child(lbl)
+		var unbtn := Button.new()
+		unbtn.text = "UNEQUIP"
+		unbtn.custom_minimum_size = Vector2(84.0, 26.0)
+		UITheme.style_compact_button(unbtn, 8, false, Color(1.0, 0.58, 0.48))
+		unbtn.pressed.connect(func():
+			AudioManager.play("ui_click", 0.04, -5.0)
+			GameConfig.unarm_merged_card()
+			_refresh_merged_prep_slot()
+			_open_merged_card_picker()
+		)
+		row.add_child(unbtn)
+		_merged_picker_list.add_child(row)
+
+	var owned := GameConfig.owned_merged_cards
+	if owned.is_empty() and armed.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "No Merged Cards in locker.\nBuy random discovered Merged Cards in Moon Joker Shop (100+ Shards)!"
+		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_l.add_theme_font_override("font", FONT_CODEX)
+		empty_l.add_theme_font_size_override("font_size", 11)
+		empty_l.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+		_merged_picker_list.add_child(empty_l)
+	else:
+		for i in range(owned.size()):
+			var mc := owned[i]
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var ico := TextureRect.new()
+			ico.texture = CardArt.load_icon_spec(_get_merged_card_icon_spec(mc))
+			ico.custom_minimum_size = Vector2(28.0, 28.0)
+			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			row.add_child(ico)
+			var lbl := Label.new()
+			lbl.text = "%s (★%d)" % [str(mc.get("name", "Champion")), int(mc.get("tier", 3))]
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			lbl.add_theme_font_override("font", FONT_CODEX)
+			lbl.add_theme_font_size_override("font_size", 11)
+			lbl.add_theme_color_override("font_color", RelicCatalogScript.get_rarity_color(str(mc.get("rarity", "RARE"))))
+			row.add_child(lbl)
+			var eqbtn := Button.new()
+			eqbtn.text = "EQUIP"
+			eqbtn.custom_minimum_size = Vector2(76.0, 26.0)
+			UITheme.style_compact_button(eqbtn, 8, true)
+			var idx := i
+			eqbtn.pressed.connect(func():
+				AudioManager.play("magic_ui_1", 0.04, -4.0)
+				GameConfig.arm_merged_card_from_owned(idx)
+				_refresh_merged_prep_slot()
+				_merged_picker_overlay.visible = false
+			)
+			row.add_child(eqbtn)
+			_merged_picker_list.add_child(row)
+	_merged_picker_overlay.visible = true
 
 func _open_mode_cards() -> void:
 	if _view != TowerView.CARDS:
@@ -3298,7 +3474,7 @@ func _build_shop_overlay() -> void:
 	_shop_dialogue_panel.add_child(bubble_box)
 
 	var bubble_head := Label.new()
-	bubble_head.text = "ARCANE JOKER · EMPORIUM KEEPER"
+	bubble_head.text = "ARCANE JOKER - EMPORIUM KEEPER"
 	bubble_head.add_theme_font_override("font", FONT_PIXEL)
 	bubble_head.add_theme_font_size_override("font_size", 11 if is_mob_shop else 9)
 	bubble_head.add_theme_color_override("font_color", COLOR_GOLD)
@@ -3346,18 +3522,33 @@ func _build_shop_overlay() -> void:
 	catalog_box.add_theme_stylebox_override("panel", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER_SUBTLE, 1, 7))
 	_shop_panel.add_child(catalog_box)
 
-	var sc := ScrollContainer.new()
-	sc.position = Vector2(10.0, 10.0)
-	sc.size = Vector2(catalog_box.size.x - 20.0, catalog_box.size.y - 20.0)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	catalog_box.add_child(sc)
-	UITheme.style_scrollbar(sc)
+	_shop_scroll = ScrollContainer.new()
+	_shop_scroll.position = Vector2(10.0, 10.0)
+	_shop_scroll.size = Vector2(catalog_box.size.x - 20.0, catalog_box.size.y - 20.0)
+	_shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	catalog_box.add_child(_shop_scroll)
+	UITheme.style_scrollbar(_shop_scroll)
 
 	_shop_grid = GridContainer.new()
 	_shop_grid.columns = 3
 	_shop_grid.add_theme_constant_override("h_separation", 10)
 	_shop_grid.add_theme_constant_override("v_separation", 10)
-	sc.add_child(_shop_grid)
+	_shop_scroll.add_child(_shop_grid)
+
+	_shop_empty_lbl = Label.new()
+	_shop_empty_lbl.text = "No Merged Champions discovered yet (Straight up to Straight Flush).\nFuse 5-card hands in battle first, then buy discovered champions here!"
+	_shop_empty_lbl.position = Vector2(28.0, 74.0)
+	_shop_empty_lbl.size = Vector2(catalog_box.size.x - 56.0, 120.0)
+	_shop_empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shop_empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_shop_empty_lbl.add_theme_font_override("font", FONT_CODEX)
+	_shop_empty_lbl.add_theme_font_size_override("font_size", 13 if is_mob_shop else 12)
+	_shop_empty_lbl.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	_shop_empty_lbl.visible = false
+	catalog_box.add_child(_shop_empty_lbl)
+
+	_build_coin_machine_view(catalog_box)
 
 	# Bottom Purchase & Treasury Bar
 	var bar_y := 414.0 if is_mob_shop else 394.0
@@ -3369,7 +3560,7 @@ func _build_shop_overlay() -> void:
 	_shop_panel.add_child(action_row)
 
 	var gold_pill := PanelContainer.new()
-	gold_pill.custom_minimum_size = Vector2(118.0 if is_mob_shop else 108.0, bar_h)
+	gold_pill.custom_minimum_size = Vector2(132.0 if is_mob_shop else 122.0, bar_h)
 	gold_pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.11, 0.065, 0.038, 0.96), UITheme.GOLD_BORDER, 1, 5, 4))
 	action_row.add_child(gold_pill)
 
@@ -3378,20 +3569,20 @@ func _build_shop_overlay() -> void:
 	g_hb.add_theme_constant_override("separation", 5)
 	gold_pill.add_child(g_hb)
 
-	var g_ico := TextureRect.new()
-	g_ico.name = "EmporiumCurrencyIcon"
-	g_ico.texture = TavernHubScript.TEX_EMBER
-	g_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	g_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	g_ico.custom_minimum_size = Vector2(16.0, 16.0)
-	g_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	g_hb.add_child(g_ico)
+	_shop_currency_ico = TextureRect.new()
+	_shop_currency_ico.name = "EmporiumCurrencyIcon"
+	_shop_currency_ico.texture = TavernHubScript.TEX_EMBER
+	_shop_currency_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shop_currency_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_shop_currency_ico.custom_minimum_size = Vector2(16.0, 16.0)
+	_shop_currency_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	g_hb.add_child(_shop_currency_ico)
 
 	_shop_treasury_lbl = Label.new()
 	_shop_treasury_lbl.text = "%d SHARDS" % GameConfig.forge_embers
 	_shop_treasury_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_shop_treasury_lbl.add_theme_font_override("font", FONT_PIXEL)
-	_shop_treasury_lbl.add_theme_font_size_override("font_size", 11 if is_mob_shop else 10)
+	_shop_treasury_lbl.add_theme_font_size_override("font_size", 10 if is_mob_shop else 9)
 	_shop_treasury_lbl.add_theme_color_override("font_color", COLOR_GOLD)
 	g_hb.add_child(_shop_treasury_lbl)
 
@@ -3406,13 +3597,14 @@ func _build_shop_overlay() -> void:
 	action_row.add_child(_shop_buy_btn)
 
 	_shop_vault_btn = Button.new()
-	_shop_vault_btn.name = "EmporiumVaultBtn"
-	_shop_vault_btn.text = "OPEN VAULT"
-	_shop_vault_btn.custom_minimum_size = Vector2(128.0 if is_mob_shop else 118.0, bar_h)
+	_shop_vault_btn.name = "EmporiumRerollBtn"
+	_shop_vault_btn.text = "REROLL (%dG)" % GameConfig.MERGED_SHOP_REROLL_GOLD
+	_shop_vault_btn.custom_minimum_size = Vector2(138.0 if is_mob_shop else 128.0, bar_h)
 	_shop_vault_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_shop_vault_btn.clip_text = true
-	UITheme.style_primary_button(_shop_vault_btn, 10 if is_mob_shop else 9)
-	_shop_vault_btn.pressed.connect(_on_shop_open_vault_pressed)
+	_shop_vault_btn.visible = false
+	UITheme.style_primary_button(_shop_vault_btn, 9 if is_mob_shop else 8)
+	_shop_vault_btn.pressed.connect(_on_shop_reroll_merged_pressed)
 	action_row.add_child(_shop_vault_btn)
 
 	_shop_foot_lbl = Label.new()
@@ -3460,17 +3652,240 @@ func _current_shop_items() -> Array:
 				"owned_vault": false,
 				"armed_run": false,
 				"name": "Sun Joker",
-				"tag": "LEGENDARY · BATTLE",
+				"tag": "LEGENDARY / BATTLE",
 				"price": "%d ORBS" % sun_orbs,
 				"icon": "card:joker_sun",
-				"desc": "In-run Battle Shop exclusive (%d+ Energy Orbs): adds a radiant Sun Joker card and Draw discount for that run." % sun_orbs,
+				"desc": "In-run Battle Shop exclusive (%d+ Energy Orbs): activate when hand has space to receive a radiant Sun Joker card + Draw discount for that run." % sun_orbs,
 			})
 			return out
 		1:
-			return EMPORIUM_CHAMPIONS
+			var m_out: Array = []
+			var stock := GameConfig.get_merged_shop_stock()
+			for mc in stock:
+				var cid := str(mc.get("id", ""))
+				var armed := GameConfig.is_merged_card_armed(cid)
+				var owned := GameConfig.is_merged_card_owned(cid)
+				var price := int(mc.get("price", 100))
+				var rarity := str(mc.get("rarity", "RARE"))
+				var tier_n := int(mc.get("tier", 3))
+				var price_txt := "ARMED" if armed else ("IN LOCKER" if owned else "%d SHARDS" % price)
+				m_out.append({
+					"id": cid,
+					"is_merged_card": true,
+					"merged_entry": mc,
+					"owned_locker": owned,
+					"armed_run": armed,
+					"treasury_price": price,
+					"name": str(mc.get("name", "Champion")),
+					"tag": "%s - T%d" % [rarity, tier_n],
+					"price": price_txt,
+					"icon": _get_merged_card_icon_spec(mc),
+					"desc": str(mc.get("desc", "Discovered Merged Champion ready to deploy on Wave 1 (1 max per run).")),
+				})
+			return m_out
 		2:
-			return EMPORIUM_ASCENDED
+			return []
 	return []
+
+func _build_coin_machine_view(catalog_box: Control) -> void:
+	_coin_machine_view = Control.new()
+	_coin_machine_view.position = Vector2(10.0, 10.0)
+	_coin_machine_view.size = Vector2(catalog_box.size.x - 20.0, catalog_box.size.y - 20.0)
+	_coin_machine_view.visible = false
+	catalog_box.add_child(_coin_machine_view)
+
+	var left_stage := Panel.new()
+	left_stage.position = Vector2(6.0, 6.0)
+	left_stage.size = Vector2(180.0, _coin_machine_view.size.y - 12.0)
+	left_stage.clip_contents = true
+	left_stage.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.055, 0.035, 0.03, 0.96), UITheme.GOLD_BORDER_SUBTLE, 1, 6))
+	_coin_machine_view.add_child(left_stage)
+
+	var glow := TextureRect.new()
+	glow.texture = UITheme.make_radial_glow_texture(64)
+	glow.position = Vector2(16.0, 14.0)
+	glow.size = Vector2(148.0, 148.0)
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.modulate = Color(1.0, 0.78, 0.24, 0.50)
+	var gmat := CanvasItemMaterial.new()
+	gmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	glow.material = gmat
+	left_stage.add_child(glow)
+
+	_coin_machine_sprite = TextureRect.new()
+	_coin_machine_sprite.texture = TEX_COIN_EATER_CLOSED
+	_coin_machine_sprite.position = Vector2(22.0, 18.0)
+	_coin_machine_sprite.size = Vector2(136.0, 136.0)
+	_coin_machine_sprite.pivot_offset = Vector2(68.0, 96.0)
+	_coin_machine_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_coin_machine_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_coin_machine_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	left_stage.add_child(_coin_machine_sprite)
+
+	var m_title := Label.new()
+	m_title.text = "COIN AUTOMATON"
+	m_title.position = Vector2(8.0, 160.0)
+	m_title.set_meta("_wsize", Vector2(164.0, 18.0))
+	m_title.size = Vector2(164.0, 18.0)
+	m_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m_title.add_theme_font_override("font", FONT_PIXEL)
+	m_title.add_theme_font_size_override("font_size", 9)
+	m_title.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	left_stage.add_child(m_title)
+	m_title.size = Vector2(164.0, 18.0)
+
+	var m_sub := Label.new()
+	m_sub.text = "10% fee per 100 G\n(100 -> 110 Treasury)"
+	m_sub.position = Vector2(8.0, 182.0)
+	m_sub.set_meta("_wsize", Vector2(164.0, 48.0))
+	m_sub.custom_minimum_size = Vector2(164.0, 48.0)
+	m_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	m_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m_sub.add_theme_font_override("font", FONT_CODEX)
+	m_sub.add_theme_font_size_override("font_size", 10)
+	m_sub.add_theme_color_override("font_color", UITheme.SUBTLE_TEXT)
+	left_stage.add_child(m_sub)
+	m_sub.size = Vector2(164.0, 48.0)
+
+	var rx := 198.0
+	var rw := _coin_machine_view.size.x - rx - 8.0
+
+	_coin_machine_banked_lbl = Label.new()
+	_coin_machine_banked_lbl.text = "BANKED FOR NEXT RUN: 0 / 1000 G"
+	_coin_machine_banked_lbl.position = Vector2(rx, 10.0)
+	_coin_machine_banked_lbl.size = Vector2(rw, 18.0)
+	_coin_machine_banked_lbl.add_theme_font_override("font", FONT_PIXEL)
+	_coin_machine_banked_lbl.add_theme_font_size_override("font_size", 8)
+	_coin_machine_banked_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	_coin_machine_view.add_child(_coin_machine_banked_lbl)
+
+	var bar_bg := Panel.new()
+	bar_bg.position = Vector2(rx, 32.0)
+	bar_bg.size = Vector2(rw, 18.0)
+	bar_bg.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.03, 0.02, 0.96), UITheme.GOLD_BORDER, 1, 4))
+	_coin_machine_view.add_child(bar_bg)
+
+	_coin_machine_bar_fill = ColorRect.new()
+	_coin_machine_bar_fill.position = Vector2(2.0, 2.0)
+	_coin_machine_bar_fill.size = Vector2(0.0, 14.0)
+	_coin_machine_bar_fill.color = Color(0.95, 0.74, 0.22, 1.0)
+	bar_bg.add_child(_coin_machine_bar_fill)
+
+	var pick_lbl := Label.new()
+	pick_lbl.text = "SELECT DEPOSIT AMOUNT:"
+	pick_lbl.position = Vector2(rx, 60.0)
+	pick_lbl.size = Vector2(rw, 16.0)
+	pick_lbl.add_theme_font_override("font", FONT_PIXEL)
+	pick_lbl.add_theme_font_size_override("font_size", 8)
+	pick_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	_coin_machine_view.add_child(pick_lbl)
+
+	var btn_grid := GridContainer.new()
+	btn_grid.position = Vector2(rx, 80.0)
+	btn_grid.size = Vector2(rw, 78.0)
+	btn_grid.columns = 2
+	btn_grid.add_theme_constant_override("h_separation", 8)
+	btn_grid.add_theme_constant_override("v_separation", 8)
+	_coin_machine_view.add_child(btn_grid)
+
+	_coin_machine_amt_btns.clear()
+	var amts := [100, 200, 500, 1000]
+	for i in range(amts.size()):
+		var amt := int(amts[i])
+		var abtn := Button.new()
+		abtn.text = "+%d G" % amt if amt < 1000 else "MAX 1000"
+		abtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		abtn.custom_minimum_size = Vector2(0.0, 34.0)
+		abtn.clip_text = true
+		abtn.set_meta("deposit_amt", amt)
+		UITheme.style_tab_button(abtn, amt == _deposit_selected_amt, 10)
+		abtn.pressed.connect(func():
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_deposit_selected_amt = amt
+			_refresh_coin_machine_ui()
+			_refresh_shop_action_bar()
+		)
+		btn_grid.add_child(abtn)
+		_coin_machine_amt_btns.append(abtn)
+
+	_coin_machine_cost_lbl = Label.new()
+	_coin_machine_cost_lbl.text = ""
+	_coin_machine_cost_lbl.position = Vector2(rx, 168.0)
+	_coin_machine_cost_lbl.size = Vector2(rw, 82.0)
+	_coin_machine_cost_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_coin_machine_cost_lbl.add_theme_font_override("font", FONT_CODEX)
+	_coin_machine_cost_lbl.add_theme_font_size_override("font_size", 11)
+	_coin_machine_cost_lbl.add_theme_color_override("font_color", UITheme.CREAM_TEXT)
+	_coin_machine_cost_lbl.add_theme_constant_override("line_spacing", 3)
+	_coin_machine_view.add_child(_coin_machine_cost_lbl)
+
+	_coin_machine_fx_layer = Control.new()
+	_coin_machine_fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_coin_machine_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coin_machine_view.add_child(_coin_machine_fx_layer)
+
+
+func _refresh_coin_machine_ui() -> void:
+	if _coin_machine_view == null:
+		return
+	var banked := GameConfig.deposited_run_gold
+	var cap := GameConfig.MAX_DEPOSITED_RUN_GOLD
+	if _coin_machine_banked_lbl != null:
+		_coin_machine_banked_lbl.text = "BANKED FOR NEXT RUN: %d / %d G" % [banked, cap]
+	if _coin_machine_bar_fill != null:
+		var bar_parent := _coin_machine_bar_fill.get_parent() as Control
+		var max_w := (bar_parent.size.x - 4.0) if bar_parent != null else 240.0
+		_coin_machine_bar_fill.size.x = max_w * clampf(float(banked) / float(cap), 0.0, 1.0)
+	for abtn in _coin_machine_amt_btns:
+		var amt := int(abtn.get_meta("deposit_amt", 100))
+		UITheme.style_tab_button(abtn, amt == _deposit_selected_amt, 10)
+	var rem := GameConfig.get_remaining_deposit_capacity()
+	var eff_amt := mini(_deposit_selected_amt, rem)
+	var cost := GameConfig.get_deposit_cost(eff_amt)
+	var fee := cost - eff_amt
+	if _coin_machine_cost_lbl != null:
+		if rem <= 0:
+			_coin_machine_cost_lbl.text = "VAULT FULL (%d/%d G)!\nYour deposited Battle Gold will be added on Wave 1 of your next run." % [banked, cap]
+		else:
+			_coin_machine_cost_lbl.text = "Feed %d G into next run\nFee (10%%): +%d G  |  Total Cost: %d Treasury Gold\nRemaining Vault Space: %d G" % [eff_amt, fee, cost, rem]
+
+
+func _play_coin_machine_chomp_anim() -> void:
+	if _coin_machine_sprite == null or not is_instance_valid(_coin_machine_sprite):
+		return
+	if _coin_machine_chomp_tw != null and _coin_machine_chomp_tw.is_valid():
+		_coin_machine_chomp_tw.kill()
+	if _coin_machine_fx_layer != null and is_instance_valid(_coin_machine_fx_layer):
+		var target_pt := Vector2(88.0, 96.0)
+		for ci in range(6):
+			var c := TextureRect.new()
+			c.texture = TavernHubScript.TEX_COIN
+			c.size = Vector2(16.0, 16.0)
+			c.pivot_offset = Vector2(8.0, 8.0)
+			c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			c.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			c.position = Vector2(220.0 + float(ci % 3) * 28.0, 224.0)
+			_coin_machine_fx_layer.add_child(c)
+			var ctw := create_tween().set_parallel(true)
+			ctw.tween_property(c, "position", target_pt + Vector2(randf_range(-8.0, 8.0), randf_range(-6.0, 6.0)), 0.24).set_delay(float(ci) * 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			ctw.tween_property(c, "scale", Vector2(0.25, 0.25), 0.24).set_delay(float(ci) * 0.04)
+			ctw.chain().tween_callback(c.queue_free)
+
+	_coin_machine_chomp_tw = create_tween()
+	for _bite in range(3):
+		_coin_machine_chomp_tw.tween_callback(func():
+			if is_instance_valid(_coin_machine_sprite):
+				_coin_machine_sprite.texture = TEX_COIN_EATER_OPEN
+				_coin_machine_sprite.scale = Vector2(1.10, 0.92)
+		)
+		_coin_machine_chomp_tw.tween_property(_coin_machine_sprite, "scale", Vector2(0.96, 1.08), 0.08)
+		_coin_machine_chomp_tw.tween_callback(func():
+			if is_instance_valid(_coin_machine_sprite):
+				_coin_machine_sprite.texture = TEX_COIN_EATER_CLOSED
+		)
+		_coin_machine_chomp_tw.tween_property(_coin_machine_sprite, "scale", Vector2.ONE, 0.08)
 
 func _style_shop_ware_card(card: Panel, selected: bool) -> void:
 	var sb := UITheme.make_card_sb(selected, UITheme.GOLD_BORDER_BRIGHT, 7)
@@ -3489,8 +3904,15 @@ func _select_shop_category(cat_idx: int, animate_cast: bool = true) -> void:
 		_play_shop_joker_cast()
 	var cat: Dictionary = EMPORIUM_CATEGORIES[_shop_cat_idx]
 	_set_shop_dialogue(str(cat.get("greeting", "")))
+	if _shop_scroll != null:
+		_shop_scroll.visible = _shop_cat_idx != 2
+	if _coin_machine_view != null:
+		_coin_machine_view.visible = _shop_cat_idx == 2
 	_refresh_shop_treasury()
-	_populate_shop_items(animate_cast)
+	if _shop_cat_idx == 2:
+		_refresh_coin_machine_ui()
+	else:
+		_populate_shop_items(animate_cast)
 	_refresh_shop_action_bar()
 
 func _populate_shop_items(conjure_anim: bool) -> void:
@@ -3501,6 +3923,8 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 
 	var is_mob_items := GameConfig != null and GameConfig.is_mobile_layout()
 	var items: Array = _current_shop_items()
+	if _shop_empty_lbl != null:
+		_shop_empty_lbl.visible = (_shop_cat_idx == 1 and items.is_empty())
 	var card_w := 162.0 if is_mob_items else 144.0
 	var card_h := 168.0 if is_mob_items else 148.0
 	for i in range(items.size()):
@@ -3562,9 +3986,11 @@ func _populate_shop_items(conjure_anim: bool) -> void:
 		pill.position = Vector2(18.0 if is_mob_items else 20.0, 128.0 if is_mob_items else 122.0)
 		pill.size = Vector2(card_w - (36.0 if is_mob_items else 40.0), 24.0 if is_mob_items else 20.0)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var is_owned_rel := bool(item.get("owned_vault", false)) or bool(item.get("armed_run", false))
+		var is_owned_rel := bool(item.get("owned_vault", false)) or bool(item.get("owned_locker", false)) or bool(item.get("armed_run", false))
 		var t_price_rel := int(item.get("treasury_price", 0))
-		var pill_col := UITheme.GREEN_TEXT if is_owned_rel else (COLOR_GOLD if (not bool(item.get("is_vault_relic", false)) or GameConfig.forge_embers >= t_price_rel) else Color(1.0, 0.54, 0.44))
+		var is_merged_card := bool(item.get("is_merged_card", false))
+		var can_buy_item := (bool(item.get("is_vault_relic", false)) and GameConfig.forge_embers >= t_price_rel) or (is_merged_card and GameConfig.forge_embers >= t_price_rel)
+		var pill_col := UITheme.GREEN_TEXT if is_owned_rel else (COLOR_GOLD if (can_buy_item or (not bool(item.get("is_vault_relic", false)) and not is_merged_card)) else Color(1.0, 0.54, 0.44))
 		var pill_border := UITheme.GREEN_BORDER if is_owned_rel else UITheme.GOLD_BORDER_SUBTLE
 		pill.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.94), pill_border, 1, 5))
 		card.add_child(pill)
@@ -3635,19 +4061,70 @@ func _select_shop_ware(idx: int) -> void:
 
 
 func _refresh_shop_treasury() -> void:
+	if _shop_currency_ico != null and is_instance_valid(_shop_currency_ico):
+		_shop_currency_ico.texture = TavernHubScript.TEX_COIN if _shop_cat_idx == 2 else TavernHubScript.TEX_EMBER
 	if _shop_treasury_lbl != null and is_instance_valid(_shop_treasury_lbl):
-		_shop_treasury_lbl.text = "%d SHARDS" % GameConfig.forge_embers
+		if _shop_cat_idx == 2:
+			_shop_treasury_lbl.text = "%d G" % GameConfig.treasury_gold
+		else:
+			_shop_treasury_lbl.text = "%d SHARDS" % GameConfig.forge_embers
 
 
 func _refresh_shop_action_bar() -> void:
 	_refresh_shop_treasury()
+	if _shop_empty_lbl != null and _shop_cat_idx != 1:
+		_shop_empty_lbl.visible = false
+	if _shop_vault_btn != null and is_instance_valid(_shop_vault_btn):
+		var show_reroll := _shop_cat_idx == 1 and GameConfig.get_all_discovered_merged_cards_up_to_epic().size() > 0
+		_shop_vault_btn.visible = show_reroll
+		if show_reroll:
+			var r_cost := GameConfig.MERGED_SHOP_REROLL_GOLD
+			_shop_vault_btn.text = "REROLL (%dG)" % r_cost
+			_shop_vault_btn.disabled = GameConfig.treasury_gold < r_cost
 	if _shop_buy_btn == null or not is_instance_valid(_shop_buy_btn):
 		return
-	if _shop_cat_idx != 0:
-		_shop_buy_btn.disabled = true
-		_shop_buy_btn.text = "SWITCH TO RELICS TO BUY"
+	if _shop_cat_idx == 2:
+		var rem := GameConfig.get_remaining_deposit_capacity()
+		var eff_amt := mini(_deposit_selected_amt, rem)
+		var cost := GameConfig.get_deposit_cost(eff_amt)
 		if _shop_foot_lbl != null:
-			_shop_foot_lbl.text = "Upgrade Heroes in the Blacksmith Forge or view Ascension tiers here."
+			_shop_foot_lbl.text = "Deposited Battle Gold starts on Wave 1 of your next run (Max 1000 G, +10% fee per 100 G)."
+		if rem <= 0:
+			_shop_buy_btn.disabled = true
+			_shop_buy_btn.text = "VAULT FULL (1000/1000 G)"
+		elif GameConfig.treasury_gold < cost:
+			_shop_buy_btn.disabled = true
+			_shop_buy_btn.text = "NEED %d G (%d SHORT)" % [cost, cost - GameConfig.treasury_gold]
+		else:
+			_shop_buy_btn.disabled = false
+			_shop_buy_btn.text = "FEED %d G (COSTS %d G)" % [eff_amt, cost]
+		return
+	if _shop_cat_idx == 1:
+		if _shop_foot_lbl != null:
+			_shop_foot_lbl.text = "Random discovered Merged Cards (up to Epic). Buy one & bring max 1 in Run Loadout!"
+		var m_items: Array = _current_shop_items()
+		if m_items.is_empty():
+			_shop_buy_btn.disabled = true
+			_shop_buy_btn.text = "NONE DISCOVERED YET"
+			return
+		if _shop_selected_idx < 0 or _shop_selected_idx >= m_items.size():
+			_shop_buy_btn.disabled = true
+			_shop_buy_btn.text = "SELECT A MERGED CARD"
+			return
+		var m_item: Dictionary = m_items[_shop_selected_idx]
+		var m_price := int(m_item.get("treasury_price", 100))
+		if bool(m_item.get("armed_run", false)):
+			_shop_buy_btn.disabled = true
+			_shop_buy_btn.text = "ARMED FOR NEXT RUN"
+		elif bool(m_item.get("owned_locker", false)):
+			_shop_buy_btn.disabled = false
+			_shop_buy_btn.text = "EQUIP FOR NEXT RUN"
+		elif GameConfig.forge_embers < m_price:
+			_shop_buy_btn.disabled = true
+			_shop_buy_btn.text = "NEED %d SHARDS (%d SHORT)" % [m_price, m_price - GameConfig.forge_embers]
+		else:
+			_shop_buy_btn.disabled = false
+			_shop_buy_btn.text = "BUY (%d SHARDS)" % m_price
 		return
 	if _shop_foot_lbl != null:
 		_shop_foot_lbl.text = "Relics cost Forge Shards and go into your Vault. Wave Shop uses Energy Orbs."
@@ -3679,7 +4156,64 @@ func _refresh_shop_action_bar() -> void:
 
 
 func _on_shop_buy_pressed() -> void:
-	if _shop_cat_idx != 0:
+	if _shop_cat_idx == 2:
+		var rem := GameConfig.get_remaining_deposit_capacity()
+		var eff_amt := mini(_deposit_selected_amt, rem)
+		var res_dep := GameConfig.deposit_treasury_to_run(eff_amt)
+		if bool(res_dep.get("ok", false)):
+			AudioManager.play("coins_clink", 0.05, -2.0)
+			AudioManager.play("shop_purchase", 0.04, -4.0)
+			_play_coin_machine_chomp_anim()
+			_play_shop_joker_cast()
+			_set_shop_dialogue("MUNCH! Banked +%d G for your next run (paid %d G). Total banked: %d / 1000 G!" % [int(res_dep["deposited"]), int(res_dep["cost"]), int(res_dep["banked"])])
+			if _tavern_hub != null:
+				_tavern_hub._refresh_resource_hud()
+			_refresh_battle_relic_prep_strip()
+			_refresh_coin_machine_ui()
+			_refresh_shop_action_bar()
+		else:
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_refresh_coin_machine_ui()
+			_refresh_shop_action_bar()
+		return
+	if _shop_cat_idx == 1:
+		var m_items: Array = _current_shop_items()
+		if _shop_selected_idx < 0 or _shop_selected_idx >= m_items.size():
+			return
+		var m_item: Dictionary = m_items[_shop_selected_idx]
+		var cid := str(m_item.get("id", ""))
+		if bool(m_item.get("armed_run", false)):
+			AudioManager.play("ui_click", 0.04, -5.0)
+			_set_shop_dialogue("%s is already equipped in your Run Loadout!" % str(m_item.get("name", "Champion")))
+			return
+		if bool(m_item.get("owned_locker", false)):
+			if GameConfig.arm_merged_card_by_id(cid):
+				AudioManager.play("magic_ui_1", 0.04, -4.0)
+				_play_shop_joker_cast()
+				_set_shop_dialogue("Equipped %s for your next battle!" % str(m_item.get("name", "Champion")))
+				_refresh_battle_relic_prep_strip()
+				_populate_shop_items(false)
+				_refresh_shop_action_bar()
+			return
+		var res_m := GameConfig.buy_specific_merged_card(m_item.get("merged_entry", {}))
+		if bool(res_m.get("ok", false)):
+			var card_d: Dictionary = res_m.get("card", {})
+			AudioManager.play("shop_purchase", 0.04, -3.0)
+			AudioManager.play("magic_ui_2", 0.06, -4.0)
+			_play_shop_joker_cast()
+			var slot_note := "Armed in your Run Loadout!" if bool(res_m.get("armed", false)) else "Stored in your Locker (swap in Run Loadout or click EQUIP)!"
+			_set_shop_dialogue("Purchased %s! %s (%d Shards left)." % [str(card_d.get("name", "Champion")), slot_note, int(res_m.get("remaining_shards", GameConfig.forge_embers))])
+			if _tavern_hub != null:
+				_tavern_hub._refresh_resource_hud()
+			_refresh_battle_relic_prep_strip()
+			_populate_shop_items(false)
+			_refresh_shop_action_bar()
+		else:
+			AudioManager.play("ui_click", 0.04, -5.0)
+			var m_reason := str(res_m.get("reason", ""))
+			if m_reason == "no_shards":
+				_set_shop_dialogue("Not enough Forge Shards! Need %d more." % int(res_m.get("missing", 0)))
+			_refresh_shop_action_bar()
 		return
 	var items: Array = _current_shop_items()
 	if _shop_selected_idx < 0 or _shop_selected_idx >= items.size():
@@ -3708,11 +4242,24 @@ func _on_shop_buy_pressed() -> void:
 		_refresh_shop_action_bar()
 
 
-func _on_shop_open_vault_pressed() -> void:
-	if _relic_vault_panel == null:
+func _on_shop_reroll_merged_pressed() -> void:
+	var cost := GameConfig.MERGED_SHOP_REROLL_GOLD
+	if GameConfig.treasury_gold < cost:
+		AudioManager.play("ui_click", 0.04, -5.0)
+		_set_shop_dialogue("Need %d Treasury Gold to reroll discovered Merged Cards!" % cost)
 		return
-	AudioManager.play("ui_click", 0.04, -3.0)
-	_relic_vault_panel.open(false)
+	GameConfig.treasury_gold -= cost
+	GameConfig.roll_merged_shop_stock()
+	GameConfig.save_player_profile()
+	GameConfig.profile_changed.emit()
+	_shop_selected_idx = -1
+	AudioManager.play("shop_reroll", 0.05, -4.0)
+	_play_shop_joker_cast()
+	_set_shop_dialogue("Fresh discovered Merged Champions drawn! Pick one to purchase.")
+	if _tavern_hub != null:
+		_tavern_hub._refresh_resource_hud()
+	_populate_shop_items(true)
+	_refresh_shop_action_bar()
 
 func _open_shop() -> void:
 	if _view != TowerView.SHOP:
@@ -3720,6 +4267,7 @@ func _open_shop() -> void:
 	AudioManager.play("shop_bell", 0.03, -4.0)
 	if _tavern_hub != null:
 		_tavern_hub.set_back_button_visible(false)
+	GameConfig.roll_merged_shop_stock()
 	var home_x := float(_shop_panel.get_meta("_shop_home_x", 428.0))
 	_shop_overlay.visible = true
 	_shop_panel.position.x = home_x + 12.0
@@ -3818,6 +4366,7 @@ func _start_mode(mode: String, card: Control = null, loaded_state: Dictionary = 
 		GameConfig.pending_loaded_run = {}
 		GameConfig.clear_saved_run(mode)
 		GameConfig.consume_prepared_relics_for_new_run()
+		GameConfig.consume_prepared_merged_card_for_new_run()
 	else:
 		GameConfig.pending_loaded_run = loaded_state.duplicate(true)
 		var saved_diff := str(loaded_state.get("difficulty", ""))

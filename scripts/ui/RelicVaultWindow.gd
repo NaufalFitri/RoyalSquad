@@ -137,14 +137,14 @@ func _process(delta: float) -> void:
 		var g := _lantern_glows[i]
 		if g != null and is_instance_valid(g):
 			var pulse := 0.86 + 0.14 * sin(_anim_t * (4.1 + float(i) * 0.7) + float(i) * 1.9)
-			g.modulate.a = 0.52 * pulse
+			g.modulate = Color(1.0, 0.78, 0.34, 0.56 * pulse)
 
 
 func _make_glow_tex() -> GradientTexture2D:
 	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.88, 0.48, 0.70))
-	grad.add_point(0.45, Color(1.0, 0.64, 0.22, 0.24))
-	grad.set_color(grad.get_point_count() - 1, Color(1.0, 0.50, 0.14, 0.0))
+	grad.set_color(0, Color(1.0, 1.0, 1.0, 0.92))
+	grad.add_point(0.45, Color(1.0, 1.0, 1.0, 0.40))
+	grad.set_color(grad.get_point_count() - 1, Color(1.0, 1.0, 1.0, 0.0))
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -459,7 +459,7 @@ func _build_curator_desk(is_mob: bool) -> void:
 	satchel.add_child(seal_ico)
 
 	_loadout_hdr = Label.new()
-	_loadout_hdr.text = "SATCHEL (0/%d) · 1 C/U · 1 R/E · 1 LEG" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
+	_loadout_hdr.text = "SATCHEL (0/%d) - 1 C/U / 1 R/E / 1 LEG" % GameConfig.MAX_ACTIVE_RELICS_PER_RUN
 	_loadout_hdr.position = Vector2(34.0, 7.0)
 	_loadout_hdr.size = Vector2(right_w - 44.0, 16.0)
 	_loadout_hdr.add_theme_font_override("font", UITheme.FONT_DISPLAY)
@@ -626,7 +626,7 @@ func _refresh_all() -> void:
 	var owned_count := GameConfig.get_vault_relics().size()
 	var prepared_count := GameConfig.get_prepared_relics().size()
 	if _hdr_count_lbl != null:
-		_hdr_count_lbl.text = "%d / %d STORED · %d IN RUN" % [owned_count, RelicCatalog.get_all_relics().size(), prepared_count]
+		_hdr_count_lbl.text = "%d / %d STORED / %d IN RUN" % [owned_count, RelicCatalog.get_all_relics().size(), prepared_count]
 
 	for i in range(_filter_btns.size()):
 		var active := i == _filter_mode
@@ -695,27 +695,15 @@ func _rebuild_gallery_shelves() -> void:
 			niche.modulate = Color(1.0, 1.0, 1.0, 0.24)
 		_shelf_slots_layer.add_child(niche)
 
-		# Small bronze-velvet pedestal pad beneath each relic on the shelf
-		var pad := Panel.new()
-		pad.position = Vector2(7.0, slot_h - 10.0)
-		pad.size = Vector2(slot_w - 14.0, 6.0)
-		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pad.add_theme_stylebox_override("panel", UITheme.make_box_sb(
-			Color(0.32, 0.08, 0.06, 0.90) if (is_owned or is_armed) else Color(0.08, 0.05, 0.04, 0.70),
-			UITheme.GOLD_BORDER if is_sel else Color(0.55, 0.38, 0.16, 0.65),
-			1, 2
-		))
-		niche.add_child(pad)
-
-		# Subtle rarity backlight aura for owned/armed relics, or bright selection halo
+		# Soft radial rarity glow behind collected/armed relics (no bar underneath)
 		if is_owned or is_armed or is_sel:
 			var glow := TextureRect.new()
 			glow.texture = _glow_tex
 			glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			glow.stretch_mode = TextureRect.STRETCH_SCALE
-			glow.position = Vector2(-4.0, -4.0)
-			glow.size = Vector2(slot_w + 8.0, slot_h + 4.0)
-			glow.modulate = Color(r_col.r, r_col.g, r_col.b, 0.85 if is_sel else 0.42)
+			glow.position = Vector2(-6.0, -5.0)
+			glow.size = Vector2(slot_w + 12.0, slot_h + 8.0)
+			glow.modulate = Color(r_col.r, r_col.g, r_col.b, 0.52 if is_sel else 0.32)
 			glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var gmat := CanvasItemMaterial.new()
 			gmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -808,7 +796,7 @@ func _refresh_inspector() -> void:
 		_show_icon.modulate = Color.WHITE if (is_owned or is_armed) else Color(0.06, 0.05, 0.05, 0.78)
 	if _show_aura != null:
 		_show_aura.visible = is_owned or is_armed
-		_show_aura.modulate = Color(r_col.r, r_col.g, r_col.b, 0.78)
+		_show_aura.modulate = Color(r_col.r, r_col.g, r_col.b, 0.45)
 	if _show_faction_icon != null:
 		var fl := faction.to_lower()
 		var crest_key := "Neutral"
@@ -846,7 +834,7 @@ func _refresh_inspector() -> void:
 			_show_status.text = "✕ DEFEAT ENEMIES TO DISCOVER"
 			_show_status.add_theme_color_override("font_color", UITheme.BURGUNDY_TEXT)
 	if _show_category != null:
-		_show_category.text = "— %s RELIC —" % str(r.get("category", "TREASURE")).to_upper()
+		_show_category.text = "- %s RELIC -" % str(r.get("category", "TREASURE")).to_upper()
 	if _show_desc != null:
 		if is_owned or is_armed:
 			_show_desc.text = str(r.get("desc", ""))

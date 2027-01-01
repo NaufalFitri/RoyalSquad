@@ -1370,6 +1370,7 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 				sprite.modulate = Color(1.6, 1.35, 0.5)
 	
 	# --- 2. IDLE ANIMATION SHEETS (base suits, jokers, and ascended forms) ---
+	sprite.scale = Vector2.ONE
 	var idle_frames: SpriteFrames = _resolve_idle_frames(data)
 
 	if idle_frames != null:
@@ -1378,9 +1379,9 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			anim_sprite.position = sprite.position
 			anim_sprite.offset = sprite.offset
-			anim_sprite.scale = sprite.scale
 			anim_sprite.animation_finished.connect(_on_anim_sprite_finished)
 			add_child(anim_sprite)
+		anim_sprite.scale = Vector2.ONE
 		_action_anim = ""
 		_action_anim_timer = 0.0
 		anim_sprite.sprite_frames = idle_frames
@@ -1398,7 +1399,21 @@ func setup_from_card(data: CardData, assigned_slot: int) -> void:
 	if _hp_bar:
 		_hp_bar.set_hp(hp, max_hp, true)
 	
-	scale = Vector2.ONE * ARENA_ACTOR_SCALE * (1.0 + clampf(float(data.evolution_tier - 1), 0.0, 6.0) * 0.04)
+	if has_meta("_summon_tw"):
+		var old_stw := get_meta("_summon_tw") as Tween
+		if old_stw != null and old_stw.is_valid():
+			old_stw.kill()
+	var frame_h := 80
+	if idle_frames != null and idle_frames.has_animation("idle") and idle_frames.get_frame_count("idle") > 0:
+		var ft := idle_frames.get_frame_texture("idle", 0)
+		if ft != null:
+			frame_h = ft.get_height()
+	elif sprite.texture != null:
+		frame_h = sprite.texture.get_height()
+	# Normalize larger evolved sheets (88-112px+) so tier scaling never balloons units past ~1.18x base height.
+	var frame_norm := clampf(80.0 / maxf(80.0, float(frame_h)), 0.72, 1.0)
+	scale = Vector2.ONE * ARENA_ACTOR_SCALE * frame_norm * (1.0 + clampf(float(data.evolution_tier - 1), 0.0, 5.0) * 0.03)
+	set_meta("_base_unit_scale", scale)
 	var is_fly := _is_high_flyer()
 	var foot_key := "%s_%s_%s_%s" % [
 		str(data.suit),

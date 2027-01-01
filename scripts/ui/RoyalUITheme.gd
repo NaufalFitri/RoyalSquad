@@ -381,6 +381,22 @@ static func make_hd_parchment_texture(w: int, h: int, ruled: bool = true) -> Ima
 	return tex
 
 static var _hd_ribbon_cache: Dictionary = {}
+static var _radial_glow_cache: Dictionary = {}
+
+static func make_radial_glow_texture(sz: int = 64) -> ImageTexture:
+	if _radial_glow_cache.has(sz):
+		return _radial_glow_cache[sz]
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var c := float(sz - 1) * 0.5
+	var max_r := float(sz) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var d := Vector2(float(x) - c, float(y) - c).length() / maxf(max_r, 1.0)
+			var a := pow(clampf(1.0 - d, 0.0, 1.0), 2.1)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	var tex := ImageTexture.create_from_image(img)
+	_radial_glow_cache[sz] = tex
+	return tex
 
 static func make_hd_ribbon_texture(w: int, h: int, purple: bool = false) -> ImageTexture:
 	var key := "%dx%d_%s" % [w, h, str(purple)]

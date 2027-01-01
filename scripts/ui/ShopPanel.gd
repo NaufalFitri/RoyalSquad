@@ -5,6 +5,7 @@ signal shop_opened
 signal shop_closed
 signal drl_policy_upgraded(new_variant: String, new_level: int)
 signal relic_purchased(relic_id: String)
+signal wave_special_purchased(special_id: String, payload: Dictionary)
 
 const UITheme := preload("res://scripts/ui/RoyalUITheme.gd")
 const CardArt := preload("res://scripts/ui/CardArtBuilder.gd")
@@ -44,6 +45,7 @@ const CUBBY_NATIVE := [
 	Rect2(926.0, 316.0, 178.0, 130.0),
 ]
 const SPEECH_BOX_NATIVE := Rect2(46.0, 338.0, 286.0, 128.0)
+const SPECIAL_BOX_NATIVE := Rect2(44.0, 480.0, 290.0, 214.0)
 const DETAIL_BOX_NATIVE := Rect2(346.0, 566.0, 648.0, 120.0)
 const REROLL_PLAQUE_NATIVE := Rect2(1038.0, 554.0, 228.0, 118.0)
 const LANTERN_NATIVE := [
@@ -59,6 +61,38 @@ const SUN_JOKER_RELIC_ID := "sun_joker_relic"
 const DRL_CODEX_RELIC_ID := "drl_war_grimoire"
 const MAX_DRL_RELIC_LEVEL := 3
 const DRL_POLICY_VARIANTS := ["200k", "400k", "600k", "800k"]
+const WAVE_SPECIALS := [
+	{
+		"id": "suit_recruit",
+		"title": "Mercenary Card",
+		"price": 65,
+		"desc": "Recruit a Rank 7-10 Suit card directly into your hand.",
+	},
+	{
+		"id": "squad_whetstone",
+		"title": "Royal Whetstone",
+		"price": 85,
+		"desc": "Empower every hand & board card with +5 ATK and +40 HP.",
+	},
+	{
+		"id": "castle_mason",
+		"title": "Bastion Masonry",
+		"price": 70,
+		"desc": "Repair 25% Max HP of your Castle, Tower, or Heart Fountain.",
+	},
+	{
+		"id": "stamina_tonic",
+		"title": "Jester Espresso",
+		"price": 60,
+		"desc": "Refill full Stamina & gain +30% faster Stamina regen this wave.",
+	},
+	{
+		"id": "orb_discount",
+		"title": "Shrewd Haggle",
+		"price": 75,
+		"desc": "Cut -1 Energy Orb off all 3 shop shelves until rerolled.",
+	},
+]
 
 const RELICS := [
 	{
@@ -119,7 +153,7 @@ const RELICS := [
 		"id": "bastion_lion_aegis",
 		"name": "Bastion Lion Aegis",
 		"file": "lionheart_aegis.png",
-		"desc": "USE in Combat (1x/wave): Shield all allies for 25% Max HP + 40% Damage Reduction for 5s.",
+		"desc": "USE in Combat (1x — consumed on use): Shield all allies for 25% Max HP + 40% Damage Reduction for 5s.",
 	},
 	{
 		"id": "chronos_sandglass",
@@ -149,13 +183,13 @@ const RELICS := [
 		"id": "grand_reliquary_belt",
 		"name": "Grand Reliquary Belt",
 		"file": "grand_reliquary_belt.png",
-		"desc": "Increases maximum held relics in a run by +2 (from 5 up to 7). Must stay active while holding 6-7 relics.",
+		"desc": "Increases maximum held relics in a run by +2 (up to 7) and grants +1 active Passive slot (up to 3). Must stay active while holding 6-7 relics.",
 	},
 	{
 		"id": SUN_JOKER_RELIC_ID,
 		"name": "Sun Joker",
 		"file": "card:joker_sun",
-		"desc": "Deals a radiant Sun Joker wildcard to your hand (or deck) and grants +15% Draw Gold discount for the run.",
+		"desc": "Active (ACTIVATE when hand has space, 1x/run): Adds a radiant Sun Joker wildcard to your hand + +15% Draw Gold discount for the run.",
 	},
 	{
 		"id": DRL_CODEX_RELIC_ID,
@@ -167,7 +201,7 @@ const RELICS := [
 
 var drl_relic_level: int = 0
 
-const GREETING := "Welcome! Click a shelf to inspect (Orb price scales by rarity + buys this round)."
+const GREETING := "Welcome! Shelves restock every 2 waves—or pay Gold to Reroll early!"
 const BOUGHT_LINE := "Fine taste, commander! That relic is yours."
 const BOUGHT_SUN_JOKER_LINE := "Sold! Do not tell anyone where you got it—I mean, enjoy your unrelated card!"
 const NO_GOLD_LINE := "Not enough gold in your pouch to reroll!"
@@ -216,6 +250,7 @@ var max_held_relics: int = GameConfig.BASE_MAX_HELD_RELICS_PER_RUN
 var selected_offer: int = -1
 var hovered_offer: int = -1
 var current_wave_num: int = 1
+var last_refresh_wave: int = 1
 var rerolls_this_wave: int = 0
 var purchases_this_wave: int = 0
 
@@ -230,6 +265,15 @@ var _last_click_slot: int = -1
 var _last_click_time: int = 0
 var _deny_idx: int = 0
 var _poke_idx: int = 0
+var shelf_orb_discount: int = 0
+var _wave_special: Dictionary = {}
+var _wave_special_bought: bool = false
+var _wave_special_unseen: bool = false
+var _special_last_rolled_wave: int = 0
+var _special_header_label: Label
+var _special_title_label: Label
+var _special_desc_label: Label
+var _special_buy_btn: Button
 
 static func resolve_relic_icon_path(file_val: String) -> String:
 	if file_val.begins_with("res://") or file_val.begins_with("card:"):
@@ -341,6 +385,7 @@ func _ready() -> void:
 	_build_header()
 	_build_relic_cards()
 	_build_merchant_dialogue()
+	_build_wave_special_card()
 	_build_detail_plaque()
 	_build_action_row()
 	_build_close_button()
@@ -596,6 +641,158 @@ func _build_merchant_dialogue() -> void:
 	bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speech_panel.add_child(bubble_label)
 
+func _build_wave_special_card() -> void:
+	var is_mob := GameConfig != null and GameConfig.is_mobile_layout()
+	var srect := _native_to_panel(SPECIAL_BOX_NATIVE)
+	var spanel := Panel.new()
+	spanel.position = srect.position
+	spanel.size = srect.size
+	spanel.mouse_filter = Control.MOUSE_FILTER_STOP
+	spanel.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.11, 0.065, 0.045, 0.96), Color(0.96, 0.72, 0.24), 2, 5))
+	_content.add_child(spanel)
+
+	var top_bar := HBoxContainer.new()
+	top_bar.position = Vector2(8.0, 5.0)
+	top_bar.size = Vector2(srect.size.x - 16.0, 16.0 if is_mob else 14.0)
+	top_bar.add_theme_constant_override("separation", 4)
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spanel.add_child(top_bar)
+
+	_special_header_label = Label.new()
+	_special_header_label.text = "WAVE %d DEAL" % maxi(1, current_wave_num)
+	_special_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_special_header_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_special_header_label.add_theme_font_override("font", FONT_TITLE)
+	_special_header_label.add_theme_font_size_override("font_size", 10 if is_mob else 8)
+	_special_header_label.add_theme_color_override("font_color", Color(1.0, 0.80, 0.34))
+	_special_header_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(_special_header_label)
+
+	var lim_pill := Label.new()
+	lim_pill.text = "1X/WAVE"
+	lim_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lim_pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lim_pill.add_theme_font_override("font", FONT_TITLE)
+	lim_pill.add_theme_font_size_override("font_size", 8 if is_mob else 7)
+	lim_pill.add_theme_color_override("font_color", COLOR_GOLD)
+	var lim_sb := _make_pill_sb(UITheme.OAK_DARK, Color(0.90, 0.66, 0.24), 1, 3)
+	lim_sb.content_margin_left = 5.0
+	lim_sb.content_margin_right = 5.0
+	lim_sb.content_margin_top = 1.0
+	lim_sb.content_margin_bottom = 1.0
+	lim_pill.add_theme_stylebox_override("normal", lim_sb)
+	lim_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(lim_pill)
+
+	_special_title_label = Label.new()
+	_special_title_label.position = Vector2(8.0, 22.0)
+	_special_title_label.size = Vector2(srect.size.x - 16.0, 18.0 if is_mob else 16.0)
+	_special_title_label.clip_text = true
+	_special_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_special_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_special_title_label.add_theme_font_override("font", FONT_TITLE)
+	_special_title_label.add_theme_font_size_override("font_size", 11 if is_mob else 9)
+	_special_title_label.add_theme_color_override("font_color", COLOR_SUN)
+	_special_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spanel.add_child(_special_title_label)
+
+	_special_desc_label = Label.new()
+	_special_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_special_desc_label.position = Vector2(8.0, 41.0 if is_mob else 39.0)
+	_special_desc_label.size = Vector2(srect.size.x - 16.0, srect.size.y - (78.0 if is_mob else 74.0))
+	_special_desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_special_desc_label.add_theme_font_override("font", FONT_PIXEL_BODY)
+	_special_desc_label.add_theme_font_size_override("font_size", 9 if is_mob else 7)
+	_special_desc_label.add_theme_color_override("font_color", COLOR_TEXT)
+	_special_desc_label.add_theme_constant_override("line_spacing", 2)
+	_special_desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spanel.add_child(_special_desc_label)
+
+	var btn_h := 28.0 if is_mob else 25.0
+	_special_buy_btn = Button.new()
+	_special_buy_btn.position = Vector2(8.0, srect.size.y - btn_h - 6.0)
+	_special_buy_btn.size = Vector2(srect.size.x - 16.0, btn_h)
+	_special_buy_btn.text = "CLAIM · 65G"
+	_special_buy_btn.focus_mode = Control.FOCUS_NONE
+	_special_buy_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	UITheme.style_confirm_button(_special_buy_btn, 9 if is_mob else 8)
+	_special_buy_btn.pressed.connect(_on_buy_special_pressed)
+	_bind_btn_anim(_special_buy_btn)
+	spanel.add_child(_special_buy_btn)
+
+	if _wave_special.is_empty():
+		_roll_wave_special(maxi(1, current_wave_num), false)
+	else:
+		_update_wave_special_ui()
+
+func has_unseen_wave_special() -> bool:
+	return _wave_special_unseen and not _wave_special_bought
+
+func _roll_wave_special(wave_num: int, emit_badge: bool = true) -> void:
+	var prev_id := str(_wave_special.get("id", ""))
+	var candidates: Array = WAVE_SPECIALS.duplicate(true)
+	if candidates.size() > 1 and prev_id != "":
+		var filtered := candidates.filter(func(d): return str(d.get("id", "")) != prev_id)
+		if not filtered.is_empty():
+			candidates = filtered
+	_wave_special = candidates[randi() % candidates.size()].duplicate(true)
+	_wave_special_bought = false
+	_wave_special_unseen = true
+	_special_last_rolled_wave = maxi(1, wave_num)
+	_update_wave_special_ui()
+
+func _update_wave_special_ui() -> void:
+	if _special_header_label != null and is_instance_valid(_special_header_label):
+		_special_header_label.text = "WAVE %d DEAL" % maxi(1, current_wave_num)
+	if _special_title_label != null and is_instance_valid(_special_title_label):
+		_special_title_label.text = str(_wave_special.get("title", "Wave Special")).to_upper()
+	if _special_desc_label != null and is_instance_valid(_special_desc_label):
+		_special_desc_label.text = str(_wave_special.get("desc", ""))
+	if _special_buy_btn != null and is_instance_valid(_special_buy_btn):
+		var price := int(_wave_special.get("price", 65))
+		var chips_now := wave_spawner.chips if wave_spawner != null else 0
+		if _wave_special_bought:
+			_special_buy_btn.text = "CLAIMED THIS WAVE"
+			_special_buy_btn.disabled = true
+			UITheme.style_compact_button(_special_buy_btn, 7, false, Color(0.75, 0.72, 0.66))
+		elif chips_now < price:
+			_special_buy_btn.text = "NEED %d GOLD" % price
+			_special_buy_btn.disabled = true
+			UITheme.style_confirm_button(_special_buy_btn, 8)
+		else:
+			_special_buy_btn.text = "CLAIM DEAL (%dG)" % price
+			_special_buy_btn.disabled = false
+			UITheme.style_confirm_button(_special_buy_btn, 8)
+
+func _on_buy_special_pressed() -> void:
+	if _wave_special_bought or _wave_special.is_empty():
+		return
+	var sid := str(_wave_special.get("id", ""))
+	var price := int(_wave_special.get("price", 65))
+	var hud := get_parent()
+	if hud != null and hud.has_method("can_purchase_wave_special"):
+		var blocker := str(hud.call("can_purchase_wave_special", sid))
+		if blocker != "":
+			_set_bubble_text(blocker)
+			AudioManager.play("ui_click", 0.04, -5.0)
+			return
+	if wave_spawner == null or not wave_spawner.spend_chips(price):
+		_set_bubble_text("Need %d Gold for %s! %s" % [price, str(_wave_special.get("title", "this deal")), NO_GOLD_LINE])
+		return
+	_wave_special_bought = true
+	_wave_special_unseen = false
+	if sid == "orb_discount":
+		shelf_orb_discount += 1
+		_update_cards()
+		_update_detail_plaque()
+	wave_special_purchased.emit(sid, _wave_special.duplicate(true))
+	AudioManager.play("shop_purchase", 0.04, -3.0)
+	AudioManager.play("coins_clink", 0.05, -5.0)
+	_bounce_merchant(7.0)
+	_set_bubble_text("Smart pick! %s is yours for %dG!" % [str(_wave_special.get("title", "Deal")), price])
+	_update_wave_special_ui()
+	_update_buttons()
+
 func _make_cubby_glow_sb(gone: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	if gone:
@@ -649,6 +846,8 @@ func _build_relic_cards() -> void:
 		cubby_glow.add_theme_stylebox_override("panel", _make_cubby_glow_sb(false))
 		holder.add_child(cubby_glow)
 
+		var icon_home_y := (cubby.size.y - 64.0) * 0.5 - 3.0
+
 		# 64x64 exact 128/2 pixel icon centered cleanly inside each wooden cubby.
 		var icon := TextureRect.new()
 		icon.name = "Icon"
@@ -656,7 +855,6 @@ func _build_relic_cards() -> void:
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.size = Vector2(64.0, 64.0)
 		icon.pivot_offset = icon.size * 0.5
-		var icon_home_y := (cubby.size.y - icon.size.y) * 0.5 - 3.0
 		icon.position = Vector2((card_w - icon.size.x) * 0.5, icon_home_y)
 		icon.set_meta("_home_y", icon_home_y)
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -922,11 +1120,50 @@ func _tween_close_scale(target: float) -> void:
 	tw.set_ignore_time_scale(true)
 	tw.tween_property(close_button, "scale", Vector2(target, target), 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
+func _get_offer_rarity_weight(entry: Dictionary) -> float:
+	var rarity := get_relic_rarity(str(entry.get("id", "")))
+	match rarity:
+		"COMMON":
+			return 48.0
+		"UNCOMMON":
+			return 28.0
+		"RARE":
+			return 22.0
+		"EPIC":
+			if current_wave_num <= 3:
+				return 4.0
+			elif current_wave_num <= 6:
+				return 8.0
+			return 13.0
+		"LEGENDARY":
+			if current_wave_num <= 3:
+				return 0.5
+			elif current_wave_num <= 6:
+				return 3.0
+			return 7.0
+	return 16.0
+
+
+func _pick_weighted_offer(candidates: Array) -> Dictionary:
+	var total_w := 0.0
+	for c in candidates:
+		total_w += _get_offer_rarity_weight(c)
+	if total_w <= 0.001:
+		return candidates[randi() % candidates.size()]
+	var roll := randf() * total_w
+	var acc := 0.0
+	for c in candidates:
+		acc += _get_offer_rarity_weight(c)
+		if roll <= acc:
+			return c
+	return candidates[candidates.size() - 1]
+
+
 func _refresh_offers() -> void:
-	var used_ids: Array[String] = []
+	var prev_ids: Array[String] = []
 	for o in offers:
 		if o.has("id") and o["id"] != null:
-			used_ids.append(str(o["id"]))
+			prev_ids.append(str(o["id"]))
 
 	offers.clear()
 	var pool := RELICS.duplicate(true)
@@ -938,22 +1175,18 @@ func _refresh_offers() -> void:
 	)
 	if pool.is_empty():
 		pool = RELICS.duplicate(true)
-	pool.shuffle()
+
+	var fresh_pool: Array = pool.filter(func(e): return not prev_ids.has(str(e.get("id", ""))))
 	var chosen: Array[Dictionary] = []
-	for entry in pool:
-		var id_: String = str(entry["id"])
-		if not used_ids.has(id_):
-			chosen.append(entry)
-			used_ids.append(id_)
-			if chosen.size() == OFFER_COUNT:
-				break
-	if chosen.size() < OFFER_COUNT:
-		for entry in pool:
-			var id_: String = str(entry["id"])
-			if not chosen.any(func(c): return str(c.get("id", "")) == id_):
-				chosen.append(entry)
-				if chosen.size() == OFFER_COUNT:
-					break
+	for _slot in range(OFFER_COUNT):
+		var pick_from: Array = fresh_pool if not fresh_pool.is_empty() else pool
+		if pick_from.is_empty():
+			break
+		var picked := _pick_weighted_offer(pick_from)
+		chosen.append(picked)
+		var picked_id := str(picked.get("id", ""))
+		fresh_pool = fresh_pool.filter(func(e): return str(e.get("id", "")) != picked_id)
+		pool = pool.filter(func(e): return str(e.get("id", "")) != picked_id)
 	for i in range(OFFER_COUNT):
 		if i < chosen.size():
 			offers.append(chosen[i])
@@ -975,10 +1208,40 @@ func _refresh_offers() -> void:
 func refresh_for_round(wave_num: int = -1) -> void:
 	if wave_num >= 1:
 		current_wave_num = wave_num
+		last_refresh_wave = wave_num
 	rerolls_this_wave = 0
 	purchases_this_wave = 0
+	shelf_orb_discount = 0
 	_refresh_offers()
+	_roll_wave_special(current_wave_num, true)
 	_update_buttons()
+
+func sync_round_without_reset(wave_num: int = -1) -> void:
+	if wave_num >= 1:
+		current_wave_num = wave_num
+	rerolls_this_wave = 0
+	purchases_this_wave = 0
+	shelf_orb_discount = 0
+	if _special_last_rolled_wave != current_wave_num or _wave_special.is_empty():
+		_roll_wave_special(current_wave_num, true)
+	else:
+		_update_wave_special_ui()
+	if offers.is_empty():
+		_refresh_offers()
+	else:
+		_update_cards()
+		_update_detail_plaque()
+		_update_buttons()
+
+func on_wave_prep_started(wave_num: int) -> void:
+	if wave_num <= 1:
+		last_refresh_wave = 1
+		sync_round_without_reset(wave_num)
+		return
+	if offers.is_empty() or (wave_num - last_refresh_wave) >= 2:
+		refresh_for_round(wave_num)
+	else:
+		sync_round_without_reset(wave_num)
 
 
 func get_relic_rarity(id_str: String) -> String:
@@ -1003,7 +1266,7 @@ func get_base_orb_price(id_str: String) -> int:
 func get_offer_orb_price(id_str: String) -> int:
 	if id_str == "":
 		return 0
-	return get_base_orb_price(id_str) + purchases_this_wave * PURCHASE_ORB_STEP
+	return maxi(1, get_base_orb_price(id_str) + purchases_this_wave * PURCHASE_ORB_STEP - shelf_orb_discount)
 
 
 func set_max_held_relics(cap: int) -> void:
@@ -1072,7 +1335,7 @@ func _update_detail_plaque() -> void:
 		if detail_tag_label != null:
 			detail_tag_label.visible = id_str != ""
 			var kind_tag := "PASSIVE" if RelicCatalog.is_passive_relic(id_str) else "ACTIVE"
-			detail_tag_label.text = "%s · %s" % [rarity, kind_tag]
+			detail_tag_label.text = "%s / %s" % [rarity, kind_tag]
 			detail_tag_label.add_theme_color_override("font_color", r_col)
 			detail_tag_label.add_theme_stylebox_override("normal", _make_pill_sb(UITheme.OAK_MID, r_col, 1, 3))
 		detail_desc_label.text = str(offer.get("desc", ""))
@@ -1103,6 +1366,7 @@ func _update_cards() -> void:
 		var gone := sold or owned
 		var hovered := i == hovered_offer and not gone
 		var selected := i == selected_offer and not gone
+		var r_col := RelicCatalog.get_rarity_color(get_relic_rarity(id_str))
 		if icon != null:
 			if offer.has("file") and offer["file"] != "":
 				icon.texture = load_relic_icon_texture(str(offer["file"]))
@@ -1116,9 +1380,9 @@ func _update_cards() -> void:
 			if gone:
 				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(Color(0.05, 0.04, 0.05, 0.85), Color(0.34, 0.28, 0.22, 0.65), 1, 4))
 			elif hovered or selected:
-				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_HOVER, COLOR_GOLD, 2, 4))
+				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_HOVER, r_col.lightened(0.2), 2, 4))
 			else:
-				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 4))
+				name_plaque.add_theme_stylebox_override("panel", _make_pill_sb(UITheme.OAK_DARK, r_col, 1, 4))
 		if name_label != null:
 			var disp_name := str(offer.get("name", ""))
 			if id_str == DRL_CODEX_RELIC_ID and not gone and drl_relic_level >= 1:
@@ -1127,16 +1391,16 @@ func _update_cards() -> void:
 			if gone:
 				name_label.add_theme_color_override("font_color", Color(0.54, 0.52, 0.58))
 			elif hovered or selected:
-				name_label.add_theme_color_override("font_color", COLOR_GOLD)
+				name_label.add_theme_color_override("font_color", r_col.lightened(0.28))
 			else:
-				name_label.add_theme_color_override("font_color", COLOR_TEXT)
+				name_label.add_theme_color_override("font_color", r_col.lightened(0.15))
 		if price_pill != null:
 			price_pill.visible = not gone
 			var offer_price := get_offer_orb_price(id_str)
 			price_pill.tooltip_text = "Click to buy for %d Energy Orbs (%s)" % [offer_price, get_relic_rarity(id_str)]
 			var p_lbl := price_pill.find_child("PriceLabel", true, false) as Label
 			if p_lbl != null:
-				p_lbl.text = "%d ORBS" % offer_price
+				p_lbl.text = "%d ORB" % offer_price if offer_price == 1 else "%d ORBS" % offer_price
 		if state_label != null:
 			state_label.visible = gone
 			if id_str == DRL_CODEX_RELIC_ID and drl_relic_level >= MAX_DRL_RELIC_LEVEL:
@@ -1279,6 +1543,7 @@ func _update_buttons() -> void:
 		else:
 			buy_button.text = "SELECT A RELIC"
 		buy_button.disabled = is_gone or full_slots or (selected_offer >= 0 and lack_orbs)
+	_update_wave_special_ui()
 
 func _on_card_mouse_entered(slot_index: int) -> void:
 	hovered_offer = slot_index
@@ -1310,6 +1575,7 @@ func _on_reroll_pressed() -> void:
 		_set_bubble_text("Need %dG to reroll! %s" % [cost, NO_GOLD_LINE])
 		return
 	rerolls_this_wave += 1
+	shelf_orb_discount = 0
 	AudioManager.play("shop_reroll", 0.06, -3.0)
 	AudioManager.play("coins_clink", 0.06, -6.0)
 	_bounce_merchant(-5.0)
@@ -1363,11 +1629,13 @@ func open() -> void:
 	visible = true
 	if offers.is_empty():
 		_refresh_offers()
+	_wave_special_unseen = false
 	selected_offer = -1
 	hovered_offer = -1
 	_update_cards()
 	_update_detail_plaque()
 	_update_owned_label()
+	_update_wave_special_ui()
 	_update_buttons()
 	if gold_label != null and wave_spawner != null:
 		gold_label.text = "%d GOLD" % wave_spawner.chips

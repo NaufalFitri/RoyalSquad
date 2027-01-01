@@ -26,7 +26,74 @@ const MAX_ACTIVE_RELICS_PER_RUN := 3
 const BASE_MAX_HELD_RELICS_PER_RUN := 5
 const RELIC_CAPACITY_RELIC_ID := "grand_reliquary_belt"
 const RELIC_CAPACITY_BONUS := 2
+const PASSIVE_CAPACITY_BONUS := 1
 const MAX_ACTIVE_PASSIVE_RELICS := 2
+const MAX_DEPOSITED_RUN_GOLD := 1000
+const DEPOSIT_FEE_PCT := 10
+const MERGED_SHOP_STOCK_LIMIT := 6
+const MERGED_SHOP_REROLL_GOLD := 50
+const MERGED_SHOP_TIERS := [
+	{
+		"id": "straight",
+		"name": "Ascended (Straight)",
+		"tag": "UNCOMMON · ★3",
+		"rarity": "UNCOMMON",
+		"form": CardData.AscendedForm.STRAIGHT_AVATAR,
+		"tier": 3,
+		"hand_type": 4,
+		"price": 100,
+		"icon": "res://assets/sprites/units/AscendWyvern.png",
+		"desc": "Rolls a random Straight-tier Ascended card you have already discovered in battle (★3). Equip 1 in your Run Loadout.",
+	},
+	{
+		"id": "flush",
+		"name": "Greater (Flush)",
+		"tag": "RARE · ★4",
+		"rarity": "RARE",
+		"form": CardData.AscendedForm.GREATER_FLUSH,
+		"tier": 4,
+		"hand_type": 5,
+		"price": 130,
+		"icon": "res://assets/sprites/units/GreaterPhoenix.png",
+		"desc": "Rolls a random Flush-tier Greater card you have already discovered in battle (★4). Equip 1 in your Run Loadout.",
+	},
+	{
+		"id": "full_house",
+		"name": "Paragon (Full House)",
+		"tag": "RARE · ★4",
+		"rarity": "RARE",
+		"form": CardData.AscendedForm.FULL_HOUSE_PARAGON,
+		"tier": 4,
+		"hand_type": 6,
+		"price": 165,
+		"icon": "res://assets/sprites/units/ParagonGolem.png",
+		"desc": "Rolls a random Full House Paragon card you have already discovered in battle (★4). Equip 1 in your Run Loadout.",
+	},
+	{
+		"id": "four_kind",
+		"name": "Champion (4 of a Kind)",
+		"tag": "EPIC · ★5",
+		"rarity": "EPIC",
+		"form": CardData.AscendedForm.FOUR_KIND_CHAMPION,
+		"tier": 5,
+		"hand_type": 7,
+		"price": 210,
+		"icon": "res://assets/sprites/units/ChampionElf.png",
+		"desc": "Rolls a random 4-of-a-Kind Champion card you have already discovered in battle (★5). Equip 1 in your Run Loadout.",
+	},
+	{
+		"id": "straight_flush",
+		"name": "Sovereign (Str. Flush)",
+		"tag": "EPIC+ · ★6",
+		"rarity": "EPIC",
+		"form": CardData.AscendedForm.STRAIGHT_FLUSH_SOVEREIGN,
+		"tier": 6,
+		"hand_type": 8,
+		"price": 260,
+		"icon": "res://assets/sprites/units/SovereignWyvern.png",
+		"desc": "Rolls a random Straight Flush Sovereign card you have already discovered in battle (★6). Equip 1 in your Run Loadout.",
+	},
+]
 const BASE_CARD_STATS := {
 	CardData.Suit.SPADE: {"hp": 85.0, "atk": 24.0},
 	CardData.Suit.HEART: {"hp": 90.0, "atk": 14.0},
@@ -47,6 +114,11 @@ var arena_tutorial_done: bool = false
 var vault_relics: Array[String] = []
 var prepared_relics: Array[String] = []
 var pending_new_run_relics: Array[String] = []
+var deposited_run_gold: int = 0
+var owned_merged_cards: Array[Dictionary] = []
+var prepared_merged_card: Dictionary = {}
+var pending_new_run_merged_card: Dictionary = {}
+var merged_shop_stock: Array[Dictionary] = []
 var mails: Array[Dictionary] = []
 var deleted_mail_ids: Array[String] = []
 var discovered_enemies: Dictionary = {}
@@ -354,6 +426,10 @@ static func get_max_held_relics_for_active(active_ids: Array[String]) -> int:
 	return BASE_MAX_HELD_RELICS_PER_RUN + (RELIC_CAPACITY_BONUS if active_ids.has(RELIC_CAPACITY_RELIC_ID) else 0)
 
 
+static func get_max_active_passives_for_active(active_passive_ids: Array[String]) -> int:
+	return MAX_ACTIVE_PASSIVE_RELICS + (PASSIVE_CAPACITY_BONUS if active_passive_ids.has(RELIC_CAPACITY_RELIC_ID) else 0)
+
+
 func get_prepared_slot_occupant(slot_idx: int, extra_ids: Array[String] = []) -> String:
 	for rid in prepared_relics:
 		if RelicCatalog.get_loadout_slot_index(rid) == slot_idx:
@@ -464,6 +540,231 @@ func consume_prepared_relics_for_new_run() -> Array[String]:
 func take_pending_new_run_relics() -> Array[String]:
 	var out := pending_new_run_relics.duplicate()
 	pending_new_run_relics.clear()
+	return out
+
+
+func get_deposit_cost(amount: int) -> int:
+	if amount <= 0:
+		return 0
+	return amount + int(round(float(amount) * float(DEPOSIT_FEE_PCT) / 100.0))
+
+
+func get_remaining_deposit_capacity() -> int:
+	return maxi(0, MAX_DEPOSITED_RUN_GOLD - deposited_run_gold)
+
+
+func deposit_treasury_to_run(amount: int) -> Dictionary:
+	var clean_amt := mini(amount, get_remaining_deposit_capacity())
+	if clean_amt <= 0:
+		return {"ok": false, "reason": "cap_reached", "cap": MAX_DEPOSITED_RUN_GOLD}
+	var total_cost := get_deposit_cost(clean_amt)
+	if treasury_gold < total_cost:
+		return {"ok": false, "reason": "no_gold", "cost": total_cost, "missing": total_cost - treasury_gold}
+	treasury_gold -= total_cost
+	deposited_run_gold = mini(MAX_DEPOSITED_RUN_GOLD, deposited_run_gold + clean_amt)
+	save_player_profile()
+	profile_changed.emit()
+	return {"ok": true, "deposited": clean_amt, "cost": total_cost, "banked": deposited_run_gold, "remaining_gold": treasury_gold}
+
+
+func take_deposited_run_gold() -> int:
+	var amt := maxi(0, deposited_run_gold)
+	if amt > 0:
+		deposited_run_gold = 0
+		save_player_profile()
+		profile_changed.emit()
+	return amt
+
+
+func get_discovered_merged_candidates_for_tier(tier_spec: Dictionary) -> Array[Dictionary]:
+	var form_val: CardData.AscendedForm = int(tier_spec.get("form", CardData.AscendedForm.NONE)) as CardData.AscendedForm
+	var evo_tier: int = int(tier_spec.get("tier", 3))
+	var hand_type: int = int(tier_spec.get("hand_type", 4))
+	var out: Array[Dictionary] = []
+	for s in [CardData.Suit.SPADE, CardData.Suit.HEART, CardData.Suit.CLUB, CardData.Suit.DIAMOND]:
+		if is_merged_form_unlocked(s, form_val, false, false):
+			var cname := CardData.get_creature_name_for(s, form_val, false, false)
+			out.append({
+				"id": "evo_s%d_%d" % [int(s), int(form_val)],
+				"suit": int(s),
+				"is_joker": false,
+				"is_moon": false,
+				"form": int(form_val),
+				"tier": evo_tier,
+				"hand_type": hand_type,
+				"name": cname,
+				"rarity": str(tier_spec.get("rarity", "RARE")),
+			})
+	for moon_f in [false, true]:
+		if is_merged_form_unlocked(0, form_val, true, moon_f):
+			var jname := CardData.get_creature_name_for(0, form_val, true, moon_f)
+			out.append({
+				"id": "evo_%s_%d" % ["moon" if moon_f else "sun", int(form_val)],
+				"suit": 0,
+				"is_joker": true,
+				"is_moon": moon_f,
+				"form": int(form_val),
+				"tier": evo_tier,
+				"hand_type": hand_type,
+				"name": jname,
+				"rarity": str(tier_spec.get("rarity", "RARE")),
+			})
+	return out
+
+
+func get_all_discovered_merged_cards_up_to_epic() -> Array[Dictionary]:
+	var all_cards: Array[Dictionary] = []
+	for tier_spec in MERGED_SHOP_TIERS:
+		var cands := get_discovered_merged_candidates_for_tier(tier_spec)
+		for c in cands:
+			var entry := c.duplicate(true)
+			entry["price"] = int(tier_spec.get("price", 100))
+			entry["tier_name"] = str(tier_spec.get("name", ""))
+			entry["desc"] = str(tier_spec.get("desc", ""))
+			all_cards.append(entry)
+	return all_cards
+
+
+func is_merged_card_armed(card_id: String) -> bool:
+	return card_id != "" and str(prepared_merged_card.get("id", "")) == card_id
+
+
+func is_merged_card_owned(card_id: String) -> bool:
+	if is_merged_card_armed(card_id):
+		return true
+	for oc in owned_merged_cards:
+		if str(oc.get("id", "")) == card_id:
+			return true
+	return false
+
+
+func roll_merged_shop_stock() -> Array[Dictionary]:
+	var pool := get_all_discovered_merged_cards_up_to_epic()
+	merged_shop_stock.clear()
+	if pool.is_empty():
+		return []
+	pool.shuffle()
+	var take_n := mini(MERGED_SHOP_STOCK_LIMIT, pool.size())
+	for i in range(take_n):
+		merged_shop_stock.append(pool[i].duplicate(true))
+	return get_merged_shop_stock()
+
+
+func get_merged_shop_stock() -> Array[Dictionary]:
+	var valid_pool := get_all_discovered_merged_cards_up_to_epic()
+	if valid_pool.is_empty():
+		merged_shop_stock.clear()
+		return []
+	if merged_shop_stock.is_empty():
+		return roll_merged_shop_stock()
+	var out: Array[Dictionary] = []
+	for item in merged_shop_stock:
+		out.append(item.duplicate(true))
+	return out
+
+
+func buy_specific_merged_card(entry: Dictionary) -> Dictionary:
+	var cid := str(entry.get("id", ""))
+	if cid == "":
+		return {"ok": false, "reason": "invalid"}
+	if is_merged_card_owned(cid):
+		return {"ok": false, "reason": "owned"}
+	var price := int(entry.get("price", 100))
+	if forge_embers < price:
+		return {"ok": false, "reason": "no_shards", "price": price, "missing": price - forge_embers}
+	forge_embers -= price
+	var clean_card := {
+		"id": cid,
+		"suit": int(entry.get("suit", 0)),
+		"is_joker": bool(entry.get("is_joker", false)),
+		"is_moon": bool(entry.get("is_moon", false)),
+		"form": int(entry.get("form", CardData.AscendedForm.NONE)),
+		"tier": int(entry.get("tier", 3)),
+		"hand_type": int(entry.get("hand_type", 4)),
+		"name": str(entry.get("name", "Champion")),
+		"rarity": str(entry.get("rarity", "RARE")),
+	}
+	if prepared_merged_card.is_empty():
+		prepared_merged_card = clean_card.duplicate(true)
+	else:
+		owned_merged_cards.append(clean_card.duplicate(true))
+	save_player_profile()
+	profile_changed.emit()
+	return {"ok": true, "card": clean_card, "armed": str(prepared_merged_card.get("id", "")) == cid, "price": price, "remaining_shards": forge_embers}
+
+
+func arm_merged_card_by_id(card_id: String) -> bool:
+	for i in range(owned_merged_cards.size()):
+		if str(owned_merged_cards[i].get("id", "")) == card_id:
+			return arm_merged_card_from_owned(i)
+	return false
+
+
+func buy_random_merged_card_for_tier(tier_spec: Dictionary) -> Dictionary:
+	var candidates := get_discovered_merged_candidates_for_tier(tier_spec)
+	if candidates.is_empty():
+		return {"ok": false, "reason": "undiscovered"}
+	var price := int(tier_spec.get("price", 100))
+	if forge_embers < price:
+		return {"ok": false, "reason": "no_shards", "price": price, "missing": price - forge_embers}
+	var owned_ids := {}
+	for oc in owned_merged_cards:
+		owned_ids[str(oc.get("id", ""))] = true
+	if not prepared_merged_card.is_empty():
+		owned_ids[str(prepared_merged_card.get("id", ""))] = true
+	var unowned: Array[Dictionary] = []
+	for c in candidates:
+		if not owned_ids.has(str(c.get("id", ""))):
+			unowned.append(c)
+	var pool: Array[Dictionary] = unowned if not unowned.is_empty() else candidates
+	var picked: Dictionary = pool[randi() % pool.size()].duplicate(true)
+	forge_embers -= price
+	if prepared_merged_card.is_empty():
+		prepared_merged_card = picked.duplicate(true)
+	else:
+		owned_merged_cards.append(picked.duplicate(true))
+	save_player_profile()
+	profile_changed.emit()
+	return {"ok": true, "card": picked, "armed": prepared_merged_card.get("id", "") == picked.get("id", ""), "price": price, "remaining_shards": forge_embers}
+
+
+func arm_merged_card_from_owned(idx: int) -> bool:
+	if idx < 0 or idx >= owned_merged_cards.size():
+		return false
+	var chosen: Dictionary = owned_merged_cards[idx].duplicate(true)
+	owned_merged_cards.remove_at(idx)
+	if not prepared_merged_card.is_empty():
+		owned_merged_cards.append(prepared_merged_card.duplicate(true))
+	prepared_merged_card = chosen
+	save_player_profile()
+	profile_changed.emit()
+	return true
+
+
+func unarm_merged_card() -> bool:
+	if prepared_merged_card.is_empty():
+		return false
+	owned_merged_cards.append(prepared_merged_card.duplicate(true))
+	prepared_merged_card.clear()
+	save_player_profile()
+	profile_changed.emit()
+	return true
+
+
+func consume_prepared_merged_card_for_new_run() -> Dictionary:
+	var out: Dictionary = {}
+	if not prepared_merged_card.is_empty():
+		out = prepared_merged_card.duplicate(true)
+		pending_new_run_merged_card = out.duplicate(true)
+		prepared_merged_card.clear()
+		save_player_profile()
+		profile_changed.emit()
+	return out
+
+
+func take_pending_new_run_merged_card() -> Dictionary:
+	var out := pending_new_run_merged_card.duplicate(true)
+	pending_new_run_merged_card.clear()
 	return out
 
 
@@ -763,6 +1064,17 @@ func load_player_profile() -> void:
 	var raw_en: Variant = cfg.get_value("bestiary", "discovered_enemies", {})
 	if raw_en is Dictionary:
 		discovered_enemies = (raw_en as Dictionary).duplicate(true)
+	deposited_run_gold = clampi(int(cfg.get_value("emporium", "deposited_run_gold", 0)), 0, MAX_DEPOSITED_RUN_GOLD)
+	owned_merged_cards.clear()
+	var raw_mc: Variant = cfg.get_value("emporium", "owned_merged_cards", [])
+	if raw_mc is Array:
+		for item in raw_mc:
+			if item is Dictionary:
+				owned_merged_cards.append((item as Dictionary).duplicate(true))
+	prepared_merged_card.clear()
+	var raw_pmc: Variant = cfg.get_value("emporium", "prepared_merged_card", {})
+	if raw_pmc is Dictionary:
+		prepared_merged_card = (raw_pmc as Dictionary).duplicate(true)
 	apply_pending_local_grant()
 
 
@@ -785,6 +1097,9 @@ func save_player_profile() -> void:
 	cfg.set_value("profile", "banner_id", profile_banner_id)
 	cfg.set_value("profile", "motto", profile_motto)
 	cfg.set_value("bestiary", "discovered_enemies", discovered_enemies)
+	cfg.set_value("emporium", "deposited_run_gold", deposited_run_gold)
+	cfg.set_value("emporium", "owned_merged_cards", owned_merged_cards)
+	cfg.set_value("emporium", "prepared_merged_card", prepared_merged_card)
 	cfg.save(PROFILE_SAVE_PATH)
 
 
@@ -1036,7 +1351,7 @@ func get_tooltip_theme() -> Theme:
 		return _tooltip_theme
 	var tt := Theme.new()
 	tt.set_font("font", "TooltipLabel", TOOLTIP_FONT)
-	tt.set_font_size("font_size", "TooltipLabel", 14 if is_mob else 11)
+	tt.set_font_size("font_size", "TooltipLabel", 9 if is_mob else 7)
 	tt.set_color("font_color", "TooltipLabel", Color(0.97, 0.91, 0.75))
 	tt.set_color("font_shadow_color", "TooltipLabel", Color(0.04, 0.02, 0.02, 0.9))
 	tt.set_constant("shadow_offset_x", "TooltipLabel", 1)
@@ -1045,8 +1360,8 @@ func get_tooltip_theme() -> Theme:
 	tt_sb.bg_color = Color(0.09, 0.06, 0.05, 0.96)
 	tt_sb.border_color = Color(0.76, 0.58, 0.24, 0.96)
 	tt_sb.set_border_width_all(1)
-	tt_sb.set_corner_radius_all(6 if is_mob else 4)
-	tt_sb.set_content_margin_all(8 if is_mob else 5)
+	tt_sb.set_corner_radius_all(3)
+	tt_sb.set_content_margin_all(3 if is_mob else 2)
 	tt.set_stylebox("panel", "TooltipPanel", tt_sb)
 	if is_mob:
 		_tooltip_theme_mob = tt
@@ -1055,10 +1370,30 @@ func get_tooltip_theme() -> Theme:
 	return tt
 
 
+var _tooltip_hooked: bool = false
+
+func _apply_tooltip_theme_to_control(node: Node) -> void:
+	if node is Control:
+		var ctrl := node as Control
+		var parent := ctrl.get_parent()
+		if ctrl.theme == null and (parent == null or parent is Window or parent is CanvasLayer or parent is SubViewport):
+			ctrl.theme = get_tooltip_theme()
+	elif node is CanvasLayer or node is SubViewport:
+		for ch in node.get_children():
+			_apply_tooltip_theme_to_control(ch)
+
+
 func ensure_tooltip_theme() -> void:
-	if get_tree() == null or get_tree().root == null:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
 		return
-	get_tree().root.theme = get_tooltip_theme()
+	var tt := get_tooltip_theme()
+	tree.root.theme = tt
+	if not _tooltip_hooked:
+		_tooltip_hooked = true
+		tree.node_added.connect(_apply_tooltip_theme_to_control)
+	for ch in tree.root.get_children():
+		_apply_tooltip_theme_to_control(ch)
 
 func enemy_scale() -> float:
 	match difficulty:

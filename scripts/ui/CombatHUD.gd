@@ -161,12 +161,17 @@ var _cataclysm_seal_used: bool = false
 var _aegis_used_this_wave: bool = false
 var _chronos_used_this_wave: bool = false
 var _mirror_used: bool = false
+var _sun_joker_claimed: bool = false
 var _relic_fx_toast: PanelContainer
 var _relic_fx_icon: TextureRect
 var _relic_fx_lbl: Label
 var _relic_fx_tween: Tween
 var _run_ended_and_consumed: bool = false
 var _active_relic_panel: PanelContainer
+var _active_relic_toggle_btn: Button
+var _active_relic_toggle_lbl: Label
+var _relic_panel_collapsed: bool = false
+var _active_relic_shown_count: int = 0
 var _active_relic_bar: GridContainer
 var _active_relic_hdr: Label
 var _active_passive_hdr: Label
@@ -175,6 +180,7 @@ var _relic_info_rid: String = ""
 var _relic_info_hover_slot: Control = null
 var _shop_orb_glow_ring: Panel
 var _shop_orb_glow_tw: Tween
+var _espresso_regen_active: bool = false
 var _tutorial_root: Control
 var _tutorial_backdrop: ColorRect
 var _tutorial_panel: PanelContainer
@@ -783,6 +789,12 @@ func _ready() -> void:
 	var has_loaded := not loaded_run.is_empty() and str(loaded_run.get("mode", GameConfig.mode)) == GameConfig.mode
 	if not has_loaded:
 		if not (board_manager != null and board_manager.training_mode):
+			var deposited_gold := GameConfig.take_deposited_run_gold()
+			if deposited_gold > 0 and wave_spawner != null:
+				wave_spawner.add_chips(deposited_gold)
+				chips_label.text = "GOLD: %d" % wave_spawner.chips
+				codex_stats["gold_peak"] = maxi(int(codex_stats["gold_peak"]), wave_spawner.chips)
+				FloatingText.spawn.call_deferred(self, Vector2(260.0, 96.0) + _cx_off(), "+%d BANKED GOLD!" % deposited_gold, UITheme.GOLD_TEXT, true)
 			if GameConfig.pending_new_run_relics.is_empty() and not GameConfig.get_prepared_relics().is_empty():
 				GameConfig.consume_prepared_relics_for_new_run()
 			active_relic_ids = GameConfig.take_pending_new_run_relics()
@@ -790,6 +802,14 @@ func _ready() -> void:
 			for rid in active_relic_ids:
 				_auto_activate_passive_if_room(rid, false)
 			_sync_active_relics_everywhere()
+			if GameConfig.pending_new_run_merged_card.is_empty() and not GameConfig.prepared_merged_card.is_empty():
+				GameConfig.consume_prepared_merged_card_for_new_run()
+			var merged_entry: Dictionary = GameConfig.take_pending_new_run_merged_card()
+			if not merged_entry.is_empty():
+				var mcard := _build_card_from_merged_entry(merged_entry)
+				if mcard != null:
+					hand.append(mcard)
+					GameConfig.discover_card(mcard)
 		if board_manager != null and board_manager.training_mode:
 			for i in range(_get_max_hand_size()):
 				_draw_one_card(true)
@@ -4319,6 +4339,8 @@ func _setup_shop_sidebar() -> void:
 	shop_panel.shop_opened.connect(_on_shop_opened)
 	shop_panel.shop_closed.connect(_on_shop_closed)
 	shop_panel.drl_policy_upgraded.connect(_on_drl_policy_upgraded)
+	if shop_panel.has_signal("wave_special_purchased"):
+		shop_panel.wave_special_purchased.connect(_on_shop_wave_special_purchased)
 	add_child(shop_panel)
 
 
@@ -5976,6 +5998,7 @@ func export_run_state() -> Dictionary:
 		"drl_relic_level": int(shop_panel.get("drl_relic_level")) if shop_panel != null else 0,
 		"shop_rerolls_this_wave": int(shop_panel.get("rerolls_this_wave")) if shop_panel != null else 0,
 		"shop_purchases_this_wave": int(shop_panel.get("purchases_this_wave")) if shop_panel != null else 0,
+		"shop_last_refresh_wave": int(shop_panel.get("last_refresh_wave")) if shop_panel != null else 1,
 		"active_relic_ids": active_relic_ids.duplicate(),
 		"active_passive_relic_ids": active_passive_relic_ids.duplicate(),
 		"pending_relic_drops": pending_relic_drops.duplicate(true),
@@ -5989,6 +6012,7 @@ func export_run_state() -> Dictionary:
 		"aegis_used_this_wave": _aegis_used_this_wave,
 		"chronos_used_this_wave": _chronos_used_this_wave,
 		"mirror_used": _mirror_used,
+		"sun_joker_claimed": _sun_joker_claimed,
 		"codex_stats": codex_stats.duplicate(true),
 		"discovered_cards": discovered_cards.duplicate(),
 		"speed_index": _speed_index,
@@ -6136,10 +6160,11 @@ func _restore_loaded_run(state: Dictionary) -> void:
 	if state.has("active_passive_relic_ids"):
 		var raw_passive: Variant = state.get("active_passive_relic_ids", [])
 		if raw_passive is Array:
+			var max_restore_passives := GameConfig.MAX_ACTIVE_PASSIVE_RELICS + (GameConfig.PASSIVE_CAPACITY_BONUS if (raw_passive as Array).has(GameConfig.RELIC_CAPACITY_RELIC_ID) else 0)
 			for pid in raw_passive:
 				var p_str := str(pid)
 				if active_relic_ids.has(p_str) and _is_passive_relic(p_str) and not active_passive_relic_ids.has(p_str):
-					if active_passive_relic_ids.size() < GameConfig.MAX_ACTIVE_PASSIVE_RELICS:
+					if active_passive_relic_ids.size() < max_restore_passives:
 						active_passive_relic_ids.append(p_str)
 	else:
 		for rid in active_relic_ids:
@@ -6159,7 +6184,8 @@ func _restore_loaded_run(state: Dictionary) -> void:
 		shop_panel.drl_relic_level = clampi(saved_drl_lvl, 0, ShopPanelScript.MAX_DRL_RELIC_LEVEL)
 		if board_manager != null and board_manager.has_method("set_drl_policy_level"):
 			board_manager.set_drl_policy_level(shop_panel.drl_relic_level if _has_active_relic(ShopPanelScript.DRL_CODEX_RELIC_ID) else 0)
-		shop_panel.refresh_for_round(completed_wave + 1)
+		shop_panel.last_refresh_wave = maxi(1, int(state.get("shop_last_refresh_wave", 1)))
+		shop_panel.sync_round_without_reset(completed_wave + 1)
 		shop_panel.rerolls_this_wave = maxi(0, int(state.get("shop_rerolls_this_wave", 0)))
 		shop_panel.purchases_this_wave = maxi(0, int(state.get("shop_purchases_this_wave", 0)))
 		shop_panel._update_cards()
@@ -6185,6 +6211,7 @@ func _restore_loaded_run(state: Dictionary) -> void:
 	_aegis_used_this_wave = bool(state.get("aegis_used_this_wave", false))
 	_chronos_used_this_wave = bool(state.get("chronos_used_this_wave", false))
 	_mirror_used = bool(state.get("mirror_used", state.get("mirror_used_this_wave", false)))
+	_sun_joker_claimed = bool(state.get("sun_joker_claimed", false))
 	_sync_active_relics_everywhere()
 
 	var spd_idx := clampi(int(state.get("speed_index", 0)), 0, GAME_SPEED_LEVELS.size() - 1)
@@ -6235,6 +6262,10 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	_mulligan_used_this_wave = false
 	_aegis_used_this_wave = false
 	_chronos_used_this_wave = false
+	if _espresso_regen_active and board_manager != null:
+		_espresso_regen_active = false
+		var cur_st_mult := float(board_manager.active_run_buffs.get("stamina_regen_mult", 1.0))
+		board_manager.active_run_buffs["stamina_regen_mult"] = maxf(1.0, cur_st_mult - 0.30)
 	current_draw_cost = _get_discounted_draw_cost(_get_wave_base_draw_cost(next_wave))
 	is_selecting_hand_fusion = false
 	board_manager.reset_units_to_pedestals()
@@ -6254,7 +6285,10 @@ func _on_prep_phase_started(next_wave: int) -> void:
 	sell_zone_panel.visible = true
 	if shop_panel:
 		shop_panel.close()
-		shop_panel.refresh_for_round(next_wave)
+		if shop_panel.has_method("on_wave_prep_started"):
+			shop_panel.call("on_wave_prep_started", next_wave)
+		else:
+			shop_panel.sync_round_without_reset(next_wave)
 	_update_draw_button_text()
 	_update_wave_type_label(next_wave)
 	_set_all_unit_badges_visible(true)
@@ -7208,9 +7242,17 @@ func _update_draw_button_text() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _relic_info_card != null and is_instance_valid(_relic_info_card) and _relic_info_card.visible:
-		var is_press := (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
+		var is_press := false
+		var pt := Vector2.ZERO
+		if event is InputEventMouseButton:
+			var rmb := event as InputEventMouseButton
+			if rmb.pressed and rmb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+				is_press = true
+				pt = rmb.position
+		elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			is_press = true
+			pt = (event as InputEventScreenTouch).position
 		if is_press:
-			var pt: Vector2 = (event as InputEventMouseButton).position if event is InputEventMouseButton else (event as InputEventScreenTouch).position
 			var over_card := _relic_info_card.get_global_rect().has_point(pt)
 			var over_panel := _active_relic_panel != null and is_instance_valid(_active_relic_panel) and _active_relic_panel.visible and _active_relic_panel.get_global_rect().has_point(pt)
 			if not over_card and not over_panel:
@@ -7324,6 +7366,8 @@ func _rebuild_hand_ui() -> void:
 	if _merge_combo_outline != null and is_instance_valid(_merge_combo_outline) and card_nodes.is_empty():
 		_merge_combo_outline.visible = false
 	_refresh_hand_poker_state()
+	if not _sun_joker_claimed and active_relic_ids.has(ShopPanelScript.SUN_JOKER_RELIC_ID) and (_relic_info_card == null or not _relic_info_card.visible):
+		_refresh_active_relic_hud()
 
 func _process(delta: float) -> void:
 	var has_vis_flag := false
@@ -8816,6 +8860,10 @@ func _get_max_held_relics() -> int:
 	return GameConfig.get_max_held_relics_for_active(active_passive_relic_ids)
 
 
+func _get_max_active_passives() -> int:
+	return GameConfig.get_max_active_passives_for_active(active_passive_relic_ids)
+
+
 func _get_effective_active_relics() -> Array[String]:
 	var out: Array[String] = []
 	for rid in active_relic_ids:
@@ -8834,18 +8882,27 @@ func _has_active_relic(relic_id: String) -> bool:
 func _auto_activate_passive_if_room(rid: String, notify_if_full: bool = true) -> void:
 	if not _is_passive_relic(rid) or not active_relic_ids.has(rid) or active_passive_relic_ids.has(rid):
 		return
-	if active_passive_relic_ids.size() < GameConfig.MAX_ACTIVE_PASSIVE_RELICS:
+	var cap_now := _get_max_active_passives()
+	if rid == GameConfig.RELIC_CAPACITY_RELIC_ID:
+		cap_now += GameConfig.PASSIVE_CAPACITY_BONUS
+	if active_passive_relic_ids.size() < cap_now:
 		active_passive_relic_ids.append(rid)
 	elif notify_if_full and is_inside_tree():
-		FloatingText.spawn(self, Vector2(480.0, 220.0) + _center_off(), "PASSIVE CAP (2/2) — DEACTIVATE 1 FIRST!", Color(1.0, 0.72, 0.34), true)
+		FloatingText.spawn(self, Vector2(480.0, 220.0) + _center_off(), "PASSIVE CAP (%d/%d) — DEACTIVATE 1 FIRST!" % [active_passive_relic_ids.size(), cap_now], Color(1.0, 0.72, 0.34), true)
 
 
 func _can_deactivate_passive_relic(rid: String) -> Dictionary:
-	if rid == GameConfig.RELIC_CAPACITY_RELIC_ID and active_relic_ids.size() > GameConfig.BASE_MAX_HELD_RELICS_PER_RUN:
-		return {
-			"ok": false,
-			"reason": "HOLDING %d/%d — DISBAND FIRST" % [active_relic_ids.size(), GameConfig.BASE_MAX_HELD_RELICS_PER_RUN],
-		}
+	if rid == GameConfig.RELIC_CAPACITY_RELIC_ID:
+		if active_relic_ids.size() > GameConfig.BASE_MAX_HELD_RELICS_PER_RUN:
+			return {
+				"ok": false,
+				"reason": "HOLDING %d/%d — DISBAND FIRST" % [active_relic_ids.size(), GameConfig.BASE_MAX_HELD_RELICS_PER_RUN],
+			}
+		if (active_passive_relic_ids.size() - 1) > GameConfig.MAX_ACTIVE_PASSIVE_RELICS:
+			return {
+				"ok": false,
+				"reason": "DEACTIVATE ANOTHER PASSIVE FIRST (%d/%d)" % [active_passive_relic_ids.size() - 1, GameConfig.MAX_ACTIVE_PASSIVE_RELICS],
+			}
 	return {"ok": true, "reason": ""}
 
 
@@ -8863,10 +8920,12 @@ func _toggle_passive_relic(rid: String) -> void:
 		active_passive_relic_ids.erase(rid)
 		AudioManager.play("ui_click", 0.04, -5.0)
 	else:
-		if active_passive_relic_ids.size() >= GameConfig.MAX_ACTIVE_PASSIVE_RELICS:
+		var max_p := _get_max_active_passives()
+		var cap_with_this := max_p + (GameConfig.PASSIVE_CAPACITY_BONUS if rid == GameConfig.RELIC_CAPACITY_RELIC_ID else 0)
+		if active_passive_relic_ids.size() >= cap_with_this:
 			AudioManager.play("ui_click", 0.04, -6.0)
 			if is_inside_tree():
-				FloatingText.spawn(self, Vector2(240.0, 220.0) + _cx_off(), "ONLY 2 PASSIVE RELICS CAN BE ACTIVE! DEACTIVATE ONE FIRST.", Color(1.0, 0.56, 0.36), true)
+				FloatingText.spawn(self, Vector2(240.0, 220.0) + _cx_off(), "ONLY %d PASSIVE RELICS CAN BE ACTIVE! DEACTIVATE ONE FIRST." % max_p, Color(1.0, 0.56, 0.36), true)
 			return
 		active_passive_relic_ids.append(rid)
 		AudioManager.play("magic_ui_1", 0.04, -4.0)
@@ -8930,25 +8989,9 @@ func _on_shop_relic_purchased(relic_id: String) -> void:
 		return
 	active_relic_ids.append(relic_id)
 	_auto_activate_passive_if_room(relic_id, true)
-	if relic_id == ShopPanelScript.SUN_JOKER_RELIC_ID:
-		var joker := CardData.new()
-		joker.is_joker = true
-		joker.is_moon_variant = false
-		joker.rank = 14
-		joker.card_name = "Sun Joker"
-		var j_lvl := GameConfig.get_card_upgrade_level(joker)
-		if j_lvl > 0:
-			var j_bonus := GameConfig.get_card_upgrade_bonus(joker.suit, true, j_lvl)
-			joker.bonus_hp += float(j_bonus["hp"])
-			joker.bonus_atk += float(j_bonus["atk"])
-			joker.merge_history.append("Forged +%d" % j_lvl)
-		if hand.size() < _get_max_hand_size():
-			hand.append(joker)
-			_rebuild_hand_ui()
-			FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "SUN JOKER JOINED HAND!", UITheme.GOLD_TEXT, true)
-		else:
-			deck.append(joker)
-			FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "SUN JOKER ADDED TO DECK!", UITheme.GOLD_TEXT, true)
+	if relic_id == ShopPanelScript.SUN_JOKER_RELIC_ID and not _sun_joker_claimed:
+		var msg := "SUN JOKER READY — CLICK RELIC TO CLAIM!" if hand.size() < _get_max_hand_size() else "SUN JOKER ACQUIRED — FREE HAND SPACE TO ACTIVATE!"
+		FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), msg, UITheme.GOLD_TEXT, true)
 	_sync_active_relics_everywhere()
 	_update_draw_button_text()
 
@@ -9006,6 +9049,49 @@ func _roll_guaranteed_victory_boss_drop() -> Dictionary:
 func _setup_active_relic_hud_bar() -> void:
 	if _active_relic_panel != null and is_instance_valid(_active_relic_panel):
 		return
+	var is_mob := _is_mobile()
+	_active_relic_toggle_btn = Button.new()
+	_active_relic_toggle_btn.name = "LeftRelicToggleButton"
+	_active_relic_toggle_btn.z_index = 101
+	_active_relic_toggle_btn.text = ""
+	_active_relic_toggle_btn.visible = false
+	_active_relic_toggle_btn.size = Vector2(68.0, 24.0) if is_mob else Vector2(56.0, 20.0)
+	_active_relic_toggle_btn.custom_minimum_size = _active_relic_toggle_btn.size
+	_active_relic_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_active_relic_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_active_relic_toggle_btn.theme = GameConfig.get_tooltip_theme()
+	_active_relic_toggle_btn.add_theme_stylebox_override("normal", UITheme.make_box_sb(UITheme.OAK_DARK, UITheme.GOLD_BORDER, 1, 4))
+	_active_relic_toggle_btn.add_theme_stylebox_override("hover", UITheme.make_box_sb(UITheme.OAK_HOVER, UITheme.GOLD_BORDER_BRIGHT, 1, 4))
+	_active_relic_toggle_btn.add_theme_stylebox_override("pressed", UITheme.make_box_sb(UITheme.OAK_MID, UITheme.GOLD_BORDER_BRIGHT, 1, 4))
+	_active_relic_toggle_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_active_relic_toggle_btn.pressed.connect(_toggle_active_relic_panel)
+	add_child(_active_relic_toggle_btn)
+
+	var tog_hb := HBoxContainer.new()
+	tog_hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tog_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	tog_hb.add_theme_constant_override("separation", 3)
+	tog_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_relic_toggle_btn.add_child(tog_hb)
+
+	var tog_ico := TextureRect.new()
+	tog_ico.texture = UITheme.TEX_ICON_RELIC_SATCHEL
+	tog_ico.custom_minimum_size = Vector2(15.0, 15.0) if is_mob else Vector2(13.0, 13.0)
+	tog_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tog_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tog_ico.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tog_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tog_hb.add_child(tog_ico)
+
+	_active_relic_toggle_lbl = Label.new()
+	_active_relic_toggle_lbl.text = "0/%d ▾" % GameConfig.BASE_MAX_HELD_RELICS_PER_RUN
+	_active_relic_toggle_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_active_relic_toggle_lbl.add_theme_font_override("font", FONT_HUD)
+	_active_relic_toggle_lbl.add_theme_font_size_override("font_size", 7 if is_mob else 6)
+	_active_relic_toggle_lbl.add_theme_color_override("font_color", UITheme.GOLD_TEXT)
+	_active_relic_toggle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tog_hb.add_child(_active_relic_toggle_lbl)
+
 	_active_relic_panel = PanelContainer.new()
 	_active_relic_panel.name = "LeftActiveRelicPanel"
 	_active_relic_panel.z_index = 100
@@ -9070,12 +9156,36 @@ func _setup_active_relic_hud_bar() -> void:
 
 
 func _layout_active_relic_panel() -> void:
+	var is_mob := _is_mobile()
+	var left_x := 8.0 if is_mob else 6.0
+	var base_y := (shop_button.position.y + shop_button.size.y + 6.0) if (shop_button != null and is_instance_valid(shop_button)) else (207.0 if is_mob else 205.0)
+	if _active_relic_toggle_btn != null and is_instance_valid(_active_relic_toggle_btn):
+		_active_relic_toggle_btn.position = Vector2(left_x, base_y)
+		base_y += _active_relic_toggle_btn.size.y + 4.0
 	if _active_relic_panel == null or not is_instance_valid(_active_relic_panel):
 		return
-	var is_mob := _is_mobile()
-	var base_y := (shop_button.position.y + shop_button.size.y + 8.0) if (shop_button != null and is_instance_valid(shop_button)) else (210.0 if is_mob else 208.0)
-	_active_relic_panel.position = Vector2(8.0 if is_mob else 6.0, base_y)
+	_active_relic_panel.position = Vector2(left_x, base_y)
 	_reposition_relic_info_card()
+
+
+func _toggle_active_relic_panel() -> void:
+	AudioManager.play("ui_click", 0.04, -5.0)
+	_relic_panel_collapsed = not _relic_panel_collapsed
+	if _relic_panel_collapsed:
+		_hide_relic_info_card()
+	_update_active_relic_toggle_ui()
+	_layout_active_relic_panel()
+
+
+func _update_active_relic_toggle_ui() -> void:
+	var has_relics := _active_relic_shown_count > 0
+	if _active_relic_toggle_btn != null and is_instance_valid(_active_relic_toggle_btn):
+		_active_relic_toggle_btn.visible = has_relics
+		_active_relic_toggle_btn.tooltip_text = "Show Relic Display" if _relic_panel_collapsed else "Hide Relic Display"
+	if _active_relic_toggle_lbl != null and is_instance_valid(_active_relic_toggle_lbl):
+		_active_relic_toggle_lbl.text = "%d/%d %s" % [_active_relic_shown_count, _get_max_held_relics(), "▶" if _relic_panel_collapsed else "▾"]
+	if _active_relic_panel != null and is_instance_valid(_active_relic_panel):
+		_active_relic_panel.visible = has_relics and not _relic_panel_collapsed
 
 
 func _get_relic_display_info(rid: String) -> Dictionary:
@@ -9084,7 +9194,7 @@ func _get_relic_display_info(rid: String) -> Dictionary:
 			"name": "Sun Joker",
 			"faction": "Wildcard",
 			"rarity": "LEGENDARY",
-			"desc": "Dealt a Sun Joker wildcard + +15% Draw Gold discount for the run.",
+			"desc": "Active (1x/run, requires open hand slot): Adds a radiant Sun Joker wildcard to your hand + +15% Draw Gold discount for the run.",
 		}
 	if rid == ShopPanelScript.DRL_CODEX_RELIC_ID:
 		var lv := int(shop_panel.get("drl_relic_level")) if shop_panel != null else 1
@@ -9107,6 +9217,7 @@ func _show_relic_info_card(rid: String, anchor_slot: Control) -> void:
 	_relic_info_rid = rid
 	_relic_info_hover_slot = anchor_slot
 	for ch in _relic_info_card.get_children():
+		_relic_info_card.remove_child(ch)
 		ch.queue_free()
 
 	var is_mob := _is_mobile()
@@ -9124,8 +9235,19 @@ func _show_relic_info_card(rid: String, anchor_slot: Control) -> void:
 
 	var ico_wrap := PanelContainer.new()
 	ico_wrap.custom_minimum_size = Vector2(30.0, 30.0)
-	ico_wrap.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.03, 0.02, 0.96), r_col, 1, 4, 2))
+	ico_wrap.add_theme_stylebox_override("panel", UITheme.make_box_sb(Color(0.05, 0.03, 0.02, 0.96), r_col, 2, 4, 2))
 	top.add_child(ico_wrap)
+
+	var ico_glow := TextureRect.new()
+	ico_glow.texture = UITheme.make_radial_glow_texture(64)
+	ico_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ico_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	ico_glow.modulate = Color(r_col.r, r_col.g, r_col.b, 0.72)
+	ico_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ico_gmat := CanvasItemMaterial.new()
+	ico_gmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	ico_glow.material = ico_gmat
+	ico_wrap.add_child(ico_glow)
 
 	var ico := TextureRect.new()
 	ico.custom_minimum_size = Vector2(24.0, 24.0)
@@ -9148,14 +9270,26 @@ func _show_relic_info_card(rid: String, anchor_slot: Control) -> void:
 	nm.add_theme_color_override("font_color", r_col)
 	title_vb.add_child(nm)
 
+	var meta_row := HBoxContainer.new()
+	meta_row.add_theme_constant_override("separation", 4)
+	title_vb.add_child(meta_row)
+
+	var rarity_lbl := Label.new()
+	rarity_lbl.text = str(info.get("rarity", "RARE")).to_upper()
+	rarity_lbl.add_theme_font_override("font", FONT_HUD)
+	rarity_lbl.add_theme_font_size_override("font_size", 7 if is_mob else 6)
+	rarity_lbl.add_theme_color_override("font_color", r_col.lightened(0.15))
+	rarity_lbl.add_theme_stylebox_override("normal", UITheme.make_box_sb(Color(r_col.r * 0.22, r_col.g * 0.22, r_col.b * 0.22, 0.94), r_col, 1, 3, 2))
+	meta_row.add_child(rarity_lbl)
+
 	var tag := Label.new()
 	var is_p := _is_passive_relic(rid)
 	var state_tag := ("PASSIVE · ON" if active_passive_relic_ids.has(rid) else "PASSIVE · OFF") if is_p else "ACTIVE USE"
-	tag.text = "%s · %s" % [str(info.get("rarity", "RARE")), state_tag]
+	tag.text = state_tag
 	tag.add_theme_font_override("font", FONT_BODY)
 	tag.add_theme_font_size_override("font_size", 8 if is_mob else 7)
 	tag.add_theme_color_override("font_color", UITheme.GREEN_TEXT if (is_p and active_passive_relic_ids.has(rid)) else (Color(0.75, 0.72, 0.68) if is_p else UITheme.GOLD_TEXT))
-	title_vb.add_child(tag)
+	meta_row.add_child(tag)
 
 	var desc := Label.new()
 	desc.text = str(info.get("desc", ""))
@@ -9261,12 +9395,12 @@ func _make_relic_action_button(rid: String) -> Button:
 			UITheme.style_compact_button(btn, 7, false)
 		return btn
 	elif rid == "bastion_lion_aegis":
-		if not is_prep_phase and not _aegis_used_this_wave:
-			btn.text = "ACTIVATE SHIELD"
+		if not is_prep_phase:
+			btn.text = "ACTIVATE SHIELD (1X)"
 			UITheme.style_compact_button(btn, 8, true, Color(0.85, 1.0, 0.85))
 			btn.pressed.connect(func(): _hide_relic_info_card(); _trigger_bastion_aegis())
 		else:
-			btn.text = "USED THIS WAVE" if _aegis_used_this_wave else "COMBAT ONLY"
+			btn.text = "COMBAT ONLY"
 			btn.disabled = true
 			UITheme.style_compact_button(btn, 7, false)
 		return btn
@@ -9290,26 +9424,38 @@ func _make_relic_action_button(rid: String) -> Button:
 			btn.disabled = true
 			UITheme.style_compact_button(btn, 7, false)
 		return btn
+	elif rid == ShopPanelScript.SUN_JOKER_RELIC_ID:
+		if not _sun_joker_claimed and hand.size() < _get_max_hand_size():
+			btn.text = "ACTIVATE (GET JOKER)"
+			UITheme.style_compact_button(btn, 8, true, Color(0.85, 1.0, 0.85))
+			btn.pressed.connect(func(): _hide_relic_info_card(); _trigger_sun_joker_claim())
+		else:
+			btn.text = "ALREADY CLAIMED" if _sun_joker_claimed else "HAND FULL"
+			btn.disabled = true
+			UITheme.style_compact_button(btn, 7, false)
+		return btn
 	elif _is_passive_relic(rid):
 		var is_active_p := active_passive_relic_ids.has(rid)
 		var target_rid := rid
+		var max_p := _get_max_active_passives()
+		var cap_with_this := max_p + (GameConfig.PASSIVE_CAPACITY_BONUS if rid == GameConfig.RELIC_CAPACITY_RELIC_ID else 0)
 		if is_active_p:
 			var deact_chk := _can_deactivate_passive_relic(rid)
 			if bool(deact_chk.get("ok", true)):
-				btn.text = "DEACTIVATE (%d/%d)" % [active_passive_relic_ids.size(), GameConfig.MAX_ACTIVE_PASSIVE_RELICS]
+				btn.text = "DEACTIVATE (%d/%d)" % [active_passive_relic_ids.size(), max_p]
 				UITheme.style_compact_button(btn, 7, false, Color(1.0, 0.80, 0.42))
 				btn.pressed.connect(func(): _toggle_passive_relic(target_rid))
 			else:
-				btn.text = "LOCKED (%d/%d HELD)" % [active_relic_ids.size(), GameConfig.BASE_MAX_HELD_RELICS_PER_RUN]
+				btn.text = str(deact_chk.get("reason", "LOCKED"))
 				btn.disabled = true
 				UITheme.style_compact_button(btn, 7, false)
 		else:
-			if active_passive_relic_ids.size() >= GameConfig.MAX_ACTIVE_PASSIVE_RELICS:
-				btn.text = "DEACTIVATE 1 FIRST (2/2)"
+			if active_passive_relic_ids.size() >= cap_with_this:
+				btn.text = "DEACTIVATE 1 FIRST (%d/%d)" % [active_passive_relic_ids.size(), max_p]
 				btn.disabled = true
 				UITheme.style_compact_button(btn, 7, false)
 			else:
-				btn.text = "ACTIVATE (%d/%d)" % [active_passive_relic_ids.size(), GameConfig.MAX_ACTIVE_PASSIVE_RELICS]
+				btn.text = "ACTIVATE (%d/%d)" % [active_passive_relic_ids.size(), max_p]
 				UITheme.style_compact_button(btn, 8, true, Color(0.85, 1.0, 0.85))
 				btn.pressed.connect(func(): _toggle_passive_relic(target_rid))
 		return btn
@@ -9320,6 +9466,8 @@ func _make_relic_action_button(rid: String) -> Button:
 func _is_relic_usable_now(rid: String) -> bool:
 	if rid == "sacred_bastion_chalice":
 		return _bastion_chalice_charges > 0 and _can_heal_defended_structure()
+	if rid == ShopPanelScript.SUN_JOKER_RELIC_ID:
+		return not _sun_joker_claimed and hand.size() < _get_max_hand_size()
 	if is_prep_phase:
 		if rid == "seers_tactical_spyglass":
 			return not _spyglass_used_this_wave and not deck.is_empty() and hand.size() < _get_max_hand_size()
@@ -9327,7 +9475,7 @@ func _is_relic_usable_now(rid: String) -> bool:
 			return not _mirror_used and _has_normal_card_in_hand() and hand.size() < _get_max_hand_size()
 	else:
 		if rid == "bastion_lion_aegis":
-			return not _aegis_used_this_wave
+			return true
 		if rid == "chronos_sandglass":
 			return not _chronos_used_this_wave
 		if rid == "judgement_cataclysm_seal":
@@ -9365,11 +9513,13 @@ func _refresh_active_relic_hud() -> void:
 		slot.focus_mode = Control.FOCUS_NONE
 		slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		slot.set_meta("relic_id", rid)
-		var border_col := UITheme.GOLD_BORDER_BRIGHT if usable else (Color(0.42, 0.96, 0.54) if passive_on else (Color(0.32, 0.28, 0.26, 0.85) if is_passive else r_col))
-		var bg_col := Color(0.05, 0.04, 0.04, 0.88) if (is_passive and not passive_on) else Color(0.08, 0.055, 0.035, 0.96)
-		slot.add_theme_stylebox_override("normal", UITheme.make_box_sb(bg_col, border_col, 2 if (usable or passive_on) else 1, 4))
-		slot.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.16, 0.11, 0.07, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 4))
-		slot.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.98), UITheme.GOLD_BORDER_BRIGHT, 2, 4))
+		var is_off := is_passive and not passive_on
+		var border_col := Color(r_col.r * 0.72, r_col.g * 0.72, r_col.b * 0.72, 0.90) if is_off else r_col
+		var bg_col := Color(0.05, 0.04, 0.04, 0.90) if is_off else Color(0.08, 0.055, 0.035, 0.96)
+		var hi_border := r_col.lightened(0.25)
+		slot.add_theme_stylebox_override("normal", UITheme.make_box_sb(bg_col, border_col, 1 if is_off else 2, 4))
+		slot.add_theme_stylebox_override("hover", UITheme.make_box_sb(Color(0.16, 0.11, 0.07, 0.98), hi_border, 2, 4))
+		slot.add_theme_stylebox_override("pressed", UITheme.make_box_sb(Color(0.12, 0.08, 0.05, 0.98), hi_border, 2, 4))
 		slot.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 		var icon := TextureRect.new()
@@ -9406,22 +9556,6 @@ func _refresh_active_relic_hud() -> void:
 
 		var rid_copy: String = rid
 		var slot_ref := slot
-		slot.mouse_entered.connect(func():
-			if not _is_mobile():
-				_show_relic_info_card(rid_copy, slot_ref)
-		)
-		slot.mouse_exited.connect(func():
-			if not _is_mobile():
-				get_tree().create_timer(0.12, true, false, true).timeout.connect(func():
-					if not is_instance_valid(self) or _relic_info_card == null or not is_instance_valid(_relic_info_card) or not _relic_info_card.visible:
-						return
-					var mpos := get_viewport().get_mouse_position()
-					var over_card := _relic_info_card.get_global_rect().has_point(mpos)
-					var over_panel := _active_relic_panel != null and is_instance_valid(_active_relic_panel) and _active_relic_panel.get_global_rect().has_point(mpos)
-					if not over_card and not over_panel and _relic_info_rid == rid_copy:
-						_hide_relic_info_card()
-				, CONNECT_ONE_SHOT)
-		)
 		slot.pressed.connect(func():
 			AudioManager.play("ui_click", 0.04, -5.0)
 			if _relic_info_card != null and _relic_info_card.visible and _relic_info_rid == rid_copy:
@@ -9438,12 +9572,13 @@ func _refresh_active_relic_hud() -> void:
 		_mulligan_btn.visible = false
 		_mulligan_btn.disabled = _mulligan_used_this_wave
 
-	_active_relic_panel.visible = shown > 0
+	_active_relic_shown_count = shown
+	_update_active_relic_toggle_ui()
 	if _active_relic_hdr != null and is_instance_valid(_active_relic_hdr):
 		_active_relic_hdr.text = "RELICS %d/%d" % [shown, _get_max_held_relics()]
 	if _active_passive_hdr != null and is_instance_valid(_active_passive_hdr):
-		_active_passive_hdr.text = "PASSIVE %d/%d" % [active_passive_relic_ids.size(), GameConfig.MAX_ACTIVE_PASSIVE_RELICS]
-	if shown == 0:
+		_active_passive_hdr.text = "PASSIVE %d/%d" % [active_passive_relic_ids.size(), _get_max_active_passives()]
+	if shown == 0 or _relic_panel_collapsed:
 		_hide_relic_info_card()
 	elif _relic_info_card != null and _relic_info_card.visible and _relic_info_rid != "":
 		if not active_relic_ids.has(_relic_info_rid):
@@ -9950,15 +10085,21 @@ func _trigger_bastion_chalice() -> void:
 
 
 func _trigger_bastion_aegis() -> void:
-	if is_prep_phase or _aegis_used_this_wave or board_manager == null:
+	if is_prep_phase or board_manager == null or not active_relic_ids.has("bastion_lion_aegis"):
 		return
 	var cnt := board_manager.activate_bastion_lion_aegis()
 	if cnt <= 0:
 		hand_status_label.text = "NO LIVING UNITS TO SHIELD!"
 		return
 	_aegis_used_this_wave = true
+	active_relic_ids.erase("bastion_lion_aegis")
+	active_passive_relic_ids.erase("bastion_lion_aegis")
+	if shop_panel != null and shop_panel.has_method("remove_owned_relic"):
+		shop_panel.call("remove_owned_relic", "bastion_lion_aegis")
+	_hide_relic_info_card()
 	_spawn_relic_screen_flash(Color(1.0, 0.84, 0.32, 0.24), 0.36, false)
-	_refresh_active_relic_hud()
+	_sync_active_relics_everywhere()
+	FloatingText.spawn(self, Vector2(240.0, 220.0) + _cx_off(), "BASTION AEGIS CONSUMED!", UITheme.GOLD_TEXT, true)
 
 
 func _trigger_chronos_sandglass() -> void:
@@ -9980,6 +10121,147 @@ func _trigger_cataclysm_seal() -> void:
 	_spawn_relic_screen_flash(Color(1.0, 0.92, 0.72, 0.26), 0.36, true)
 	show_wave_banner("JUDGEMENT SEAL — %d ENEMIES OBLITERATED!" % purged, Color(1.0, 0.80, 0.32), 2.0)
 	_refresh_active_relic_hud()
+
+
+func _trigger_sun_joker_claim() -> void:
+	if _sun_joker_claimed or not active_relic_ids.has(ShopPanelScript.SUN_JOKER_RELIC_ID):
+		return
+	if hand.size() >= _get_max_hand_size():
+		AudioManager.play("ui_click", 0.04, -6.0)
+		FloatingText.spawn(self, Vector2(240.0, 220.0) + _cx_off(), "HAND FULL — FREE A SLOT FIRST!", Color(1.0, 0.56, 0.36), true)
+		return
+	_sun_joker_claimed = true
+	var joker := CardData.new()
+	joker.is_joker = true
+	joker.is_moon_variant = false
+	joker.rank = 14
+	joker.card_name = "Sun Joker"
+	var j_lvl := GameConfig.get_card_upgrade_level(joker)
+	if j_lvl > 0:
+		var j_bonus := GameConfig.get_card_upgrade_bonus(joker.suit, true, j_lvl)
+		joker.bonus_hp += float(j_bonus["hp"])
+		joker.bonus_atk += float(j_bonus["atk"])
+		joker.merge_history.append("Forged +%d" % j_lvl)
+	hand.append(joker)
+	GameConfig.discover_card(joker)
+	AudioManager.play("magic_ui_2", 0.04, -3.0)
+	AudioManager.play("card_flip", 0.05, -2.0)
+	_update_draw_button_text()
+	_rebuild_hand_ui()
+	_refresh_active_relic_hud()
+	FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "SUN JOKER JOINED HAND!", UITheme.GOLD_TEXT, true)
+
+
+func _build_card_from_merged_entry(entry: Dictionary) -> CardData:
+	if entry.is_empty():
+		return null
+	var mcard := CardData.new()
+	var s_idx := clampi(int(entry.get("suit", CardData.Suit.SPADE)), 0, 3)
+	mcard.suit = s_idx as CardData.Suit
+	mcard.is_joker = bool(entry.get("is_joker", false))
+	mcard.is_moon_variant = bool(entry.get("is_moon", false))
+	mcard.ascended_form = int(entry.get("form", CardData.AscendedForm.NONE)) as CardData.AscendedForm
+	mcard.evolution_tier = clampi(int(entry.get("tier", 3)), 2, 7)
+	mcard.highest_fusion_hand = int(entry.get("hand_type", 0))
+	mcard.is_fusion_locked = false
+	mcard.rank = 14
+	mcard.card_name = str(entry.get("name", CardData.get_creature_name_for(mcard.suit, mcard.ascended_form, mcard.is_joker, mcard.is_moon_variant)))
+	mcard.merge_history.append("Loadout Merged (Star %d)" % mcard.evolution_tier)
+	var upg_lvl := GameConfig.get_card_upgrade_level(mcard)
+	if upg_lvl > 0:
+		var u_bonus := GameConfig.get_card_upgrade_bonus(mcard.suit, mcard.is_joker, upg_lvl)
+		mcard.bonus_hp += float(u_bonus["hp"])
+		mcard.bonus_atk += float(u_bonus["atk"])
+		mcard.merge_history.append("Forged +%d" % upg_lvl)
+	return mcard
+
+
+func can_purchase_wave_special(special_id: String) -> String:
+	if special_id == "suit_recruit":
+		if hand.size() >= _get_max_hand_size():
+			return "Your hand is full! Make room before hiring a Mercenary."
+	elif special_id == "castle_mason":
+		var needs_heal := false
+		for grp in ["royal_castle", "tower", "heart_fountain"]:
+			for n in get_tree().get_nodes_in_group(grp):
+				if n != null and is_instance_valid(n) and n.get("is_dead") != true:
+					if float(n.get("hp")) < float(n.get("max_hp")) - 0.5:
+						needs_heal = true
+						break
+			if needs_heal:
+				break
+		if not needs_heal:
+			return "Your Castle / Tower is already at 100% HP!"
+	return ""
+
+
+func _on_shop_wave_special_purchased(special_id: String, _payload: Dictionary) -> void:
+	match special_id:
+		"suit_recruit":
+			var suit_val := (randi() % 4) as CardData.Suit
+			var c := CardData.new()
+			c.suit = suit_val
+			c.is_joker = false
+			c.is_moon_variant = false
+			c.rank = 7 + (randi() % 4)
+			c.card_name = CardData.get_creature_name_for(suit_val, CardData.AscendedForm.NONE, false, false)
+			var upg_lvl := GameConfig.get_card_upgrade_level(c)
+			if upg_lvl > 0:
+				var u_bonus := GameConfig.get_card_upgrade_bonus(c.suit, false, upg_lvl)
+				c.bonus_hp += float(u_bonus["hp"])
+				c.bonus_atk += float(u_bonus["atk"])
+				c.merge_history.append("Forged +%d" % upg_lvl)
+			hand.append(c)
+			GameConfig.discover_card(c)
+			_rebuild_hand_ui()
+			_update_draw_button_text()
+			AudioManager.play("card_flip", 0.04, -3.0)
+			FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "RECRUITED %s!" % c.card_name.to_upper(), UITheme.GOLD_TEXT, true)
+		"squad_whetstone":
+			var boosted: Array[CardData] = []
+			for hc in hand:
+				if hc != null and not boosted.has(hc):
+					hc.bonus_hp += 40.0
+					hc.bonus_atk += 5.0
+					boosted.append(hc)
+			if board_manager != null:
+				for sc in board_manager.slot_cards:
+					if sc != null and not boosted.has(sc):
+						sc.bonus_hp += 40.0
+						sc.bonus_atk += 5.0
+						boosted.append(sc)
+				for u in board_manager.slot_units:
+					if u != null and is_instance_valid(u):
+						if u.card_data != null and not boosted.has(u.card_data):
+							u.card_data.bonus_hp += 40.0
+							u.card_data.bonus_atk += 5.0
+							boosted.append(u.card_data)
+						if board_manager.active_run_buffs.is_empty():
+							u.max_hp += 40.0
+							u.current_hp = minf(u.max_hp, u.current_hp + 40.0)
+							u.attack_damage += 5.0
+						else:
+							u.apply_run_buffs(board_manager.active_run_buffs)
+							u.current_hp = minf(u.max_hp, u.current_hp + 40.0)
+			_rebuild_hand_ui()
+			AudioManager.play("magic_ui_2", 0.04, -3.0)
+			FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "ROYAL WHETSTONE: +5 ATK / +40 HP!", UITheme.GOLD_TEXT, true)
+		"castle_mason":
+			if wave_spawner != null and wave_spawner.has_method("heal_defended_structure"):
+				var healed := float(wave_spawner.heal_defended_structure(0.25))
+				AudioManager.play("magic_ui_2", 0.04, -3.0)
+				FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "BASTION REPAIRED +%d HP!" % roundi(healed), Color(0.45, 1.0, 0.65), true)
+		"stamina_tonic":
+			if board_manager != null:
+				board_manager.reset_squad_stamina()
+				if not _espresso_regen_active:
+					_espresso_regen_active = true
+					board_manager.active_run_buffs["stamina_regen_mult"] = float(board_manager.active_run_buffs.get("stamina_regen_mult", 1.0)) + 0.30
+			AudioManager.play("magic_ui_2", 0.04, -3.0)
+			FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "STAMINA FULL & +30% REGEN!", Color(0.55, 0.94, 1.0), true)
+		"orb_discount":
+			AudioManager.play("magic_ui_2", 0.04, -3.0)
+			FloatingText.spawn(self, Vector2(480.0, 260.0) + _center_off(), "-1 ENERGY ORB ON SHOP SHELVES!", Color(0.45, 0.90, 1.0), true)
 
 
 func _spawn_relic_screen_flash(tint: Color, duration: float = 0.38, shake_cam: bool = false) -> void:

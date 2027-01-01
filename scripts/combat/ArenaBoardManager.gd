@@ -2287,11 +2287,19 @@ func get_wave_leaderboard_entries(sort_by: String = "damage") -> Array[Dictionar
 	return out
 
 func _play_summon_tween(unit: Node2D) -> void:
-	# Keep the tier-based size from setup_from_card; only squash and pop around it.
-	var target_scale: Vector2 = unit.scale
+	if unit == null or not is_instance_valid(unit):
+		return
+	if unit.has_meta("_summon_tw"):
+		var old_tw := unit.get_meta("_summon_tw") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	# Keep the tier-based size from setup_from_card; never compound an active squash-stretch scale.
+	var target_scale: Vector2 = unit.get_meta("_base_unit_scale", unit.scale)
+	unit.set_meta("_base_unit_scale", target_scale)
 	unit.scale = Vector2(target_scale.x * 0.2, target_scale.y * 1.6)
 	var tween := create_tween()
 	tween.tween_property(unit, "scale", target_scale, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	unit.set_meta("_summon_tw", tween)
 
 func set_active_relics(relic_ids: Array[String]) -> void:
 	active_relic_ids = relic_ids.duplicate()
